@@ -49,6 +49,20 @@ export function decided(gmail: Pick<PageWorld['gmail'], 'box' | 'elsewhere'>, id
   return true;
 }
 
+/**
+ * What somebody does elsewhere to mail that has these notes. It is archived there. But mail the user has just brought
+ * back is only brought back there too, whichever of its notes is looked at: were it archived, the next tab could not tell
+ * that from a change that was lost with the tab, and would bring it back, as it is made to (lib/app/told.ts).
+ */
+export const elsewhereTo = (notes: readonly { id: ThreadId; op: Op }[], id: ThreadId): Op => notes.find((n) => n.id === id && n.op.type === 'inbox')?.op ?? { type: 'archive' };
+
+/**
+ * Mail whose archive is kept back, and is not written down with the mail's last message. (Not where Gmail has it out of the
+ * inbox by now, for the user archived it once more with Gmail's own button: nothing of that is left to a later tab.)
+ */
+export const unwritten = (kept: readonly ThreadId[], notes: readonly { id: ThreadId; op: Op; last: string }[], box: ReadonlyMap<ThreadId, Facts>): ThreadId[] =>
+  kept.filter((id) => box.get(id)?.inbox && !notes.find((n) => n.id === id && n.op.type === 'archive')?.last);
+
 /** The tab, loaded anew: the settings are the same, and nobody has touched it yet. */
 function anew(over: PageWorld, quirks: Quirks, seed: number, at: string, notes: Record<string, unknown>): PageWorld {
   const { pageSize, grouping, split } = over.gmail;
@@ -103,7 +117,7 @@ export const reloads = (quirks: Quirks): NonNullable<Profile['leaves']> =>
     const want = new Map([...w.gmail.box].map(([id, f]) => [id, face(f)]));
     /** What the tab wrote down, of the mail that is not that way in Gmail and has had no message since: all that Gmail was not told of, and what it was told of and has not done. */
     const due = new Map(noted(w).filter(({ id, last, op }) => w.gmail.box.has(id) && !settled(op, w.gmail.box.get(id)!) && last === w.gmail.lastOf(id)).map(({ id, op }) => [thing(id, op), { id, op }]));
-    for (const id of kept) if (!noted(w).find((n) => n.id === id && n.op.type === 'archive')?.last) wrong(`the archive of ${id} is kept back, and is not written down with its last message`);
+    for (const id of unwritten(kept, noted(w), w.gmail.box)) wrong(`the archive of ${id} is kept back, and is not written down with its last message`);
     // The last word the user had on each thing of each conversation: it is in Gmail, or written down. (Not where they did it with Gmail itself, or it was deleted.)
     const word = new Map<string, { id: ThreadId; op: Op } | null>();
     for (const c of w.core.commands.open()) for (const id of c.ids) if (!c.proven.includes(id)) word.set(thing(id, c.op), c.hand !== undefined || w.core.commands.lone(c) || c.op.type === 'trash' ? null : { id, op: c.op });
@@ -151,10 +165,11 @@ export const reloads = (quirks: Quirks): NonNullable<Profile['leaves']> =>
       let more = false;
       do {
         // While there is no tab: another message in one of them, which has it in the inbox again and for good, or it is archived elsewhere, or back in the inbox.
-        for (const { id, op } of noted(w)) {
+        const all = noted(w);
+        for (const { id } of all) {
           const roll = dice();
           if (roll > 0.3 || !w.gmail.box.has(id)) continue;
-          const by: Op = op.type === 'inbox' ? op : { type: 'archive' };
+          const by = elsewhereTo(all, id);
           if (roll < 0.2) w.gmail.bump(id);
           else if (!decided(w.gmail, id, by)) continue;
           say(`${roll < 0.2 ? 'another message in' : `${by.type} elsewhere:`} ${id}`);

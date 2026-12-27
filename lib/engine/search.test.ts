@@ -1059,3 +1059,29 @@ describe('an email that is not in the inbox', () => {
     }
   });
 });
+
+describe('a search whose list comes in the moment Gmail has blinked a star off', () => {
+  it('has the star: that list is read once, and by the row the star would be gone from our screen', () => {
+    /** When the list was read, ms after Gmail was told of the star, and whether the mail has one there. */
+    const read: [number, boolean][] = [];
+    for (let gap = 700; gap <= 1_000; gap += 20) {
+      const s = scene(box(3), { page: 5 });
+      s.readAll();
+      // (The first search of a tab takes longer.)
+      s.search('is:starred');
+      s.answer();
+      s.sched.advance(1_000);
+      s.engine.act(1, { type: 'star', on: true }, [t(2)], 50);
+      s.until(() => s.said.some((ev) => ev.type === 'told'));
+      const told = s.sched.now;
+      s.sched.advance(gap);
+      const { list } = s.search('in:inbox');
+      s.answer();
+      const answer = s.said.findLast((ev) => ev.type === 'rows' && ev.list === list);
+      read.push([s.sched.now - told, answer?.type === 'rows' && answer.rows.find((r) => r.id === t(2))!.starred]);
+      s.end();
+    }
+    expect(read.filter(([ms]) => ms > 2_100 && ms < 2_165).length, 'some came in that moment').toBeGreaterThan(0);
+    expect(read.filter(([, on]) => !on)).toEqual([]);
+  });
+});

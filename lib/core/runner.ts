@@ -579,13 +579,18 @@ export class Runner {
     return true;
   }
 
-  /** The user has asked for another email since the read that is with Gmail was, or has closed the one they had, or has gone to "View all": Gmail is wanted for that. (Or has taken back the change that is on its way by a search.) */
+  /** The user has asked for another email since the read that is with Gmail was, or has closed the one they had, or has gone to "View all": Gmail is wanted for that. (Or has taken back the change that is on its way by a search, or has read the mail that is being made unread again.) */
   private hasten(): void {
     const t = this.telling;
     const opens = this.up !== null && this.up !== this.shows && !this.core.passing;
     if (t && !t.hurried && ((opens && t.far !== this.up) || (t.gathers && t.c.undoneBy !== undefined))) {
       t.hurried = true;
       this.port.hurry(t.away);
+    }
+    // (What Gmail was not told yet it never is: that would be the later word.)
+    if (t && !t.hurried && t.c.mends && t.c.undoneBy !== undefined) {
+      t.hurried = true;
+      this.port.hurry(true);
     }
     const r = this.reading;
     if (!r || r.hurried) return;

@@ -91,14 +91,20 @@ export interface Pages {
   facts(list: readonly ThreadId[]): Facts[];
 }
 
+/** For whoever reads the list of a search: Gmail blinks a star there as it does in its inbox (blink.ts). */
+export interface Steady {
+  /** These rows, just read, with the star of each as it is but for a blink. */
+  steady(rows: Row[]): Row[];
+}
+
 /** For mail that is not in the inbox: what a search of Gmail's shows of it (search.ts). */
-export interface Found {
+export interface Found extends Steady {
   /** A search was made just now, and these are its rows: the screen's copies of mail that is not in the inbox are made of them. `wanted`: the conversations a search found that may be on the screen now. Their rows are kept, however many there are. */
   found(rows: readonly Row[], wanted: ReadonlySet<ThreadId>): void;
 }
 
 /** An inbox that Gmail splits, for whoever reads it through the search that has all of it (sweep.ts, glance.ts). */
-export interface Parts {
+export interface Parts extends Steady {
   /** How it is split, as its list was last seen. Null: it is one list. */
   readonly parted: Parted | null;
   /** There is something to make our list of. */
@@ -397,7 +403,7 @@ export class Inbox implements Pages, Parts, Found, Asked {
    * the whole inbox is being read just now.
    */
   read(view: HTMLElement, page: number, scanning: boolean): Drawn {
-    const rows = this.blinks.steady(readRows(view, systemNames(this.loop.env.doc)));
+    const rows = this.steady(readRows(view, systemNames(this.loop.env.doc)));
     const reworded = new Set<ThreadId>();
     const strange = new Set<ThreadId>();
     const left = this.asLeft(view, page);
@@ -669,6 +675,10 @@ export class Inbox implements Pages, Parts, Found, Asked {
   }
 
   // ---- what it is told ----
+
+  steady(rows: Row[]): Row[] {
+    return this.blinks.steady(rows);
+  }
 
   found(rows: readonly Row[], wanted: ReadonlySet<ThreadId>): void {
     for (const r of rows) {

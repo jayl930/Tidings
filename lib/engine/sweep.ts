@@ -30,7 +30,7 @@ import { INBOX, type ThreadId } from '../core/types';
 import type { Answers } from './answers';
 import type { Away, Trip } from './away';
 import { isList, pagerOf, readRows, systemNames, type Pager, type Row } from './dom';
-import { DOUBT_MS, facts, ids, type Parts } from './inbox';
+import { DOUBT_MS, facts, ids, type Parts, type Steady } from './inbox';
 import type { Loop } from './loop';
 import { searchHash, SEARCH_MS } from './search';
 
@@ -48,10 +48,10 @@ export interface Swept {
 }
 
 /** The page after row number `to`, once Gmail has it on show. */
-export function sweptPage(trip: Trip, to: number): Swept | null {
+export function sweptPage(trip: Trip, to: number, inbox: Steady): Swept | null {
   const { view } = trip;
   if (!view || !isList(view)) return null;
-  const rows = readRows(view, systemNames(view.ownerDocument));
+  const rows = inbox.steady(readRows(view, systemNames(view.ownerDocument)));
   const pager = pagerOf(view);
   if (rows.length) return pager?.from === to + 1 ? { rows, pager } : null;
   return [...view.querySelectorAll('td.TC')].some((td) => !!td.textContent?.trim()) ? { rows, pager: null } : null;
@@ -106,7 +106,7 @@ export class Sweeps {
   /** One step further, as things stand at this look. */
   step(s: Sweep): Outcome {
     if (s.trip.over || s.trip.left) return 'left';
-    const page = sweptPage(s.trip, s.checking ? 0 : s.to);
+    const page = sweptPage(s.trip, s.checking ? 0 : s.to, this.inbox);
     // (With the page after the last one still on show nothing can be said of the first.)
     if (!page || (s.checking && !page.rows.length)) return s.trip.late ? 'late' : 'going';
     return s.checking ? this.checked(s, page) : this.onPage(s, page);

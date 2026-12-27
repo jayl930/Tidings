@@ -61,7 +61,7 @@ export class Glance {
       this.due = true;
       return this.end(trip);
     }
-    const page = sweptPage(trip, 0);
+    const page = sweptPage(trip, 0, this.inbox);
     if (!page) return trip.late ? this.end(trip) : undefined;
     const { rows, pager } = page;
     if (!now.read) {
