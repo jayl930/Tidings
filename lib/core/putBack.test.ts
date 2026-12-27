@@ -35,14 +35,18 @@ const pairs: [string, Op, Op, Partial<Facts>?][] = [
  * The third of three mails, one row to a page: it is on a further one, and Gmail
  * opens it by its id for whatever it is told. Gmail cannot be told of the last of
  * these changes at the first try, and says what it has of the inbox only in part
- * after that.
+ * after that. `meanwhile`: what the user does as Gmail is on its way to the one before.
  */
-function played(ops: Op[], more: Partial<Facts> = {}): { w: World; last: Command; lost: string[] } {
+function played(ops: Op[], more: Partial<Facts> = {}, meanwhile?: (w: World) => void): { w: World; last: Command; lost: string[] } {
   const w = started([mail('t1', ['A']), mail('t2', ['A']), mail(T, ['A'], more)], { page: 1 });
   let last: Command | undefined;
   const act = w.gmail.act.bind(w.gmail);
   w.gmail.act = (cmd, ...rest) => {
-    if (cmd !== last?.id) return act(cmd, ...rest);
+    if (cmd !== last?.id) {
+      act(cmd, ...rest);
+      if (last && cmd === last.id - 1) meanwhile?.(w);
+      return;
+    }
     w.gmail.act = act;
     w.gmail.habits.cutRead = 1;
     w.gmail.emit({ type: 'refused', cmd });
@@ -70,6 +74,18 @@ describe('the second of two opposite changes, that Gmail could not be told of at
     const theirs: Op = second.type === 'star' ? { type: 'read', on: false } : { type: 'star', on: true };
     w.runner.handle({ type: 'theirs', cmd: -1, op: theirs, ids: [T] });
     w.runner.handle({ type: 'acked', cmd: -1, undo: true });
+    w.sched.drain();
+    expect(last).toMatchObject({ state: 'done', tries: 2 });
+    expect(lost).toEqual([]);
+    expect(isNoop(second, w.gmail.box.get(T)!)).toBe(true);
+  });
+
+  // (A snooze is made by Gmail alone, and is never told a second time itself.)
+  it.each(pairs.slice(0, 4))('and though they snoozed it with Gmail as that was on its way to the first of the two: %s', (_, first, second, more) => {
+    const { w, last, lost } = played([LABEL, first, second], { unread: false, ...more }, ({ runner }) => {
+      runner.handle({ type: 'theirs', cmd: -1, op: { type: 'archive' }, ids: [T], only: true });
+      runner.handle({ type: 'acked', cmd: -1, undo: true });
+    });
     w.sched.drain();
     expect(last).toMatchObject({ state: 'done', tries: 2 });
     expect(lost).toEqual([]);
