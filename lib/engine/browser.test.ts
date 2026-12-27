@@ -63,3 +63,111 @@ describe('a step of the tab', () => {
     expect([env.hash(), env.mine()]).toEqual(['inbox', false]);
   });
 });
+
+/** A tab as the browser has it, as far as its steps go: one back or forward is made a moment after it is asked for (`arrive`), and told to whoever listens. */
+function browserTab() {
+  const steps = [{ key: 'k0', hash: '#inbox' }];
+  let [at, made] = [0, 0];
+  let due: number | null = null;
+  const on: Record<string, ((e: unknown) => void)[]> = {};
+  const say = (type: string, e = {}): void => (on[type] ?? []).forEach((fn) => fn(e));
+  const add = (hash: string): void => {
+    steps.length = ++at;
+    steps.push({ key: `k${++made}`, hash });
+    say('currententrychange', { navigationType: 'push' });
+  };
+  const url = (hash: string): string => 'https://mail.google.com/mail/u/0/' + hash;
+  const win = {
+    location: {
+      get hash() {
+        return steps[at]!.hash;
+      },
+      set hash(to: string) {
+        add('#' + to);
+      },
+      get href() {
+        return url(steps[at]!.hash);
+      },
+      replace(to: string) {
+        steps[at]!.hash = to;
+        say('currententrychange', { navigationType: 'replace' });
+        say('popstate');
+      },
+    },
+    history: { go: (by: number) => void (due = at + by), pushState: () => add(steps[at]!.hash) },
+    navigation: {
+      get currentEntry() {
+        return { key: steps[at]!.key, index: at };
+      },
+      entries: () => steps.map((s, index) => ({ key: s.key, index, url: url(s.hash), sameDocument: true })),
+      addEventListener: (type: string, fn: (e: unknown) => void) => void (on[type] ??= []).push(fn),
+    },
+    addEventListener: (type: string, fn: () => void) => void (on[type] ??= []).push(fn),
+    setTimeout: () => 0,
+    clearTimeout: () => {},
+  };
+  /** The step that was asked for is made. `user`: they pressed the browser's Back or Forward. */
+  const arrive = (user = false): void => {
+    at = due!;
+    due = null;
+    say('navigate', { userInitiated: user });
+    say('currententrychange', { navigationType: 'traverse' });
+    say('popstate');
+  };
+  const press = (by: number): void => ((due = at + by), arrive(true));
+  return { env: browserEnv(win as unknown as Parameters<typeof browserEnv>[0]), arrive, press, all: () => steps.map((s, i) => (i === at ? '>' : '') + s.hash) };
+}
+
+describe('the steps that hold screens of ours', () => {
+  it('Gmail is sent somewhere over one, and its address is the inbox again before anyone hears that the user came back to it', () => {
+    const { env, press, all } = browserTab();
+    env.steps.hold(false);
+    env.steps.hold(true);
+    env.go('search/a', !env.held());
+    env.steps.hold(true);
+    expect(all()).toEqual(['#inbox', '#search/a', '>#search/a']);
+    const heard: string[] = [];
+    env.onHash(() => heard.push(env.hash()));
+    env.steps.onWalk((by) => heard.push(`walk ${by} to ${env.hash()}`));
+    press(-1);
+    expect([heard, all(), env.by(), env.held(), env.mine()]).toEqual([['walk -1 to inbox', 'inbox'], ['#inbox', '>#inbox', '#search/a'], 'user', true, false]);
+    press(1);
+    expect(heard.slice(2)).toEqual(['walk 1 to inbox', 'inbox']);
+  });
+
+  it('what Gmail is sent to while a step back is on its way waits for that, and counts as done meanwhile', () => {
+    const { env, arrive, all } = browserTab();
+    env.steps.hold(false);
+    env.go('inbox/AAA', true);
+    env.go('inbox');
+    expect(env.spare()).toBe(true);
+    expect(env.rewind()).toBe(true);
+    expect(env.spare(), 'it is on its way out').toBe(false);
+    env.go('inbox/BBB', true);
+    expect([env.hash(), env.mine(), env.held(), all()]).toEqual(['inbox/BBB', true, false, ['#inbox', '>#inbox']]);
+    arrive();
+    expect([env.hash(), env.mine(), env.by(), all()]).toEqual(['inbox/BBB', true, 'us', ['#inbox', '>#inbox/BBB']]);
+  });
+
+  it("Gmail's own way back in the history is not the user's Back, and a way that goes on is", () => {
+    const { env, arrive, press, all } = browserTab();
+    env.steps.hold(false);
+    env.steps.hold(true);
+    env.steps.hold(true);
+    const walks: number[] = [];
+    env.steps.onWalk((by) => void (walks.push(by), walks.length === 1 && env.steps.on(by)));
+    press(-1);
+    arrive();
+    expect([walks, all()]).toEqual([[-1, -1], ['>#inbox', '#inbox', '#inbox']]);
+    expect(env.steps.on(-1), 'never out of the page').toBe(false);
+    env.steps.on(1);
+    arrive();
+    expect(walks).toEqual([-1, -1, 1]);
+  });
+
+  it('are known again in the tab loaded anew, as many as are there still', () => {
+    const { env } = browserTab();
+    expect(env.steps.recall(['k0', 'gone'])).toEqual(['k0']);
+    expect(env.held()).toBe(true);
+  });
+});

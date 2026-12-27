@@ -208,6 +208,57 @@ describe("the tab's history", () => {
   });
 });
 
+describe('Gmail sent behind our list', () => {
+  const until = (w: AppWorld, is: () => boolean): void => {
+    for (let ms = 0; !is(); ms++) {
+      if (ms > 20_000) throw new Error('it never came to that');
+      w.sched.advance(1);
+    }
+  };
+
+  it('an email that the user opens as Gmail is at it for us has a step of its own', () => {
+    const w = up({ ahead: false });
+    pick(w, WORK!);
+    w.app.core.actOn([t(3)], { type: 'label', label: 'X', on: true });
+    until(w, () => w.gmail.address.startsWith('all/'));
+    w.app.core.open(t(3));
+    w.sched.advance(4000);
+    expect(at(w)).toBe(`${WORK} ${t(3)}`);
+    back(w);
+    expect(at(w)).toBe(WORK);
+    back(w);
+    expect([at(w), w.gmail.step]).toEqual([HOME, 0]);
+  });
+
+  it('from the step of an email that was just closed: whoever comes back to it finds our list there', () => {
+    const w = up({ ahead: false });
+    pick(w, WORK!);
+    press(w, 'Enter');
+    w.app.core.actOn([t(3)], { type: 'label', label: 'X', on: true });
+    w.app.core.close();
+    until(w, () => w.gmail.address.startsWith('all/'));
+    w.gmail.visit('starred');
+    w.sched.advance(3000);
+    expect(at(w)).toBe('starred');
+    back(w);
+    expect(at(w)).toBe(WORK);
+    back(w);
+    expect([at(w), w.gmail.step]).toEqual([HOME, 0]);
+  });
+
+  it('an email opened in a bundle that was clicked with another one up, before Gmail is back from that', () => {
+    const w = up({ split: true });
+    pick(w, WORK!);
+    press(w, 'Enter');
+    pick(w, NEWS!, 1);
+    press(w, 'Enter', 4000);
+    expect(at(w)).toMatch(/^label:News thread/);
+    const seen: string[] = [];
+    while (w.gmail.step > 0) (back(w), seen.push(at(w)));
+    expect(seen).toEqual([NEWS, WORK, HOME]);
+  });
+});
+
 describe('what is written down of the steps', () => {
   it('is not gone by where it is none of ours, and storage may be blocked', () => {
     for (const words of ['', '{}', '[1,["a"],["a",2],["a",""]]', 'x']) expect(stepNotes(() => ({ getItem: () => words, setItem: () => {} })).read()).toEqual([]);
