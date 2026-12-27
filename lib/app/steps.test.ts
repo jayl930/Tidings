@@ -39,6 +39,12 @@ const press = (w: AppWorld, key: string, ms = 3000): void => {
 };
 const back = (w: AppWorld, ms = 3000): void => (w.gmail.browserBack(), w.sched.advance(ms));
 const forward = (w: AppWorld, ms = 3000): void => (w.gmail.browserForward(), w.sched.advance(ms));
+/** Back as far as this page goes, and what each press shows. (Never more than ten: where a step comes for each that is gone back over, there is no end to it.) */
+const backAll = (w: AppWorld): string[] => {
+  const seen: string[] = [];
+  while (w.gmail.step > 0 && seen.length < 10) (back(w), seen.push(at(w)));
+  return seen;
+};
 /** What is on show: the screen, the email that is up in Gmail and for us, or the view of Gmail's own. */
 const at = (w: AppWorld): string => {
   const { key, open, guest } = w.app.core.view;
@@ -60,11 +66,9 @@ describe.each([
       const w = world();
       expect([at(w), w.gmail.step], 'nothing done yet: Back leaves the page').toEqual([HOME, 0]);
       for (const key of [WORK, NEWS, BILLS]) pick(w, key!);
-      const seen: string[] = [];
-      while (w.gmail.step > 0) (back(w), seen.push(at(w)));
-      expect(seen).toEqual([NEWS, WORK, HOME]);
+      expect(backAll(w)).toEqual([NEWS, WORK, HOME]);
       const again: string[] = [];
-      while (w.gmail.step < w.gmail.history.length - 1) (forward(w), again.push(at(w)));
+      while (w.gmail.step < w.gmail.history.length - 1 && again.length < 10) (forward(w), again.push(at(w)));
       expect(again).toEqual([WORK, NEWS, BILLS]);
     });
 
@@ -137,9 +141,7 @@ describe.each([
       w.sched.advance(3000);
       expect(at(w)).toBe('starred');
       pick(w, NEWS!);
-      const seen: string[] = [];
-      while (w.gmail.step > 0) (back(w), seen.push(at(w)));
-      expect(seen).toEqual(['starred', WORK, HOME]);
+      expect(backAll(w)).toEqual(['starred', WORK, HOME]);
     });
 
     it('takes no notice of "View all"', () => {
@@ -230,6 +232,17 @@ describe('Gmail sent behind our list', () => {
     expect([at(w), w.gmail.step]).toEqual([HOME, 0]);
   });
 
+  it('so has one that stays where Gmail is at it, without being asked for again', () => {
+    const w = up({ ahead: false });
+    pick(w, WORK!);
+    w.app.core.actOn([t(3)], { type: 'star', on: true });
+    until(w, () => w.gmail.address.startsWith('all/'));
+    w.app.core.open(t(3));
+    w.sched.advance(4000);
+    expect([w.app.core.view.open, stageOf(w.gmail.doc), w.gmail.step]).toEqual([t(3), 'read', 2]);
+    expect(backAll(w)).toEqual([WORK, HOME]);
+  });
+
   it('from the step of an email that was just closed: whoever comes back to it finds our list there', () => {
     const w = up({ ahead: false });
     pick(w, WORK!);
@@ -253,9 +266,7 @@ describe('Gmail sent behind our list', () => {
     pick(w, NEWS!, 1);
     press(w, 'Enter', 4000);
     expect(at(w)).toMatch(/^label:News thread/);
-    const seen: string[] = [];
-    while (w.gmail.step > 0) (back(w), seen.push(at(w)));
-    expect(seen).toEqual([NEWS, WORK, HOME]);
+    expect(backAll(w)).toEqual([NEWS, WORK, HOME]);
   });
 });
 

@@ -115,7 +115,9 @@ function browserTab() {
     say('popstate');
   };
   const press = (by: number): void => ((due = at + by), arrive(true));
-  return { env: browserEnv(win as unknown as Parameters<typeof browserEnv>[0]), arrive, press, all: () => steps.map((s, i) => (i === at ? '>' : '') + s.hash) };
+  /** Gmail's own code goes there. */
+  const itself = (by: number): void => ((due = at + by), arrive());
+  return { env: browserEnv(win as unknown as Parameters<typeof browserEnv>[0]), arrive, press, itself, all: () => steps.map((s, i) => (i === at ? '>' : '') + s.hash) };
 }
 
 describe('the steps that hold screens of ours', () => {
@@ -150,11 +152,15 @@ describe('the steps that hold screens of ours', () => {
   });
 
   it("Gmail's own way back in the history is not the user's Back, and a way that goes on is", () => {
-    const { env, arrive, press, all } = browserTab();
+    const { env, arrive, press, itself, all } = browserTab();
     env.steps.hold(false);
     env.steps.hold(true);
     env.steps.hold(true);
     const walks: number[] = [];
+    env.steps.onWalk((by) => void walks.push(by));
+    itself(-1);
+    itself(1);
+    expect(walks).toEqual([]);
     env.steps.onWalk((by) => void (walks.push(by), walks.length === 1 && env.steps.on(by)));
     press(-1);
     arrive();

@@ -1406,9 +1406,7 @@ export class GmailPort implements Port {
       const page = pageOf(this.env.hash());
       if (w.at !== 'reader' && !this.env.mine() && !this.env.held() && (page === null ? /^all(\/|$)/.test(cleanHash(this.env.hash())) : page > 1)) this.env.go('inbox');
       if (job.onward) this.saidAgain.sent(to);
-      // (And never over the step that holds the screen it is opened from: the user went on to a bundle with an email up,
-      // whose step is the bundle's by then, and opens one there before Gmail is back.)
-      return this.env.go(to, this.env.held() || (w.at !== 'reader' && !this.env.mine()));
+      return this.env.go(to, w.at !== 'reader' && !this.env.mine());
     }
     if (pageOf(this.env.hash()) !== null) {
       // Someone sent Gmail back to its list meanwhile (its Back button, the browser's): the reading is over, whichever
