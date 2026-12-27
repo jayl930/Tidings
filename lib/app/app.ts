@@ -828,6 +828,7 @@ export function startApp(env: Env, outside: Outside, kept: Kept, byHand = false,
   stops.push(core.watch(() => owed.look()));
   // Gmail stands on the list the user looks at. (Noted as it goes there: the browser can throw the tab away, or copy it, without a word.)
   if (standsAhead(() => doc.defaultView!.sessionStorage)) engine.ahead.finds = lookedAt(core, runner, () => stored.settings());
+  engine.owes = () => core.owes();
   engine.ahead.tells = (at) => noteErrand(() => doc.defaultView!.sessionStorage, at);
   engine.ahead.sight(outside.visible());
   stops.push(core.watch(() => engine.ahead.look()), outside.onSight((seen) => engine.ahead.sight(seen)));

@@ -76,7 +76,7 @@ export function placeFor(s: Screen, has: (id: ThreadId) => boolean, size: number
 export function lookedAt(core: Core, runner: Pick<Runner, 'idle'>, settings: () => PanelSettings) {
   return (has: (id: ThreadId) => boolean, size: number): { key: ViewKey; place: Place | null } | null => {
     const { key, cursor, open, guest } = core.view;
-    if (!AHEAD_ON || open !== null || guest !== null || !runner.idle()) return null;
+    if (!AHEAD_ON || open !== null || guest !== null || core.owes() || !runner.idle()) return null;
     const grouping = settings();
     const labels = (): string[] => [...grouping.pinned, ...core.mail.all().flatMap((id) => core.facts(id)!.labels)];
     return { key, place: placeFor({ key, rows: core.rows(), cursor, inbox: core.rows(INBOX), home: core.homeSearch(), labels, grouping }, has, size) };

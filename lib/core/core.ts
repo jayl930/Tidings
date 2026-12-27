@@ -1052,6 +1052,18 @@ export class Core {
     if (allOf(this.view.key) !== null) this.change(() => this.all.renew(false));
   }
 
+  // ---- what is not made yet ----
+
+  /**
+   * Something the user did is still to be told, shown or settled, whatever it
+   * waits for (Gmail's word, a rest, a read, the next trip), or mail is still
+   * to be unread again. For whoever would send Gmail somewhere of its own
+   * accord meanwhile (lib/engine/ahead.ts): what is owed goes first.
+   */
+  owes(): boolean {
+    return this.commands.open().length > 0 || this.commands.owes();
+  }
+
   // ---- what Gmail is asked for "View all", for the runner ----
 
   /** What is due to be asked for. Null: nothing is. */
