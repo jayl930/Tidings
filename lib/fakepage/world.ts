@@ -206,7 +206,8 @@ export function pageWorld(mails: readonly Facts[], o: PageWorldOptions = {}): Pa
     near: (ids, op) => engine.near(ids, op),
     kept: (ids) => engine.kept(ids),
     // (What a press of Gmail's buttons does from here on goes down under this command.)
-    act: (cmd, op, ids, stamp, among) => (note({ type: 'act', cmd, op, ids: [...ids], ...(among === undefined ? {} : { among }) }), (gmail.cmd = cmd), (gmail.asked = [...ids]), engine.act(cmd, op, ids, stamp, among)),
+    act: (cmd, op, ids, stamp, among) => (note({ type: 'act', cmd, op, ids: [...ids], ...(among === undefined ? {} : { among }) }), (gmail.cmd = cmd), (gmail.also = null), (gmail.asked = [...ids]), engine.act(cmd, op, ids, stamp, among)),
+    also: (cmd, op, id) => engine.also(cmd, op, id) && (note({ type: 'act', cmd, op, ids: [id] }), (gmail.also = cmd), true),
     undo: (cmd, of) => (note({ type: 'undo', cmd, of }), (gmail.cmd = cmd), engine.undo(cmd, of)),
     beforeUndo: () => engine.beforeUndo(),
     read: (list, stamp, page) => {

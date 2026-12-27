@@ -335,6 +335,12 @@ export class Commands {
     return of?.state === 'failed' && !of.heard;
   }
 
+  /** The one that makes just this conversation unread, where that is what comes next for it after the change Gmail is being told of. */
+  follows(id: ThreadId): Command | null {
+    const next = this.open().find((c) => c.state === 'queued' && c.ids.includes(id));
+    return next?.op.type === 'read' && !next.op.on && next.ids.length === 1 && this.targets(next).length ? next : null;
+  }
+
   /** Gmail is being told now, about `ids`, and about the rest `later` (from next). */
   start(c: Command, ids: readonly ThreadId[], later: readonly ThreadId[] = []): void {
     c.state = 'running';

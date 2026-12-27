@@ -70,6 +70,7 @@ import { changeOf, inTheReader } from './act/changes';
 import { Ticks } from './act/ticks';
 import { Rests } from './act/turns';
 import { isFurther } from './act/further';
+import { joins } from './act/pair';
 import { undoing, type Undo } from './act/undo';
 import { refused, type Act, type Tools } from './act/way';
 import { Answers } from './answers';
@@ -739,6 +740,10 @@ export class GmailPort implements Port {
     this.take({ type: 'close', sent: false });
   }
 
+  also(cmd: number, op: Op, id: ThreadId): boolean {
+    return joins(this.job?.type === 'act' ? this.job : null, cmd, op, id);
+  }
+
   private take(job: Job): void {
     if (this.job) throw new Error('two requests were with Gmail at once');
     this.job = job;
@@ -1003,6 +1008,8 @@ export class GmailPort implements Port {
     this.job = null;
     this.unlimit();
     this.say(ev);
+    // (What was to go in the same step was not told: act/pair.ts.)
+    if (job?.type === 'act' && job.also) this.say({ type: 'refused', cmd: job.also.cmd, held: true });
     // Gmail is free: what waited for that gets its turn in the same look.
     this.again = true;
   }

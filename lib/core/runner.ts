@@ -55,6 +55,14 @@
  * waited for all the pages (6s, live 2026-12-26). The change is on our
  * screen all along, and goes on once the email is left.
  *
+ * Mail that was unread and is brought back by its id is read in Gmail as it
+ * comes up there, and is to be unread again: two changes to the same mail, and
+ * each was a way of its own there and back. Told in one step Gmail takes both
+ * (Port.also), so the second goes along with the first (`second`). It is the
+ * one exception to "one after the other", and only for that: each is told,
+ * answered and proven by itself, and where the second could not go it goes by
+ * itself as ever.
+ *
  * An email that is archived and goes on being read (e on Home, with it up
  * beside the list): told that, Gmail leaves its reader by itself 0.13s
  * later. The email would be gone for a moment, and come back at its top. So
@@ -148,6 +156,8 @@ export class Runner {
   gathers = GATHERS;
   /** The change that is with Gmail: which, whether it goes by way of a search, or by the id of this one that is not at hand, whether it was hurried since, and whether Gmail left the email that was up for it (a trip). */
   private telling: { c: Command; gathers: boolean; far: ThreadId | null; hurried: boolean; away: boolean } | null = null;
+  /** The one that goes in the same step as that change, until Gmail was told of it. */
+  private second: Command | null = null;
   /** Commands that were given up as the user asked for an email: they stand back until one is up. */
   private aside = new Set<number>();
   /** The email Gmail has up could not be left just now, for what is written there: an email would not open either. */
@@ -381,17 +391,23 @@ export class Runner {
     const c = cs.get(ev.cmd);
     if (!c) return;
     if (ev.type === 'rested') return this.resting.delete(c.id), this.pump();
+    if (c === this.second && (ev.type === 'told' || ev.type === 'refused')) {
+      this.second = null;
+      this.busy = false;
+      return this.core.update(() => (ev.type === 'told' ? cs.told(c) : cs.unstart(c)));
+    }
     switch (ev.type) {
       case 'told':
         if (c.state !== 'running') return;
-        this.busy = false;
+        // (The one that went with it is answered next.)
+        this.busy = this.second !== null;
         this.telling = null;
         // (That it was slow over it the time before says nothing of this time.)
         this.slow.delete(c.id);
         return this.core.update(() => cs.told(c, ev.ids));
       case 'refused':
         if (c.state !== 'running') return;
-        this.busy = false;
+        this.busy = this.second !== null;
         const was = this.telling;
         this.telling = null;
         this.stuck = !!ev.stuck;
@@ -482,7 +498,7 @@ export class Runner {
     this.hasten();
     // (Also in the middle of a request: until this is in the queue the mail shows as read.)
     if (commands.owes()) return this.core.update(() => commands.mend());
-    if (this.busy) return this.overtake(up);
+    if (this.busy) return this.pair() ? undefined : this.overtake(up);
     // Gmail shows the email being read: nothing may load another page under it.
     const reading = up !== null && this.shows === up;
     const opening = up !== null && !reading;
@@ -665,6 +681,21 @@ export class Runner {
     if (this.viaUndo) this.port.undo(c.id, commands.get(c.undoes!)!.hand ?? c.undoes!);
     else if (among !== null) this.port.act(c.id, c.op, ids, mail.tick(), among);
     else this.port.act(c.id, c.op, ids, mail.tick());
+  }
+
+  /** What makes the mail unread again that Gmail has up to bring it back goes in the same step (the reason is told at the top of this file). */
+  private pair(): boolean {
+    const { telling: t, second, port } = this;
+    if (!t || second || t.far === null || t.hurried || t.c.op.type !== 'inbox') return false;
+    // (The user is on their way into an email. Where it is this very one, they have read it then.)
+    if (this.up !== null && !this.away) return false;
+    const c = this.core.commands.follows(t.far);
+    if (!c || !port.also || this.keptBack(c)) return false;
+    this.core.commands.start(c, [t.far]);
+    if (!port.also(c.id, c.op, t.far)) return this.core.commands.unstart(c), false;
+    this.second = c;
+    this.core.update(() => {});
+    return true;
   }
 
   /**
