@@ -587,7 +587,8 @@ export class GmailPort implements Port {
     this.arrival.drop();
     const view = this.view();
     if (this.on && this.toEmail) return this.home(step && !this.env.mine());
-    if (!this.on || isHome(this.env.hash(), this.opened()) || this.whereIs(view).at === 'behind' || this.behind.isRest(view)) return;
+    // (Not by what it has on show: it was somewhere for us as they went to a view of its own, and has that up until the view is in.)
+    if (!this.on || isHome(this.env.hash(), this.opened()) || this.whereIs(view).at === 'behind') return;
     this.home(step);
   }
 

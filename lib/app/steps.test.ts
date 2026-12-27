@@ -644,6 +644,20 @@ describe.each([undefined, false] as const)('an email the user went to is still o
   });
 });
 
+// (Seen in a walk of eighty keys, walkBack.test.ts. A search takes Gmail 1.2 to 3 s. It has the list it was at for us up until then.)
+describe.each([undefined, false] as const)("a bundle is clicked before a view of Gmail's own is in that they went to: it does not come up over the bundle (Gmail ahead: %s)", (ahead) => {
+  it.each([0, 40, 100])('%s ms after', (ms) => {
+    const w = up({ split: true, ...(ahead === undefined ? {} : { ahead }) });
+    pick(w, WORK!);
+    w.gmail.visit('search/from%3Asomeone');
+    w.sched.advance(ms);
+    pick(w, NEWS!, 0);
+    noEmail(w, NEWS!);
+    expect(at(w)).toBe(NEWS);
+    expect(backAll(w)).toEqual(['search/from%3Asomeone', WORK, HOME]);
+  });
+});
+
 // (Random use, "21,backs": a click on a bundle did this too, until that had Gmail turn back. A key that is held down has been heard by then.)
 describe.each([
   ['one of the bundle', 22, NEWS!],

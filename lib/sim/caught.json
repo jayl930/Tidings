@@ -2953,6 +2953,7 @@
     "Enter behind v and a few letters takes a label nobody has seen lit": "lib/screen/replyKeys.test.ts 2 in the box, and Enter takes no label nobody has seen lit",
     "a click on a bundle turns Gmail back from an email it was sent to for a change: that is begun once more": "lib/app/bundleMeanwhile.test.ts 5 page: Gmail goes on, and the change is made on this very way",
     "the first key in the menu Move to is lost: Enter takes nothing": "lib/engine/act/far.test.ts 2 hears what is picked by that, and our list shows it all the same",
-    "Gmail is sent out over the step of a screen nobody has said anything of yet, and Back leads to where it was for us": "lib/app/steps.test.ts 44 a change that waited for that > no step comes of it"
+    "Gmail is sent out over the step of a screen nobody has said anything of yet, and Back leads to where it was for us": "lib/app/steps.test.ts 44 a change that waited for that > no step comes of it",
+    "a view of Gmail's own comes up over the bundle that was clicked before it was in": "lib/app/steps.test.ts 20 ome up over the bundle (Gmail ahead: undefined) > 0 ms after"
   }
 }
