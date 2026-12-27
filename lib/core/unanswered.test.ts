@@ -154,6 +154,24 @@ describe('a change Gmail could not be told of on a trip', () => {
     expect(calls).toEqual(['act star']);
   });
 
+  it('goes with the next trip where Gmail went off twice before it could be told that mail is to be unread again: no read tells while an email is up', () => {
+    const { core, runner, calls, say } = silent({ type: 'archive' }, 1, false, true);
+    runner.quiet(true);
+    expect(calls.splice(0)).toEqual(['act archive']);
+    say({ type: 'opened', id: null, asked: false });
+    say({ type: 'peeked', id: 't2' });
+    say({ type: 'told', cmd: 1 });
+    say({ type: 'acked', cmd: 1, undo: false });
+    expect(calls.splice(0)).toEqual(['act read']);
+    const mend = core.commands.get(2)!;
+    say({ type: 'refused', cmd: 2, left: true });
+    expect([calls.splice(0), mend.state]).toEqual([['act read'], 'running']);
+    say({ type: 'refused', cmd: 2, left: true });
+    expect([calls.splice(0), mend.state, runner.away]).toEqual([['open t1'], 'queued', false]);
+    say({ type: 'opened', id: 't1', asked: true });
+    expect([calls, runner.away]).toEqual([['act read'], true]);
+  });
+
   it('waits until the user has touched something where the email that is up cannot be left', () => {
     const { runner, calls, c, say } = silent({ type: 'star', on: true }, 1, false);
     runner.quiet(true);
