@@ -175,8 +175,9 @@ describe('an email Gmail was sent on from before it was up', () => {
 
   it('a user in a hurry, over two pages: no email is seen but one they asked for, and Gmail is where they are in the end', () => {
     // (70 and 106: a change is given up for the email the user asks for, with Gmail on its way out of another one for it.)
+    // (Gmail at its inbox at rest: on the list the user looks at it would be on the second page here, ahead.ts.)
     for (const seed of [1, 2, 3, 4, 70, 106]) {
-      const s = tab(seed, 0.6);
+      const s = tab(seed, 0.6, { ahead: false });
       const rand = rng(seed);
       const asked = new Set<string>();
       for (let n = 0; n < 40; n++) {

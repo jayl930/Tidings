@@ -846,7 +846,7 @@ describe('what is on show', () => {
     const win = doc(w).defaultView!;
     const real = win.getComputedStyle.bind(win);
     let asked = 0;
-    win.getComputedStyle = ((...a: Parameters<typeof real>) => (asked++, real(...a))) as typeof win.getComputedStyle;
+    win.getComputedStyle = ((...a: Parameters<typeof real>) => ((asked += Number(a[0].matches(`#${HOST_ID} *`))), real(...a))) as typeof win.getComputedStyle;
     key(w, 'j');
     expect([counted(w), asked]).toEqual(['40px', 1]);
     // Ten rows stand in sight, from the top: they are drawn, and three below them.

@@ -11,6 +11,7 @@ import { gmailLongId } from '../fakepage/page';
 import { appWorld, type AppWorld, type AppWorldOptions } from '../fakepage/world';
 import { mail } from '../sim/world';
 import { PICKER_ID } from './picker';
+import { SAYS_MS } from './stage';
 
 const t = (n: number): ThreadId => 'thread-f:' + n;
 const box = (n: number): Facts[] => Array.from({ length: n }, (_, i) => mail(t(n - i), i % 2 ? ['Work'] : []));
@@ -155,6 +156,21 @@ describe("Gmail's theme changed with the tab open", () => {
     w.app.core.move(1);
     w.sched.advance(FRAME);
     expect([themes(w), card(w)]).toEqual(['dark dark dark', 'rgb(32, 33, 36)']);
+    w.dispose();
+  });
+
+  it('is not asked for at every key for good where the list never says what it stands on', () => {
+    const w = up(box(4), {}, '');
+    w.sched.advance(SAYS_MS);
+    w.app.core.move(1);
+    w.sched.advance(FRAME);
+    const win = doc(w).defaultView!;
+    const real = win.getComputedStyle.bind(win);
+    let asked = 0;
+    win.getComputedStyle = ((...a: Parameters<typeof real>) => ((asked += Number(a[0].matches('div.aeF, div.aeF *'))), real(...a))) as typeof win.getComputedStyle;
+    w.app.core.move(1);
+    w.sched.advance(FRAME);
+    expect(asked).toBe(0);
     w.dispose();
   });
 
