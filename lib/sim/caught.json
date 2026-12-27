@@ -399,7 +399,8 @@
     "told of it before, Gmail is told once more to make unread what the user has marked as read since": "lib/core/byHand.test.ts 1 d with Gmail itself: that is given up at once, also at try 2",
     "a command that goes in parts is blamed for a message that came into mail of its first part": "lib/sim/madeBefore.test.ts 1 s and on whether it is read, for what Gmail had made by then",
     "our key on an email that Gmail's own key is taking away has to wait for the next email": "lib/sim/unseen.test.ts 1 l is on its way out of it: for 200ms, and for no other email",
-    "the cursor may not go to the email the user went to by its address, once that has a row": "lib/sim/unseen.test.ts 1 our screen: the cursor goes there with it, and nowhere else"
+    "the cursor may not go to the email the user went to by its address, once that has a row": "lib/sim/unseen.test.ts 1 our screen: the cursor goes there with it, and nowhere else",
+    "a \"mark as unread\" counts as gone before though Gmail has the mail otherwise than the later key asked": "lib/sim/outdone.test.ts 3 are over, and the mail is as the later one says"
   },
   "engine": {
     "a list Gmail still has on show from somewhere else is taken for the inbox as soon as the address says inbox": "lib/engine/gmailPort.test.ts 9 for what it is though the user left it the moment it came up",
@@ -1207,7 +1208,11 @@
     "g a and then a click on Home: the list of all mail, on show a moment late, is taken for the inbox": "lib/engine/away.test.ts 4 er was on the way to, and left again by a click in our panel",
     "mail that was brought back is archived elsewhere by the note of its label, and the next tab is blamed for bringing it back": "lib/fakepage/reload.test.ts 4 not archived elsewhere, whichever of its notes is looked at",
     "mail is made unread again in the very look in which the user has marked it as read with Gmail's own Undo": "lib/engine/hands.test.ts 7 which the next change of ours would have it unread once more",
-    "an archive that is kept back has to be written down though the user has made it with Gmail's own button since": "lib/fakepage/reload.test.ts 4 , but for mail the user has archived with Gmail itself since"
+    "an archive that is kept back has to be written down though the user has made it with Gmail's own button since": "lib/fakepage/reload.test.ts 4 , but for mail the user has archived with Gmail itself since",
+    "an email whose address Gmail let go by is waited for as long as any": "lib/engine/saidAgain.test.ts 12 nce more, and nothing else is asked of Gmail before it is up",
+    "asked for once more, it is taken for left as Gmail is at its inbox in between": "lib/engine/saidAgain.test.ts 12 nce more, and nothing else is asked of Gmail before it is up",
+    "an email that was closed meanwhile is asked for once more": "lib/engine/saidAgain.test.ts 14 or gone on by then: it never comes up, and stays unread",
+    "an email Gmail is slow over is asked for once more also where it was asked for from a list": "lib/engine/saidAgain.test.ts 6 for from a list is waited for: from there none was ever lost"
   },
   "screen": {
     "Gmail's column comes on show the moment an email is asked for, with whatever Gmail has in it": "lib/screen/screen.test.ts 15 ch it comes up there, and left as Gmail has it anywhere else",

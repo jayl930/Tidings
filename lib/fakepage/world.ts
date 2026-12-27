@@ -225,6 +225,7 @@ export function pageWorld(mails: readonly Facts[], o: PageWorldOptions = {}): Pa
   const runner = new Runner(core, port);
   core.lastMessage = (id) => engine.lastMessage(id);
   engine.noted = (id) => core.noted(id);
+  engine.awaited = (id) => core.view.open === id;
   if (o.gathers !== undefined) runner.gathers = o.gathers;
   engine.gmails.finds = whereabouts(core.mail, core.commands);
   const store = gmail.doc.defaultView!.localStorage;

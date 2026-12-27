@@ -308,6 +308,12 @@ export interface Quirks extends MenuHabits {
   comesLate: number;
   /** Gmail goes to a list of its own that nobody asked for, up to 3s after it was told to change an email under '#all', or had one up there. */
   wanders: number;
+  /**
+   * Gmail lets the address of an email of the inbox go by that comes within SWALLOWS_MS of that of another under '#all':
+   * nothing comes of it (live round 24, 4 of 49 quick openings; that it is so was read from the times). Not among the
+   * habits of random use, whose seeds would all go another way for it.
+   */
+  swallows: number;
   /** When Gmail draws its list anew after a change to labels, the ticks in it are gone. */
   losesTicks: number;
   /** The chips in the head of a conversation opened behind the inbox say where it was, and which labels it had, before the last change to that. */
@@ -328,11 +334,14 @@ export interface Quirks extends MenuHabits {
   oldFound: number;
 }
 
+/** So soon after it was sent to an email under '#all' Gmail may let the next address go by (`swallows`). */
+const SWALLOWS_MS = 400;
+
 /** The inline style Gmail's notice has while it is not on show (live 2026-12-24). */
 const UNSEEN = 'position: relative; top: -10000px;';
 
-export const NO_QUIRKS: Quirks = { refused: 0, staysUnread: 0, oldCount: 0, redraw: 0, lingers: 0, stalls: 0, deaf: 0, bySelf: 1, dropped: 0, noNotice: 0, unticked: 0, allGrey: 0, slowBar: 0, staysPut: 0, keptOut: 0, lateAll: 0, comesLate: 0, wanders: 0, losesTicks: 0, oldChips: 0, oddSearch: 0, many: 0, foundStays: 0, noteGoes: 0, deafFound: 0, missed: 0, oldFound: 0, lateMenu: 0, oldMenu: 0, menuBack: 0, stuckMenu: 0 };
-export const ALL_QUIRKS: Quirks = { refused: 0.05, staysUnread: 0.1, oldCount: 0.4, redraw: 0.3, lingers: 0.3, stalls: 0.02, deaf: 0.02, bySelf: 1, dropped: 0.04, noNotice: 0.15, unticked: 0.05, allGrey: 0.3, slowBar: 0.2, staysPut: 0.3, keptOut: 0.15, lateAll: 0.2, comesLate: 0.3, wanders: 0.15, losesTicks: 0.3, oldChips: 0.1, oddSearch: 0.1, many: 0.5, foundStays: 0.5, noteGoes: 0.3, deafFound: 0.03, missed: 0.03, oldFound: 0.3, lateMenu: 0.1, oldMenu: 0.3, menuBack: 0.1, stuckMenu: 0.1 };
+export const NO_QUIRKS: Quirks = { refused: 0, staysUnread: 0, oldCount: 0, redraw: 0, lingers: 0, stalls: 0, deaf: 0, bySelf: 1, dropped: 0, noNotice: 0, unticked: 0, allGrey: 0, slowBar: 0, staysPut: 0, keptOut: 0, lateAll: 0, comesLate: 0, wanders: 0, swallows: 0, losesTicks: 0, oldChips: 0, oddSearch: 0, many: 0, foundStays: 0, noteGoes: 0, deafFound: 0, missed: 0, oldFound: 0, lateMenu: 0, oldMenu: 0, menuBack: 0, stuckMenu: 0 };
+export const ALL_QUIRKS: Quirks = { refused: 0.05, staysUnread: 0.1, oldCount: 0.4, redraw: 0.3, lingers: 0.3, stalls: 0.02, deaf: 0.02, bySelf: 1, dropped: 0.04, noNotice: 0.15, unticked: 0.05, allGrey: 0.3, slowBar: 0.2, staysPut: 0.3, keptOut: 0.15, lateAll: 0.2, comesLate: 0.3, wanders: 0.15, swallows: 0, losesTicks: 0.3, oldChips: 0.1, oddSearch: 0.1, many: 0.5, foundStays: 0.5, noteGoes: 0.3, deafFound: 0.03, missed: 0.03, oldFound: 0.3, lateMenu: 0.1, oldMenu: 0.3, menuBack: 0.1, stuckMenu: 0.1 };
 
 /** So soon after a press that makes Gmail leave an email for its list of all mail, being told to go somewhere else may be lost on it. */
 export const HOLD_MS = 50;
@@ -1242,8 +1251,14 @@ export class FakePage implements Truth {
     if (departing && this.sched.now - departing.since < HOLD_MS && this.chance(0.75)) departing.held = true;
     else this.departing = null;
     for (const fn of this.hashers) this.sched.after(0, () => this.hashers.has(fn) && fn());
+    const { sentOut } = this;
+    const at = cleanHash(this.address);
+    this.sentOut = /^all\/./.test(at) ? this.sched.now : -Infinity;
+    if (/^inbox\/[^p]/.test(at) && this.sched.now - sentOut <= SWALLOWS_MS && this.chance(this.quirks.swallows)) return void this.nav++;
     this.route(false);
   }
+  /** When Gmail was sent to an email under '#all', if that is the last it was sent to. */
+  private sentOut = -Infinity;
 
   /** Gmail goes where its address says. */
   private route(first: boolean): void {

@@ -80,7 +80,7 @@ import { Answers } from './answers';
 import { Arrival } from './arrival';
 import { Away } from './away';
 import { setBehind, stageOf } from './column';
-import { cleanHash, emailIn, isHome, isList, loadingNotice, mainView, pageOf, pagerOf, readRows, refreshButton, systemNames, where, type Where } from './dom';
+import { cleanHash, emailIn, isHome, isList, loadingNotice, mainView, pageOf, pagerOf, readRows, refreshButton, showsLoading, systemNames, where, type Where } from './dom';
 import { Draft } from './draft';
 import { DraftCaret } from './draftCaret';
 import { DraftMark } from './draftMark';
@@ -105,6 +105,7 @@ import { refresh, type Fresh } from './refresh';
 import { RowsDue } from './rowsDue';
 import { Scans, type Scan } from './scan';
 import { Searches, type Search } from './search';
+import { SaidAgain } from './saidAgain';
 import { Strays } from './strays';
 import { Sweeps } from './sweep';
 import { longId } from './token';
@@ -136,8 +137,8 @@ export const LOOK_MS = 100;
 
 /** The request Gmail is busy with, and how far it is. */
 type Job =
-  /** `unknown`: Gmail does not know the email, and went to its list of all mail instead. (Or it went there from the email before, and that was said.) */
-  | { type: 'open'; id: ThreadId; sent: boolean; noted: boolean; unknown?: true }
+  /** `unknown`: Gmail does not know the email, and went to its list of all mail instead. (Or it went there from the email before, and that was said.) `onward`: Gmail is sent on to it from one it had up behind our list (saidAgain.ts). */
+  | { type: 'open'; id: ThreadId; sent: boolean; noted: boolean; unknown?: true; onward?: true }
   | { type: 'close'; sent: boolean }
   | Scan
   | Search
@@ -186,6 +187,8 @@ export class GmailPort implements Port {
   private behind: Away;
   /** What comes up of what Gmail was sent on from. */
   private strays: Strays;
+  /** The address of an email that Gmail may have let go by. */
+  private saidAgain: SaidAgain;
   private upBehind = new UpBehind();
   /** The searches made there. */
   private searches: Searches;
@@ -236,6 +239,8 @@ export class GmailPort implements Port {
    * frame) may be old, also when nothing was said. Set by the screen.
    */
   onLook: (() => void) | null = null;
+  /** The user still waits for the email of this name, which was asked for. Set by whoever knows. */
+  awaited: (id: ThreadId) => boolean = () => true;
   /** The email the core was last told the reader shows. */
   private shown: ThreadId | null = null;
   /** The last message of what was opened behind our list, as far as it said so. */
@@ -293,6 +298,7 @@ export class GmailPort implements Port {
     const expects = (list: string, from: string | null): boolean => this.answers.isParting(from) || this.behind.errand === list || (this.job?.type === 'search' && pageOf(list) === 1);
     this.strays = new Strays(env, () => this.view(), (id) => this.say({ type: 'peeked', id }), () => this.settle(), expects, () => this.behind.beware(), () => this.keysOff());
     this.env = env = this.strays.guard;
+    this.saidAgain = new SaidAgain(env, () => showsLoading(loadingNotice(env.doc)?.className ?? null), () => this.settle());
     // What the parts know of all this.
     const loop: Turn & Reader & Upkeep = {
       env,
@@ -754,13 +760,14 @@ export class GmailPort implements Port {
     if (!job.sent) return Object.assign(job, { id, noted: false }), true;
     if (this.behind.on || this.outside || this.sentTo !== null) return false;
     const [from, to] = [longId(job.id), longId(id)];
-    if (!from || !to || cleanHash(this.env.hash()) !== 'inbox/' + from) return false;
+    if (!from || !to || (cleanHash(this.env.hash()) !== 'inbox/' + from && !this.saidAgain.between)) return false;
     const w = this.where();
     if (w.at === 'away' || (w.at === 'reader' && (w.id === job.id || w.id === id))) return false;
     // (That one's row is known, whatever was so of the one before.)
     Object.assign(job, { id, noted: false });
     this.caret.opens();
     this.limit(OPEN_MS);
+    if (job.onward) this.saidAgain.sent('inbox/' + to);
     this.env.go('inbox/' + to);
     this.soon();
     return true;
@@ -777,6 +784,7 @@ export class GmailPort implements Port {
   private take(job: Job): void {
     if (this.job) throw new Error('two requests were with Gmail at once');
     this.job = job;
+    this.saidAgain.drop();
     this.unlimit();
     this.soon();
   }
@@ -1059,6 +1067,7 @@ export class GmailPort implements Port {
       this.say({ type: 'opened', id: null, asked: false });
     }
     this.job = null;
+    this.saidAgain.drop();
     this.unlimit();
     this.say(ev);
     // (What was to go in the same step was not told: act/pair.ts.)
@@ -1318,7 +1327,9 @@ export class GmailPort implements Port {
     const to = 'all/' + (longId(job.id) ?? this.inbox.row(job.id)?.legacy);
     if (!this.behind.handOver(to, job.id)) {
       // (Its list first, where that is to have a row we have none of yet: it is brought back there as for anything else.)
+      const { ofEmail } = this.behind;
       if (this.rowsDue.before(job.id) || !this.behind.goOn(this.view())) return w;
+      if (ofEmail) job.onward = true;
       const at = this.where();
       // (At a search, say. It goes on from there, whatever that is.)
       return at.at === 'away' ? { at: 'none' } : at;
@@ -1340,6 +1351,10 @@ export class GmailPort implements Port {
   private opening(job: Extract<Job, { type: 'open' }>, w: Where): void {
     if (w.at === 'reader' && w.id === job.id) return this.answerOpen(w, job.sent);
     if (job.sent && this.visited(w)) return;
+    const again = job.sent ? this.saidAgain.again(this.awaited(job.id)) : null;
+    if (again === 'said') return;
+    // (Neither said again nor waited for any longer: the user is at something else, and that is not over by this.)
+    if (again === 'over') return this.env.go('inbox'), this.answerOpen({ at: 'none' }, true);
     if (!job.sent) {
       if (w.at === 'list' && this.rowsDue.waits(job.id)) return;
       const id = longId(job.id) ?? this.inbox.row(job.id)?.legacy;
@@ -1361,6 +1376,7 @@ export class GmailPort implements Port {
       // it had put a step of its own on ours, on its way to mail behind our list: the browser's Back led to that mail.)
       const page = pageOf(this.env.hash());
       if (w.at !== 'reader' && !this.env.mine() && (page === null ? /^all(\/|$)/.test(cleanHash(this.env.hash())) : page > 1)) this.env.go('inbox');
+      if (job.onward) this.saidAgain.sent(to);
       return this.env.go(to, w.at !== 'reader' && !this.env.mine());
     }
     if (pageOf(this.env.hash()) !== null) {
