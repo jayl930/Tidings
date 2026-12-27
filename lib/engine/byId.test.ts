@@ -158,8 +158,10 @@ describe('a look at one conversation by its id', () => {
     const gone = scene();
     gone.gmail.vanish(t(2));
     const { tab } = gone.gmail;
-    const [go, asked] = [tab.go.bind(tab), [] as string[]];
+    const [go, back, asked] = [tab.go.bind(tab), tab.takeBack.bind(tab), [] as string[]];
     tab.go = (hash, push, ours, door) => (asked.push(hash), go(hash, push, ours, door));
+    // (Over a step Gmail had added for that it is asked for by going back over it.)
+    tab.takeBack = (hash, step) => back(hash, step) && !!asked.push(hash);
     gone.look(2);
     // Gmail goes to all mail at once: that is all it says.
     expect(gone.hears('answer of nothing')).toBeLessThan(300);
