@@ -2592,6 +2592,13 @@
     "an email that Gmail loses for one it was sent on from leaves an empty place": "lib/app/lateOver.test.ts 9 , and then itself (seed 54, e after 265 ms, Enter after 263)",
     "the picture that stands there then is at its top, however far down the email was read": "lib/app/lateOver.test.ts 8 over the one the user has > as far down as they had read it",
     "and it lacks what Gmail put in the email a moment after that was up": "lib/app/lateOver.test.ts 8 ser has > with what Gmail put in it a moment after it was up",
-    "a picture is kept ready of every email that comes up, also where no other can come over it": "lib/app/lateOver.test.ts 10 once none can come any more, nor where nothing was given up"
+    "a picture is kept ready of every email that comes up, also where no other can come over it": "lib/app/lateOver.test.ts 10 once none can come any more, nor where nothing was given up",
+    "an address that Gmail let go by is not said again: a bundle has its rows ten seconds later": "lib/app/bundleEarly.test.ts 4 also where Gmail goes to no address for a moment after its list is there",
+    "a search that Gmail is still loading is asked for once more, and once more": "lib/app/bundleEarly.test.ts 5 also where every search takes it 8 s",
+    "a search that Gmail is still loading is given up after 8s": "lib/app/bundleEarly.test.ts 5 also where every search takes it 8 s",
+    "rows without a count over them are waited for until the time is up": "lib/app/bundleEarly.test.ts 4 also where it has no count over what it found",
+    "a bundle whose search came to nothing is not asked for again": "lib/core/bundleFirst.test.ts 2 is not read to its end either: it is made again after that",
+    "a key pressed in a bundle before its rows are there is lost": "lib/app/bundleEarly.test.ts 3 second one, and nothing else is opened or changed",
+    "it is lost where that was before Gmail had its list there": "lib/app/bundleEarly.test.ts 3 second one, and nothing else is opened or changed"
   }
 }
