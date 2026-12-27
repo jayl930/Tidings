@@ -53,6 +53,8 @@ interface Doing extends Deed {
   at: number;
   /** The labels at the subject as they were: what is another one after it is what they did. */
   labels: readonly string[] | null;
+  /** The label whose x was clicked. */
+  chip?: string;
   /** Pressed twice. */
   again: boolean;
   /** Gmail's Undo for it came before the labels at the subject were other ones: it is told already, and which label it was comes later. */
@@ -252,8 +254,16 @@ export class ByHand {
     }
     const id = emailIn(view);
     if (id === null || !view.contains(at)) return;
-    if (at.closest('.hO')) this.begin({ op: AWAY, ids: [id], only: true }, this.labels());
+    if (at.closest('.hO')) this.unlabelled(id, at);
     else if (headStars(view).some((star) => star.contains(at))) this.starred(id, headStars(view));
+  }
+
+  /** The x of a label at the subject. (That of the inbox stands there too, or of a category: those are no labels.) */
+  private unlabelled(id: ThreadId, at: Element): void {
+    const labels = this.labels();
+    const name = at.closest('.ahR')?.querySelector('.hN')?.getAttribute('data-name')?.trim();
+    this.begin({ op: AWAY, ids: [id], only: true }, labels);
+    if (name !== undefined && labels.includes(name)) this.doing!.chip = name;
   }
 
   private typed(e: KeyboardEvent): void {
@@ -381,13 +391,19 @@ export class ByHand {
    * and Gmail's Undo knows. True: there was something. (Its Undo alone may
    * have come: then it is told, and z is about that one. Told once more, that
    * Undo was off, and z changed nothing with Gmail's Undo there to press.)
+   *
+   * But of a label whose x was clicked all is known. So z puts it on again
+   * also where Gmail has no Undo for it, and a change of ours to that very
+   * label that Gmail has not answered is over (`overtaken` in core/commands.ts):
+   * it was told once more, and the label they had taken off was back on.
    */
   admit(): boolean {
     const { loop, answers } = this.parts;
     const d = this.doing;
     if (!d || !answers.begun()) return false;
     this.doing = null;
-    const told = d.told ?? answers.byHand({ op: AWAY, ids: [], only: true, stamp: d.stamp });
+    const known: Pick<Deed, 'op' | 'ids' | 'only'> = d.chip === undefined ? { op: AWAY, ids: [], only: true } : { op: { type: 'label', label: d.chip, on: false }, ids: d.ids };
+    const told = d.told ?? answers.byHand({ ...known, stamp: d.stamp });
     answers.turnedOut(d, told.cmd);
     // (For another label it never leaves the email.)
     this.did = { told, ids: d.ids, at: loop.env.now(), again: d.again, ...(d.labels ? { stays: true } : {}) };

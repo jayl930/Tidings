@@ -482,6 +482,41 @@ describe('at the email itself', () => {
     }
   });
 
+  it('the x of a label, z right behind it, and Gmail says nothing: the label is back, for it is known which one that was', () => {
+    for (const seed of SEEDS) {
+      world({ seed, quirks: { noNotice: 1 } });
+      read(4);
+      byMouse(w.gmail, w.gmail.doc.querySelector('.hN[data-name="A"]')!.closest('.ahR')!.querySelector('.hO'));
+      w.core.undo();
+      w.sched.advance(20_000);
+      expect([w.gmail.box.get(t(4))!.labels, w.core.facts(t(4))!.labels, failed()], `seed ${seed}`).toEqual([['A'], ['A'], '']);
+      w.dispose();
+    }
+  });
+
+  it('the x of a label we had Gmail put on a moment ago, before it answered that, and z right behind: a second z takes ours back, and it stays off', () => {
+    // (Random use, 1452,home: "the x of a label" was all that was told of it, and the label was put on once more as the email was opened again.)
+    for (const seed of SEEDS) {
+      // (A label is on Gmail's menu when some mail has it.)
+      world({ seed, quirks: { noNotice: 1 } }, [mail(t(5), ['A', 'B'], { unread: false }), ...five().slice(1)]);
+      read(4);
+      w.core.act({ type: 'label', label: 'B', on: true }, 'list');
+      const x = (): Element | null | undefined => w.gmail.doc.querySelector('.hN[data-name="B"]')?.closest('.ahR')?.querySelector('.hO');
+      until(() => !!x());
+      byMouse(w.gmail, x());
+      w.core.undo();
+      const ours = w.core.commands.get(1)!;
+      expect([ours.op, ours.state, ours.proven], `seed ${seed}`).toEqual([{ type: 'label', label: 'B', on: true }, 'sent', [t(4)]]);
+      w.sched.advance(20_000);
+      expect([w.gmail.box.get(t(4))!.labels, failed()], `seed ${seed}`).toEqual([['A', 'B'], '']);
+      w.core.undo();
+      w.sched.advance(20_000);
+      expect([w.gmail.box.get(t(4))!.labels, w.core.facts(t(4))!.labels, failed()], `seed ${seed}`).toEqual([['A'], ['A'], '']);
+      expect(ours.tries, `seed ${seed}`).toBe(1);
+      w.dispose();
+    }
+  });
+
   it("the x of a label, and z between Gmail's Undo and the labels at the subject: z is that Undo", () => {
     for (const seed of SEEDS) {
       world({ seed });
