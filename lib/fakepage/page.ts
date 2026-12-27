@@ -242,6 +242,7 @@ import { GmailsOwn } from './hands';
 import { LabelMenu, type MenuHabits, type MenuPage } from './labelMenu';
 import { MessageWindow } from './message';
 import { MoveMenu } from './moveMenu';
+import { MenuNumbers } from './numbers';
 import { addTabs, categoryAt, cutBy, gather, spread, type Parts } from './parts';
 import { OwnLists } from './ownLists';
 import { LoadsAhead } from './ahead';
@@ -506,6 +507,8 @@ export class FakePage implements Truth {
   share = { list: 39.4107, pane: 60.5893 };
   /** The tab's title goes with the view on show, as on the real thing. Off: it stays the inbox's, and a scene writes what it wants there (`retitle`). */
   titles = false;
+  /** The numbers in its menu, from the moment a scene asks for them (`numbers.start()`). */
+  readonly numbers: MenuNumbers;
   /** The address the page is signed in with, as its account button says once Gmail has drawn. Null: the page never says. */
   account: string | null = null;
   /** Gmail's own keys are turned on in its settings. */
@@ -728,6 +731,16 @@ export class FakePage implements Truth {
       </div>`;
     this.views = doc.getElementById('views')!;
     this.preload = new LoadsAhead(sched);
+    this.numbers = new MenuNumbers({
+      doc,
+      now: () => this.sched.now,
+      after: (ms, fn) => this.sched.after(ms, fn),
+      all: () => this.box.values(),
+      changedAt: (id) => this.outsideAt.get(id),
+      inInbox: (f) => this.listed(f),
+      touch: (el) => this.touch(el),
+      retitle: () => this.shown === 'home' && this.entitleInbox(),
+    });
     this.views.removeAttribute('id');
     this.views.addEventListener('click', (e) => this.beside(e));
     this.replies = new ReplyBoxes({ doc, after: (ms, fn) => this.sched.after(ms, fn), touch: (el) => this.touch(el), note: (words, undone) => this.note(words, { op: { type: 'read', on: true }, ids: [], ticked: false, undone }) });
@@ -1655,8 +1668,13 @@ export class FakePage implements Truth {
     this.listOnShow();
     this.touch(this.views);
     // (The inbox's says how much unread mail there is. A search's is given a number of its own here, to be hard on whoever reads it. An email's comes with it: `read`.)
-    const n = this.order.filter((id) => this.listed(this.box.get(id)) && this.box.get(id)!.unread).length;
-    if (what !== 'reader') this.entitle(what === 'home' ? `Inbox${n ? ` (${n})` : ''}` : searchWords(hash) !== null ? 'Search results (7)' : hash);
+    if (what === 'home') this.entitleInbox();
+    else if (what !== 'reader') this.entitle(searchWords(hash) !== null ? 'Search results (7)' : hash);
+  }
+
+  private entitleInbox(): void {
+    const n = this.numbers.on ? this.numbers.inbox : this.order.filter((id) => this.listed(this.box.get(id)) && this.box.get(id)!.unread).length;
+    this.entitle(`Inbox${n ? ` (${n})` : ''}`);
   }
 
   /** The tab gets the title of the view that is on show now. */
@@ -1915,6 +1933,7 @@ export class FakePage implements Truth {
     const f = this.box.get(id);
     if (!f?.unread) return;
     this.box.set(id, { ...f, unread: false });
+    this.numbers.write();
     this.selfChanged.add(id);
     if (known) this.quietly.add(id);
     else this.self(id, { type: 'read', on: true });
@@ -2035,6 +2054,7 @@ export class FakePage implements Truth {
     // The reader was left before Gmail got to it: the email stays unread.
     if (this.opened !== id || !this.quiet(id)) return this.unshown(id);
     this.box.set(id, { ...f, unread: false });
+    this.numbers.write();
     this.self(id, { type: 'read', on: true });
     this.selfChanged.add(id);
   }
@@ -3318,6 +3338,7 @@ export class FakePage implements Truth {
   private later(p: number, id: ThreadId): void {
     this.behind.set(id, false);
     this.outsideAt.set(id, this.sched.now);
+    this.numbers.later();
     if (!this.chance(p * this.quirks.bySelf)) return;
     this.sched.after(this.between(100, 9000), () => this.catchUp());
   }
@@ -3331,6 +3352,7 @@ export class FakePage implements Truth {
 
   /** Something in or under `el` changed. */
   private touch(el: Node): void {
+    this.numbers.write();
     for (const w of this.watchers) {
       if (w.due || !(w.node === el || w.node.contains(el))) continue;
       w.due = true;
