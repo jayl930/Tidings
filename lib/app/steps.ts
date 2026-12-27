@@ -44,6 +44,8 @@ export const PASS_MS = 200;
 /** So many steps are known, the latest. */
 export const MAX_STEPS = 50;
 export const STEPS_NOTE = 'tidings-steps';
+/** The address of an email, and of no page of a list. */
+const AN_EMAIL = /^(inbox|all)\/(?!p\d+$)/;
 
 /** What a step shows, and whether it holds that screen or is one of an email over it. */
 export interface Held {
@@ -144,7 +146,9 @@ export class Steps {
     this.passage = core.passage;
     this.home = this.place.atHome();
     this.lost = (open ?? guest) !== this.place.showing();
-    if (open === null && guest === null && env.held()) this.list = env.steps.at();
+    const stays = this.stays();
+    if (stays || (open === null && guest === null && env.held())) this.list = env.steps.at();
+    if (stays) env.parts();
     this.bare = (open ?? guest) !== null && this.list === env.steps.at();
     const ours = env.mine() || env.held();
     // (Nor with Gmail on its way to a view of its own, with our screen on show until that is in.)
@@ -164,6 +168,16 @@ export class Steps {
       this.note({ ...this.now!, holds: false });
     }
     this.notes.keep([...this.known]);
+  }
+
+  /**
+   * An email has come up on the step that holds the list itself: a bundle was clicked while Gmail was on its way to one the
+   * user had gone to by its address. It has a step of its own from here on, or Back would go over that of the bundle.
+   */
+  private stays(): boolean {
+    const { env, core, place } = this;
+    const up = core.view.open ?? core.view.guest;
+    return up !== null && env.held() && up === place.showing() && AN_EMAIL.test(cleanHash(env.hash()));
   }
 
   /** What the step the tab is on was last seen to show. */
@@ -200,15 +214,20 @@ export class Steps {
     }
   }
 
-  /** Back leads out of the email that is up, and Gmail will not say so: it has another one, or its list. (One they come to by its address is the next they read.) */
+  /**
+   * Back leads out of the email that is up, and Gmail will not say so: it has another one, or its list. (One they come
+   * to by its address is the next they read. One whose step was added by us is not: Gmail left it by itself, for its list,
+   * by a step of its own, and the email that is up came after it. Closed, the tab goes on from there to the list by itself.)
+   */
   private leaves(): boolean {
     return this.reads() && (this.lost || this.place.away());
   }
 
-  /** An email was up for the user as they pressed Back, or asked for, and where they are now is none. */
+  /** An email was up for the user as they pressed Back, or asked for, and where they are now is none that they went to. */
   private reads(): boolean {
-    const { open, guest } = this.core.view;
-    return (open ?? guest) !== null && !/^(inbox|all)\/(?!p\d+$)/.test(cleanHash(this.env.hash()));
+    const { env, core } = this;
+    const { open, guest } = core.view;
+    return (open ?? guest) !== null && (env.mine() || !AN_EMAIL.test(cleanHash(env.hash())));
   }
 
   /** The user came to another step, by the browser's Back or Forward. Nobody has heard of the address yet. */

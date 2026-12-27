@@ -453,6 +453,46 @@ it("the browser's Back closes an email that was asked for while Gmail is at some
   expect(backAll(w)).toEqual([HOME]);
 });
 
+// (Random use, "13,backs".)
+it("the browser's Back closes the email that came after one Gmail has left by itself, and leads to its list, not to the step of the one before", () => {
+  const w = up({ split: true, ahead: false });
+  pick(w, WORK!);
+  press(w, 'Enter');
+  // The user archives it with Gmail's own button. Gmail goes to its list, by a step of its own, and has not been asked for the next one yet.
+  const { doc } = w.gmail;
+  w.gmail.byUser(() => {
+    for (const type of ['mousedown', 'mouseup', 'click']) doc.querySelector('div.aeH [act="7"]')!.dispatchEvent(new doc.defaultView!.MouseEvent(type, { bubbles: true, cancelable: true }) as unknown as Event);
+  });
+  until(w, () => w.app.engine.showing() === null);
+  expect([w.app.core.view.open, w.gmail.address, w.gmail.step, w.gmail.history[2]]).toEqual([t(21), 'inbox', 3, { hash: 'inbox/' + gmailLongId(t(24)), ours: true }]);
+  back(w, 0);
+  for (let ms = 0; ms < 8000; ms += 5) {
+    expect([w.app.core.view.key, w.app.core.view.open, w.app.core.view.guest], `${ms} ms after it`).toEqual([WORK, null, null]);
+    w.sched.advance(5);
+  }
+  expect([at(w), w.app.core.view.cursor, w.gmail.box.get(t(24))!.inbox]).toEqual([WORK, t(21), false]);
+  expect(backAll(w)).toEqual([HOME]);
+});
+
+// (Random use, "21,backs".)
+describe.each([
+  ['one of the bundle', 22, NEWS!],
+  ['another one', 21, INBOX],
+] as const)('an email they went to by its address comes up over a bundle that was clicked meanwhile: %s', (_, n, over) => {
+  it.each([undefined, false] as const)('the bundle keeps its step (Gmail ahead: %s)', (ahead) => {
+    const w = up({ split: true, ...(ahead === undefined ? {} : { ahead }) });
+    pick(w, WORK!);
+    w.gmail.visit('inbox/' + gmailLongId(t(n)));
+    w.sched.advance(20);
+    expect(w.app.engine.showing(), 'on its way').toBeNull();
+    pick(w, NEWS!);
+    expect(at(w)).toBe(`${over} ${t(n)}`);
+    press(w, 'j');
+    expect(at(w), 'the next one').not.toBe(`${over} ${t(n)}`);
+    expect(backAll(w), 'from the bundle to what they were at before').toEqual([NEWS, expect.stringMatching(` ${t(n)}$`), WORK, HOME]);
+  });
+});
+
 describe('what is written down of the steps', () => {
   it('is not gone by where it is none of ours, and storage may be blocked', () => {
     for (const words of ['', '{}', '[1,["a"],["a",2],["a",""]]', 'x']) expect(stepNotes(() => ({ getItem: () => words, setItem: () => {} })).read()).toEqual([]);

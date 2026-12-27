@@ -10,11 +10,15 @@
  * - An email that was up is not any more, from that moment on, and does not come
  *   back by itself. The user looks at what is there for a moment, half of the times.
  * - Back leads to the list it was opened from, or to whatever of Gmail's own it was
- *   opened from.
+ *   opened from. One they went to by its address was opened from no list: with no row
+ *   on the screen they were on it is up over the whole inbox (`takeIn` in
+ *   lib/core/core.ts), and Back leads to that screen (seed 5: from Home). So it does
+ *   where a view of Gmail's own is on show all the time, whatever our screen would
+ *   have by then (seed 15: Sent, gone to from Home).
  * Whether what Back would show is something of the user's is looked at all along
  * (`backs` in random.test.ts), as is what becomes of the changes.
  */
-import type { ThreadId } from '../core/types';
+import { INBOX, type ThreadId, type ViewKey } from '../core/types';
 import type { TestPage } from './testPage';
 import type { PageWorld } from './world';
 
@@ -28,27 +32,46 @@ const TRIP_MS = 1200;
 /** So long they look at what is there, in so many steps, ms. */
 const LOOKS = { ms: 900, step: 30 };
 
-/** The user presses the browser's Back, or not. Says what came of it. */
+/** The screen that was on show on each step of the tab's history as they were last on it with no email up, by what the step is known by. */
+const shown = new WeakMap<PageWorld, Map<string, ViewKey>>();
+function lookAt(w: PageWorld): Map<string, ViewKey> {
+  const known = shown.get(w) ?? new Map<string, ViewKey>();
+  shown.set(w, known);
+  const { key, open, guest } = w.core.view;
+  if (w.engine.atHome() && open === null && guest === null) known.set((w.gmail as TestPage).tab.steps.at()!, key);
+  return known;
+}
+
+/** The step the tab is on is one the user made: by a link to an email, or its address. */
+function byAddress({ tab, step, history }: TestPage): boolean {
+  const { hash, ours } = history[step]!;
+  return !ours && !tab.holds(step) && /^(inbox|all)\/(?!p\d+$)/.test(hash);
+}
+
+/** The user presses the browser's Back, or not. Says what came of it. (Asked before each thing they do: what is on show then is what they were on.) */
 export function pressBack(w: PageWorld, dice: () => number): string | undefined {
   const page = w.gmail as TestPage;
   const { core, sched, runner } = w;
   const { key, open, guest } = core.view;
   const up = open ?? guest;
+  const known = lookAt(w);
   const how = up === null ? 'list' : runner.away ? 'trip' : 'email';
   const roll = dice();
   // (On the first step it leaves the page.)
   if (page.step === 0 || roll >= OFTEN[how]) return undefined;
   pressedBack[how]++;
   const from = page.address;
+  const theirs = !w.engine.atHome() || (key === INBOX && byAddress(page));
+  const list = (theirs ? known.get(page.tab.steps.below()!) : undefined) ?? key;
   page.browserBack();
   sched.advance(0);
   const said = `the browser's Back, ${{ list: 'from the list', trip: `with Gmail away from ${up}`, email: `from ${up}` }[how]} (${from}), to ${w.engine.atHome() ? core.view.key : page.address}`;
   if (up === null) return said;
-  closed(w, up, key, said);
+  closed(w, up, list, said);
   if (dice() < 0.5) {
     for (let ms = 0; ms < LOOKS.ms; ms += LOOKS.step) {
       sched.advance(LOOKS.step);
-      closed(w, up, key, said);
+      closed(w, up, list, said);
     }
   }
   return said;
