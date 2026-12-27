@@ -667,6 +667,8 @@ describe('a change to one conversation by its id', () => {
   it('another email is asked for before Gmail has gone on from there by itself: it gets there by its inbox, for its own step and ours would cross', () => {
     for (const seed of SEEDS) for (const op of [ARCHIVE, UNREAD]) {
       const s = scene({ page: 3, seed, quirks: { bySelf: 1 } });
+      // (As long as real Gmail takes. One that takes longer than AGAIN_MS is asked for once more: saidAgain.ts, and its scenes.)
+      s.gmail.newAfter = [471, 1047];
       s.act(9, op, 4);
       s.hears('told 9');
       s.engine.open(t(7));

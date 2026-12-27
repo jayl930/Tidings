@@ -524,13 +524,15 @@ describe('while all mail of a bundle is on screen', () => {
     const seen = searches(w);
     key(w, 'v');
     for (let i = 0; i < 400 && !w.app.core.allFailed; i++) w.sched.advance(100);
-    expect([w.app.core.allFailed, seen.length, rows(w), header(w)]).toEqual([true, 1, '9* 5', ALL]);
+    // (Before it is given up it is said once more, in other words: lib/engine/unheard.ts.)
+    const once = ['label:work', '(label:work)'];
+    expect([w.app.core.allFailed, seen, rows(w), header(w)]).toEqual([true, once, '9* 5', ALL]);
     w.sched.advance(AGAIN_MS + 500);
-    expect(seen).toHaveLength(2);
+    expect(seen).toEqual([...once, once[0]]);
     // (The inbox is not looked at every two minutes meanwhile, and nothing is asked for with it.)
     w.shown = false;
     w.sched.advance(600_000);
-    expect(seen).toHaveLength(4);
+    expect(seen).toEqual([...once, ...once, ...once, ...once]);
     w.gmail.quirks.stalls = 0;
     // Gone to anew, it is asked for anew.
     key(w, 'v');

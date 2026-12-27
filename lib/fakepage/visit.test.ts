@@ -32,6 +32,11 @@ function gmail(mails: readonly Facts[], seed: number, quirks: Partial<Quirks> = 
       const b = reader(act)!;
       for (const type of ['mousedown', 'mouseup']) b.dispatchEvent(new (b.ownerDocument.defaultView!.MouseEvent)(type, { bubbles: true }));
     },
+    /** Gmail's Refresh, over its list. */
+    refresh(): void {
+      const b = page.doc.querySelector('div[role="main"] [act="20"]')!;
+      for (const type of ['mousedown', 'mouseup']) b.dispatchEvent(new (b.ownerDocument.defaultView!.MouseEvent)(type, { bubbles: true }));
+    },
     /** By the engine's own door, as a new step. */
     visit: (id: string) => page.env.go('all/' + gmailLongId(id), true),
     up: () => page.doc.querySelector('div[role="main"] h2.hP')?.getAttribute('data-thread-perm-id') ?? null,
@@ -198,10 +203,11 @@ describe('a conversation opened by its id behind the inbox', () => {
     expect(came).toBeGreaterThan(5);
   });
 
-  it('Move to Inbox: the notice comes at once, Gmail leaves for all mail by itself, and back at the inbox the row is at its old place', () => {
+  it('Move to Inbox: the notice comes at once, Gmail leaves for all mail by itself, and back at the inbox the row is at its old place, where it had one in this tab. Else it comes with the next Refresh', () => {
     const steps = new Set<number>();
-    for (const seed of SEEDS) {
+    for (const seed of SEEDS) for (const had of [true, false]) {
       const g = gmail([mail(t(3), [], { unread: false }), mail(t(2), [], { inbox: false, unread: false }), mail(t(1), [], { unread: false })], seed);
+      g.page.newRows = had;
       g.visit(t(2));
       g.until(() => g.up() !== null);
       g.press(8);
@@ -216,8 +222,13 @@ describe('a conversation opened by its id behind the inbox', () => {
       steps.add(g.page.history.length);
       if (!g.page.env.rewind()) g.page.env.go('inbox');
       g.sched.drain();
-      expect(g.rows(), `seed ${seed}`).toEqual([t(3), t(2), t(1)]);
-      expect(g.page.doc.querySelector('div[role="main"] span.Dj')!.textContent).toBe('1–3 of 3');
+      expect(g.rows(), `seed ${seed}`).toEqual(had ? [t(3), t(2), t(1)] : [t(3), t(1)]);
+      // (It is counted all the same.)
+      expect(g.page.doc.querySelector('div[role="main"] span.Dj')!.textContent).toBe(had ? '1–3 of 3' : '1–2 of 3');
+      if (had) continue;
+      g.refresh();
+      g.sched.drain();
+      expect(g.rows(), `seed ${seed}, after Refresh`).toEqual([t(3), t(2), t(1)]);
     }
     expect([...steps].sort(), 'Gmail writes over the step it is on, or adds one').toEqual([2, 3]);
   });
