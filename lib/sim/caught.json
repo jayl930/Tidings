@@ -2884,6 +2884,7 @@
     "the browser's Back leads from the list to the email Gmail has just left by itself": "lib/app/steps.test.ts 44 step any more, Gmail standing ahead: true > e, in one column",
     "the way home from an email Gmail has left by itself ends at that email": "lib/engine/browser.test.ts 1 y a step of its own, and with none the way home is past both",
     "an email opened right after one Gmail has left by itself is on top of that one, with no list between": "lib/app/steps.test.ts 40 one Gmail has left by itself is gone comes in place of that",
-    "an email opened right after one Gmail has left by itself is on top of that one, with no list between (in the real tab)": "lib/engine/browser.test.ts 1 y a step of its own, and with none the way home is past both"
+    "an email opened right after one Gmail has left by itself is on top of that one, with no list between (in the real tab)": "lib/engine/browser.test.ts 1 y a step of its own, and with none the way home is past both",
+    "the browser's Back from a view of Gmail's own does not bring the email they had asked for before that": "lib/engine/strays.test.ts 10 mail by a click of their own, or by the browser: it is theirs, and shows"
   }
 }

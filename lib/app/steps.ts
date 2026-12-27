@@ -229,7 +229,8 @@ export class Steps {
   /**
    * Back leads out of the email that is up, and Gmail will not say so: it has another one, or its list. (One they come
    * to by its address is the next they read. One whose step was added by us is not: Gmail left it by itself, for its list,
-   * by a step of its own, and the email that is up came after it. Closed, the tab goes on from there to the list by itself.)
+   * by a step of its own, and the email that is up came after it. Closed, the tab goes on from there to the list by itself.
+   * Not from a view of Gmail's own, gone to before the email was up: Back leads to that email, and it comes up.)
    */
   private leaves(): boolean {
     return this.reads() && (this.lost || this.place.away());
@@ -239,7 +240,7 @@ export class Steps {
   private reads(): boolean {
     const { env, core } = this;
     const { open, guest } = core.view;
-    return (open ?? guest) !== null && (env.mine() || !AN_EMAIL.test(cleanHash(env.hash())));
+    return (open ?? guest) !== null && ((env.mine() && this.home) || !AN_EMAIL.test(cleanHash(env.hash())));
   }
 
   /** The user came to another step, by the browser's Back or Forward. Nobody has heard of the address yet. */
