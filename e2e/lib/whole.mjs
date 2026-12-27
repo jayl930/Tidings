@@ -76,7 +76,7 @@ export async function whole(b, { mode, width, height, theme, prefs = {}, scenes 
   };
   /** Home stands with its rows. */
   const home = async () => {
-    if (mode === '1') await until(page, () => document.querySelectorAll('#tidings-list [data-tidings-row]').length > 3 && !document.querySelector('[data-grey]') && window.gmail.searched && location.hash === '#inbox', null, 40_000);
+    if (mode === '1') await until(page, () => document.querySelectorAll('#tidings-list [data-tidings-row]').length > 3 && !document.querySelector('[data-grey]') && window.gmail.searched && window.gmailRests(), null, 40_000);
     else await until(page, () => document.querySelectorAll('td[data-gbh-name]').length > 1 && !document.getElementById('gb-snap') && !document.querySelector('.gb-skel'), null, 40_000);
     await wait(1200);
     await away();

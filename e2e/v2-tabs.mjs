@@ -11,7 +11,7 @@
 // - A mail of another tab opens with Enter, under the inbox's address, and closes with Esc.
 // - Where Primary is empty, our list has the mail of the others, and Gmail's own empty list never shows.
 // node e2e/v2-tabs.mjs <extension dir> <the old stand-in page> <out dir>
-import { begun, check, clickBundle, ELSEWHERE, fakeGmail, GMAIL, idOf, launch, mail, report, stageIs, stages, switchTab, toInbox, until } from './lib/v2.mjs';
+import { begun, check, clickBundle, ELSEWHERE, fakeGmail, GMAIL, idOf, launch, mail, report, resting, stageIs, stages, switchTab, toInbox, until } from './lib/v2.mjs';
 
 const b = await launch(process.argv[2]);
 const page = await b.ctx.newPage();
@@ -76,7 +76,7 @@ await page.evaluate(() => window.dispatchEvent(new Event('focus')));
 await has([13, ...ALL], 20_000);
 const before = (await film()).filter((s) => !s.rows.some(([n]) => n === 13));
 check('up to the moment it is there our list stands still, and nothing of the search shows', [new Set(before.map((s) => JSON.stringify(s))).size <= 1, before.every((s) => s.stage === 'list')], [true, true]);
-await until(page, () => location.hash === '#inbox');
+await resting(page);
 
 // ---- e and z on a mail of another tab ----
 await page.waitForTimeout(1500);
@@ -99,7 +99,7 @@ await stageIs(page, 'read');
 check("a mail of another tab opens under the inbox's address", [await page.evaluate(() => window.gmail.opened), (await address()).startsWith('inbox/')], [idOf(8), true]);
 await page.keyboard.press('Escape');
 await stageIs(page, 'list');
-await until(page, () => location.hash === '#inbox');
+await resting(page);
 check('closed, our list is as it was', await ours(), [13, ...ALL]);
 
 // ---- a bundle across tabs ----

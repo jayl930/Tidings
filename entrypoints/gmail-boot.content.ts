@@ -16,6 +16,7 @@ import { bootTab, browserDoor } from '../lib/app/boot';
 import { EARLIER, goByEarlier, type Begun } from '../lib/app/earlier';
 import { endErrand } from '../lib/app/errand';
 import { settled, tabMode } from '../lib/app/flag';
+import { sameTab } from '../lib/app/lastView';
 import { keepInViewer } from '../lib/engine/viewerKeys';
 
 const READY_ATTR = 'data-gb-ready';
@@ -47,7 +48,8 @@ export default defineContentScript({
     if (mode === 'new') {
       endErrand(() => sessionStorage, location); // loaded again while Gmail was at a search of ours: it begins at the inbox
       keepInViewer(window); // j, k and the arrows in Gmail's attachment viewer: not for its list behind it
-      return bootTab(browserDoor(window), notesIn(() => localStorage));
+      sameTab(() => sessionStorage, (performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined)?.type);
+      return bootTab(browserDoor(window), notesIn(() => localStorage, () => sessionStorage));
     }
     const st = document.createElement('style');
     st.id = 'gmail-bundles-first-load';

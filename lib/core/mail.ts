@@ -279,8 +279,11 @@ export class Mail {
     for (const id of ids) {
       const r = this.recs.get(id);
       if (!r) continue;
-      // Kept in the order the user made them, also for a command that is tried again.
-      const i = r.changes.findIndex((c) => c.cmd > cmd);
+      // Kept in the order the user made them, also for a command that is tried again. That is the order of those that
+      // still wait: all Gmail was told of comes before them (`told`), also of a later command that has passed this one.
+      // (Put before that later one, it was below the opposite change as well, told since: a star taken off and put on
+      // again was off the screen for as long as it waited for its second try. Seed "1,backs" of lib/fakepage.)
+      const i = r.changes.findIndex((c) => c.at === null && c.cmd > cmd);
       r.changes.splice(i < 0 ? r.changes.length : i, 0, { cmd, op, at: null });
     }
   }

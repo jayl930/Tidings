@@ -3,7 +3,7 @@
 // the screen asks it for yet: the extension's own world is out of a test's reach.
 import { chromium } from 'playwright';
 import { taken, watched } from './failing.mjs';
-import { check, fakeGmail, GMAIL, GREY, stageIs, toInbox, until } from './v2.mjs';
+import { check, fakeGmail, GMAIL, GREY, resting, stageIs, toInbox, until } from './v2.mjs';
 
 // (Gmail's own "Loading…" at the top of its page is no part of this. It shows while Gmail loads anything, the
 // further pages of the inbox too, and on this page it stands over the middle of the search box.)
@@ -38,7 +38,7 @@ export async function byPage(mails) {
       await until(page, () => window.tidings.app.runner.idle());
     },
     address: () => page.evaluate(() => location.hash.replace(/^#/, '')),
-    isBack: () => until(page, () => window.gmail.onShow === 'home' && location.hash === '#inbox'),
+    isBack: () => resting(page),
     press: (key) => page.keyboard.press(key),
   };
 }

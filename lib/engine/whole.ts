@@ -16,18 +16,25 @@
  *   (app.ts), and the whole inbox is read as soon as that reading is WHOLE_MS
  *   old.
  *
- * What can go wrong, and why it does not. While Gmail showed something else
- * the user, or a phone, may have changed mail that stands on a further page.
+ * What the first page does not tell, and what does. The user in another tab, a
+ * phone or a rule may change mail that stands on a further page.
  * - It left the inbox: Gmail's count is one less, and is seen with the first
  *   page. All of it is read a second later.
  * - It left, and another came: new mail stands on the first page, is known
  *   from there on, and the count is one less than what is known. The same.
- * - It left, and an old one was brought back, down on a further page: the
- *   count is right and the first page says nothing. Only this one, and a
- *   label, a star or "read" given to mail on a further page by another
- *   device, is seen later than when every way back had the whole inbox read:
- *   by WHOLE_MS at the most, which is one round of the timer. (What the
- *   user does in this tab with Gmail's own buttons is told at once, hands.ts.)
+ * - It was read or marked as unread, or is unread and got another label: no
+ *   count of the inbox says so, but the numbers in Gmail's menu do, some 100s
+ *   later (live round 25). They are looked at after each look at the first page,
+ *   and what they tell of is searched for (lib/core/numbers.ts).
+ * - It got a star, or it is read and got another label, or two changes made up
+ *   for each other (one left, and an old one came back further down): NOTHING
+ *   says so. It is seen when the whole inbox is read the next time for any of
+ *   the reasons above, and a tab that is left alone has none: that can be
+ *   hours. WHOLE_MS is no promise there. It is how old the last whole reading
+ *   may be when Gmail comes back to its inbox, and there is no timer for a tab
+ *   that never leaves it.
+ * (What the user does in this tab with Gmail's own buttons is told at once,
+ * hands.ts.)
  */
 import type { Env } from './env';
 

@@ -113,6 +113,20 @@ describe('a change the user makes with Gmail itself', () => {
     expect(b.failed()).toEqual([]);
   });
 
+  it('two of theirs that are told late, one after the other: each is as old as its press, and the later one is taken back first', () => {
+    for (const same of [false, true]) {
+      const b = bench();
+      const label = (name: string): Op => ({ type: 'label', label: name, on: true });
+      const first = b.core.mail.tick();
+      const second = same ? first : b.core.mail.tick();
+      const ours = b.core.actOn(['t3'], ARCHIVE)!;
+      b.core.mail.tick();
+      const one = b.byHand(label('B'), ['t2'], { stamp: first });
+      const two = b.byHand(label('C'), ['t2'], { stamp: second });
+      expect([0, 0, 0].map(() => b.core.undo()!.undoes), `same: ${same}`).toEqual([ours.id, ...[two, one].map((n) => b.core.commands.get(n)!.id)]);
+    }
+  });
+
   it('seen a moment after it was made stands before what was given here since: z z', () => {
     const b = bench();
     b.ours('t1');
@@ -658,6 +672,22 @@ describe("the user presses Gmail's own Undo", () => {
       b.say({ type: 'rows', list: INBOX, stamp: b.core.mail.tick(), rows: b.rows.map((r) => (r.id === 't2' ? { ...r, labels: ['A', 'B'] } : r)), complete: true, asked: true });
       expect([b.core.commands.get(b.c.id)!.state, b.failed()]).toEqual(['done', []]);
     });
+  });
+
+  it('for one part of a command or for another change, with the next part on its way, and that part comes to nothing: it is told once more where the Undo was for the part before', () => {
+    for (const [off, then] of [[true, 'running'], [false, 'done']] as const) {
+      const b = bench();
+      const other = b.core.actOn(['t3'], { type: 'star', on: true })!;
+      b.say({ type: 'told', cmd: other.id }, { type: 'acked', cmd: other.id, undo: false });
+      const c = b.core.actOn(['t1', 't2'], { type: 'label', label: 'B', on: true })!;
+      b.say({ type: 'told', cmd: c.id, ids: ['t1'] }, { type: 'acked', cmd: c.id, undo: true }, { type: 'told', cmd: c.id });
+      expect([c.asked, c.proven]).toEqual([['t2'], ['t1']]);
+      b.say({ type: 'perhaps', cmds: [c.id, other.id] }, { type: 'silent', cmd: c.id });
+      b.asked.length = 0;
+      const rows = b.rows.map((r) => ({ ...r, starred: r.id === 't3', labels: r.id === 't1' && !off ? [...r.labels, 'B'] : r.labels }));
+      b.say({ type: 'rows', list: INBOX, stamp: b.core.mail.tick(), rows, complete: true, asked: true });
+      expect([b.asked, c.state, b.failed()], `off: ${off}`).toEqual([off ? [`act ${c.id} label t2`] : [], then, []]);
+    }
   });
 
   it('for one part of a command, with the next part on its way: back is what the Undo was for', () => {

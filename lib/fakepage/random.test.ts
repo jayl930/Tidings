@@ -23,8 +23,20 @@
  * inbox into tabs by category, with ",sections" into sections (parts.ts):
  * only asked for by name. So is ",clicks": the user right-clicks rows of our
  * list as well, and picks something in Gmail's menu for them (randomClicks.ts).
- * And ",ahead": Gmail stands on the list the user looks at when nothing else is
- * asked of it (lib/engine/ahead.ts).
+ * And ",backs": they press the browser's Back time and again, with an email up,
+ * during a trip and from a list (randomBacks.ts).
+ *
+ * Gmail stands on the list the user looks at when nothing else is asked of it
+ * (lib/engine/ahead.ts), as it does for everybody, in every other run: of each
+ * seed in the one with one page or in the one with several (`isAhead`). In the
+ * others it stays at its inbox, where what goes there and back again is seen
+ * more clearly. A run by name does as it does here. ",ahead" has it there
+ * whatever the seed, ",home" has it at the inbox. (The dice are the same either
+ * way. Seeds named in comments from before 2026-12-27 mean the one with ",home".)
+ *
+ * With ",numbers" Gmail's menu has its numbers, and what they tell of mail
+ * changed elsewhere is searched for (lib/app/elsewhere.ts): by name only, too.
+ *
  * With TIDINGS_GATHERS=0 no run clears a bundle by way of a search, with 1 all
  * do (else three of four).
  */
@@ -41,6 +53,7 @@ import { onScreen, press } from './onScreen';
 import { ALL_QUIRKS, gmailLongId, NO_QUIRKS, type Quirks } from './page';
 import { readersButton } from './hands';
 import type { Parts } from './parts';
+import { backInTrip, pressBack, pressedBack } from './randomBacks';
 import { byRowMenu, rightClick } from './randomClicks';
 import { byOwnHand, inMenu, noMenu, ownHand } from './randomHands';
 import { picksInPanel, screenAtRest, screenRules, screenSight } from './screenRules';
@@ -65,6 +78,8 @@ let several = 0;
 /** How often Gmail put a label on or took one off, and how often the user went through the picker to the end, in all the runs so far. */
 let labelled = 0;
 let picks = 0;
+/** How often Gmail stood on another list than its inbox for the user as the rules were looked at, in all the runs so far. */
+let stood = 0;
 
 /** The user presses something of Gmail's: the mouse goes down and up on it, and the click follows. */
 function mouse(page: TestPage, el: Element): void {
@@ -107,9 +122,24 @@ const categoryOf = (id: string): string | undefined => ({ 0: 'Social', 1: 'Promo
 /** How Gmail splits the inbox in a run that was asked for by name. */
 const partsOf = (one: readonly string[]): Parts | undefined => (one.includes('tabs') ? 'tabs' : one.includes('sections') ? (['important', 'unread', 'starred'] as const)[Number(one[0]) % 3] : undefined);
 
+/** Whether Gmail stands on the list the user looks at in this run. (By fours, for the layout goes by twos, and other habits by threes and fives.) */
+const isAhead = (seed: number, paged: boolean): boolean => (Math.floor(seed / 4) % 2 === 1) !== paged;
+
+/** What is only asked for by name, or for a few runs. `ahead`: Gmail stands there, or not, whatever the seed says. */
+interface Kind {
+  divided?: Parts;
+  reload?: boolean;
+  clicks?: boolean;
+  numbers?: boolean;
+  backs?: boolean;
+  ahead?: boolean;
+}
+/** One run of random use. */
+const use = (quirks: Quirks, seed: number, paged: boolean, o: Kind = {}): void => run(page(quirks, { ahead: isAhead(seed, paged), ...o }), seed, paged, STEPS);
+
 /** Gmail's page with these habits, the engine reading it. */
-const page = (quirks: Quirks, divided?: Parts, reload = false, clicks = false, ahead = false): Profile => ({
-  ...(reload ? { leaves: reloads(quirks) } : {}),
+const page = (quirks: Quirks, { divided, reload = false, clicks = false, ahead = false, numbers = false, backs: goesBack = false }: Kind): Profile => ({
+  ...(reload ? { leaves: reloads(quirks, ahead) } : {}),
   // What the engine does to mail so far: one conversation or several at once, with Gmail's own buttons.
   acts: ['archive', 'trash', 'read', 'star', 'label'],
   ticksMany: true,
@@ -157,6 +187,7 @@ const page = (quirks: Quirks, divided?: Parts, reload = false, clicks = false, a
       at: o.seed % 5 === 0 ? '' : undefined,
       knowsKeys: true,
       standsAhead: ahead,
+      numbers,
       unmarked: o.seed % 5 === 2,
       divided,
       categories: divided && Object.fromEntries(mails.flatMap((f) => (categoryOf(f.id) ? [[f.id, categoryOf(f.id)!]] : []))),
@@ -219,16 +250,16 @@ const page = (quirks: Quirks, divided?: Parts, reload = false, clicks = false, a
   onScreen: (w, dice, pass, change) => onScreen(w as PageWorld, dice, pass, change),
   check(w) {
     const gmail = w.gmail as TestPage;
+    if ((w as PageWorld).engine.ahead.rests) stood++;
     screenRules(w as PageWorld);
-    // The browser's Back, pressed on an email this code opened, comes back to the list, or to the address of an email
-    // that the user had just sent the tab to.
-    const below = gmail.history[gmail.step - 1];
-    const theirs = !!below && !below.ours && /^inbox\/[^p]/.test(below.hash);
-    if (!theirs && !gmail.backLeadsToList()) throw new Error(`the browser's Back would not come back to the list, but to ${below?.hash ?? 'nothing'}: ${gmail.history.map((h, i) => `${h.ours ? 'ours ' : ''}${h.hash}${i === gmail.step ? ' <' : ''}`).join(', ')}`);
-    // However many emails were read, the tab's history is one step longer for it at most.
-    const ours = gmail.history.filter((h) => h.ours).length;
-    const others = gmail.history.length - ours;
-    if (ours > others) throw new Error(`the tab's history has ${ours} steps of ours on ${others} of Gmail's`);
+    // The browser's Back shows something of the user's (lib/app/steps.ts): a screen of ours, an email they had up, or
+    // whatever they or Gmail itself had the tab at. Never where Gmail was sent behind our list.
+    backs(w as PageWorld);
+    // However many emails were read, the way back is one step longer for it at most. (The steps ahead of the tab do not
+    // count: an email that was closed leaves its step there, for Forward alone, until the user goes anywhere: 2410.)
+    const back = gmail.history.slice(0, gmail.step + 1);
+    const ours = back.filter((h) => h.ours).length;
+    if (ours > back.length - ours) throw new Error(`the tab's history has ${ours} steps of ours on ${back.length - ours} of Gmail's: ${steps(gmail)}`);
   },
   // Gmail's reader is on show with the email they are on, or a still picture stands in its place.
   sees(w) {
@@ -243,6 +274,8 @@ const page = (quirks: Quirks, divided?: Parts, reload = false, clicks = false, a
   },
   atRest(w) {
     screenAtRest(w as PageWorld);
+    // Nor would Back change nothing: a step an email left behind goes once it is closed.
+    if ((w.gmail as TestPage).tab.spare()) throw new Error(`the browser's Back would change nothing: ${steps(w.gmail as TestPage)}`);
     const { doc } = w.gmail as TestPage;
     if (labelMenu(doc) || doc.documentElement.hasAttribute(VEIL)) throw new Error("the engine is not done with Gmail's label menu");
     const ticks = (w.gmail as TestPage).ticks();
@@ -281,6 +314,13 @@ const page = (quirks: Quirks, divided?: Parts, reload = false, clicks = false, a
     }
     if (roll < 0.7) {
       if (dice() < 0.25) {
+        // The browser's Back, from our list. (From an email it is in `back` above. Which of the two the clock says, not
+        // the dice: a seed goes its way as before in all the rest.)
+        if (w.sched.now % 2 && gmail.step > 0 && w.core.view.open === null && w.core.view.guest === null) {
+          gmail.browserBack();
+          w.sched.advance(0);
+          return `the browser's Back, to ${pw.engine.atHome() ? w.core.view.key : gmail.address}`;
+        }
         gmail.browserForward();
         w.sched.advance(0);
         return "the browser's Forward";
@@ -303,7 +343,9 @@ const page = (quirks: Quirks, divided?: Parts, reload = false, clicks = false, a
     if (clicks && dice() < 0.5) return rightClick(w as PageWorld, dice, pass, { mouse, key });
     return ownHand(w as PageWorld, this.readerUp!(w), dice, pass, { mouse, key });
   },
-  inFront: (w, dice) => inMenu(w as PageWorld, dice, { mouse, key }),
+  // (And what they press before anything else, in the runs that are for that.)
+  inFront: (w, dice) => inMenu(w as PageWorld, dice, { mouse, key }) ?? (goesBack ? pressBack(w as PageWorld, dice) : undefined),
+  ...(goesBack ? { inQuiet: (w, did) => backInTrip(w as PageWorld, did) } : {}),
   settle(w) {
     const gmail = w.gmail as TestPage;
     // What the user went to last may not be up yet, with what was there before still on show: an email, or a view of Gmail's
@@ -316,11 +358,27 @@ const page = (quirks: Quirks, divided?: Parts, reload = false, clicks = false, a
   },
 });
 
+/** What the browser's Back would show in a run, and what the step below is where it is none of the user's. */
+const had = new WeakMap<TestPage, Set<string>>();
+function backs({ gmail, core, runner }: PageWorld): void {
+  if (!had.has(gmail)) had.set(gmail, new Set());
+  const theirs = had.get(gmail)!;
+  // (Up, or asked for: the user can go on before it is there.)
+  for (const id of [runner.showing(), core.view.open, core.view.guest]) if (id !== null) theirs.add(gmailLongId(id));
+  const { tab, history, step } = gmail;
+  const to = tab.sentTo(step - 1);
+  const wrong = to !== null && !theirs.has(to.replace(/^.*\//, ''));
+  if (wrong || !gmail.backLeadsToList()) throw new Error(`the browser's Back would lead to ${history[step - 1]?.hash ?? 'nothing'}, which is not the user's: ${steps(gmail)}`);
+}
+/** The tab's history, for a message. */
+const steps = ({ tab, history, step }: TestPage): string => history.map((h, i) => `${h.ours ? 'ours ' : ''}${tab.holds(i) ? 'a screen ' : ''}${h.hash}${i === step ? ' <' : ''}`).join(', ');
+
 describe.runIf(ONE)('one run', () => {
   for (const one of ONE ?? []) {
     it(`seed ${one}`, { timeout: 60_000 }, async () => {
       await breathe();
-      run(page(one.includes('calm') ? NO_QUIRKS : ALL_QUIRKS, partsOf(one), one.includes('reload'), one.includes('clicks'), one.includes('ahead')), Number(one[0]), one.includes('paged'), STEPS);
+      const stands = one.includes('ahead') ? { ahead: true } : one.includes('home') ? { ahead: false } : {};
+      use(one.includes('calm') ? NO_QUIRKS : ALL_QUIRKS, Number(one[0]), one.includes('paged'), { divided: partsOf(one), reload: one.includes('reload'), clicks: one.includes('clicks'), numbers: one.includes('numbers'), backs: one.includes('backs'), ...stands });
     });
   }
 });
@@ -335,24 +393,24 @@ const breathe = () => new Promise<void>((done) => setImmediate(done));
 describe.skipIf(ONE)('random use against the page the engine reads', () => {
   it(`Gmail on its best behaviour, ${SEEDS} runs`, { timeout: TIMEOUT }, async () => {
     for (let seed = FROM; seed < FROM + SEEDS; seed++) {
-      run(page(NO_QUIRKS), seed, seed % 2 === 0, STEPS);
+      use(NO_QUIRKS, seed, seed % 2 === 0);
       await breathe();
     }
   });
 
   it(`Gmail with every habit it has, ${SEEDS} runs with the inbox on one page and ${SEEDS} with it on several`, { timeout: TIMEOUT }, async () => {
     for (let seed = FROM; seed < FROM + SEEDS; seed++) {
-      run(page(ALL_QUIRKS), seed, false, STEPS);
+      use(ALL_QUIRKS, seed, false);
       // (In between as well: two in one go were more than the minute the test runner waits for a word of its worker.)
       await breathe();
-      run(page(ALL_QUIRKS), seed, true, STEPS);
+      use(ALL_QUIRKS, seed, true);
       await breathe();
     }
   });
 
   it(`the tab loaded anew in the middle of it, ${SEEDS} runs`, { timeout: TIMEOUT }, async () => {
     for (let seed = FROM; seed < FROM + SEEDS; seed++) {
-      run(page(ALL_QUIRKS, undefined, true), seed, seed % 2 === 0, STEPS);
+      use(ALL_QUIRKS, seed, seed % 2 === 0, { reload: true });
       await breathe();
     }
     expect(reloaded.tabs).toBeGreaterThan(SEEDS - 1);
@@ -369,12 +427,21 @@ describe.skipIf(ONE)('random use against the page the engine reads', () => {
   // (A few of them, and none where only a part of the seeds is asked for: more are run by name, ",clicks".)
   it.skipIf(SEEDS < 20)('the user right-clicks rows of our list as well, a few runs', { timeout: TIMEOUT }, async () => {
     for (let seed = FROM; seed < FROM + 3; seed++) {
-      run(page(ALL_QUIRKS, undefined, false, true), seed, seed % 2 === 0, STEPS);
+      use(ALL_QUIRKS, seed, seed % 2 === 0, { clicks: true });
       await breathe();
     }
     const { 'no menu': none = 0, ...menus } = byRowMenu;
     expect(Object.values(menus).reduce((a, b) => a + b, 0), `and ${none} times there was no menu`).toBeGreaterThan(6);
     expect(Object.keys(menus).length).toBeGreaterThan(4);
+  });
+
+  // (The same: more of them by name, ",backs". Of these 3 is the one in which Gmail has left the email by itself as Back is pressed.)
+  it.skipIf(SEEDS < 20)("the user presses the browser's Back time and again, a few runs", { timeout: TIMEOUT }, async () => {
+    for (let seed = FROM; seed < FROM + 3; seed++) {
+      use(ALL_QUIRKS, seed, seed % 2 === 1, { backs: true });
+      await breathe();
+    }
+    expect(pressedBack.email + pressedBack.trip, JSON.stringify(pressedBack)).toBeGreaterThan(6);
   });
 
   // (Seven a seed on the whole, but one can have none at all: how many is asked where there are enough of them, as in the
@@ -395,6 +462,10 @@ describe.skipIf(ONE)('random use against the page the engine reads', () => {
     expect(times).toBeGreaterThan(SEEDS * 3);
     expect(byOwnHand.Undo ?? 0).toBeGreaterThan(0);
     expect(theirsTaken.back).toBeGreaterThan(0);
+  });
+
+  it.skipIf(SEEDS < 3)('Gmail stood on the list the user looked at in these runs, time and again', () => {
+    expect(stood).toBeGreaterThan(SEEDS);
   });
 
   it('a run comes out the same from the same seed', () => {

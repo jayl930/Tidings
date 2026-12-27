@@ -3,7 +3,7 @@
 // page of Gmail's. Our list has all of them, and Gmail is taken to theirs behind it (lib/engine/act/far.ts).
 // - The menu comes up at the place it has for a row of the first page, and is seen nowhere else; it has the keys.
 // - Nothing but our list is on show all that time, and nothing of Gmail's list is in sight.
-// - A time chosen: that mail is gone from our list, z has it back, and Gmail is on its first page again.
+// - A time chosen: that mail is gone from our list, z has it back, and Gmail is where it is to be again: on the page the user is on.
 // - The user goes on before the menu is up: it never comes, and what they ask for next does.
 // - Ticks on the first page and the second: one search has both, where they have a label in common, and the menu is for both.
 // How long each took is printed.
@@ -77,10 +77,10 @@ async function choose(words) {
   }, words);
   await page.mouse.click(...at);
 }
-/** Gmail is back on its first page, with nothing ticked there. */
+/** Gmail is back where it is to be with nothing asked of it (on the page the cursor is on, or its first one: lib/engine/ahead.ts), with nothing ticked there. */
 const home = async () => {
-  await until(page, () => location.hash === '#inbox' && window.gmail.onShow === 'home' && !window.gmail.ticks().length, null, 10_000);
-  return page.evaluate(() => location.hash);
+  await until(page, () => window.gmailRests() && !window.gmail.ticks().length, null, 10_000);
+  return true;
 };
 const shown = async () => (await sight(page)).rows;
 const but = (...ns) => ALL.filter((n) => !ns.includes(n)).map(idOf);
@@ -115,11 +115,11 @@ check('and Gmail stands on that page, behind our list, which is all there is to 
 await choose('Tomorrow');
 await until(page, (id) => !document.querySelector(`#tidings-list [data-tidings-row="${id}"]`), idOf(5));
 await archivedAre(5);
-check('a time chosen: exactly that mail is gone, and Gmail is back on its first page', [await shown(), await home()], [but(5), '#inbox']);
+check('a time chosen: exactly that mail is gone, and Gmail is back where it is to be', [await shown(), await home()], [but(5), true]);
 await press('z');
 await until(page, (id) => document.querySelector(`#tidings-list [data-tidings-row="${id}"]`), idOf(5));
 await archivedAre();
-check('z: it is back in its place', [await shown(), await home()], [but(), '#inbox']);
+check('z: it is back in its place', [await shown(), await home()], [but(), true]);
 await page.waitForTimeout(1500);
 
 // ---- v on one of them, Escape, and v on one of the first page ----
@@ -145,7 +145,7 @@ for (const ms of [0, 600]) {
   await press('x');
   await page.waitForTimeout(2500);
   seen = await watched();
-  check('and no menu comes up later, nothing was done, and nothing is ticked', [seen.places, (await box()).archived, await ticks(), await home()], [[], [], [[], []], '#inbox']);
+  check('and no menu comes up later, nothing was done, and nothing is ticked', [seen.places, (await box()).archived, await ticks(), await home()], [[], [], [[], []], true]);
 }
 
 // ---- ticks on the first page and on the second ----
@@ -165,11 +165,11 @@ await page.keyboard.type('pla');
 await press('Enter');
 await archivedAre(4, 7);
 await until(page, () => document.querySelectorAll('#tidings-list [data-tidings-row]').length === 6);
-check('a folder chosen: both are moved, and no other', [await shown(), await home()], [but(4, 7), '#inbox']);
+check('a folder chosen: both are moved, and no other', [await shown(), await home()], [but(4, 7), true]);
 await press('z');
 await archivedAre();
 await until(page, () => document.querySelectorAll('#tidings-list [data-tidings-row]').length === 8);
-check('one z has both back', [await shown(), await home()], [but(), '#inbox']);
+check('one z has both back', [await shown(), await home()], [but(), true]);
 await page.waitForTimeout(1500);
 
 // ---- a right click on one (which is not among the two that z ticked again: the menu is for that row alone) ----
@@ -190,7 +190,7 @@ await page.waitForTimeout(100);
 await choose('Tomorrow');
 await archivedAre(5);
 await until(page, () => document.querySelectorAll('#tidings-list [data-tidings-row]').length === 7);
-check('its Snooze, a time chosen: exactly that mail is gone', [await shown(), await home(), (await stages(page))], [but(5), '#inbox', ['list']]);
+check('its Snooze, a time chosen: exactly that mail is gone', [await shown(), await home(), (await stages(page))], [but(5), true, ['list']]);
 
 report(b.errs);
 await b.close();

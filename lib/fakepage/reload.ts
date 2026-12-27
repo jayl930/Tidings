@@ -63,12 +63,12 @@ export const elsewhereTo = (notes: readonly { id: ThreadId; op: Op }[], id: Thre
 export const unwritten = (kept: readonly ThreadId[], notes: readonly { id: ThreadId; op: Op; last: string }[], box: ReadonlyMap<ThreadId, Facts>): ThreadId[] =>
   kept.filter((id) => box.get(id)?.inbox && !notes.find((n) => n.id === id && n.op.type === 'archive')?.last);
 
-/** The tab, loaded anew: the settings are the same, and nobody has touched it yet. */
-function anew(over: PageWorld, quirks: Quirks, seed: number, at: string, notes: Record<string, unknown>): PageWorld {
+/** The tab, loaded anew: the settings are the same, and nobody has touched it yet. `ahead`: as in `reloads`. */
+function anew(over: PageWorld, quirks: Quirks, seed: number, at: string, notes: Record<string, unknown>, ahead: boolean): PageWorld {
   const { pageSize, grouping, split } = over.gmail;
   // (Every other one has its inbox on several pages, whatever the first had: only there is a time in which some of it is known.)
   const page = pageSize || (seed % 2 ? 4 + (seed % 5) : 0);
-  const w = pageWorld([], { over, owes: true, notes, seed, quirks, page, grouping, split, screen: true, prefs: over.prefs, knowsKeys: true, at });
+  const w = pageWorld([], { over, owes: true, notes, seed, quirks, page, grouping, split, screen: true, prefs: over.prefs, knowsKeys: true, at, standsAhead: ahead });
   noteRules(w, notes);
   w.runner.refresh();
   w.runner.search();
@@ -104,8 +104,13 @@ function archivesLast(w: PageWorld, dice: () => number, say: (what: string) => v
   }
 }
 
-/** For a run (`Profile.leaves`): when the tab goes, what happens until all is at rest again, and what has to be so then. */
-export const reloads = (quirks: Quirks): NonNullable<Profile['leaves']> =>
+/**
+ * For a run (`Profile.leaves`): when the tab goes, what happens until all is at rest again, and what has to be so then.
+ * `ahead`: Gmail stands on the list the user looks at. That it does is noted all the while, and the next tab begins at the
+ * inbox by it (lib/app/errand.ts). Without that word a tab may begin wherever Gmail was behind our list, as where the
+ * browser keeps no such note.
+ */
+export const reloads = (quirks: Quirks, ahead = false): NonNullable<Profile['leaves']> =>
   (stack: Stack, dice, say, last) => {
     let w = stack as PageWorld;
     const keeps = (): ThreadId[] => w.core.commands.open().filter((c) => w.runner.keeps(c)).flatMap((c) => c.ids.filter((id) => !c.proven.includes(id)));
@@ -176,7 +181,7 @@ export const reloads = (quirks: Quirks): NonNullable<Profile['leaves']> =>
           for (const [key, one] of due) if (one.id === id && (roll < 0.2 || aspect(one.op) === 'place')) due.delete(key);
           want.set(id, face(w.gmail.box.get(id)!));
         }
-        const at = dice() < 0.5 ? w.gmail.address : 'inbox';
+        const at = dice() < 0.5 && !(ahead && w.engine.errand !== null) ? w.gmail.address : 'inbox';
         const notes = noted(w);
         byLooks();
         for (const n of notes) if (n.op.type !== 'archive' && !n.unread) blind.add(n.id);
@@ -185,7 +190,7 @@ export const reloads = (quirks: Quirks): NonNullable<Profile['leaves']> =>
         if (email(at)) for (const id of want.keys()) if (at.endsWith(gmailLongId(id))) read.add(id);
         // (The email that is up is read by that, whatever was to become of it.)
         for (const id of read) due.delete(`${id} read`);
-        w = anew(w, quirks, Math.floor(dice() * 1e6), at, noteFor(w, dice, say));
+        w = anew(w, quirks, Math.floor(dice() * 1e6), at, noteFor(w, dice, say), ahead);
         tabs.push(w);
         counted = 0;
         reloaded.tabs++;

@@ -33,11 +33,12 @@
  *   further than it takes. On the way to the next email the cursor is shown
  *   gliding to its new row (lib/engine/cursorGlide.ts).
  * - Rows that come in while the inbox is read never move what the user looks
- *   at (still.ts). Neither does the row of the email they have just closed,
- *   where that comes only then: a tab loaded anew on an email of a further page.
- *   (Our list jumped by 5827 px to it, 3s after Escape, live 2026-12-26.) The
- *   cursor is on it from then on, further down, and our list goes there with
- *   the next key that moves the cursor. Only in the first moment it goes at once.
+ *   at (still.ts). The row of the email they have just closed is brought into
+ *   sight as it comes, seconds later where the tab was loaded anew on an email of
+ *   a further page: the cursor is on it, and it was 6700 px below, out of sight
+ *   for good (live round 24, C3). Not where they have scrolled our list since:
+ *   what they look at stays, and our list goes there with the next key that
+ *   moves the cursor.
  * - The mail that was last in a list scrolled to its end is back: the list
  *   stands at its end again, as before that mail left it. (Said by us: once
  *   its last row had left it the browser went back there by itself one time,
@@ -49,7 +50,7 @@
  */
 import type { Core } from '../core/core';
 import { allOf, HOME, INBOX, labelOf, type Op, type ThreadId, type ViewKey } from '../core/types';
-import { changeAt, copyRow, drawNear, isNarrow, isSized, isSplit, partOf, patchRow, reveal, showButtons, sizeRows, standing, type Frame } from '../engine/copy';
+import { changeAt, copyRow, drawNear, holdPlace, isNarrow, isSized, isSplit, partOf, patchRow, reveal, showButtons, sizeRows, standing, type Frame } from '../engine/copy';
 import { CardLayer } from '../engine/cards';
 import { stageOf } from '../engine/column';
 import { CursorGlide } from '../engine/cursorGlide';
@@ -58,7 +59,8 @@ import { snoozeAt } from '../engine/dom';
 import { FOLD } from '../engine/glide';
 import { ListScroll } from '../engine/listScroll';
 import { hideChip, keepChips } from '../engine/look';
-import { longIs, sameCards, spotsOf, type Cards } from '../engine/places';
+import { longIs, rowTops, sameCards, spotsOf, type Cards } from '../engine/places';
+import { watchHigh } from '../engine/rowHigh';
 import { maySlide, Slides, type Moving } from '../engine/slides';
 import { inSight, reckon, Turns, type Going } from './clear';
 import { leftOrBack, Motion, shown } from './motion';
@@ -74,6 +76,8 @@ export interface RowSource {
   rev(id: ThreadId): number;
   /** What Gmail says over a search that found nothing. Null: it has not said it yet. */
   nothing(): string | null;
+  /** What Gmail says over an inbox with no mail in it. Null: it has not in this tab. */
+  empty(): string | null;
 }
 
 /** The attribute that names the conversation of a row of ours. */
@@ -81,9 +85,6 @@ export const ROW = 'data-tidings-row';
 
 /** The mouse went so far with its button down, px: that is a drag. */
 const DRAG = 5;
-
-/** Our list is seen for so long without the row the cursor is on, ms: from then on it does not go there by itself as that row comes in. */
-export const MOMENT_MS = 300;
 
 interface Entry {
   el: HTMLElement;
@@ -99,7 +100,7 @@ export class List {
   private body: HTMLElement | null = null;
   private cursor: ThreadId | null = null;
   /** The cursor is on this one, of which no list has shown a row yet, and since when our list has been in sight without it. */
-  private rowless: { id: ThreadId; since: number } | null = null;
+  private rowless: { id: ThreadId; top: number; scrolled: boolean } | null = null;
   /** The row the mouse is on. */
   private under: ThreadId | null = null;
   /** The row whose box was clicked last. */
@@ -135,11 +136,12 @@ export class List {
   /** How our list stood before the email being read, and with which bundle. */
   private then: (Drawn & { key: ViewKey | null }) | null = null;
   private glide: CursorGlide | null = null;
+  private unwatch: (() => void) | null = null;
 
   constructor(
     private core: Core,
     private source: RowSource,
-    private clock: Pick<Env, 'now' | 'after' | 'frame'>,
+    private clock: Pick<Env, 'now' | 'after' | 'frame' | 'sizes'>,
   ) {
     this.turns = new Turns(core, clock);
     this.motion = new Motion(clock, () => {
@@ -168,6 +170,26 @@ export class List {
     drawNear(this.frame);
   }
 
+  /**
+   * Gmail draws rows at another height than ours were read at, `was` (rowHigh.ts). They are counted by the new one, and
+   * what the user looks at stays where it stood: the row of the cursor, or the first one in sight where that is not.
+   */
+  private otherHigh(was: number): void {
+    const { frame } = this;
+    if (!frame) return;
+    this.still();
+    this.scroll?.stop();
+    this.then = null;
+    const { scrollTop, clientHeight } = frame.scroller;
+    const tops = rowTops(this.cut, this.ids.length, was);
+    const seen = (i: number): boolean => i >= 0 && tops[i]! + was > scrollTop && tops[i]! < scrollTop + clientHeight;
+    const cursor = this.cursor === null ? -1 : this.ids.indexOf(this.cursor);
+    const at = seen(cursor) ? cursor : tops.findIndex((_, i) => seen(i));
+    sizeRows(frame);
+    if (at >= 0 && scrollTop > 0) holdPlace(frame, this.entries.get(this.ids[at]!)!.el, tops[at]! - scrollTop);
+    else drawNear(frame);
+  }
+
   /** The frame the rows go in. Rows that stood in another one move over at the next `render`. */
   into(frame: Frame): void {
     const body = frame.body;
@@ -183,6 +205,8 @@ export class List {
     this.cards = new CardLayer(frame);
     this.scroll = new ListScroll(frame, this.clock);
     this.glide = new CursorGlide(frame, this.clock);
+    this.unwatch?.();
+    this.unwatch = watchHigh(frame, this.clock, (was) => this.otherHigh(was));
     this.frame = frame;
     this.body = body;
     const rowAt = (e: Event): ThreadId | null => (e.target as Element | null)?.closest?.(`[${ROW}]`)?.getAttribute(ROW) ?? null;
@@ -429,6 +453,7 @@ export class List {
     // leave or come back make room as they do when they are seen doing so, also for whoever wants no motion.)
     // (While it scrolls after the cursor, where it is on its way to.)
     const place = there && !same && !few ? standing(frame) : null;
+    const top = this.rowless && frame.scroller.scrollTop;
     const by = place && heldBy({ ...place, scroll: this.scroll?.goal ?? place.scroll, ids: this.ids, cut: this.cut }, ids, cut, v.cursor);
     const keeps = !!few?.back.length && v.cursor !== null && v.cursor === this.cursor && this.sees(v.cursor, frame);
     const full = there && inPlace && this.lastBack(ids) ? (was ?? standing(frame)) : null;
@@ -521,7 +546,7 @@ export class List {
     } else if (from) this.still();
     const { cursor } = this;
     // The cursor's row is brought into sight when the cursor moved.
-    if (v.cursor !== this.cursor && this.cameLate(v.cursor, frame)) this.cursor = v.cursor;
+    if (v.cursor !== this.cursor && this.cameLate(v.cursor, frame, top)) this.cursor = v.cursor;
     if (v.cursor !== this.cursor) {
       const [from, row] = [this.cursor, v.cursor].map((id) => (id === null ? undefined : this.entries.get(id)?.el));
       // (Its row may still be to come: it is brought into sight then.)
@@ -546,23 +571,31 @@ export class List {
     this.say();
   }
 
-  /** The row the cursor is on has come in only now, after the user has had our list in sight without it. */
-  private cameLate(cursor: ThreadId | null, frame: Frame): boolean {
+  /** The row the cursor is on has come in only now, and the user has scrolled our list while it was not there. `top`: how far that was scrolled before this change. */
+  private cameLate(cursor: ThreadId | null, frame: Frame, top: number | null): boolean {
     const was = this.rowless?.id === cursor ? this.rowless : null;
+    const scrolled = !!was && (was.scrolled || was.top !== top);
     if (cursor !== null && !this.entries.has(cursor) && this.core.mail.isAdrift(cursor)) {
-      this.rowless = was ?? (standing(frame) && { id: cursor, since: this.clock.now() });
+      this.rowless = was || standing(frame) ? { id: cursor, top: frame.scroller.scrollTop, scrolled } : null;
       return false;
     }
     this.rowless = null;
-    return !!was && this.clock.now() - was.since > MOMENT_MS;
+    return scrolled;
   }
 
-  /** A bundle with no mail says so, once its last row has left. (Home has its cards, and an empty inbox Gmail's own page.) */
+  /**
+   * A bundle with no mail says so, once its last row has left. (Home has its cards.) An empty inbox is Gmail's own
+   * page, whichever bundle is on screen (stage.ts). While Gmail is on its way back to that ours stands, and says what
+   * is about to stand there.
+   */
   private say(): void {
     const { key, body, core } = this;
     this.known ||= !core.resorting;
-    const none = this.known && key !== null && key !== HOME && key !== INBOX && !this.ids.length && !this.leaving.size;
-    if (body) this.noRows.show(body, none ? (this.source.nothing() ?? SAYS) : null);
+    const none = this.known && key !== null && key !== HOME && !this.ids.length && !this.leaving.size;
+    if (!body) return;
+    if (!none) return this.noRows.show(body, null);
+    const empty = allOf(key) === null && !core.rows(INBOX).length ? this.source.empty() : null;
+    this.noRows.show(body, empty ?? (key === INBOX ? null : (this.source.nothing() ?? SAYS)));
   }
 
   /** The last of these rows was in our list before, left it, and is back. */
@@ -606,6 +639,8 @@ export class List {
     this.noRows.stop();
     this.unhook?.();
     this.unhook = null;
+    this.unwatch?.();
+    this.unwatch = null;
     this.still();
     this.turns.shows();
     this.cards?.stop();

@@ -12,6 +12,7 @@
  *   Beside it stand our header and Home's cards in grey, or, in a tab opened
  *   on an email, Gmail's card with nothing in it (in the split layout our
  *   list's card and an empty pane, and the panel as an email has it there), or,
+ *   in a tab loaded anew on a bundle, that one's header and no card of Home, or,
  *   on another view of Gmail's own, that view as Gmail draws it. All of it goes by how it stood
  *   last (firstLook.ts). Where nothing was noted yet there is none of it.
  *   The script that starts everything goes on with the same elements, also
@@ -36,6 +37,7 @@
  * the tab and carries nothing it does not need.
  */
 import { installStage, layFirst, mount, setStage, stageOf, unclaimed, unmount } from '../engine/column';
+import { allOf, bundleOf, HOME } from '../core/types';
 import { isHome, pageOf } from '../engine/dom';
 import type { Env } from '../engine/env';
 import { isOtherApp } from '../engine/otherApp';
@@ -78,7 +80,10 @@ function standAsLast(door: Door, look: FirstLook, notes: Notes): boolean {
   const page = isBareInbox(address) || pageOf(address) !== null;
   /** The tab is opened on an email that our list will stand beside. */
   const mail = !page && isHome(address, false) ? look.mail : null;
-  const on = isBareInbox(address) ? 'home' : page || mail ? 'inbox' : null;
+  const last = notes.view.read();
+  /** What our list was of when this very tab was loaded anew. Null: Home, or a new tab. */
+  const list = last && last.key !== HOME && (isBareInbox(address) || mail) ? last : null;
+  const on = isBareInbox(address) && !list ? 'home' : page || mail || list ? 'inbox' : null;
   const first = mail ? 'list-split' : on ? (look.shares ? 'list-split' : 'list') : isHome(address, false) ? 'email' : 'native';
   // (The user gave Gmail a dark theme since that was noted, and it shows already.)
   const night = darkAlready(doc);
@@ -92,6 +97,7 @@ function standAsLast(door: Door, look: FirstLook, notes: Notes): boolean {
   layFirst(doc, laid, first, dark);
   drawEarly(places, {
     on,
+    bundle: list && { is: { ...list.bundle, key: bundleOf(list.key) }, all: !mail && allOf(list.key) !== null },
     rail: laid.width === null,
     dark,
     home: { total: sum('total'), unread: sum('unread') },

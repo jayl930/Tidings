@@ -203,6 +203,8 @@ describe('Gmail sent behind our list', () => {
     let seen = 0;
     for (const seed of SEEDS) {
       const s = scene(seed, { lateAll: 1 });
+      // (As in a tab in which the mail had a row before. Else it comes with the next Refresh: rowsDue.ts.)
+      s.gmail.newRows = true;
       const trip = s.up(t(3));
       s.press(8);
       s.until(() => trip.left);

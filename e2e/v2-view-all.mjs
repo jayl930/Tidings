@@ -14,7 +14,7 @@
 // - The option that turns the key off.
 // node e2e/v2-view-all.mjs <extension dir> <the old stand-in page> <out dir>
 import { COLORS, insight } from './lib/insight.mjs';
-import { ACCOUNT, begun, check, clickBundle, ELSEWHERE, fakeGmail, GMAIL, header, idOf, launch, mail, panel, report, sight, stageIs, switchTab, until } from './lib/v2.mjs';
+import { ACCOUNT, begun, check, clickBundle, ELSEWHERE, fakeGmail, GMAIL, header, idOf, launch, mail, panel, report, resting, sight, stageIs, switchTab, until } from './lib/v2.mjs';
 
 const ext = process.argv[2];
 const b = await launch(ext);
@@ -59,15 +59,22 @@ const icons = (host = '#tidings-list > .tidings-head') => page.evaluate((h) => [
 /** What the panel says of the bundle that is lit. */
 const lit = async () => (await panel(page)).rows.filter((r) => r.on).map((r) => `${r.name} ${r.count}`).join();
 const all = (name = 'View all') => page.locator(`#tidings-list > .tidings-head button[aria-label="${name}"]`);
-/** The searches Gmail was sent to so far, from the moment `asking` was called. */
+/**
+ * The searches Gmail was sent to so far to read them, from the moment `asking` was called. (Not the times it was sent there to stand behind our list: that address is noted in the tab, lib/app/errand.ts.)
+ * A change counts where the tab still has the address it brought. (Sent home and on to a search in one go, the tab hears of both when it has the last one. And a step of ours that the tab
+ * comes back over has the search on it that Gmail stood at, and is at the inbox again before Gmail hears of it.)
+ */
 const asking = () =>
   page.evaluate(() => {
     window.__asked = [];
-    window.addEventListener('hashchange', () => location.hash.startsWith('#search/') && window.__asked.push(decodeURIComponent(location.hash.slice(8)).replace(/\+/g, ' ')));
+    window.addEventListener('hashchange', (e) => {
+      const { hash } = location;
+      if (hash === new URL(e.newURL).hash && hash.startsWith('#search/') && hash.slice(1) !== sessionStorage.getItem('tidings-errand')) window.__asked.push(decodeURIComponent(hash.slice(8)).replace(/\+/g, ' '));
+    });
   });
 const asked = () => page.evaluate(() => window.__asked);
-/** Gmail is on its inbox again behind our list. */
-const home = () => until(page, () => window.gmail.onShow === 'home' && location.hash === '#inbox', null, 30_000);
+/** Gmail is where it is to be again behind our list. */
+const home = () => resting(page, 30_000);
 
 await b.keep(SETTINGS, { pinned: ['Work'] });
 
@@ -126,7 +133,9 @@ for (const [i, when] of ['at rest', 'with the mouse on it', 'lit, with the mouse
 
 // ---- v ----
 await open({ css: COLORS });
-const steps = await page.evaluate(() => history.length);
+/** The step of its history the tab is on, and how many there are. */
+const steps = () => page.evaluate(() => [navigation.currentEntry.index, history.length]);
+const [on, long] = await steps();
 await asking();
 check('the bundle', [await list(), await icons(), await lit()], [{ rows: 2, from: 131, to: 130, cursor: 131, count: '1–2 of 2', scroll: 0 }, 'Archive all, Trash all, View all', 'Work 2']);
 const eyes = await insight(page);
@@ -193,7 +202,8 @@ await press('e');
 await until(page, () => window.gmail.did.length > 0, null, 30_000);
 await wait(700);
 check('e with the keys in the panel archives what the bundle has in the inbox, and nothing else', await page.evaluate(() => window.gmail.did.map((d) => [d.op.type, d.ids])), [['archive', [idOf(131), idOf(130)]]]);
-check('the history of the tab is as long as it was', await page.evaluate(() => history.length), steps);
+// ("View all" is no step. An email is one while it is up: closed, it is left for Forward alone, lib/app/steps.ts.)
+check('the tab is on the step of its history it was on, with that of the email ahead of it and no other', await steps(), [on, long + 1]);
 await eyes.stop();
 
 // ---- names ----

@@ -172,7 +172,8 @@ The version is set by the build (see `wxt.config.ts`); don't edit it by hand.
   the user set, read and kept where the structure in use keeps it, `item.ts`:
   so that nothing else there is lost; `width.ts`: the panel's edge while it is
   dragged; `labelLog.ts` and `inboxNote.ts`: the label log and the last look at
-  the inbox, for the options page; `sorting.ts`: the way to Gmail's filters for
+  the inbox, for the options page; `elsewhere.ts`: mail changed on the phone or in
+  another tab, which the numbers in Gmail's menu tell of; `sorting.ts`: the way to Gmail's filters for
   `lib/sort/`, which both structures share) and the switch
   between the old structure and the new one (`flag.ts`). The switch is off
   unless switched on, and a tab runs one structure or the other, never both.
@@ -272,7 +273,7 @@ the built extension in headless Chrome against it (needs `playwright`). It
 proves mounting, layout, grouping and the arrow-key flow, not Gmail itself.
 `node e2e/run-all.mjs` runs every script; `--jobs=2` runs 2 at a time and
 `--shard=2/10` one of 10 parts of about equal time (CI runs all 10 at
-once, balanced by `e2e/timings.json`). For real Gmail, set
+once, balanced by `e2e/timings.json` and by what else each part runs). For real Gmail, set
 `localStorage['gb-debug'] = '1'` in the Gmail tab and reload: a debug trace
 goes to the console and a "Bundles probe" pill (checks, reload) appears.
 

@@ -100,7 +100,12 @@ describe('an email the user may only be passing by', () => {
     expect([w.core.view.open, w.core.passing]).toEqual(['t4', false]);
     w.sched.drain();
     expect(asked(w)).toEqual(['t1', 't4']);
+    // (Gmail is told once the user is quiet: it would have gone back to its list for that before the next email.)
+    expect(c.state).toBe('queued');
+    w.runner.quiet(true);
+    w.sched.drain();
     expect(w.gmail.query(INBOX).map((f) => f.id)).toEqual(['t1', 't2', 't4', 't5', 't6']);
+    expect(w.runner.showing()).toBe('t4');
   });
 
   it('is one like any other once the user has gone on from it: archived, brought back and next in turn, it opens', () => {
@@ -203,31 +208,40 @@ describe('gone on from an email that is still on its way', () => {
     expect([...on, w.runner.showing()]).toEqual(['t1']);
   });
 
-  it('not while a change waits that goes before any email: its row is there, or it is about the one that is wanted', () => {
-    for (const id of ['t5', 't3']) {
-      const w = reading();
-      const on = sentOn(w);
-      w.core.open('t2');
-      w.core.actOn([id], { type: 'star', on: true });
-      w.core.open('t3');
-      expect([id, ...on]).toEqual([id]);
-      w.sched.drain();
-      expect([id, w.runner.showing(), w.gmail.box.get(id)!.starred]).toEqual([id, 't3', true]);
-    }
-  });
-
-  it('not while a change waits, which may be told at the one on its way', () => {
+  it('not while a change waits that is about the one that is wanted: that goes before it', () => {
     const w = reading();
     const on = sentOn(w);
     w.core.open('t2');
-    w.core.act({ type: 'star', on: true });
+    w.core.actOn(['t3'], { type: 'star', on: true });
     w.core.open('t3');
     expect([...on]).toEqual([]);
     w.sched.drain();
-    expect([w.runner.showing(), w.gmail.box.get('t2')!.starred]).toEqual(['t3', true]);
+    expect([w.runner.showing(), w.gmail.box.get('t3')!.starred]).toEqual(['t3', true]);
   });
 
-  it('nor where the one on its way has no row in Gmail’s list: that change can be told nowhere but there', () => {
+  /** What Gmail was asked for from here on, in order. */
+  const wants = (w: World, from: number): string[] => w.calls.slice(from).map((c) => (c.type === 'act' ? `${c.op.type} ${c.ids}` : c.type === 'open' ? `open ${c.id}` : c.type));
+
+  it('also where a change waits for the one on its way, or for a row that is there: what the user waits to see goes first, and Gmail is told in the next quiet moment', () => {
+    for (const id of ['t2', 't5']) {
+      const w = reading();
+      const on = sentOn(w);
+      w.core.open('t2');
+      const from = w.calls.length;
+      const c = w.core.actOn([id], { type: 'archive' })!;
+      w.core.open('t3');
+      expect([id, ...on]).toEqual([id, 't3']);
+      w.sched.drain();
+      // (This Gmail had come to t2 all the same: with that up it is one press.)
+      const first = id === 't2' ? ['done', 'archive t2', 'open t3'] : ['queued', 'open t3'];
+      expect([id, w.runner.showing(), c.state, ...wants(w, from)]).toEqual([id, 't3', ...first]);
+      w.runner.quiet(true);
+      w.sched.drain();
+      expect([id, w.runner.showing(), c.state, w.gmail.box.get(id)!.inbox, ...wants(w, from + 1)]).toEqual([id, 't3', 'done', false, ...(id === 't2' ? ['open t3'] : ['archive t5', 'open t3'])]);
+    }
+  });
+
+  it('also where the one on its way has no row in Gmail’s list: it is told by its id then', () => {
     const w = reading();
     const on = sentOn(w);
     const { port } = w.runner as unknown as { port: Port };
@@ -236,9 +250,35 @@ describe('gone on from an email that is still on its way', () => {
     w.core.open('t2');
     w.core.act({ type: 'star', on: true });
     w.core.open('t3');
-    expect([...on]).toEqual([]);
+    expect([...on]).toEqual(['t3']);
     w.sched.drain();
     expect(w.runner.showing()).toBe('t3');
+    w.runner.quiet(true);
+    w.sched.drain();
+    expect([w.runner.showing(), w.gmail.box.get('t2')!.starred]).toEqual(['t3', true]);
+  });
+
+  it('not where it was deleted: that is written down for no other tab, so Gmail is told on the way', () => {
+    for (const id of ['t2', 't5']) {
+      const w = reading();
+      const on = sentOn(w);
+      w.core.open('t2');
+      w.core.actOn([id], { type: 'trash' });
+      w.core.open('t3');
+      expect([id, ...on]).toEqual([id]);
+      w.sched.drain();
+      expect([id, w.runner.showing(), w.gmail.box.get(id)!.trash]).toEqual([id, 't3', true]);
+    }
+    // (With no row it can be told nowhere but there.)
+    const w = reading();
+    const on = sentOn(w);
+    const { port } = w.runner as unknown as { port: Port };
+    const kept = port.kept.bind(port);
+    port.kept = (ids) => kept(ids).filter((id) => id !== 't2');
+    w.core.open('t2');
+    w.core.actOn(['t2'], { type: 'trash' });
+    w.core.open('t3');
+    expect([...on]).toEqual([]);
   });
 });
 

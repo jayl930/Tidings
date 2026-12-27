@@ -158,8 +158,10 @@ describe('a look at one conversation by its id', () => {
     const gone = scene();
     gone.gmail.vanish(t(2));
     const { tab } = gone.gmail;
-    const [go, asked] = [tab.go.bind(tab), [] as string[]];
+    const [go, back, asked] = [tab.go.bind(tab), tab.takeBack.bind(tab), [] as string[]];
     tab.go = (hash, push, ours, door) => (asked.push(hash), go(hash, push, ours, door));
+    // (Over a step Gmail had added for that it is asked for by going back over it.)
+    tab.takeBack = (hash, step) => back(hash, step) && !!asked.push(hash);
     gone.look(2);
     // Gmail goes to all mail at once: that is all it says.
     expect(gone.hears('answer of nothing')).toBeLessThan(300);
@@ -435,6 +437,8 @@ describe('a change to one conversation by its id', () => {
   it('Move to Inbox brings back what was archived: told what Gmail shows of it first, then the change, then its answer with Undo', () => {
     for (const seed of SEEDS) {
       const s = scene({ seed });
+      // (As in a tab in which the mail had a row before. Else it comes with the next Refresh: rowsDue.ts.)
+      s.gmail.newRows = true;
       s.act(7, BACK, 2);
       const took = s.hears('acked 7 with Undo');
       expect(took, `seed ${seed}`).toBeLessThan(1300);
@@ -665,6 +669,8 @@ describe('a change to one conversation by its id', () => {
   it('another email is asked for before Gmail has gone on from there by itself: it gets there by its inbox, for its own step and ours would cross', () => {
     for (const seed of SEEDS) for (const op of [ARCHIVE, UNREAD]) {
       const s = scene({ page: 3, seed, quirks: { bySelf: 1 } });
+      // (As long as real Gmail takes. One that takes longer than AGAIN_MS is asked for once more: saidAgain.ts, and its scenes.)
+      s.gmail.newAfter = [471, 1047];
       s.act(9, op, 4);
       s.hears('told 9');
       s.engine.open(t(7));
@@ -724,6 +730,7 @@ describe('a change to one conversation by its id', () => {
   it('a row that is on its way back into the list is waited for: the next change is made in it', () => {
     for (const seed of SEEDS) {
       const s = scene({ seed });
+      s.gmail.newRows = true;
       s.act(7, BACK, 2);
       s.hears('told 7');
       s.act(8, ARCHIVE, 2);
@@ -739,6 +746,7 @@ describe('a change to one conversation by its id', () => {
     // (It is on the second page of two, and then on the only one: there its row comes, and it is done in that.)
     for (const page of [3, undefined]) {
       const s = scene({ page });
+      s.gmail.newRows = true;
       s.act(1, BACK, 2);
       s.hears('acked 1 with Undo');
       while (!s.isHome()) s.pass(1);

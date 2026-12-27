@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { mail } from '../sim/world';
 import { DEFAULT_GROUPING, inView } from './bundles';
-import { Commands, MAX_TRIES, MEND_TRIES } from './commands';
+import { Commands, MAX_READS, MAX_TRIES, MEND_TRIES } from './commands';
 import { Mail } from './mail';
 import { byId, INBOX, type Command, type Facts, type Op, type ThreadId } from './types';
 
@@ -208,6 +208,26 @@ describe('when Gmail does not do it', () => {
     expect(c.state).toBe('checking');
     cs.evidence(m.observe(INBOX, m.tick(), [rows[2]!], true));
     expect(c.state).toBe('done');
+  });
+
+  it('told and not answered, it can be settled while an email is up: by a look where that tells, else by telling Gmail once more, but for the last time', () => {
+    const { cs } = setup();
+    const [archive, star] = [cs.add(ARCHIVE, ['t1'])!, cs.add({ type: 'star', on: true }, ['t2'])!];
+    for (const c of [tell(cs), tell(cs)]) expect(cs.unanswered().some((x) => x.c === c)).toBe(false), cs.check(c);
+    expect(cs.unanswered()).toEqual([
+      { c: archive, ids: ['t1'], look: true },
+      { c: star, ids: ['t2'], look: false },
+    ]);
+    cs.retry(star);
+    expect(cs.unanswered().map((x) => x.c)).toEqual([archive]);
+    // (Told as often as it is, it would be given up with nobody having looked.)
+    expect(tell(cs)).toBe(star);
+    cs.check(star);
+    expect([star.tries, cs.unanswered().map((x) => x.c)]).toEqual([MAX_TRIES, [archive]]);
+    // What the user did with Gmail itself is not told again either.
+    const theirs = cs.enter({ type: 'star', on: true }, ['t3'], { hand: -1 });
+    cs.check(theirs);
+    expect(cs.unanswered().map((x) => x.c)).toEqual([archive]);
   });
 
   it('one conversation done and one not: only the one that is not is told again', () => {
@@ -607,6 +627,56 @@ describe('when no look can tell what Gmail did', () => {
   });
 });
 
+describe('a star Gmail was told of and said nothing about, and could not be told of once more', () => {
+  const STAR: Op = { type: 'star', on: true };
+  /** Gmail has that star: told again there was nothing left to press. */
+  function refusedAgain() {
+    const { m, cs, rows } = setup();
+    const c = cs.add(STAR, ['t1'])!;
+    tell(cs);
+    cs.check(c);
+    cs.distrust([], true);
+    const [, ids] = cs.next(always)!;
+    cs.start(c, ids);
+    cs.refused(c);
+    expect(c).toMatchObject({ state: 'checking', told: false, tries: MAX_TRIES });
+    return { m, cs, c, rows };
+  }
+
+  it('is not given up for a look at other mail, nor for a read that does not show its mail: once a row shows the star it is done', () => {
+    const { m, cs, c, rows } = refusedAgain();
+    cs.evidence(m.observe(byId(['t2']), m.tick(), [rows[1]!], false));
+    expect(cs.recheck(['t2'])).toBe(true);
+    cs.evidence(m.observe(INBOX, m.tick(), [], false));
+    expect(cs.recheck([], true)).toBe(true);
+    expect([c.state, m.shown('t1')!.starred]).toEqual(['checking', true]);
+    cs.evidence(m.observe(INBOX, m.tick(), [{ ...rows[0]!, starred: true }], false));
+    expect(cs.recheck([], true)).toBe(false);
+    expect([c.state, cs.failures]).toEqual(['done', []]);
+  });
+
+  it('is given up at once where a row shows its mail without it', () => {
+    const { m, cs, c, rows } = refusedAgain();
+    cs.evidence(m.observe(INBOX, m.tick(), [rows[0]!], false));
+    expect(cs.recheck([], true)).toBe(false);
+    expect([c.state, cs.failures]).toEqual(['failed', [c]]);
+  });
+
+  it('comes to an end where no read ever shows its mail', () => {
+    const { cs, c } = refusedAgain();
+    for (let i = 1; i < MAX_READS; i++) expect(cs.recheck([], true), `read ${i}`).toBe(true);
+    expect(cs.recheck([], true)).toBe(false);
+    expect([c.state, cs.failures]).toEqual(['failed', [c]]);
+  });
+
+  it('and where all of the inbox was read without it', () => {
+    const { m, cs, c, rows } = refusedAgain();
+    cs.evidence(m.observe(INBOX, m.tick(), rows.slice(1), true));
+    expect(cs.recheck([], true)).toBe(false);
+    expect([c.state, cs.failures]).toEqual(['failed', [c]]);
+  });
+});
+
 describe('a command that goes in parts', () => {
   /** Gmail is told about one conversation at a time. */
   const one = (_c: Command, ids: ThreadId[]) => ids.slice(0, 1);
@@ -909,5 +979,41 @@ describe('a change Gmail went off before it could be told', () => {
     cs.start(c, ['t1']);
     cs.undo();
     expect([cs.refused(c, true), c.state, cs.open()]).toEqual([true, 'cancelled', []]);
+  });
+});
+
+describe('mail brought back and made unread again in one step, and an Undo of Gmail\'s that may have been for either', () => {
+  /** Neither is shown to have been made, and Gmail is told nothing by itself. `stands`: a look since shows the mail back in the inbox, and read. */
+  function either(stands: boolean): { back: Command; unread: Command; cs: Commands } {
+    const { m, cs, rows } = setup();
+    m.observe(INBOX, m.tick(), rows.slice(1), true);
+    const back = cs.add({ type: 'inbox', from: 'archive' }, ['t1'])!;
+    cs.start(back, ['t1']);
+    cs.peeked('t1');
+    cs.mend();
+    const unread = cs.open().find((c) => c.mends)!;
+    cs.start(unread, ['t1']);
+    cs.told(back);
+    cs.told(unread);
+    cs.mayBeUndone([back.id, unread.id]);
+    if (stands) cs.evidence(m.observe(INBOX, m.tick(), rows.map((f) => (f.id === 't1' ? { ...f, unread: false } : f)), true));
+    for (const c of [back, unread]) if (c.state === 'sent') cs.check(c), cs.retry(c);
+    return { back, unread, cs };
+  }
+
+  it('is made unread again once more where nobody can say for which: they never asked for that, and nobody has read the mail', () => {
+    const { back, unread, cs } = either(false);
+    // (Theirs is not made once more, and they are told.)
+    expect([back.state, cs.failures]).toEqual(['failed', [back]]);
+    expect([unread.state, cs.next(always)?.[0]]).toEqual(['queued', unread]);
+    // It is a change like any other of its kind from then on.
+    tell(cs);
+    cs.check(unread);
+    expect(cs.unanswered().map((x) => x.c)).toEqual([unread]);
+  });
+
+  it('stays read where it was for that, as the other one stands: that is their own word', () => {
+    const { back, unread, cs } = either(true);
+    expect([back.state, unread.state, unread.takenBack, cs.failures, cs.open()]).toEqual(['done', 'failed', true, [], []]);
   });
 });

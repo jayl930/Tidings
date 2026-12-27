@@ -145,6 +145,8 @@ export interface Told {
   said: boolean;
   /** An Undo came that may have been for this one or for another: none is waited for any more. */
   passed?: true;
+  /** And that was one notice for this one and the one that was told in the same step. */
+  half?: true;
   /** Since when Gmail's notice says that it took this one, an Undo that was pressed. */
   taken?: number;
   /** None of our changes stands for it (Deed). */
@@ -274,7 +276,7 @@ export class Answers {
       // Its time is up: nothing showed that Gmail made the change.
       this.told = this.told.filter((x) => x !== t);
       if (!undone && !shows.quiet && !t.passed) this.lapse(cmd, HEARD_MS);
-      if (!t.said) this.loop.say({ type: 'silent', cmd });
+      if (!t.said) this.loop.say({ type: 'silent', cmd, ...(t.half ? { half: true } : {}) });
       this.loop.settle();
     });
     t.stop = () => {
@@ -464,6 +466,7 @@ export class Answers {
     const [first, ...more] = this.waiting();
     if (first && (more.length || this.untold())) {
       first.passed = true;
+      if (first.with && more.includes(first.with)) first.half = first.with.half = true;
       this.either = { link, cmds: [first, ...more].map((t) => t.cmd), untold: this.untold(), pressed: false };
       if (this.either.untold) this.open = this.either;
       return this.lapse(first.cmd);

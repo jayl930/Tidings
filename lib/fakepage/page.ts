@@ -136,8 +136,15 @@
  * - Taken back with Undo while an email was up, a conversation once was
  *   missing from the kept list for more than 9s after the reader closed
  *   (`keptOut`).
- * - With an email up, its own Undo has Gmail build that email anew, and an email
- *   that comes up once more is built twice (rebuilt.ts, live round 23).
+ * - With an email up, its own Undo has Gmail build that email anew, and be back
+ *   at it where it was sent on meanwhile; and an email that comes up once more
+ *   is built twice (rebuilt.ts, live rounds 23 and 25).
+ * - Brought back by its id, a conversation that has had no row in this tab does
+ *   not get one in the kept list: it is there after the next Refresh. So it is
+ *   after a reload, for mail the tab before had brought back (live round 24,
+ *   three of three: neither at once nor 143s later. In two of them the row
+ *   stood in that list in the end, out of sight. `newRows` has it come at once).
+ *   It is counted all the same, over the list (not looked at live).
  * And of stars (2026-12-23, 2026-12-24):
  * - One click on the star of a row puts the yellow one on. The star itself
  *   changes 24 to 90ms later (2026-12-26), what it is called only after some
@@ -228,11 +235,14 @@ import { onlyInbox } from '../core/home';
 import { applyOp, CATEGORIES, inverse, isNoop } from '../core/ops';
 import type { PortEvent } from '../core/port';
 import { BY_ID, INBOX, SEARCH, type Facts, type ListKey, type Op, type ThreadId } from '../core/types';
+import { carried } from '../engine/browser';
 import type { Env } from '../engine/env';
 import type { Truth } from '../sim/truth';
 import { GmailsOwn } from './hands';
 import { LabelMenu, type MenuHabits, type MenuPage } from './labelMenu';
+import { MessageWindow } from './message';
 import { MoveMenu } from './moveMenu';
+import { MenuNumbers } from './numbers';
 import { addTabs, categoryAt, cutBy, gather, spread, type Parts } from './parts';
 import { OwnLists } from './ownLists';
 import { LoadsAhead } from './ahead';
@@ -308,6 +318,12 @@ export interface Quirks extends MenuHabits {
   comesLate: number;
   /** Gmail goes to a list of its own that nobody asked for, up to 3s after it was told to change an email under '#all', or had one up there. */
   wanders: number;
+  /**
+   * Gmail lets the address of an email of the inbox go by that comes within SWALLOWS_MS of that of another under '#all':
+   * nothing comes of it (live round 24, 4 of 49 quick openings; that it is so was read from the times). Not among the
+   * habits of random use, whose seeds would all go another way for it.
+   */
+  swallows: number;
   /** When Gmail draws its list anew after a change to labels, the ticks in it are gone. */
   losesTicks: number;
   /** The chips in the head of a conversation opened behind the inbox say where it was, and which labels it had, before the last change to that. */
@@ -328,11 +344,14 @@ export interface Quirks extends MenuHabits {
   oldFound: number;
 }
 
+/** So soon after it was sent to an email under '#all' Gmail may let the next address go by (`swallows`). */
+const SWALLOWS_MS = 400;
+
 /** The inline style Gmail's notice has while it is not on show (live 2026-12-24). */
 const UNSEEN = 'position: relative; top: -10000px;';
 
-export const NO_QUIRKS: Quirks = { refused: 0, staysUnread: 0, oldCount: 0, redraw: 0, lingers: 0, stalls: 0, deaf: 0, bySelf: 1, dropped: 0, noNotice: 0, unticked: 0, allGrey: 0, slowBar: 0, staysPut: 0, keptOut: 0, lateAll: 0, comesLate: 0, wanders: 0, losesTicks: 0, oldChips: 0, oddSearch: 0, many: 0, foundStays: 0, noteGoes: 0, deafFound: 0, missed: 0, oldFound: 0, lateMenu: 0, oldMenu: 0, menuBack: 0, stuckMenu: 0 };
-export const ALL_QUIRKS: Quirks = { refused: 0.05, staysUnread: 0.1, oldCount: 0.4, redraw: 0.3, lingers: 0.3, stalls: 0.02, deaf: 0.02, bySelf: 1, dropped: 0.04, noNotice: 0.15, unticked: 0.05, allGrey: 0.3, slowBar: 0.2, staysPut: 0.3, keptOut: 0.15, lateAll: 0.2, comesLate: 0.3, wanders: 0.15, losesTicks: 0.3, oldChips: 0.1, oddSearch: 0.1, many: 0.5, foundStays: 0.5, noteGoes: 0.3, deafFound: 0.03, missed: 0.03, oldFound: 0.3, lateMenu: 0.1, oldMenu: 0.3, menuBack: 0.1, stuckMenu: 0.1 };
+export const NO_QUIRKS: Quirks = { refused: 0, staysUnread: 0, oldCount: 0, redraw: 0, lingers: 0, stalls: 0, deaf: 0, bySelf: 1, dropped: 0, noNotice: 0, unticked: 0, allGrey: 0, slowBar: 0, staysPut: 0, keptOut: 0, lateAll: 0, comesLate: 0, wanders: 0, swallows: 0, losesTicks: 0, oldChips: 0, oddSearch: 0, many: 0, foundStays: 0, noteGoes: 0, deafFound: 0, missed: 0, oldFound: 0, lateMenu: 0, oldMenu: 0, menuBack: 0, stuckMenu: 0 };
+export const ALL_QUIRKS: Quirks = { refused: 0.05, staysUnread: 0.1, oldCount: 0.4, redraw: 0.3, lingers: 0.3, stalls: 0.02, deaf: 0.02, bySelf: 1, dropped: 0.04, noNotice: 0.15, unticked: 0.05, allGrey: 0.3, slowBar: 0.2, staysPut: 0.3, keptOut: 0.15, lateAll: 0.2, comesLate: 0.3, wanders: 0.15, swallows: 0, losesTicks: 0.3, oldChips: 0.1, oddSearch: 0.1, many: 0.5, foundStays: 0.5, noteGoes: 0.3, deafFound: 0.03, missed: 0.03, oldFound: 0.3, lateMenu: 0.1, oldMenu: 0.3, menuBack: 0.1, stuckMenu: 0.1 };
 
 /** So soon after a press that makes Gmail leave an email for its list of all mail, being told to go somewhere else may be lost on it. */
 export const HOLD_MS = 50;
@@ -421,7 +440,7 @@ const MORE = group([['', 'nf', 'More']]);
 /** Stands beside Archive over the list of a search, in the same group (live 2026-12-25). Its number is that of the reader's. */
 const INBOX_BUTTON = '<div class="T-I J-J5-Ji fake-inbox mA T-I-ax7" act="8" role="button" tabindex="0" title="Move to Inbox"><div class="asa"><div class="T-I-J3 J-J5-Ji"></div></div></div>';
 /** The words ask for the mail of the inbox with a label, or with one of some. */
-const forLabel = (words: string): boolean => /^in:inbox \(?label:/.test(words);
+const forLabel = (words: string): boolean => /^\(?in:inbox \(?label:/.test(words);
 /** For anything with a label. */
 const ofLabel = (words: string): boolean => /\blabel:/.test(words);
 
@@ -488,6 +507,8 @@ export class FakePage implements Truth {
   share = { list: 39.4107, pane: 60.5893 };
   /** The tab's title goes with the view on show, as on the real thing. Off: it stays the inbox's, and a scene writes what it wants there (`retitle`). */
   titles = false;
+  /** The numbers in its menu, from the moment a scene asks for them (`numbers.start()`). */
+  readonly numbers: MenuNumbers;
   /** The address the page is signed in with, as its account button says once Gmail has drawn. Null: the page never says. */
   account: string | null = null;
   /** Gmail's own keys are turned on in its settings. */
@@ -617,6 +638,10 @@ export class FakePage implements Truth {
   readonly search: SearchBox;
   /** The box of a reply under the email in the reader. */
   readonly replies: ReplyBoxes;
+  /** Gmail's window for a new message, at the corner. */
+  readonly message: MessageWindow;
+  /** The address as Gmail went by it last. */
+  private written = '';
   private rewrites = false;
   /** Gmail's address was a conversation's, by its id, or the list of all mail it goes to from there, until the last step. */
   private far = false;
@@ -624,7 +649,7 @@ export class FakePage implements Truth {
   /** Each navigation gets a number: one that was overtaken by the next does nothing more. */
   private nav = 0;
   /** A Refresh is on its way. */
-  private refreshing = false;
+  refreshing = false;
   /** How many loads have "Loading…" up. */
   private loads = 0;
   /** The count last written over a list. */
@@ -638,6 +663,10 @@ export class FakePage implements Truth {
   private selfChanged = new Set<ThreadId>();
   /** When each conversation was last changed from outside. */
   private outsideAt = new Map<ThreadId, number>();
+  /** The kept list gets a row at once for mail brought back that had none in this tab. */
+  newRows = false;
+  /** The conversations a row was drawn of in this tab. */
+  private drew = new Set<ThreadId>();
   /** Back in the inbox, and missing from the kept list all the same (`keptOut`). */
   private out = new Set<ThreadId>();
   /** The email in the reader: when it came up, how long after that "Mark as unread" does nothing (it was unread), and whether Gmail is still to mark it as read. */
@@ -672,6 +701,7 @@ export class FakePage implements Truth {
   private watchers = new Set<{ node: Node; fn: () => void; due: boolean }>();
   private attrs = new Set<{ node: Element; name: string; fn: (was: string | null) => void }>();
   private hashers = new Set<() => void>();
+  private sizers = new Set<() => void>();
 
   /**
    * `pageSize`: how many rows of the inbox Gmail shows at a time (100 at
@@ -701,9 +731,20 @@ export class FakePage implements Truth {
       </div>`;
     this.views = doc.getElementById('views')!;
     this.preload = new LoadsAhead(sched);
+    this.numbers = new MenuNumbers({
+      doc,
+      now: () => this.sched.now,
+      after: (ms, fn) => this.sched.after(ms, fn),
+      all: () => this.box.values(),
+      changedAt: (id) => this.outsideAt.get(id),
+      inInbox: (f) => this.listed(f),
+      touch: (el) => this.touch(el),
+      retitle: () => this.shown === 'home' && this.entitleInbox(),
+    });
     this.views.removeAttribute('id');
     this.views.addEventListener('click', (e) => this.beside(e));
     this.replies = new ReplyBoxes({ doc, after: (ms, fn) => this.sched.after(ms, fn), touch: (el) => this.touch(el), note: (words, undone) => this.note(words, { op: { type: 'read', on: true }, ids: [], ticked: false, undone }) });
+    this.message = new MessageWindow({ doc, at: () => this.address, write: (address) => this.tab.go(address, false, false) });
     this.search = new SearchBox(doc, (words) => this.go('search/' + encodeURIComponent(words).replace(/%20/g, '+'), true, false));
     // Gmail's own menu: a click on an entry goes there, and nowhere when Gmail is there already.
     doc.querySelector('.aeN')!.addEventListener('click', (e) => {
@@ -783,11 +824,17 @@ export class FakePage implements Truth {
       go: (hash, push, theirs) => {
         // (By a door of ours all the same: an entry of our menu, pressed with an email still on its way.)
         if (theirs) this.turnedAway();
-        this.go(hash, !!push, !theirs, true);
+        // (A message that is being written goes along, as in the engine's own way there: lib/engine/browser.ts.)
+        this.go(hash + carried(this.address), !!push, !theirs, true);
       },
       mine: () => this.tab.mine(),
       rewind: () => this.tab.rewind(),
+      takeBack: (hash, step) => this.tab.takeBack(hash + carried(this.address), step),
       atop: () => this.tab.atop(),
+      held: () => this.tab.held(),
+      spare: () => this.tab.spare(),
+      parts: () => this.tab.parts(),
+      steps: this.tab.steps,
       by: () => this.tab.by(),
       after: (ms, fn) => {
         let on = true;
@@ -828,13 +875,18 @@ export class FakePage implements Truth {
         this.attrs.add(a);
         return () => this.attrs.delete(a);
       },
-      // (Nothing has a size where this page is not in a browser.)
-      sizes: () => () => {},
+      // (Nothing has a size where this page is not in a browser: a test that gives it a layout says when it changed, `resized`.)
+      sizes: (_, fn) => (this.sizers.add(fn), () => void this.sizers.delete(fn)),
       onHash: (fn) => {
         this.hashers.add(fn);
         return () => this.hashers.delete(fn);
       },
     };
+  }
+
+  /** What has a size on this page may have another one now. (A browser says so before it paints.) */
+  resized(): void {
+    for (const fn of [...this.sizers]) fn();
   }
 
   /**
@@ -859,10 +911,12 @@ export class FakePage implements Truth {
    * Back leads to the list: the step below is the inbox. (Or a further page
    * of it: a read of the inbox stood there as the browser's Forward took
    * Gmail off it. Our list stands in front of that one too, and the engine
-   * has Gmail back on the first page.)
+   * has Gmail back on the first page. Or a step that holds a screen of ours,
+   * whatever Gmail was sent to over it.)
    */
   backLeadsToList(): boolean {
     if (this.shown !== 'reader' || !this.tab.mine()) return true;
+    if (this.tab.holdsBelow()) return true;
     const below = this.tab.below();
     return below !== null && /^inbox(\/p\d+)?$/.test(cleanHash(below));
   }
@@ -952,7 +1006,7 @@ export class FakePage implements Truth {
     else this.hand();
     if (this.from !== null) return this.go(this.from, true, false);
     const below = this.tab.below();
-    if (below !== null && cleanHash(below) === 'inbox' && this.rand() < 0.5) this.browserBack();
+    if (below !== null && cleanHash(below) === 'inbox' && this.rand() < 0.5) this.browserBack(byItself);
     else this.go('inbox', true, false);
   }
 
@@ -1076,11 +1130,11 @@ export class FakePage implements Truth {
     });
   }
 
-  /** The browser's Back. */
-  browserBack(): void {
+  /** The browser's Back. (`own`: Gmail's own code goes that way.) */
+  browserBack(own = false): void {
     this.turnedAway();
     this.went = this.sched.now;
-    this.tab.back();
+    this.tab.back(own);
   }
 
   /**
@@ -1242,8 +1296,19 @@ export class FakePage implements Truth {
     if (departing && this.sched.now - departing.since < HOLD_MS && this.chance(0.75)) departing.held = true;
     else this.departing = null;
     for (const fn of this.hashers) this.sched.after(0, () => this.hashers.has(fn) && fn());
+    this.message.moved();
+    // A window for a new message was opened or closed over what is on show, and that is all.
+    const { written } = this;
+    this.written = this.address;
+    if (carried(written) !== carried(this.address) && cleanHash(written) === cleanHash(this.address)) return;
+    const { sentOut } = this;
+    const at = cleanHash(this.address);
+    this.sentOut = /^all\/./.test(at) ? this.sched.now : -Infinity;
+    if (/^inbox\/[^p]/.test(at) && this.sched.now - sentOut <= SWALLOWS_MS && this.chance(this.quirks.swallows)) return void this.nav++;
     this.route(false);
   }
+  /** When Gmail was sent to an email under '#all', if that is the last it was sent to. */
+  private sentOut = -Infinity;
 
   /** Gmail goes where its address says. */
   private route(first: boolean): void {
@@ -1263,6 +1328,7 @@ export class FakePage implements Truth {
         this.wrote = h;
         this.tab.go(h, this.chance(0.5), false);
       });
+    if (!first && this.sched.now < this.deafUntil) return;
     // Something is written under the email that is not saved: the address is another one, and nothing else is. Gmail
     // does not go there later either, once it is saved.
     if (this.shown === 'reader' && this.replies.holds()) return;
@@ -1295,6 +1361,10 @@ export class FakePage implements Truth {
         this.show('home');
         if (far) this.toRow();
         if (from === 'reader') this.sched.after(far ? this.between(52, 66) : this.between(300, 500), () => this.local());
+        // (By way of another list, too: an email that came up as Gmail was sent on from it to a search was read by that, and its
+        // row said "unread" for good. Real Gmail's list keeps up with whatever was done in this tab; how soon after such a way
+        // round was not looked up. By the number of the step, not the dice: a run in which it is not so goes its way as before.)
+        else if (this.selfChanged.size) this.sched.after(52 + ((me * 13) % 15), () => this.local());
         // Archived by their ticks just before the list was left, the rows may stand there as before.
         for (const id of this.mayStay) {
           if (!this.actedHome.has(id) || this.box.get(id)?.inbox || !this.chance(this.quirks.staysPut)) continue;
@@ -1344,12 +1414,16 @@ export class FakePage implements Truth {
     }
     if (words !== null) {
       if (this.chance(this.quirks.stalls)) return;
+      const said = this.searchAfter?.(++this.searches);
+      if (said === Infinity) return;
       const up = this.loading(this.between(100, 400));
-      const ms = this.chance(this.quirks.oddSearch) ? this.between(500, 3000) : forLabel(words) ? this.between(569, 780) : this.searched ? this.between(1212, 1400) : this.between(1400, 2300);
+      const ms = said !== undefined ? said : this.chance(this.quirks.oddSearch) ? this.between(500, 3000) : forLabel(words) ? this.between(569, 780) : this.searched ? this.between(1212, 1400) : this.between(1400, 2300);
       this.searched = true;
       return this.sched.after(ms, () => {
         up();
-        if (me !== this.nav) return;
+        const late = this.overtaken && me > this.foundOn && searchWords(cleanHash(this.address)) !== null;
+        if (me !== this.nav && !late) return;
+        this.foundOn = me;
         const el = this.results(words, this.pageless ? 1 : searchPage(h));
         if (this.oneView && this.shown === 'other' && this.found?.isConnected) {
           this.sought = null;
@@ -1408,6 +1482,23 @@ export class FakePage implements Truth {
     });
   }
 
+  /**
+   * Gmail goes to no address that is set before this moment, and says nothing of it: the address stands there, and the
+   * list that was up stays. (Not seen: it is what fits a bundle clicked in the first second and a half of a tab, whose
+   * search stood in the address for 8s with nothing coming of it. Live 2026-12-27, round 24, C1, one of 5.)
+   */
+  deafUntil = 0;
+  /** How long this search takes, ms, by its number in this tab (from 1). Infinity: nothing comes of it, and nothing says so. Undefined, or left out: as measured. */
+  searchAfter: ((n: number) => number | undefined) | null = null;
+  private searches = 0;
+  /**
+   * The list of a search comes on show also where Gmail was sent on to another search before it was in, under the address
+   * of that one, and until that one is in. (In the browser that is so for the few ms until Gmail hears that its address
+   * changed: lib/engine/whichList.ts. Later than that it was not seen.)
+   */
+  overtaken = false;
+  /** The way (`nav`) that brought the search on show. */
+  private foundOn = 0;
   /** When the inbox's list comes in a tab that is opened on it, ms. Null: never (no network, and the page itself from the browser's cache). Left out: after 300 to 1500 ms. */
   firstList: number | null | undefined = undefined;
   /** The same where Gmail goes to the inbox for the first time from something else, ms. Left out: 200 to 400 ms (not measured yet). */
@@ -1421,15 +1512,19 @@ export class FakePage implements Truth {
   /**
    * What stands between the head of an email and its text, 88px high, comes this long after the email is up, ms: until
    * then the text stands that much too high. (Live rounds 21 and 22: 50ms for an email that was up before, 73 to 162 for
-   * the one a tab was opened on. What it is was not seen.) Null: an email has nothing there.
+   * the one a tab was opened on. What it is was not seen.) Null: an email has nothing there. It is an element that is
+   * there with the email, and gets its height later.
    */
   headAfter: number | null = null;
+  /** The text of an email comes this long after its head, ms (what stands above it is late from then on). 0: with it. */
+  textAfter = 0;
   /** Gmail builds the email it has up anew (rebuilt.ts). */
   readonly rebuilds = new Rebuilds({
     up: () => (this.shown === 'reader' && !this.replies.writing ? this.reader : null),
     after: (ms, fn) => this.sched.after(ms, fn),
     touch: (el) => this.touch(el),
     late: (el, ms) => this.headLate(el, ms),
+    back: (fromList, step) => this.isBack(fromList, step),
   });
   /** The tab was opened on an email, and that has not come up yet. */
   private straight = false;
@@ -1588,8 +1683,13 @@ export class FakePage implements Truth {
     this.listOnShow();
     this.touch(this.views);
     // (The inbox's says how much unread mail there is. A search's is given a number of its own here, to be hard on whoever reads it. An email's comes with it: `read`.)
-    const n = this.order.filter((id) => this.listed(this.box.get(id)) && this.box.get(id)!.unread).length;
-    if (what !== 'reader') this.entitle(what === 'home' ? `Inbox${n ? ` (${n})` : ''}` : searchWords(hash) !== null ? 'Search results (7)' : hash);
+    if (what === 'home') this.entitleInbox();
+    else if (what !== 'reader') this.entitle(searchWords(hash) !== null ? 'Search results (7)' : hash);
+  }
+
+  private entitleInbox(): void {
+    const n = this.numbers.on ? this.numbers.inbox : this.order.filter((id) => this.listed(this.box.get(id)) && this.box.get(id)!.unread).length;
+    this.entitle(`Inbox${n ? ` (${n})` : ''}`);
   }
 
   /** The tab gets the title of the view that is on show now. */
@@ -1722,6 +1822,18 @@ export class FakePage implements Truth {
   /** The numbers of the steps that gave way to one that came up late. */
   private givenUp = new Set<number>();
 
+  /** Gmail builds the email it has up anew, and is at that again: what it had been sent on to meanwhile never comes (rebuilt.ts). */
+  private isBack(fromList: boolean, step: boolean): void {
+    const at = cleanHash(this.address);
+    const id = this.opened;
+    if (id === null || !(/^(inbox|all)\/(?!p\d+$)/.test(at) || (fromList && at === 'inbox'))) return;
+    const its = (this.afar ? 'all/' : 'inbox/') + gmailLongId(id);
+    if (at === its) return;
+    this.givenUp.add(this.nav++);
+    this.wrote = its;
+    this.tab.go(its, step, false);
+  }
+
   /** Gmail shows an email, in full view. `afar`: under '#all/<id>', mostly behind the inbox. `late`: it was sent on from there. */
   private read(id: ThreadId, short: boolean, afar = false, late = false): void {
     const f = this.box.get(id);
@@ -1736,7 +1848,8 @@ export class FakePage implements Truth {
     if (this.straight) this.chipsAt = this.sched.now + this.chipsAfter;
     this.straight = false;
     if (this.sched.now < this.chipsAt) this.chipsLate(el, id);
-    if (this.headAfter !== null) this.headLate(el, this.headAfter);
+    if (this.textAfter) this.textLate(el, this.textAfter);
+    if (this.headAfter !== null) this.headLate(el, this.textAfter + this.headAfter);
     this.show('reader');
     this.entitle(f.subject);
     this.afar = afar;
@@ -1772,11 +1885,23 @@ export class FakePage implements Truth {
 
   /** What stands above the text of this email is not there yet. */
   private headLate(el: HTMLElement, ms: number): void {
+    const part = this.doc.createElement('div');
+    part.className = LATE;
+    el.querySelector('div.bh')?.before(part);
     this.sched.after(ms, () => {
-      const part = this.doc.createElement('div');
-      part.className = LATE;
-      part.style.height = '88px';
-      el.querySelector('div.bh')!.before(part);
+      // (Not the one from above where Gmail has built the email anew since.)
+      const now = el.querySelector<HTMLElement>('.' + LATE);
+      if (now) now.style.height = '88px';
+      this.touch(el);
+    });
+  }
+
+  /** The text of this email is not there yet. */
+  private textLate(el: HTMLElement, ms: number): void {
+    const shown = (display: string): void => el.querySelectorAll<HTMLElement>('div.a3s').forEach((text) => (text.style.display = display));
+    shown('none');
+    this.sched.after(ms, () => {
+      shown('');
       this.touch(el);
     });
   }
@@ -1823,6 +1948,7 @@ export class FakePage implements Truth {
     const f = this.box.get(id);
     if (!f?.unread) return;
     this.box.set(id, { ...f, unread: false });
+    this.numbers.write();
     this.selfChanged.add(id);
     if (known) this.quietly.add(id);
     else this.self(id, { type: 'read', on: true });
@@ -1926,10 +2052,10 @@ export class FakePage implements Truth {
         this.touch(list);
       },
       facts: (id) => this.box.get(id),
-      change: (type, ids) => {
+      change: (op, ids) => {
         const was = this.telling;
         this.telling = 0;
-        this.does({ type }, ids, ids.length > 1);
+        this.does(op, ids, ids.length > 1);
         this.telling = was;
       },
       touch: (el) => this.touch(el),
@@ -1943,6 +2069,7 @@ export class FakePage implements Truth {
     // The reader was left before Gmail got to it: the email stays unread.
     if (this.opened !== id || !this.quiet(id)) return this.unshown(id);
     this.box.set(id, { ...f, unread: false });
+    this.numbers.write();
     this.self(id, { type: 'read', on: true });
     this.selfChanged.add(id);
   }
@@ -2378,6 +2505,7 @@ export class FakePage implements Truth {
    * hidden was not looked at.)
    */
   private paint(tr: HTMLElement, f: Facts, ...system: (string | undefined)[]): void {
+    this.drew.add(f.id);
     tr.className = `zA ${f.unread ? 'zE' : 'yO'}`;
     tr.setAttribute('role', 'row');
     const star = `<span class="${starClass(f.starred, f)}" aria-label="${esc(this.starCalled.get(f.id) ?? starName(f))}" role="button"></span>`;
@@ -3017,6 +3145,7 @@ export class FakePage implements Truth {
         // Where it belongs: before the first row that is older than it. After the last row only on a page with room left.
         const next = v.order.find((x) => at(x) > at(id));
         if (next === undefined && (full || v.page !== 1)) continue;
+        if (!this.newRows && !this.drew.has(id)) continue;
         if (!body()) v.el.querySelector('.rows')!.innerHTML = '<table class="F cf zt" role="grid"><tbody></tbody></table>';
         if (this.backTicked.has(id)) v.ticked.add(id);
         const row = this.doc.createElement('tr');
@@ -3224,6 +3353,7 @@ export class FakePage implements Truth {
   private later(p: number, id: ThreadId): void {
     this.behind.set(id, false);
     this.outsideAt.set(id, this.sched.now);
+    this.numbers.later();
     if (!this.chance(p * this.quirks.bySelf)) return;
     this.sched.after(this.between(100, 9000), () => this.catchUp());
   }
@@ -3237,6 +3367,7 @@ export class FakePage implements Truth {
 
   /** Something in or under `el` changed. */
   private touch(el: Node): void {
+    this.numbers.write();
     for (const w of this.watchers) {
       if (w.due || !(w.node === el || w.node.contains(el))) continue;
       w.due = true;

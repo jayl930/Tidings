@@ -547,6 +547,10 @@ describe('reading', () => {
     w.sched.advance(100);
     w.core.act(ARCHIVE);
     expect(w.core.view.open).toBe('t4');
+    // The next email comes first: of the two Gmail had not up it is told once the user is quiet.
+    w.sched.drain();
+    expect([w.runner.showing(), w.gmail.did.map((d) => d.ids)]).toEqual(['t4', [['t1']]]);
+    w.runner.quiet(true);
     w.sched.drain();
     expect(w.gmail.did.map((d) => d.ids)).toEqual([['t1'], ['t2'], ['t3']]);
     expect(w.gmail.opened).toBe('t4');
@@ -657,7 +661,7 @@ describe('reading', () => {
       expect(c.state).toBe('sent');
     });
 
-    it('nothing else goes in between: what would take Gmail away from the email waits too', () => {
+    it('nothing else goes in between: what would take Gmail away from the email waits too, and longer than the next email', () => {
       for (let seed = 1; seed <= 25; seed++) {
         const w = reads(seed);
         // Asked for while the email is being read: it waits for the row of t5.
@@ -665,8 +669,10 @@ describe('reading', () => {
         w.core.act(LABEL);
         w.core.act(ARCHIVE);
         until(w, () => w.runner.showing() === 't2');
-        expect(other.told, `seed ${seed}`).toBe(true);
-        if (!w.slow.size) expect(asked(w, w.from), `seed ${seed}`).toEqual(['label', 'archive', 'archive', 'open']);
+        expect(!!other.told, `seed ${seed}`).toBe(false);
+        if (!w.slow.size) expect(asked(w, w.from), `seed ${seed}`).toEqual(['label', 'archive', 'open']);
+        w.runner.quiet(true);
+        until(w, () => !w.core.commands.open().length && w.runner.showing() === 't2');
         const told = w.calls.slice(w.from).flatMap((c) => (c.type === 'act' ? c.ids : []));
         if (!w.slow.size) expect(told, `seed ${seed}`).toEqual(['t1', 't1', 't5']);
       }
@@ -1342,5 +1348,57 @@ describe('nothing is asked of Gmail twice at once', () => {
     w.runner.refresh();
     w.sched.drain();
     expect(w.runner.idle()).toBe(true);
+  });
+});
+
+describe('a search for what may have been changed elsewhere', () => {
+  const WORK = 'search:in:inbox label:a';
+  const searched = (w: World, from = 0) => made(w, 'read', from).filter((r) => r.list === WORK).length;
+  const checking = (w: World, sure = (_: string) => true) => {
+    const over: { ids: string[] | null; cut: boolean }[] = [];
+    w.runner.check(WORK, sure, (came, cut) => over.push({ ids: came && came.rows.map((f) => f.id), cut }));
+    return over;
+  };
+
+  it('is made when there is nothing else, and what it says is known then; until it is over the runner is not idle', () => {
+    const w = started(five());
+    w.gmail.elsewhere('t4', { type: 'read', on: true });
+    const over = checking(w);
+    expect([searched(w), w.runner.idle()]).toEqual([1, false]);
+    w.sched.drain();
+    expect([over, w.runner.idle()]).toEqual([[{ ids: ['t1', 't2', 't4'], cut: false }], true]);
+    expect(w.core.facts('t4')!.unread).toBe(false);
+  });
+
+  it('what it says of mail it cannot know of is not gone by', () => {
+    const w = started([...['t1', 't2', 't3'].map((id) => mail(id)), mail('t4', ['A']), mail('t5', ['A'])], { page: 3 });
+    for (const id of ['t4', 't5']) w.gmail.elsewhere(id, { type: 'read', on: true });
+    checking(w, (id) => id !== 't4');
+    w.sched.drain();
+    expect(['t4', 't5'].map((id) => w.core.facts(id)!.unread)).toEqual([true, false]);
+  });
+
+  it('waits for everything that is still to be done', () => {
+    const w = started(five());
+    w.core.actOn(['t3'], ARCHIVE);
+    w.runner.refresh();
+    const from = w.calls.length;
+    checking(w);
+    expect(searched(w)).toBe(0);
+    w.sched.drain();
+    expect(w.calls.slice(from).at(-1)).toMatchObject({ type: 'read', list: WORK });
+    expect(searched(w)).toBe(1);
+  });
+
+  it('is cut short for a change, for the inbox and for an email, which is told, and it is not made again by itself', () => {
+    for (const wants of [(w: World) => void w.core.actOn(['t3'], ARCHIVE), (w: World) => w.runner.refresh(), (w: World) => w.core.open('t3')]) {
+      const w = started(five());
+      const over = checking(w);
+      w.sched.advance(100);
+      expect(over).toEqual([]);
+      wants(w);
+      w.sched.drain();
+      expect([over, w.hurried, searched(w)]).toEqual([[{ ids: null, cut: true }], 1, 1]);
+    }
   });
 });

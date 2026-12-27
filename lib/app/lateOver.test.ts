@@ -29,8 +29,13 @@ const stage = (w: AppWorld): string | null => w.gmail.doc.documentElement.getAtt
 function gone(seed: number, gap: number, enter: number): AppWorld {
   const w = appWorld([8, 7, 6, 5, 4, 3, 2, 1].map((n) => mail(t(n))), { split: true, page: 4, seed, quirks: { bySelf: 0, comesLate: 1 } });
   worlds.push(w);
+  // (Gmail stays at its inbox until the first e: the seeds are of ways that began there. By now it goes to the second page as j comes near that.)
+  const { ahead } = w.app.engine;
+  const { finds } = ahead;
+  ahead.finds = null;
   w.sched.advance(10_000);
   for (let n = 0; n < 4; n++) (key(w, 'j'), w.sched.advance(200));
+  ahead.finds = finds;
   key(w, 'e');
   w.sched.advance(gap);
   key(w, 'e');

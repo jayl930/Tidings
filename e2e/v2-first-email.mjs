@@ -12,8 +12,8 @@ import { check, ELSEWHERE, report, switchTab, until } from './lib/v2.mjs';
 await b.keep('prefs', PLAIN);
 
 // ---- a tab opened on an email ----
-// (What stands above its text comes a moment after it, and its label chips long after that, as on real Gmail.)
-const LATE = { headAfter: 90, chipsAfter: 900 };
+// (Its text comes a moment after its head, what stands above that a moment later still, and its label chips long after that, as on real Gmail.)
+const LATE = { textAfter: 100, headAfter: 90, chipsAfter: 900 };
 for (const [name, o] of [['An email', LATE], ['An email in the split layout', { ...LATE, split: true }], ['An email in the split layout, there at once', { split: true }]]) {
   for (const mode of ['0', '1']) {
     const page = await known(mode, o);
@@ -32,6 +32,7 @@ for (const [name, o] of [['An email', LATE], ['An email in the split layout', { 
       check(`${name}: the email stands where it stays from its first frame on`, uniq(withEmail, (f) => f.subject).length, 1);
       // (In Gmail's own tab it goes down by 88px, and beside a list by 62px more.)
       check(`${name}: and so does its text`, uniq(withEmail, (f) => f.text).length, 1);
+      check(`${name}: and its card`, uniq(withEmail, (f) => f.card).length, 1);
       // (Its picture first, while Gmail is at its list: lib/engine/firstEmail.ts.)
       check(`${name}: it is there from the moment Gmail has it up, and does not go again`, [withEmail[0].picture, frames.slice(frames.indexOf(withEmail[0])).filter((f) => f.theirs !== 'email').length, frames.at(-1).picture], [true, 0, false]);
       const rows = frames.filter((f) => f.row);
@@ -40,7 +41,7 @@ for (const [name, o] of [['An email', LATE], ['An email in the split layout', { 
       // (Where its text is late the picture stands over it until that is in its place too: lib/engine/giveWay.ts.)
       if (o.split) {
         const early = withEmail.find((f) => !f.picture).t - rows[0].t;
-        check(`${name}: our rows come in the same frame as the email itself${o.headAfter ? ', or its picture gives way to it as soon as its text is in its place' : ''}`, [early >= 0 && early <= (o.headAfter ? o.headAfter + 50 : 0) ? 0 : early, frames.filter((f) => f.stage === 'list-split').length], [0, 0]);
+        check(`${name}: our rows come in the same frame as the email itself${o.headAfter ? ', or its picture gives way to it as soon as its text is in its place' : ''}`, [early >= 0 && early <= (o.headAfter ? o.textAfter + o.headAfter + 50 : 0) ? 0 : early, frames.filter((f) => f.stage === 'list-split').length], [0, 0]);
       }
       const state = await page.evaluate(() => [document.documentElement.getAttribute('data-tidings-stage'), document.querySelectorAll('#tidings-list tr.btb').length, location.hash.startsWith('#inbox/')]);
       check(`${name}: it is the one being read`, state, [o.split ? 'read-split' : 'read', o.split ? 1 : state[1], true]);

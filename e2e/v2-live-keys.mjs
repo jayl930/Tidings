@@ -2,10 +2,15 @@
 // takes it to a real mailbox. It is put together by its own script, pasted into a page that is there already, and asked
 // what to send, as a person or a tool does it there.
 // - A run with rounds of mail brought back with an email open: every kind of what comes behind the z's, nothing wrong is
-//   said, and the mailbox is as before but for what was read.
+//   said, and the mailbox is as before but for what was read. The inbox has three pages, so Gmail is not at its first one
+//   for much of it: it stands on the page the user is on (lib/engine/ahead.ts), as it will on the real one.
 // - It does notice: a picture that is up for longer than it is told, an email that is not where it was, another email in
 //   its place, a change Gmail is never told of.
-// More of it: LIVE_KEYS="<seed>,<keys>" node e2e/v2-live-keys.mjs <extension dir>. LIVE_SAY=1 says every round, LIVE_OWN=1
+// - Something it found by itself (seed 41): an email that was read far down is closed, and the next one opened stands at
+//   its start.
+// - The picture that stands over an email for the frames in which Gmail builds it anew after its own Undo
+//   (lib/engine/rebuilt.ts) is no trip away from an email that has just come up: it goes through with that.
+// More of it: LIVE_KEYS="<seed>,<keys>[,<how much of it with mail brought back>]" node e2e/v2-live-keys.mjs <extension dir>. LIVE_SAY=1 says every round, LIVE_OWN=1
 // goes by the tool's own limits.
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
@@ -13,7 +18,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { asReal } from './lib/pane.mjs';
-import { check, ELSEWHERE, fakeGmail, GMAIL, launch, mail, report, switchTab, toInbox } from './lib/v2.mjs';
+import { check, ELSEWHERE, fakeGmail, GMAIL, launch, mail, report, switchTab, toInbox, until } from './lib/v2.mjs';
 
 const dir = mkdtempSync(join(tmpdir(), 'live-keys-'));
 const file = join(dir, 'live-keys.js');
@@ -21,13 +26,13 @@ execFileSync('sh', [fileURLToPath(new URL('live/make.sh', import.meta.url)), fil
 const TOOL = readFileSync(file, 'utf8');
 rmSync(dir, { recursive: true });
 
-const [SEED, KEYS] = (process.env.LIVE_KEYS ?? '1,55').split(',').map(Number);
+const [SEED, KEYS, TRIPS = 0.8] = (process.env.LIVE_KEYS ?? '1,55').split(',').map(Number);
 const b = await launch(process.argv[2]);
 const page = await b.ctx.newPage();
 const MAILS = Array.from({ length: 24 }, (_, i) => mail(24 - i, { unread: false, labels: i % 3 ? ['Work'] : [] }));
 const ALL = MAILS.map((f) => f.id);
 /** Wide on purpose: this looks at the tool, and not at how quick the screen is. (GitHub's machines are slower than any user's.) */
-const WIDE = { picture: 4000, fresh: 0, comes: 6000, owed: 15_000, empty: 500, opens: 3000 };
+const WIDE = { picture: 4000, fresh: 1000, comes: 6000, up: 6000, owed: 15_000, empty: 500, opens: 3000 };
 /** Emails one can be further down in. */
 const CSS = 'div.a3s { min-height: 1400px; }';
 
@@ -37,10 +42,12 @@ async function begin() {
   await page.goto(ELSEWHERE);
   await page.evaluate(() => localStorage.clear());
   await switchTab(page, '1');
-  b.serve(await fakeGmail({ mails: MAILS, quirks: { bySelf: 0 }, replies: true, split: true, labels: ['Work'] }, CSS));
+  b.serve(await fakeGmail({ mails: MAILS, quirks: { bySelf: 0 }, replies: true, split: true, page: 8, labels: ['Work'] }, CSS));
   await page.goto(GMAIL + '#inbox');
   await toInbox(page);
   await asReal(page);
+  // (Page by page: rows that come in later count as mail that changed.)
+  await until(page, (n) => document.querySelectorAll('#tidings-list [data-tidings-row]').length === n, ALL.length, 30_000);
   await page.waitForTimeout(1500);
   check('the tool, pasted into the page, is ready', /^ready/.test(await page.evaluate(TOOL)), true);
 }
@@ -63,13 +70,16 @@ const mailbox = () => page.evaluate(() => [...window.gmail.box].map(([id, f]) =>
 await begin();
 {
   const was = await mailbox();
-  const is = await drive({ seed: SEED, keys: KEYS, trips: 0.8, limits: process.env.LIVE_OWN ? {} : WIDE });
+  const is = await drive({ seed: SEED, keys: KEYS, trips: TRIPS, limits: process.env.LIVE_OWN ? {} : WIDE });
   check('it goes through to its end', why(is), 'done');
   const says = await page.evaluate(() => window.hammer.report());
   if (process.env.LIVE_SAY) for (const r of says.trips) console.log(`     ${JSON.stringify(r)}`);
   const by = (what) => [...new Set(says.trips.map((r) => r[what]))].sort().join(', ');
   console.log(`     ${says.keys} keys, ${says.trips.length} rounds with mail brought back: from ${by('how')}, and then ${by('then')}; pictures up for ${says.trips.flatMap((r) => r.pictures).join(' ')} ms; Gmail owed something until ${says.trips.map((r) => r.owed).join(' ')} ms`);
+  const ups = says.last.filter((x) => /^(open|next|outOpen)$/.test(x.what)).map((x) => `${x.what} ${x.settled}`);
+  if (process.env.LIVE_SAY) console.log(`     the last emails that were asked for, up when it looked after so many ms: ${ups.join(', ')}`);
   check('with rounds of every way there', [by('how'), says.trips.length >= 5, says.trips.some((r) => r.pictures.length), says.trips.some((r) => r.down > 0)], ['email to email, the list, the list, at once', true, true, true]);
+  check(`it knows where Gmail stood behind the list: ${JSON.stringify(says.gmailAt)}`, says.gmailAt["the user's list"] > 0, true);
   check('the list is as at the start, and so is the mailbox', [says.listAsAtTheStart, (await mailbox()) === was], [true, true]);
 }
 
@@ -85,6 +95,19 @@ for (const [what, options, js, says] of BROKEN) {
   await begin();
   const is = await drive({ seed: SEED, keys: 120, trips: 1, limits: { ...WIDE, ...options.limits } }, js);
   check(`it says so where ${what}`, says.test(why(is)) || why(is), true);
+}
+// (Only in a browser: it gives a part that scrolls again its old place back, lib/engine/emailScroll.ts.)
+await begin();
+{
+  const at = () => page.evaluate(() => { const h = document.querySelector('div.nH.bkK div[role="main"] h2.hP'); return [h?.getAttribute('data-thread-perm-id') ?? null, Math.round(h?.closest('div.Tm').scrollTop ?? -1), document.documentElement.getAttribute('data-tidings-stage')]; });
+  const rests = async (key, ms = 1500) => (await page.keyboard.press(key), await page.waitForTimeout(ms), at());
+  for (const key of ['j', 'j', 'j']) await page.keyboard.press(key);
+  const opened = await rests('Enter');
+  const down = await rests('Space');
+  await rests('u');
+  await page.keyboard.press('j');
+  const next = await rests('Enter');
+  check('an email is read far down and closed: the next one stands at its start', [opened, down[1] > 300, next], [[ALL[3], 0, 'read-split'], true, [ALL[4], 0, 'read-split']]);
 }
 report(b.errs);
 await b.close();

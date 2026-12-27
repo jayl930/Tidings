@@ -130,6 +130,8 @@ export interface Command {
   balked?: number;
   /** It went once more at once, as Gmail had gone off by itself before it was told: that is no try. */
   again?: true;
+  /** How many reads of the inbox were waited for that might have shown whether Gmail had made it on an earlier try, and did not show its mail (Commands.recheck). */
+  unshown?: number;
   /** Gmail was told on the last try. */
   told: boolean;
   /** Gmail was told on any try: it may have made the change, or part of it. */

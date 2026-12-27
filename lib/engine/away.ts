@@ -38,7 +38,11 @@
  *   same, then or a moment later, it is not taken for the inbox's: Gmail
  *   keeps that one (`nameOf`).
  *
- * The tab's history: Gmail is sent out the way an email is opened, by a step
+ * The tab's history: where the step Gmail is on holds a screen of ours, as it
+ * does while our list is on show, it is sent out over that one, and back the
+ * same way: no step comes of it, and should the user leave in between, that
+ * step is the inbox's again as they come back to it (Env.held). Elsewhere it is
+ * sent out the way an email is opened, by a step
  * of our own, or over the one that is there since the last time. The way
  * back is written over that step. Where Gmail has put a step of its own on
  * top, it goes back past both (Env.rewind). So the browser's Back does not
@@ -101,6 +105,7 @@ import { cleanHash, emailIn, isList, pageOf } from './dom';
 import { BACK_MS, OPEN_MS, type Loop, type Upkeep } from './loop';
 import { SearchBox } from './searchBox';
 import { longId } from './token';
+import { Owed } from './whichList';
 
 /** For this long after it is over, a list that is not the inbox's may still come on show under its address, and Gmail may still give the focus to what it had opened. */
 export const STRAY_MS = 2_000;
@@ -148,10 +153,13 @@ interface Way extends Trip {
   whose: object;
   /** Gmail stays there while this holds, and comes back then. `since`: from when on. `leaves`: it goes on from there by itself before long. `still`: for as long as it likes. */
   stay: { while: () => boolean; since: number; leaves: boolean; still?: true } | null;
+  /** When Gmail was sent there, and whether the list it was sent to was seen, there or anywhere else (whichList.ts). */
+  since: number;
+  came: boolean;
   /** Gmail was told to come back, and its address is still the one it had then: it may change a moment after the call. */
   told: string | null;
-  /** The user went to the inbox by a step on top of ours, which Gmail has to go back past first: it is to be told so, or was. */
-  hop: 'due' | 'told' | null;
+  /** The user went to the inbox by a step on top of ours, which Gmail has to go back past first: that step, for as long as Gmail is on it, and whether it was told so. */
+  hop: { from: string | null; told: boolean } | null;
   /** Takes back its time limit. */
   stop(): void;
 }
@@ -169,6 +177,8 @@ export class Away {
   private toAll = -Infinity;
   /** The addresses of the lists Gmail was sent to for us. */
   private lists = new Set<string>();
+  /** Those it was sent on from before they were in. */
+  private owed: Owed;
   /** Gmail's search box: Gmail writes over what is in it on every such way. */
   readonly box: SearchBox;
 
@@ -178,6 +188,7 @@ export class Away {
     private home: () => HTMLElement | null,
   ) {
     this.box = new SearchBox(loop.env, () => loop.settle());
+    this.owed = new Owed(loop.env);
   }
 
   /** Gmail is not left behind our list, and nothing is waited for any more. */
@@ -205,14 +216,16 @@ export class Away {
     const { env } = this.loop;
     this.calm();
     this.rest = null;
-    const way: Way = (this.way = { view: null, left: false, late: false, over: false, to, past: new Set(), makes, whose, stay: null, told: null, hop: null, stop: () => {} });
+    const way: Way = (this.way = { view: null, left: false, late: false, over: false, to, past: new Set(), makes, whose, stay: null, since: env.now(), came: to.startsWith('all/'), told: null, hop: null, stop: () => {} });
     this.limit(way, ms);
     this.letGo = holdCaret(env);
     this.box.hold();
     setBehind(env.doc, true);
     if (!to.startsWith('all/')) this.known(to);
     // (The step Gmail is on is ours already when an email was read before, or something was looked up like this.)
-    env.go(to, !env.mine());
+    // (The step of an email that was closed, before that is gone: it holds the screen for as long as Gmail is away over it.)
+    if (env.spare()) env.steps.hold(false);
+    env.go(to, !this.isOurStep());
     return way;
   }
 
@@ -238,7 +251,12 @@ export class Away {
 
   /** What Gmail was sent there for is over, and it is still on the step of ours. */
   private isOver(way: Way): boolean {
-    return this.isDue(way, true) && isOurs(way, this.at) && this.loop.env.mine();
+    return this.isDue(way, true) && isOurs(way, this.at) && this.isOurStep();
+  }
+
+  /** The step Gmail is on can be written over: one added for an email or a trip, or one that holds a screen of ours. */
+  private isOurStep(): boolean {
+    return this.loop.env.mine() || this.loop.env.held();
   }
 
   private isLater({ stay }: Way): boolean {
@@ -259,7 +277,7 @@ export class Away {
    * opened like that comes up as any other, and is the user's.)
    */
   isLeft(): boolean {
-    return !this.way && this.lists.has(this.at) && this.loop.env.mine();
+    return !this.way && this.lists.has(this.at) && this.isOurStep();
   }
 
   /**
@@ -276,6 +294,11 @@ export class Away {
     this.known(to);
     this.limit(way, ms);
     this.loop.env.go(to);
+  }
+
+  /** Gmail is still at work on it: it gets so much longer. */
+  longer(trip: Trip, ms: number): void {
+    if (this.way === trip && !this.way.over) this.limit(this.way, ms);
   }
 
   /** Gmail is sent to this list for us. (Not where it is a page of the inbox: a read of it goes through those as well, and one that is left there is seen to by the loop.) */
@@ -301,7 +324,7 @@ export class Away {
   fetch(): void {
     if (this.way) return;
     this.calm();
-    const way: Way = (this.way = { view: null, left: true, late: false, over: true, to: this.at, past: new Set(), makes: null, whose: this, stay: null, told: null, hop: null, stop: () => {} });
+    const way: Way = (this.way = { view: null, left: true, late: false, over: true, to: this.at, past: new Set(), makes: null, whose: this, stay: null, since: 0, came: true, told: null, hop: null, stop: () => {} });
     this.limit(way, BACK_MS);
     this.letGo = holdCaret(this.loop.env);
     this.box.hold();
@@ -397,6 +420,11 @@ export class Away {
     return this.way && isOurs(this.way, this.at) && !this.isTheirs() ? this.at : null;
   }
 
+  /** Gmail was sent to an email for us, and is there, or on its way there or back. */
+  get ofEmail(): boolean {
+    return !!this.way?.to.startsWith('all/');
+  }
+
   /** It is there for this request. */
   isFor(job: object | null): boolean {
     return this.way !== null && this.way.whose === job;
@@ -417,14 +445,21 @@ export class Away {
    * split layout on or off). What comes up then, with Gmail still on its way
    * to where it was sent for us, is the inbox's: taken for the list it was
    * sent for, its rows were gone through for that, and Gmail counted as away
-   * for good once it was back.
+   * for good once it was back. And a list that comes up where Gmail was sent for
+   * us can be the one it was sent to before that (whichList.ts).
    */
   nameOf(view: HTMLElement, first: string | undefined): string {
     if (first !== undefined && first !== STRANGE) return first;
     const at = this.at;
     const home = this.home();
     if (this.way && !this.way.over && !this.way.view && home && !home.isConnected && isList(view)) return 'inbox';
-    const strange = (this.way || this.wary) && home?.isConnected && view !== home && isList(view) && pageOf(at) === 1;
+    const { way } = this;
+    if (way && !way.over && at === way.to && view !== home && isList(view)) return this.owed.which(view, at, way.since) ?? STRANGE;
+    const strange = (way || this.wary) && home?.isConnected && view !== home && isList(view) && pageOf(at) === 1;
+    if (strange && first === undefined) {
+      if (way && !way.came) way.came = true;
+      else this.owed.came();
+    }
     return strange ? STRANGE : at;
   }
 
@@ -449,17 +484,21 @@ export class Away {
     if (!way.over) {
       way.view = ours && view && view !== this.home() && (!isList(view) || isOurs(way, first) || way.past.has(first ?? '')) ? view : null;
       way.left ||= ours && at !== way.to;
+      way.came ||= !!way.view;
       if (way.stay?.still && way.view) way.stop();
       if (ours) return true;
-      if (pageOf(at) === 1 && this.loop.env.atop()) {
+      // (One that holds a screen of ours is the user's own, whatever is below it: they are back at it, and go no further.)
+      if (pageOf(at) === 1 && this.loop.env.atop() && !this.loop.env.held()) {
         way.over = true;
         way.view = null;
-        way.hop = 'due';
+        way.hop = { from: this.loop.env.steps.at(), told: false };
         this.limit(way, BACK_MS);
         return true;
       }
     } else if (pageOf(at) === 1) {
-      if (way.hop && this.loop.env.atop()) return true;
+      // (Told by the step itself, not by what is below it: on the step it comes back to that can look the same. An email
+      // the user had left by Gmail's "Inbox" was below our screen, and Gmail counted as on its way for 5s, and then as lost.)
+      if (way.hop && this.loop.env.steps.at() === way.hop.from) return true;
       if (!view || first === undefined || !isList(view) || pageOf(first) !== 1) return true;
       this.end(way);
       return false;
@@ -489,8 +528,8 @@ export class Away {
       this.end(way);
       this.loop.broken(false);
       this.loop.again();
-    } else if (way.hop === 'due') {
-      way.hop = 'told';
+    } else if (way.hop && !way.hop.told) {
+      way.hop.told = true;
       env.rewind();
     } else if (way.told === null && pageOf(env.hash()) !== 1) this.send(way);
   }
@@ -526,13 +565,14 @@ export class Away {
   private send(way: Way): void {
     const { env } = this.loop;
     way.told = this.at;
-    if (env.mine() || !env.rewind()) env.go('inbox');
+    if (this.isOurStep() || !env.rewind()) env.go('inbox');
   }
 
   private end(way: Way): void {
     way.stop();
     way.over = true;
     way.view = null;
+    if (!way.came) this.owed.left(way.to, way.since);
     this.way = null;
     this.peek?.();
     this.peek = null;

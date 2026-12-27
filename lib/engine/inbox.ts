@@ -680,6 +680,11 @@ export class Inbox implements Pages, Parts, Found, Asked {
     });
   }
 
+  /** Gmail's count is another than ours, and in a moment it is known whether it stays so: its list is to be on show until then. */
+  get wonders(): boolean {
+    return this.doubt !== null || this.doubted;
+  }
+
   private undoubt(): void {
     this.doubt?.();
     this.doubt = null;
@@ -808,6 +813,7 @@ export class Inbox implements Pages, Parts, Found, Asked {
   starredUnseen(id: ThreadId, on: boolean): void {
     const row = this.home?.rows.find((r) => r.id === id);
     if (row) this.starring.set(id, { el: row.el, on });
+    if (!on) this.blinks.off(id);
     this.starredThere(id);
   }
 

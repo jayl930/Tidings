@@ -14,11 +14,15 @@
  *   was selected, and why was not found.)
  * - The browser's own menu comes up.
  * No press goes further than the picture: what lies behind it, and Gmail's
- * code, hears of none. Anywhere else on it a press does nothing.
+ * code, hears of none. A click on anything else (Reply, the star, a button) is
+ * kept, and goes to the email itself once that is there (`held`, heldPress.ts).
  *
  * (Whatever is pressed, Gmail is on its way back to the email at once: the
  * trip is over with the first move of the mouse, lib/core/runner.ts.)
  */
+import { asksToWrite } from './draft';
+import { noted, type Pressed } from './heldPress';
+
 const PRESSES = ['pointerdown', 'mousedown', 'mouseup', 'click', 'dblclick', 'auxclick', 'contextmenu'] as const;
 /** The text of a message, as Gmail marks it. */
 const TEXT = 'div.a3s';
@@ -29,9 +33,17 @@ const isOther = (at: Element): boolean => {
   return !!link && !(link.matches('a[target="_blank"]') && /^https?:/i.test(link.getAttribute('href') ?? ''));
 };
 
+/** Those on the picture the user reads in. (There is one at most.) */
+const onShow = new WeakMap<Document, StillHands>();
+/** Something is kept that asks for the box of a reply, and is still to be pressed: what is typed by now is for that (lib/screen/replyKeys.ts). */
+export const asksInPicture = (doc: Document): boolean => !!onShow.get(doc)?.writes;
+
 export class StillHands {
   private el: HTMLElement | null = null;
   private down = false;
+  private kept: Pressed[] = [];
+  /** One of those asks for the box of a reply. */
+  writes = false;
 
   /** `freed`: the button of the mouse is up again, or what is selected has changed. */
   constructor(
@@ -45,6 +57,7 @@ export class StillHands {
     for (const type of PRESSES) el.addEventListener(type, this.press);
     if (!live) return;
     this.el = el;
+    onShow.set(this.doc, this);
     this.doc.addEventListener('mouseup', this.up, true);
     this.doc.addEventListener('selectionchange', this.freed);
   }
@@ -52,7 +65,9 @@ export class StillHands {
   /** The picture is gone, or is of an email on its way out from now on. */
   off(): void {
     this.el = null;
-    this.down = false;
+    this.down = this.writes = false;
+    this.kept = [];
+    if (onShow.get(this.doc) === this) onShow.delete(this.doc);
     this.doc.removeEventListener('mouseup', this.up, true);
     this.doc.removeEventListener('selectionchange', this.freed);
   }
@@ -63,10 +78,20 @@ export class StillHands {
     return !!this.el && (this.down || (!!text && !text.isCollapsed && this.el.contains(text.anchorNode)));
   }
 
+  /** What was pressed there and the picture has no answer for, first to last: whoever asks sees to it. */
+  held(): Pressed[] {
+    return this.kept.splice(0);
+  }
+
   private press = (e: Event): void => {
     e.stopPropagation();
     const at = e.target as Element;
-    if (!this.el || !at.closest(TEXT) || (/click$/.test(e.type) && isOther(at))) return e.preventDefault();
+    if (!this.el || !at.closest(TEXT) || (/click$/.test(e.type) && isOther(at))) {
+      const was = this.el && e.type === 'click' ? noted(at, this.el) : null;
+      if (was) this.kept.push(was);
+      if (was && asksToWrite(at)) this.writes = true;
+      return e.preventDefault();
+    }
     if (e.type === 'mousedown') this.down = true;
   };
 

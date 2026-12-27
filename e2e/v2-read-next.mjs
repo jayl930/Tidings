@@ -1,13 +1,14 @@
 // Reading one email after the other by the keys, as it is painted (the new structure, on Gmail's page as it was seen
 // live: e2e/lib/v2.mjs). The rules are in lib/screen/reading.ts, their scenes in reading.test.ts. Here:
-// - Down and up beside our list: the email that is up and Gmail's buttons over it fade out as one, the next one rises
-//   in, and the cursor glides to its new row, each at the place and as strong as in the structure in use at every
-//   moment (its numbers: lib/gmail-dom/readMotion.ts). The motions are read at the same moments however fast the
-//   machine is: each is halted in the frame it begins in, looked at moment by moment, and let go on.
+// - Down and up beside our list: the email that is up and Gmail's buttons over it go pale as one, the next one rises
+//   in, and the cursor glides to its new row, each at the place it has in the structure in use at every moment, and as
+//   strong (its numbers: lib/gmail-dom/readMotion.ts), but that the one that leaves stays at 40% until the next one is
+//   there. The motions are read at the same moments however fast the machine is: each is halted in the frame it begins
+//   in, looked at moment by moment, and let go on.
 // - Half way, the colour of the cursor is painted there and nowhere else, behind the rows, on one line and in cards.
 // - The next email stands, once it is in, where it stands when it is opened from the list.
-// - A run of quick steps, and a key held down: an email is on show in every frame that was painted, in its place and in
-//   full. Of the unread ones only the first of the run and the last come up, and what was passed by is unread in Gmail.
+// - A run of quick steps, and a key held down: an email is on show in every frame that was painted, in its place: the
+//   one before, pale, until the one the keys rest on is there. Of the unread ones only the first of the run and the last come up, and what was passed by is unread in Gmail.
 // - Our list scrolls after the cursor: a row out of sight comes to the middle in a glide, and the wheel stops it.
 // - Space and Shift+Space page the email, the arrows scroll one that is up alone, the next one starts at its top.
 // - Nothing of it moves for a user who asked for less motion.
@@ -115,7 +116,7 @@ const motions = (what, got, want) => {
     check(`${what}: the ${who} at every moment`, got[i] && near(got[i].at, expected) ? 'as it is to be' : { is: got[i]?.at, should: expected }, 'as it is to be');
   }
 };
-const leaves = (way) => (m) => [1 - GOES(m), -way * 10 * GOES(m)];
+const leaves = (way) => (m) => [1 - 0.6 * GOES(m), -way * 10 * GOES(m)];
 const rises = (way) => (m) => [COMES(m), way * 18 * (1 - COMES(m))];
 const step = (way) => [['email', 110, leaves(way)], ['buttons', 110, leaves(way)], ['cursor', 150, (m) => [1, -way * 80 * (1 - COMES(m))]], ['email', 220, rises(way)], ['buttons', 220, rises(way)]];
 
@@ -158,12 +159,13 @@ check('nothing of a motion is left on the page', await page.evaluate(() => [docu
 
 // ---- quick steps ----
 const rec = await record(page);
-/** Whether a picture has the text of an email in it, in full strength, where the reader stands. */
+/** Whether a picture has the text of an email in it where the reader stands: in full strength, or down to the 40% of one that is on its way out, on white. */
 const hasText = (png) => {
   const y = Math.round(png.height * 0.7);
   const x = Math.round(png.width * 0.8);
   const i = (y * png.width + x) * png.channels;
-  return TEXT.every((v, k) => Math.abs(png.data[i + k] - v) <= 5);
+  const seen = (255 - png.data[i + 2]) / (255 - TEXT[2]);
+  return seen > 0.38 && TEXT.every((v, k) => Math.abs(png.data[i + k] - (255 - seen * (255 - v))) <= 5);
 };
 check('(the text of an email is found in a picture)', hasText(decodePng(await page.screenshot())), true);
 const unreadIn = () => page.evaluate(() => [...window.gmail.box.values()].filter((f) => f.unread).map((f) => Number(f.id.slice(9)) - 1000));
@@ -178,9 +180,9 @@ const run = async (what, last, passed, cursor) => {
   const [pictures, all, moved] = [rec.cut(), await frames(), await met()];
   const ids = [...new Set(all.map(([, id]) => id))].map((id) => id && Number(id.slice(9)) - 1000);
   check(`${what}: of the unread emails only the first and the last of the run come up`, ids, passed);
-  check(`${what}: an email is up beside our list in every frame, in its place and in full`, all.filter(([stage, id, o, y]) => stage !== 'read-split' || id === null || o !== 1 || y !== 0), []);
+  check(`${what}: an email is up beside our list in every frame, and that itself is in its place and in full`, all.filter(([stage, id, o, y]) => stage !== 'read-split' || id === null || o !== 1 || y !== 0), []);
   check(`${what}: and in every frame the browser painted`, pictures.filter((p) => !hasText(p)).length, 0);
-  check(`${what}: neither the email nor its buttons move`, moved.map((m) => `${m.who} ${m.ms}`), cursor);
+  check(`${what}: the email before goes pale, once, and the last one just shows`, moved.map((m) => `${m.who} ${m.ms}`), ['email 110', 'buttons 110', ...cursor]);
 };
 // (Two at once to begin with: the second one ends the motion of the first before a frame of it was painted.)
 rec.cut();

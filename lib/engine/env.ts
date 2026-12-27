@@ -17,6 +17,9 @@ export interface Env {
    * Sending Gmail where it already is does nothing. `theirs`: the user
    * asked for that step itself, as with a link of Gmail's. It is theirs
    * then, and not one that was added for something shown on it (`mine`).
+   * Where Gmail has left an email of ours by itself, for its list and by a step
+   * of its own (the email was archived, say), none is added for what comes next:
+   * the tab goes back over Gmail's step, to that of the email, and is there.
    */
   go(hash: string, push?: boolean, theirs?: boolean): void;
   /**
@@ -36,12 +39,36 @@ export interface Env {
    */
   rewind(): boolean;
   /**
+   * Gmail went off by itself, by a step of its own, and is to be at `hash` as
+   * before: back over that step, and there. Written over that step (`go`) the
+   * address would stand in the tab's history twice, with nobody to go by the
+   * upper one: whatever came on top of it, Back led to where Gmail had been for
+   * us behind our list. The address counts as the new one at once, and is a
+   * moment after the call. `step`: the one Gmail was seen on last where it was to
+   * be (TabSteps.at); a step of ours on top of that is it, too. False, and nothing
+   * done: Gmail wrote over the step it was on.
+   */
+  takeBack(hash: string, step: string | null): boolean;
+  /**
    * Someone else added the step Gmail is on, on top of the one `go` added
    * last, and `rewind` would go back past both. It is so until that is
    * done, which is a moment after the call, also where the address is the
    * same on both ends of the way.
    */
   atop(): boolean;
+  /**
+   * The step Gmail is on holds a screen of ours the user went to
+   * (lib/app/steps.ts). Behind our list Gmail is sent somewhere over it, and
+   * back: when the browser's Back comes to it, its address is the inbox's
+   * again before Gmail or anyone else hears of it.
+   */
+  held(): boolean;
+  /** The step Gmail is on is one of ours that nothing is on any more (the email was closed), on top of one that holds the screen on show: Back would change nothing. */
+  spare(): boolean;
+  /** The same step once more, on top of the one Gmail is on, as one added for an email. (Gmail was sent to it behind our list, and it is the user's now.) */
+  parts(): void;
+  /** What the tab's history is to whoever keeps the screens in it. */
+  readonly steps: TabSteps;
   /**
    * Who had the tab go to the address it is at. 'us': `go`, whoever of ours
    * called it. 'user': they did, by the browser's own means (Back, Forward,
@@ -92,6 +119,32 @@ export interface Env {
    * step of its history. Returns the call that stops it.
    */
   onHash(fn: () => void): () => void;
+}
+
+/** The steps of the tab's history, for whoever has our screens in them (lib/app/steps.ts). */
+export interface TabSteps {
+  /** What the step the tab is on is known by, for as long as it is there: also once it is written over, and when the tab is loaded anew. Null: the browser does not say. */
+  at(): string | null;
+  /** The same of the step below. Null too where there is none of this page's. */
+  below(): string | null;
+  /** The step known by this is still in the tab's history. */
+  there(step: string): boolean;
+  /** The step the tab is on holds a screen of ours from now on. `added`: one is added on top for it, with the same address. */
+  hold(added: boolean): void;
+  /** The same of the nearest step below that is not one of an email of ours: the list those were opened from. */
+  list(): string | null;
+  /** It shows what that one holds already: it is one that is done with (Env.spare). */
+  spares(): void;
+  /** Those of these that are still there held screens of ours before the tab was loaded anew. The others are gone: what is left is the answer. */
+  recall(held: readonly string[]): string[];
+  /** One step further back (-1), or forward (1). False, and nothing done: this page has none there. */
+  on(by: -1 | 1): boolean;
+  /**
+   * `fn` runs when the user came to another step by the browser's Back or
+   * Forward, before anyone hears of the address. `by`: which of the two.
+   * Returns the call that stops it.
+   */
+  onWalk(fn: (by: -1 | 1) => void): () => void;
 }
 
 /** One change under a node that is followed (Env.follow). */

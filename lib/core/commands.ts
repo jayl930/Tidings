@@ -23,6 +23,8 @@ import type { Command, Evidence, Labelled, Op, ThreadId } from './types';
 export const MAX_TRIES = 2;
 /** And before mail that was unread is left read: nobody would be told of that. */
 export const MEND_TRIES = 6;
+/** How many reads of the inbox that do not show its mail a command is waited with before it is given up for good (`recheck`). */
+export const MAX_READS = 4;
 
 const READ: Op = { type: 'read', on: true };
 const UNREAD: Op = { type: 'read', on: false };
@@ -121,12 +123,16 @@ export class Commands {
   /**
    * A change the user made with Gmail itself (byHand.ts): on screen from now
    * on, and told. It is the newest there is for z, unless it takes one back,
-   * or was made before others that were given here since (`stamp`).
+   * or was made before others that were given here since (`stamp`). It is as
+   * old as that then: of two of theirs that are told late the later one is the
+   * newer (two labels within a moment: z took back the first).
    */
   enter(op: Op, ids: ThreadId[], more: Pick<Command, 'hand' | 'only' | 'undoes' | 'out'>, stamp = Infinity): Command {
     const c = this.join(op, ids, more);
     this.all.set(c.hand!, c);
-    const since = this.undoable.findIndex((id) => this.all.get(id)!.given >= stamp);
+    const later = (x: Command): boolean => x.given > stamp || (x.given === stamp && x.hand === undefined);
+    const since = this.undoable.findIndex((id) => later(this.all.get(id)!));
+    c.given = Math.min(c.given, stamp);
     if (c.undoes === undefined) this.undoable.splice(since < 0 ? this.undoable.length : since, 0, c.id);
     this.start(c, ids);
     this.told(c);
@@ -528,6 +534,13 @@ export class Commands {
    * back meanwhile. What Gmail has made of it stays made: the command is
    * then done for that part, z takes that part back, and only the rest is
    * said to have failed.
+   *
+   * What makes mail unread again that nobody has read is told once more also
+   * where the user may have taken it back with an Undo of Gmail's, and nobody
+   * can say (`taken`). They never asked for it. Given up, that mail stayed read
+   * and nothing said so: brought back by z and archived again by that Undo it
+   * was mail nobody had seen, and looked like mail they had (seed "1527,paged"
+   * of lib/fakepage).
    */
   retry(c: Command): void {
     // (What that Undo may have been for is known in a moment, and that it is not known at the latest when Gmail has said nothing for so long.)
@@ -535,7 +548,7 @@ export class Commands {
     const rest = this.unmade(c);
     this.mail.drop(c.id, rest);
     this.spoiled = this.spoiled.filter(([x]) => x !== c);
-    const taken = this.taken(c);
+    const taken = this.taken(c) ?? (c.mends ? false : null);
     if (taken) c.takenBack = true;
     if (taken === false) delete c.perhaps;
     // The mail is not as we took it that Gmail would have it. What Gmail did to it is not ours to say, and its Undo is still the way back.
@@ -638,11 +651,14 @@ export class Commands {
    * tried again like any other. Null: there is no telling. It is not made
    * once more then, for the user may have taken it back, and they are told
    * that it is not made, for they may not have.
+   * A command that goes in parts can be both: what Gmail had made of it is off,
+   * so the Undo was for that part, and the one on its way is tried again.
    */
   private taken(c: Command): boolean | null {
     const p = c.perhaps;
     if (!p) return false;
     if (p.open) return null;
+    if (c.proven.some((id) => this.mail.lookedAt(id, c.op) > p.at && !this.has(id, c))) return false;
     const how = p.others.map((n) => this.stands(n, p.at));
     if (how.every((s) => s === true)) return true;
     return p.others.some((n, i) => how[i] === false && p.made.includes(n)) ? false : null;
@@ -705,13 +721,43 @@ export class Commands {
    * without a word, and could not find the mail again because of it. Where
    * the read could not tell whether it did, a look at the conversation
    * itself has to (`looked`: those there was one at).
+   *
+   * No such look tells of a star, or of read and unread: only a row does.
+   * So one of those that Gmail heard of before is not given up after a read
+   * that did not show its mail (`hidden`). `inbox`: it was the inbox that was
+   * read. True: it is to be read once more for that.
    */
-  recheck(looked: readonly ThreadId[] = []): void {
+  recheck(looked: readonly ThreadId[] = [], inbox = false): boolean {
+    let more = false;
     for (const c of this.open()) {
       if (c.state !== 'checking' || c.told) continue;
       if (!this.targets(c).length) this.skip(c);
-      else if (this.unknown(c).every((id) => looked.includes(id))) this.retry(c);
+      else if (this.unknown(c).every((id) => looked.includes(id))) {
+        if (this.hidden(c, inbox)) more = true;
+        else this.retry(c);
+      }
     }
+    return more;
+  }
+
+  /**
+   * It would be given up now, and nothing has shown yet what Gmail made of it.
+   * Gmail was told of a star, put it on and said nothing. Told once more it
+   * could not: there was nothing left to press. Then a read that was cut
+   * short, or a look at another email, showed nothing of that mail, and the
+   * user was told that the star could not be put on (seeds 700087 and
+   * "700262,paged" of lib/sim).
+   *
+   * But this comes to an end. Mail that is not in the inbox is in no read of
+   * it: all of it was read without that mail, or it was archived. And reads
+   * that come out incomplete are waited for MAX_READS times.
+   */
+  private hidden(c: Command, inbox: boolean): boolean {
+    const last = c.tries >= (c.mends ? MEND_TRIES : MAX_TRIES) && c.undoneBy === undefined;
+    if (!last || !c.heard || tells(c)) return false;
+    if (!this.unmade(c).some((id) => this.mail.doubted(id, c.op) && this.mail.believed(id)?.inbox)) return false;
+    if (inbox) c.unshown = (c.unshown ?? 0) + 1;
+    return (c.unshown ?? 0) < MAX_READS;
   }
 
   /** Those of a command in 'checking' of which a look at the conversation itself could tell whether Gmail made the change, and nothing else has. */
@@ -751,6 +797,27 @@ export class Commands {
   /** There is one Gmail could not be told of: the inbox has to be read before it can go. */
   stuck(): boolean {
     return this.open().some((c) => c.state === 'checking' && !c.told);
+  }
+
+  /**
+   * Those Gmail was told of and never answered, and those it could not be told
+   * of, that can be settled while an email is up (runner.ts, "A change Gmail
+   * never answered"; the second kind waited until the email was closed, which
+   * was how a star taken off stayed owed for minutes), with the mail
+   * nothing has shown yet, and whether a look at that mail by its id tells.
+   * Where it does not (read or unread, a star) the change is told once more
+   * (`retry`): by its id that begins with how the mail is there, and nothing
+   * is pressed where it is made already. So not one that was told as often as
+   * it is: that would be given up with nobody having looked. Nor what the user
+   * did with Gmail itself, which is not told again from here; nor one that an
+   * Undo of theirs may have been for.
+   */
+  unanswered(): { c: Command; ids: ThreadId[]; look: boolean }[] {
+    const again = (c: Command): boolean => c.hand === undefined && (c.undoneBy !== undefined || c.tries < (c.mends ? MEND_TRIES : MAX_TRIES));
+    return this.open()
+      .filter((c) => c.state === 'checking' && !c.perhaps && !this.lone(c) && (tells(c) || again(c)))
+      .map((c) => ({ c, ids: due(c), look: tells(c) }))
+      .filter(({ c, ids }) => ids.length > 0 && !ids.some((id) => this.spoils(c, id)));
   }
 
   /**

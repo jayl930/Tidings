@@ -210,11 +210,16 @@ export function eyes() {
         if (!out) wandered = false;
         else if (!wandered) wrong('the cursor out of sight', `${idOf(cur)} at ${Math.round(c.top - box.top)} of ${scroller.clientHeight}, scrolled to ${Math.round(scroller.scrollTop)}, ${parts(host)}`, t0);
       }
-      if (was?.ours && was.title === title() && was.first === idOf(rows[0]) && was.stage === stage && Math.abs(scroller.scrollTop - was.scroll) > 1 && t0 - touched > QUIET) wrong('our list scrolls by itself', `from ${Math.round(was.scroll)} to ${Math.round(scroller.scrollTop)}`, t0);
+      // (Mail nobody has seen before came in between the first row in sight and that of the cursor: this one is what the
+      // user is at, and stays where it is. What stands over the new mail makes room for it: lib/screen/still.ts, heldBy.)
+      const its = cur && [idOf(cur), cur.getBoundingClientRect().top];
+      const held = !!its && was?.its?.[0] === its[0] && Math.abs(was.its[1] - its[1]) <= 1 && its[1] >= box.top && rows.slice(0, rows.indexOf(cur)).some((r) => !met.has(idOf(r)));
+      look.its = its;
+      if (!held && was?.ours && was.title === title() && was.first === idOf(rows[0]) && was.stage === stage && Math.abs(scroller.scrollTop - was.scroll) > 1 && t0 - touched > QUIET) wrong('our list scrolls by itself', `from ${Math.round(was.scroll)} to ${Math.round(scroller.scrollTop)}`, t0);
       // A row that stands still for the user jumps: the first one in sight is somewhere else than a frame ago, nothing moves and nobody did anything.
       // (Not where mail came in over it, that nobody has seen before: as in Gmail its row is there all at once.)
       const top = inside[0];
-      if (was?.top && top && t0 - touched > QUIET && !moves.length && was.stage === stage) {
+      if (!held && was?.top && top && t0 - touched > QUIET && !moves.length && was.stage === stage) {
         const it = rows.find((r) => idOf(r) === was.top[0]);
         const y = it?.getBoundingClientRect().top;
         const news = rows.slice(0, Math.max(0, rows.indexOf(it))).filter((r) => !met.has(idOf(r))).reduce((sum, r) => sum + r.getBoundingClientRect().height, 0);
@@ -222,7 +227,7 @@ export function eyes() {
       }
       for (const r of rows) met.add(idOf(r));
       look.top = top ? [idOf(top[0]), top[1].top] : null;
-    } else look.top = null;
+    } else look.top = look.its = null;
 
     // An email is asked for or is on show: how long the place for it has nothing in it.
     const up = reader();
@@ -271,7 +276,7 @@ export function eyes() {
       for (const o of open) if (o.k.took === null && is !== o.sign) o.k.took = Math.round(t0 - o.at);
       open = open.filter((o) => o.k.took === null && t0 - o.at < 1000);
     }
-    was = { t: t0, stage, ours, title: title(), first: idOf(rows[0]), rows: rows.length, parts: parts(host), scroll: scroller?.scrollTop ?? 0, width, folds, top: look.top };
+    was = { t: t0, stage, ours, title: title(), first: idOf(rows[0]), rows: rows.length, parts: parts(host), scroll: scroller?.scrollTop ?? 0, width, folds, top: look.top, its: look.its };
     for (const [what, f] of lasting) if (f.on !== log.frames) lasting.delete(what);
     log.cost += performance.now() - t0;
   };

@@ -7,14 +7,33 @@
  * own list anyway. Here our list is all the user sees, and Gmail's was the
  * first page of the inbox whatever they looked at.
  *
- * THE DESIGN. With nothing asked of Gmail and the user's hands off for half a
- * second (REST_MS), it is sent behind our list (away.ts) to the list that has
- * the mail around the cursor: a page of the inbox, or a search. Which one, and
- * whether there is any need, lib/core/ahead.ts says. It is a trip like any
- * other, with two differences: it is for no request, and it has no end. So
- * everything that holds for a trip holds here: nobody sees that list, the title
- * and the search box stay as they were, the tab's history has our one step in it
- * and no more, and a tab loaded again begins at its inbox.
+ * THE DESIGN. With nothing asked of Gmail it is sent behind our list (away.ts)
+ * to the list that has the mail around the cursor: a page of the inbox, or a
+ * search. Which one, and whether there is any need, lib/core/ahead.ts says. It
+ * is a trip like any other, with two differences: it is for no request, and it
+ * has no end. So everything that holds for a trip holds here: nobody sees that
+ * list, the title and the search box stay as they were, the tab's history has
+ * our one step in it and no more, and a tab loaded again begins at its inbox.
+ *
+ * WHEN. The one time there is to load anything is while the user looks at the
+ * list: with an email up Gmail loads nothing. Who clicks a bundle opens a mail
+ * of it a second later, or goes down with j first. So (live round 25: here Gmail
+ * left half a second after the last key, in the structure in use 70 ms after the
+ * click, and there the mail was up in 0.3 s and here in 0.6 to 1):
+ * - For a screen the user has just come to it goes at once, which is a moment
+ *   after ours is drawn (SOON_MS), whatever keys they press meanwhile. One that
+ *   opens an email has Gmail go to that instead, from wherever it is by then.
+ * - A bundle they step over in the panel is not one they have come to before
+ *   they stay on it (STEP_MS, as in the structure in use, ui/panel/Panel.tsx).
+ * - Where the mail around the cursor is there, and only some further down is
+ *   not (`further`), half a second after the screen came.
+ * - On the same screen again, or still, it goes as the cursor comes near mail
+ *   that is not there. Moves (MOVES, the wheel) hold nothing up. Any other key
+ *   does, for half a second (REST_MS): e, e, e on rows of the inbox's first page
+ *   would have Gmail leave and come back for each.
+ * - Never from a list that is not in yet to another one: Gmail makes every
+ *   search it is sent to, one after the other (lib/gmail-dom/nav.ts, "Clicks in a
+ *   row"). It goes on to the last one they came to once the first is there.
  *
  * WHY IT STAYS THERE, and does not come and go. What was loaded is thrown away
  * 24 s after the list was left, and the whole of it (300 kB) takes 12 to 15 s
@@ -37,8 +56,14 @@
  *   was, and no older.
  *
  * WHEN NOT.
- * - While Gmail's notice has an Undo in it that is for the last change: whether
- *   it outlasts the way to a search was not looked up.
+ * - Before the last change is seen to be made. Sent on 1 s after e, with the row
+ *   still there, a tab kept something it had not told for over ten minutes (live
+ *   round 25). `free` says so.
+ * - While Gmail's notice has an Undo in it that is for that change. It outlasts
+ *   the way to a search (live round 25), but a Refresh takes it away, and that is
+ *   due after most things and waits for it: Gmail would go, come back for that,
+ *   and go again. For a screen the user has just come to, the next bundle after
+ *   one they have cleared, it goes all the same: that would be ten seconds.
  * - While somebody types, or has something of Gmail's open. In Gmail's search box
  *   it comes home at once: that is the user's.
  * - In a tab nobody looks at. The browser may throw that away and load it again
@@ -46,18 +71,17 @@
  *   same reason, and for a tab that is copied, it is noted all the while where
  *   Gmail is: `tells`.)
  * - In the first seconds of a tab, before its first page is loaded (FIRST_MS),
- *   unless the user has done something by then.
- * - Where the user has just taken Gmail from here by the browser's Back: sent
- *   there again, it would add its step again, and Back would never lead further.
- *   Not before they have done something else (`barred`).
- *
- * Moves of the mouse do not count as the user's hands: who has clicked a bundle
- * is on the way to a row of it.
+ *   unless the user has done something by then. What of that page is not loaded
+ *   yet counts as missing then, like any other mail (LOADED).
+ * - To a list that did not come: not before the user has done something else, or
+ *   Gmail would be sent there over and over (`barred`). (The browser's Back from
+ *   here is no such case. It leads to another screen of ours, and Gmail goes on to
+ *   the list of that, over the step that holds it: lib/app/steps.ts.)
  *
  * NOT YET: with an email up. Whether an email opened under the address of a list
  * keeps the mail of that loaded is not known.
  */
-import type { Place } from '../core/ahead';
+import { LOADS, type OnScreen, type Place } from '../core/ahead';
 import { INBOX, SEARCH, type ThreadId, type ViewKey } from '../core/types';
 import { pageSize } from './act/far';
 import type { Away, Trip } from './away';
@@ -68,12 +92,25 @@ import { popupUp, typing } from './popups';
 import { isOurs } from './press';
 import { searchHash, SEARCH_MS } from './search';
 
-/** The user's hands are off for so long. */
+/** So long after the user came to a screen Gmail is told to leave: ours is painted by then, and nothing Gmail does at that keeps it from that. */
+export const SOON_MS = 50;
+/** So long they stay on a bundle in the panel that they do not only step over. */
+export const STEP_MS = 200;
+/** Their hands are off for so long, but for moves. */
 export const REST_MS = 500;
 /** So long after its list came Gmail has loaded the mail of its first page. */
 export const FIRST_MS = 12_000;
 /** Something is in the way that does not tell when it is over: it is looked at again after this. */
 export const AGAIN_MS = 1_000;
+/** How far down Gmail has loaded its first page, by how long that was on show, ms (live round 24: visits differed by a third either way). */
+const LOADED: readonly (readonly [ms: number, rows: number])[] = [
+  [13_000, LOADS],
+  [7_500, 20],
+  [5_000, 10],
+  [2_500, 5],
+];
+/** Keys that only move in our list, or do nothing by themselves. */
+const MOVES = new Set(['j', 'k', 'ArrowDown', 'ArrowUp', 'PageDown', 'PageUp', 'Home', 'End', 'Shift', 'Control', 'Alt', 'Meta']);
 
 /** What the user looks at, and where Gmail should be for that. No place: where it is anyway. */
 export interface Wanted {
@@ -85,6 +122,8 @@ interface Stand {
   trip: Trip;
   to: string;
   for: ViewKey;
+  /** The user had just come to that screen: an Undo on offer does not have it come back. */
+  fresh: boolean;
   given: boolean;
 }
 
@@ -104,24 +143,32 @@ export class Ahead {
   private at: Stand | null = null;
   /** The screen, or what is known of the mail, is another than it was when that was last looked at. */
   private due = false;
+  /** That was then. */
+  private dueAt = -Infinity;
+  /** The screen the user is on, and since when. `fresh`: they have only moved on it since, and Gmail was not sent anywhere for it yet. */
+  private screen: (OnScreen & { at: number; fresh: boolean }) | null = null;
+  /** The user has done something in this tab, and when they last did more than move. */
+  private touched = false;
   private handAt = -Infinity;
+  /** Gmail's first page is on show since then, and was before that for so long. */
+  private home = { since: null as number | null, ms: 0 };
   /** Until then Gmail stays at its inbox. */
   private until = -Infinity;
   /** When Gmail was first free in this tab. */
   private begun: number | null = null;
-  /** Gmail is not sent there again before the user has done something. */
+  /** This list did not come: Gmail is not sent there again before the user has done something. */
   private barred: string | null = null;
   /** The emails that were up in this tab. */
   private had = new Set<ThreadId>();
-  private timer: (() => void) | null = null;
+  private timer: { at: number; stop(): void } | null = null;
   private stops: (() => void)[] = [];
 
-  /** `free`: nothing is asked of Gmail, and nothing waits for its inbox. */
+  /** `free`: nothing is asked of Gmail, and nothing waits for its inbox. `fresh`: an Undo on offer does not count, nor what waits for that. */
   constructor(
     private loop: Loop,
     private inbox: Pick<Pages, 'home'> & Pick<Parts, 'parted'>,
     private behind: Pick<Away, 'go' | 'onTo' | 'stands' | 'box'>,
-    private free: () => boolean,
+    private free: (fresh: boolean) => boolean,
   ) {}
 
   start(): void {
@@ -134,7 +181,7 @@ export class Ahead {
   stop(): void {
     this.on = false;
     for (const s of this.stops.splice(0)) s();
-    this.timer?.();
+    this.timer?.stop();
     this.timer = null;
     if (this.at) this.tells(null);
     this.at = null;
@@ -147,10 +194,16 @@ export class Ahead {
   }
 
   /** The screen, or what is known of the mail, is another. */
-  look(): void {
+  look(on: OnScreen | null = this.screen): void {
+    const now = this.loop.env.now();
+    const was = this.screen;
+    // (Or they have gone from the panel into the list of the bundle that was lit there.)
+    if (on && (on.key !== was?.key || (was.steps && !on.steps))) this.screen = { ...on, at: now, fresh: true };
+    else if (on) was!.steps = on.steps;
     if (!this.on) return;
+    if (!this.due) this.dueAt = now;
     this.due = true;
-    this.wait(REST_MS);
+    this.wait(Math.max(SOON_MS, this.from() - now));
   }
 
   /** The tab is looked at, or it is out of sight. */
@@ -172,27 +225,28 @@ export class Ahead {
 
   // ---- for the loop ----
 
-  /** As things stand at this look, before anything is done about where Gmail is. */
-  step(): void {
+  /** As things stand at this look, before anything is done about where Gmail is. `home`: it has the first page of its inbox on show. */
+  step(home: boolean): void {
+    this.counts(home);
     const { at } = this;
     if (!at) return;
+    if (at.trip.late) this.barred = at.to;
     if (at.trip.over) {
-      // (Nobody here was done with it: the user has taken Gmail from there. Or the list never came.)
-      if (!at.given || at.trip.late) this.barred = at.to;
       this.at = null;
       this.tells(null);
       return this.look();
     }
-    if (!this.stays || !this.isTime()) return;
+    if (!at.trip.view || !this.stays(at.fresh) || !this.isTime()) return;
     const want = this.asks();
     if (!want) return;
     const to = want.place && addressOf(want.place);
     // (All that is near the cursor was opened by now, on the same screen: it stays for the rest.)
     if (to === at.to || (to === null && want.key === at.for)) return;
-    if (to === null) return void (at.given = true);
-    const trip = this.behind.onTo(to, this, { ms: SEARCH_MS });
-    if (trip) this.sent(trip, to, want.key);
-    else this.look();
+    // (It is not to stay here either way.)
+    at.given = true;
+    const trip = to === null ? null : this.behind.onTo(to, this, { ms: SEARCH_MS });
+    if (trip) this.sent(trip, to!, want.key);
+    else if (to !== null) this.look();
   }
 
   /** Gmail is free, and at its inbox. */
@@ -201,7 +255,7 @@ export class Ahead {
     this.begun ??= this.loop.env.now();
     if (!this.isTime()) return;
     const { doc } = this.loop.env;
-    if (!this.stays || typing(doc, { target: null }) || popupUp(doc)) return this.wait(AGAIN_MS);
+    if (!this.stays(!!this.screen?.fresh) || typing(doc, { target: null }) || popupUp(doc)) return this.wait(AGAIN_MS);
     const want = this.asks();
     const to = want?.place ? addressOf(want.place) : null;
     if (to !== null && to !== this.barred) this.sent(this.behind.go(to, this, { ms: SEARCH_MS }), to, want!.key);
@@ -210,51 +264,88 @@ export class Ahead {
   // ---- inside ----
 
   private sent(trip: Trip, to: string, key: ViewKey): void {
-    const at: Stand = (this.at = { trip, to, for: key, given: false });
+    const { screen } = this;
+    const at: Stand = (this.at = { trip, to, for: key, fresh: !!screen?.fresh, given: false });
+    if (screen?.key === key) screen.fresh = false;
     this.behind.stands(trip, () => {
-      at.given ||= !this.stays;
+      at.given ||= !this.stays(at.fresh);
       return !at.given;
     });
     this.tells(to);
   }
 
-  private get stays(): boolean {
-    return !!this.finds && this.seen && this.loop.env.now() >= this.until && this.free() && !this.behind.box.isBusy();
+  private stays(fresh: boolean): boolean {
+    return !!this.finds && this.seen && this.loop.env.now() >= this.until && this.free(fresh) && !this.behind.box.isBusy();
+  }
+
+  /** Whether Gmail's first page is on show from now on. */
+  private counts(on: boolean): void {
+    const { home } = this;
+    if (on === (home.since !== null)) return;
+    const now = this.loop.env.now();
+    if (!on) home.ms += now - home.since!;
+    home.since = on ? now : null;
+  }
+
+  /** So many rows of it Gmail has loaded. */
+  private get loaded(): number {
+    const { since, ms } = this.home;
+    const all = ms + (since === null ? 0 : this.loop.env.now() - since);
+    return LOADED.find(([from]) => all >= from)?.[1] ?? 0;
   }
 
   private asks(): Wanted | null {
     const { home, parted } = this.inbox;
     if (!this.due || !home) return null;
-    const first = new Set(ids(home.rows));
+    const first = new Set(ids(home.rows).slice(0, this.loaded));
     const want = this.finds!((id) => this.had.has(id) || first.has(id), pageSize(home));
     if (!want) return null;
+    const later = want.place?.further ? (this.screen?.at ?? 0) + REST_MS - this.loop.env.now() : 0;
+    if (later > 0) return this.wait(later), null;
     this.due = false;
     // (An inbox that Gmail splits has no such pages.)
     return parted && want.place?.list === INBOX ? { ...want, place: null } : want;
   }
 
-  /** The user's hands are off. False: it is looked at again once they are. */
+  /** From when on Gmail may leave for what is looked at: see "When" at the top of this file. */
+  private from(): number {
+    const { screen } = this;
+    // (Not free so far: whether it is by now is looked at soon.)
+    if (!this.touched) return this.begun === null ? -Infinity : this.begun + FIRST_MS;
+    if (screen?.fresh) return screen.at + (screen.steps ? STEP_MS : SOON_MS);
+    return Math.max(this.handAt + REST_MS, this.dueAt + SOON_MS);
+  }
+
+  /** It is after that. False: it is looked at again then. */
   private isTime(): boolean {
     if (!this.due) return false;
-    const from = this.handAt === -Infinity ? (this.begun ?? 0) + FIRST_MS : this.handAt + REST_MS;
-    const left = from - this.loop.env.now();
+    const left = this.from() - this.loop.env.now();
     if (left > 0) this.wait(left);
     return left <= 0;
   }
 
+  /** Gmail is looked at again after so long, or sooner where that is to be already. */
   private wait(ms: number): void {
-    this.timer ??= this.loop.env.after(ms, () => {
+    const { env } = this.loop;
+    const at = env.now() + ms;
+    if (this.timer && this.timer.at <= at) return;
+    this.timer?.stop();
+    const stop = env.after(ms, () => {
       this.timer = null;
       this.loop.settle();
     });
+    this.timer = { at, stop };
   }
 
   private hand = (e: Event): void => {
     if (isOurs(e)) return;
-    this.handAt = this.loop.env.now();
-    const { altKey, ctrlKey, metaKey, button } = e as KeyboardEvent & MouseEvent;
-    // (The browser's own Back is one, too: by the keys, or by a button of the mouse.)
-    if (this.barred === null || altKey || ctrlKey || metaKey || button >= 3) return;
+    const { key } = e as KeyboardEvent;
+    this.touched = true;
+    if (e.type === 'mousedown' || (e.type === 'keydown' && !MOVES.has(key))) {
+      this.handAt = this.loop.env.now();
+      if (this.screen) this.screen.fresh = false;
+    }
+    if (this.barred === null) return;
     this.barred = null;
     this.look();
   };

@@ -6,8 +6,11 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Facts, ThreadId } from '../core/types';
 import { appWorld, pageStarted, type PageWorld } from '../fakepage/world';
+import { Sched } from '../sim/sched';
 import { mail } from '../sim/world';
-import { BLINK_MS, STAYS_MS } from './blink';
+import { BLINK_MS, Blinks, STAYS_MS } from './blink';
+import type { Row } from './dom';
+import type { Loop } from './loop';
 
 const t = (n: number): ThreadId => 'thread-f:' + n;
 const m = (n: number, more: Partial<Facts> = {}): Facts => mail(t(n), [], { unread: false, ...more });
@@ -189,5 +192,75 @@ describe('a star that was taken off', () => {
       expect(s.w.said.filter((ev) => ev.type === 'silent' || ev.type === 'refused')).toEqual([]);
       s.w.dispose();
     }
+  });
+});
+
+describe('a star that was put on and is to come off a moment later', () => {
+  it("in the reader, seen to be off there: Gmail's list is gone by the moment it is back, also at the time Gmail blinks the star that was put on", () => {
+    for (let back = 500; back <= 1_500; back += 100) {
+      const s = scene([m(3), m(2), m(1)]);
+      s.w.gmail.keys = true;
+      // (Up once before, it is up again in 0.2 s.)
+      s.w.core.open(t(2));
+      s.pass(3_000);
+      s.w.core.close();
+      s.pass(1_000);
+      s.star(true);
+      s.pass(300);
+      s.w.core.open(t(2));
+      s.pass(700);
+      s.star(false);
+      s.pass(back);
+      expect([s.w.gmail.opened, s.w.gmail.box.get(t(2))!.starred]).toEqual([t(2), false]);
+      const from = s.w.said.length;
+      s.w.core.close();
+      while (s.w.gmail.onShow !== 'home') s.pass(5);
+      s.pass(50);
+      expect([back, s.w.said.slice(from).filter((ev) => ev.type === 'page').length]).toEqual([back, 1]);
+      s.w.dispose();
+    }
+  });
+
+  /** What is known of the star of 2, by the row as it is read at each of these moments (ms since it was put on). Told off 0.5 s after it was put on, before its row had shown anything of that. */
+  function reads(at: readonly [ms: number, on: boolean][], o: { inReader?: boolean; notice?: number } = {}): string {
+    const sched = new Sched();
+    const after = (ms: number, fn: () => void) => {
+      let on = true;
+      sched.after(ms, () => on && fn());
+      return () => void (on = false);
+    };
+    const loop = { env: { now: () => sched.now, after }, reread: () => {} } as unknown as Loop;
+    const blinks = new Blinks(loop);
+    const row = (on: boolean): Row => ({ id: t(2), facts: m(2, { starred: on, star: on ? 'red-bang' : null }) }) as Row;
+    const is = (on: boolean): string => {
+      const [r] = blinks.steady([row(on)]);
+      return r!.facts.starred ? `on ${r!.facts.star}` : 'off';
+    };
+    blinks.told([t(2)], true);
+    const from = sched.now;
+    sched.advance(100);
+    is(true);
+    sched.advance(400);
+    if (o.inReader) blinks.off(t(2));
+    blinks.told([t(2)], false);
+    if (o.notice !== undefined) blinks.by([t(2)], () => sched.now - from >= o.notice!);
+    const words = at.map(([ms, on]) => (sched.advance(from + ms - sched.now), is(on)));
+    blinks.stop();
+    return words.join(', ');
+  }
+
+  it("is on until its row has said otherwise for 0.4 s, at the time Gmail blinks the star that was put on: a row that has it back a moment later has lost nothing", () => {
+    expect(reads([[2_100, false], [2_170, true], [2_300, false], [2_100 + STAYS_MS + 50, false]])).toBe('on red-bang, on red-bang, on red-bang, on red-bang');
+    expect(reads([[2_100, false], [2_100 + STAYS_MS - 1, false], [2_100 + STAYS_MS, false]])).toBe('on red-bang, on red-bang, off');
+  });
+
+  it('is off as soon as its row says so at any other time', () => {
+    expect(reads([[600, false], [2_100, false]])).toBe('off, off');
+    expect(reads([[1_700, true], [2_700, false]])).toBe('on red-bang, off');
+  });
+
+  it("is off at once where that is known: by Gmail's notice, or by the email itself, seen without one in Gmail's reader", () => {
+    expect(reads([[2_100, false]], { inReader: true })).toBe('off');
+    expect(reads([[2_100, false], [2_150, false]], { notice: 2_120 })).toBe('on red-bang, off');
   });
 });

@@ -4,6 +4,9 @@
  * (993): it was sent to an archived mail by its id for a change, went to its
  * list of all mail instead, was sent there once more, and the user opened an
  * email meanwhile. The browser's Back led from that to the archived mail.
+ * (Gmail is taken back over such a step by now: strays.ts. Where it cannot be,
+ * with another step back on its way, it is sent on over it, as it was then, and
+ * from there back over it as the email is opened: Env.go.)
  */
 import { expect, it } from 'vitest';
 import type { ThreadId } from '../core/types';
@@ -12,9 +15,10 @@ import { mail } from '../sim/world';
 
 const t = (n: number): ThreadId => 'thread-f:' + n;
 
-it("the browser's Back leads to the list from an email that was opened while Gmail was on its way elsewhere for the second time", () => {
+it.each([true, false])("the browser's Back leads to the list from an email that was opened while Gmail was on its way elsewhere for the second time, taken back there: %s", (taken) => {
   const w = pageWorld([mail(t(3), []), mail(t(2), []), mail(t(1), ['A'])]);
   const { gmail, core, sched } = w;
+  if (!taken) gmail.tab.takeBack = () => false;
   const until = (is: () => boolean): void => {
     for (let ms = 0; !is(); ms++) {
       if (ms > 60_000) throw new Error('it never came to that');
@@ -32,7 +36,9 @@ it("the browser's Back leads to the list from an email that was opened while Gma
   until(() => gmail.address.startsWith('all/'));
   core.open(t(3));
   until(() => w.runner.showing() === t(3));
-  expect(gmail.history.map((h) => h.hash.replace(/\/.+/, '/*'))).toEqual(['inbox', 'all/*', 'inbox', 'inbox/*']);
+  // (What is left of that step lies ahead, for Forward.)
+  const steps = gmail.history.map((h) => h.hash.replace(/\/.+/, '/*'));
+  expect([gmail.step, steps]).toEqual([1, ['inbox', 'inbox/*', taken ? 'all' : 'inbox']]);
   expect(gmail.backLeadsToList()).toBe(true);
   // (And the change it was on its way for is made once that email is left.)
   core.close();

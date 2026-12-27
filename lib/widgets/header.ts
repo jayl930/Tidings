@@ -56,12 +56,16 @@ export class Header {
   private root: ShadowRoot;
   private said: string | null = null;
   private acts: ReturnType<typeof headerActs>;
+  /** The last bundle's dot, that of the first script too (early.ts). The colour of a bundle is not known before one of its rows was read: the dot keeps the one it has. */
+  private had: { of: string | null; color: string };
 
   /** `host`: the element the header is drawn in. */
   constructor(
     private host: HTMLElement,
     asks: HeaderAsks,
   ) {
+    const was = host.shadowRoot;
+    this.had = { of: was?.querySelector('h1')?.textContent ?? null, color: was?.querySelector<HTMLElement>('.bh-dot')?.style.getPropertyValue('--sw') ?? '' };
     this.root = rootOf(host, CSS);
     this.acts = headerActs(host.ownerDocument, asks);
   }
@@ -80,7 +84,9 @@ export class Header {
     else {
       const dot = el(doc, 'span', 'bh-dot');
       dot.setAttribute('aria-hidden', 'true');
-      if (b.color) dot.style.setProperty('--sw', b.color);
+      const color = b.color || (this.had.of === b.name ? this.had.color : '');
+      this.had = { of: b.name, color };
+      if (color) dot.style.setProperty('--sw', color);
       kids.push(dot);
     }
     const name = el(doc, 'h1', '', b.name);

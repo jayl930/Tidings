@@ -109,11 +109,13 @@ const SIGHT = 400;
  * the list was scrolled to (all as tried in Chromium, 2026-12-24). The
  * first row of a card has the room above it that the style sheet gives it.
  */
-function layout(w: AppWorld): { at(n: number): number | null; scrolled(): number } {
+function layout(w: AppWorld): { at(n: number): number | null; scrolled(): number; dense(px: number): void } {
+  /** So much less high than that. */
+  let less = 0;
   const proto = doc(w).defaultView!.HTMLElement.prototype as unknown as HTMLElement;
   const onShow = (): boolean => ['list', 'list-split', 'read-split'].includes(stage(w) ?? '');
   const scroller = (): HTMLElement | null => host(w)?.querySelector<HTMLElement>('.tf') ?? null;
-  const high = (): number => (narrow(w) ? 80 : 40);
+  const high = (): number => (narrow(w) ? 80 : 40) - less;
   const kept = new WeakMap<Element, number>();
   const room = (r: HTMLElement): number => ({ top: 44, next: 68 })[r.getAttribute(FIRST) ?? ''] ?? 0;
   /** How far down our list a row of it stands. The one after the last: how long the list is. */
@@ -148,6 +150,11 @@ function layout(w: AppWorld): { at(n: number): number | null; scrolled(): number
       return row && onShow() ? row.getBoundingClientRect().top - 100 : null;
     },
     scrolled: () => scroller()?.scrollTop ?? 0,
+    /** Gmail's rows are `px` less high from now on, narrow or not: another density. */
+    dense(px) {
+      less = px;
+      w.gmail.resized();
+    },
   };
 }
 
@@ -195,6 +202,13 @@ function click(w: AppWorld, el: Element): void {
 const toInbox = (w: AppWorld): void => click(w, doc(w).querySelector('.aeN a[href$="#inbox"]')!);
 
 /** How the panel of bundles stands: wide, rail, or none when it is not there. */
+/** The clock runs, looked at every moment, until it is so. */
+function until(w: AppWorld, is: () => boolean): void {
+  for (let ms = 0; !is(); ms++) {
+    if (ms > 20_000) throw new Error('it never came to that');
+    w.sched.advance(1);
+  }
+}
 const side = (w: AppWorld): string => doc(w).documentElement.getAttribute(PANEL) ?? 'none';
 const panelRoot = (w: AppWorld): ShadowRoot => doc(w).getElementById(PANEL_ID)!.shadowRoot!;
 const bundleRows = (w: AppWorld): HTMLElement[] => [...panelRoot(w).querySelectorAll<HTMLElement>('.bun')];
@@ -732,9 +746,10 @@ describe('what is on show', () => {
       expect(stages(w, 10_000)).toEqual(['boot', 'list']);
       expect(shown(w)).toBe('3 2 1');
       // Gmail writes no address by itself, and nothing here writes one for it. (What is on Home may take a search of
-      // Gmail's: it was sent there behind our list, in a step of ours, and its way back is written over that step. So its
-      // address is the inbox's from then on, and the browser's Back leads to the address the tab was opened on.)
-      expect([w.gmail.address, w.gmail.history.map((h) => h.hash)]).toEqual(home ? ['', ['']] : ['inbox', ['', 'inbox']]);
+      // Gmail's: it was sent there behind our list over the step the tab was opened on, and back the same way. So its
+      // address is the inbox's from then on, and the browser's Back leads out of the page, as it did before.)
+      const first = home ? '' : 'inbox';
+      expect([w.gmail.address, w.gmail.history.map((h) => h.hash)]).toEqual([first, [first]]);
       key(w, 'Enter');
       w.sched.advance(3000);
       expect(stage(w)).toBe('read');
@@ -744,7 +759,8 @@ describe('what is on show', () => {
       key(w, 'u');
       w.sched.advance(3000);
       expect(stage(w)).toBe('list');
-      expect(w.gmail.history.map((h) => h.hash)).toEqual(['', 'inbox']);
+      // (The email's step is behind it: the browser's Forward brings it up again.)
+      expect([w.gmail.step, w.gmail.history.map((h) => h.hash)]).toEqual([0, [first, 'inbox']]);
       w.dispose();
     }
   });
@@ -1064,7 +1080,7 @@ describe('what is on show', () => {
   it('leaves nothing of ours on the page when it is stopped', () => {
     const w = up(box(3));
     // (At rest: Gmail is back from its search for what is on Home.)
-    expect([...w.gmail.history].pop()).toEqual({ hash: 'inbox', ours: true });
+    expect(w.gmail.history).toEqual([{ hash: 'inbox', ours: false }]);
     w.app.stop();
     expect(stage(w)).toBeNull();
     expect(doc(w).getElementById(HOST_ID)).toBeNull();
@@ -1260,10 +1276,10 @@ describe('the panel of bundles', () => {
   });
 
   it('closes the email that is up when a bundle is clicked, as the keys would: the tab gets no step more for it', () => {
-    // (Where Gmail was at a search for Home before, the step of ours is there already, and the email goes over it.)
+    // (No step comes of it where Gmail was at a search for Home before.)
     for (const home of [NO_SEARCH, undefined]) {
       const w = up(MAILS, home && { settings: { home } });
-      expect([w.gmail.step, w.gmail.history.map((h) => h.hash)]).toEqual(home ? [0, ['inbox']] : [1, ['inbox', 'inbox']]);
+      expect([w.gmail.step, w.gmail.history.map((h) => h.hash)]).toEqual([0, ['inbox']]);
       key(w, 'Enter');
       w.sched.advance(3000);
       expect([stage(w), w.gmail.step, w.gmail.history.length]).toEqual(['read', 1, 2]);
@@ -1273,7 +1289,7 @@ describe('the panel of bundles', () => {
       expect(panel(w)).toBe('Home: - Work:3 [News:2] None:1');
       expect(shown(w)).toBe('5 2');
       w.sched.advance(5000);
-      // Gmail was taken back to its list the way it is when an email is closed: the email's step is the list's now.
+      // Gmail was taken back to its list the way it is when an email is closed: the email's step is the bundle's now.
       expect([w.gmail.opened, w.gmail.address, w.gmail.step, w.gmail.history.map((h) => h.hash)]).toEqual([null, 'inbox', 1, ['inbox', 'inbox']]);
       expect(stage(w)).toBe('list');
       expect(shown(w)).toBe('5 2');
@@ -1755,10 +1771,10 @@ describe('the panel of bundles', () => {
     expect(w.gmail.onShow).toBe('home');
     expect(stage(w)).toBe('list');
     expect(shown(w)).toBe('5 2');
-    // On the inbox already: a click sends Gmail nowhere.
+    // On the inbox already: a click sends Gmail nowhere, and is a step of the tab's history all the same.
     const steps = w.gmail.history.length;
     click(w, bundleRow(w, WORK));
-    expect(w.gmail.history.length).toBe(steps);
+    expect([w.gmail.address, w.gmail.onShow, w.gmail.history.length]).toEqual(['inbox', 'home', steps + 1]);
     expect(shown(w)).toBe('6 4 1');
     w.dispose();
   });
@@ -1776,7 +1792,8 @@ describe('the panel of bundles', () => {
     expect(paged).toBe(true);
     const [at, step, steps] = [w.gmail.address, w.gmail.step, w.gmail.history.length];
     click(w, bundleRow(w, WORK));
-    expect([w.gmail.address, w.gmail.step, w.gmail.history.length]).toEqual([at, step, steps]);
+    // (A step of the tab's history all the same, at the address Gmail is at: it hears of none.)
+    expect([w.gmail.address, w.gmail.step, w.gmail.history.length]).toEqual([at, step + 1, steps + 1]);
     expect(shown(w)).toBe('6 4 1');
     w.sched.advance(20_000);
     // The reading went on undisturbed: the inbox is whole, the bundle on screen.
@@ -1854,6 +1871,24 @@ describe('the panel of bundles', () => {
     w.dispose();
   });
 
+  it('is gone in the very moment in which that is known, though nothing else happens', () => {
+    const w = up(MAILS, { page: 3 });
+    // Gmail was sent behind our list to mail of a further page, and is deaf to being called back.
+    w.app.core.actOn([t(1)], { type: 'label', label: 'X', on: true });
+    until(w, () => w.gmail.address.startsWith('all/'));
+    const { env } = w.gmail;
+    const { go } = env;
+    env.go = (to, ...how) => void (to !== 'inbox' && go(to, ...how));
+    let moments = 0;
+    until(w, () => {
+      const { broken } = w.app.engine;
+      expect([stage(w), side(w)], `lost for ${moments} ms`).toEqual(broken ? ['native', 'none'] : ['list', 'wide']);
+      if (broken) moments++;
+      return moments > 200;
+    });
+    w.dispose();
+  });
+
   it('follows the mail: counts move, a bundle with nothing left goes, a new label comes in, and the bundles stay in their order meanwhile', () => {
     const w = up(MAILS);
     // News gets unread mail and Work none: by the counts News would stand first now.
@@ -1903,16 +1938,20 @@ describe('the panel of bundles', () => {
   });
 
   it('Home keeps its place when the inbox is empty and something is still on it', () => {
-    const w = up([m(2, { starred: true }), m(1)], { home: true, ahead: false });
+    const w = up([m(2, { starred: true }), m(1)], { home: true });
     expect([stage(w), shown(w), header(w), panel(w)]).toEqual(['list', '2', 'Home, 1 new', '[Home:1] - None:2']);
     key(w, 'e');
     w.gmail.elsewhere(t(1), { type: 'archive' });
     w.wake();
     w.sched.advance(20_000);
     expect([w.app.core.rows('inbox'), stage(w), shown(w), cursorAt(w)]).toEqual([[], 'list', '2', '2']);
-    // The whole inbox is Gmail's own empty list, as it says so itself.
+    // The whole inbox is Gmail's own empty list, as it says so itself: ours says the same until Gmail is back on it.
+    const says = (): string | null => host(w).querySelector('td.TC')?.textContent ?? null;
+    expect([w.gmail.onShow, says()]).toEqual(['other', null]);
     toInbox(w);
-    expect(stage(w)).toBe('native');
+    expect([stage(w), says()]).toEqual(['list', 'No new mail!']);
+    w.sched.advance(300);
+    expect([stage(w), w.gmail.onShow]).toEqual(['native', 'home']);
     w.dispose();
   });
 
@@ -2588,8 +2627,7 @@ describe('the keys that change mail', () => {
   });
 
   // Gmail can only be told of the second e once its notice for the first is up. The email the user is to see next does not wait for that.
-  it("and where Gmail's notice for the first e is slow the next email comes up all the same: Gmail hears of the second e once that one is left at the latest", () => {
-    let later = 0;
+  it("and where Gmail's notice for the first e is slow the next email comes up all the same: Gmail hears of the second e in the first quiet moment", () => {
     for (let seed = 1; seed <= 6; seed++) {
       const w = up(box(6), { seed, split: true });
       w.gmail.noticeMs = [1500, 1800];
@@ -2600,13 +2638,12 @@ describe('the keys that change mail', () => {
       key(w, 'e');
       w.sched.advance(20_000);
       expect([shown(w), num(w.gmail.opened), gaveUp(w)], `seed ${seed}`).toEqual(['4 3 2 1', '4', []]);
-      if (archived(w) === '6') later++;
+      expect(archived(w), `seed ${seed}`).toBe('5 6');
       key(w, 'Escape');
       w.sched.advance(20_000);
       expect([archived(w), shown(w), gaveUp(w), w.app.runner.idle()], `seed ${seed}`).toEqual(['5 6', '4 3 2 1', [], true]);
       w.dispose();
     }
-    expect(later).toBeGreaterThan(0);
   });
 
   it.each([0, 100, 300, 700, 1500])('e on the email that is up alone, Enter on the next and e again, %sms between them: one email each, and the list is back', (gap) => {
@@ -4270,6 +4307,24 @@ describe('the motion of our list', () => {
       s.w.dispose();
     });
 
+    it('emptied in the first moment of a tab it says so at once where the first page is all of the inbox, and nothing where more may come', () => {
+      for (const [page, says] of [[50, ['Work, All clear']], [3, ['Work', 'Work, 1 new']]] as const) {
+        const w = appWorld([mail(t(9), ['Work']), mail(t(8), ['Work']), mail(t(7), ['News']), mail(t(6), ['Work'])].map((f) => ({ ...f, unread: true })), { page, prefs: { autoAdvance: false }, quirks: { bySelf: 0 } });
+        while (!bundleRow(w, 'label:Work')) w.sched.advance(10);
+        click(w, bundleRow(w, 'label:Work'));
+        // (Gmail's rows are there, and the inbox is still being read.)
+        expect([shown(w), w.app.core.resorting]).toEqual([page === 3 ? '9 8' : '9 8 6', true]);
+        w.app.core.actOn(page === 3 ? [t(9), t(8)] : [t(9), t(8), t(6)], { type: 'archive' });
+        const seen: string[] = [];
+        for (let i = 0; i < 9000; i += 10) {
+          w.sched.advance(10);
+          if (header(w) !== seen.at(-1)) seen.push(header(w));
+        }
+        expect(seen, `${page} on a page`).toEqual(says);
+        w.dispose();
+      }
+    });
+
     it('beside an empty pane the rows are narrow and leave by their own height', () => {
       const s = on(3, 'panel', { split: true, prefs: { hideEmptyPane: false } });
       expect([stage(s.w), narrow(s.w)]).toEqual(['list-split', true]);
@@ -4884,6 +4939,33 @@ describe('our list in cards', () => {
     expect([stage(w), narrow(w), high(), g.at(24)]).toEqual(['read-split', true, '80px', at]);
     key(w, 'u');
     expect([narrow(w), high(), g.at(24)]).toEqual([false, '40px', at]);
+    w.dispose();
+  });
+
+  it('Gmail draws its rows at another height while the tab is open (another density): the list is counted by that, and the cursor stays where it stands', () => {
+    const w = up(box(60));
+    cut(w, 41, 21, 1);
+    const g = layout(w);
+    const high = (): string => host(w).querySelector<HTMLElement>('.tidings-carded')!.style.getPropertyValue(ROW_HIGH);
+    // At the top of the list nothing is scrolled: only the rows are others.
+    key(w, 'j');
+    g.dense(12);
+    expect([high(), counted(w), g.scrolled(), near(w)]).toEqual(['28px', '28px', 0, '60 to 45']);
+    g.dense(0);
+    expect([high(), g.scrolled(), near(w)]).toEqual(['40px', 0, '60 to 49']);
+    // Further down: the row the cursor is on, in sight, stays there.
+    for (let i = 0; i < 30; i++) key(w, 'j');
+    for (let i = 0; i < 3; i++) key(w, 'k');
+    w.sched.advance(300);
+    const at = g.at(32);
+    expect([cursorAt(w), at! > 40, at! < SIGHT - 40]).toEqual(['32', true, true]);
+    g.dense(12);
+    expect([high(), g.at(32)]).toEqual(['28px', at]);
+    // Scrolled away from the cursor: what is in sight stays, by the first row there.
+    host(w).querySelector<HTMLElement>('.tf')!.scrollTop = 44 + 28 * 5;
+    expect([g.at(55), g.at(32)! > SIGHT]).toEqual([0, true]);
+    g.dense(4);
+    expect([high(), g.at(55)]).toEqual(['36px', 0]);
     w.dispose();
   });
 

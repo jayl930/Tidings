@@ -32,6 +32,11 @@ function gmail(mails: readonly Facts[], seed: number, quirks: Partial<Quirks> = 
       const b = reader(act)!;
       for (const type of ['mousedown', 'mouseup']) b.dispatchEvent(new (b.ownerDocument.defaultView!.MouseEvent)(type, { bubbles: true }));
     },
+    /** Gmail's Refresh, over its list. */
+    refresh(): void {
+      const b = page.doc.querySelector('div[role="main"] [act="20"]')!;
+      for (const type of ['mousedown', 'mouseup']) b.dispatchEvent(new (b.ownerDocument.defaultView!.MouseEvent)(type, { bubbles: true }));
+    },
     /** By the engine's own door, as a new step. */
     visit: (id: string) => page.env.go('all/' + gmailLongId(id), true),
     up: () => page.doc.querySelector('div[role="main"] h2.hP')?.getAttribute('data-thread-perm-id') ?? null,
@@ -198,10 +203,11 @@ describe('a conversation opened by its id behind the inbox', () => {
     expect(came).toBeGreaterThan(5);
   });
 
-  it('Move to Inbox: the notice comes at once, Gmail leaves for all mail by itself, and back at the inbox the row is at its old place', () => {
+  it('Move to Inbox: the notice comes at once, Gmail leaves for all mail by itself, and back at the inbox the row is at its old place, where it had one in this tab. Else it comes with the next Refresh', () => {
     const steps = new Set<number>();
-    for (const seed of SEEDS) {
+    for (const seed of SEEDS) for (const had of [true, false]) {
       const g = gmail([mail(t(3), [], { unread: false }), mail(t(2), [], { inbox: false, unread: false }), mail(t(1), [], { unread: false })], seed);
+      g.page.newRows = had;
       g.visit(t(2));
       g.until(() => g.up() !== null);
       g.press(8);
@@ -216,8 +222,13 @@ describe('a conversation opened by its id behind the inbox', () => {
       steps.add(g.page.history.length);
       if (!g.page.env.rewind()) g.page.env.go('inbox');
       g.sched.drain();
-      expect(g.rows(), `seed ${seed}`).toEqual([t(3), t(2), t(1)]);
-      expect(g.page.doc.querySelector('div[role="main"] span.Dj')!.textContent).toBe('1–3 of 3');
+      expect(g.rows(), `seed ${seed}`).toEqual(had ? [t(3), t(2), t(1)] : [t(3), t(1)]);
+      // (It is counted all the same.)
+      expect(g.page.doc.querySelector('div[role="main"] span.Dj')!.textContent).toBe(had ? '1–3 of 3' : '1–2 of 3');
+      if (had) continue;
+      g.refresh();
+      g.sched.drain();
+      expect(g.rows(), `seed ${seed}, after Refresh`).toEqual([t(3), t(2), t(1)]);
     }
     expect([...steps].sort(), 'Gmail writes over the step it is on, or adds one').toEqual([2, 3]);
   });
@@ -277,6 +288,19 @@ describe('a conversation opened by its id behind the inbox', () => {
       const took = g.until(() => !unread());
       expect(took >= 52 && took < 66, `seed ${seed}: ${took}ms`).toBe(true);
     }
+  });
+
+  it('the same where Gmail went on from there to a search, and only then to its list', () => {
+    const g = gmail([mail(t(2)), mail(t(1), [], { unread: true })], 1);
+    const row = () => [...g.page.doc.querySelectorAll('div[role="main"] tr.zA')].find((tr) => tr.querySelector('[data-thread-id]')!.getAttribute('data-thread-id') === '#' + t(1))!;
+    g.visit(t(1));
+    g.until(() => g.up() !== null);
+    g.page.env.go('search/in%3Ainbox');
+    g.until(() => g.page.onShow === 'other');
+    g.page.env.go('inbox');
+    g.until(() => g.page.onShow === 'home');
+    expect(row().className).toContain('zE');
+    expect(g.until(() => row().className.includes('yO'))).toBeLessThan(70);
   });
 
   it('Mark as unread does nothing for mail that was unread, in the moment it comes up: Gmail stays, and it ends up read. 41ms later it works, and for mail that was read at once', () => {
@@ -370,10 +394,14 @@ describe("the tab's history", () => {
     expect(tab.atop(), 'on the step itself').toBe(false);
     tab.go('inbox', true, false);
     expect(tab.atop()).toBe(true);
-    // (Below the search is that step now, and below that one of ours again: that one is not the last.)
+    // (What comes next is in place of the search, and with a list of the user's between them it is on top of it: that one is not the last then.)
+    tab.go('search/z', true, true);
+    expect([tab.step, tab.atop()]).toEqual([1, false]);
+    tab.go('sent', true, false);
     tab.go('search/y', true, true);
     tab.back();
-    expect(tab.atop()).toBe(false);
+    tab.go('inbox', false, false);
+    expect([tab.step, tab.atop()]).toEqual([2, false]);
     tab.forward();
     tab.go('inbox', true, false);
     expect([tab.atop(), tab.rewind(), tab.step, tab.atop()]).toEqual([true, true, 2, false]);

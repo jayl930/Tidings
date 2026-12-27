@@ -17,7 +17,9 @@ import { rng, Sched } from '../sim/sched';
 import { mail } from '../sim/world';
 import { ANSWER_MS } from './away';
 import { STAGE } from './column';
+import { mainView } from './dom';
 import { COME_MS, GmailPort, HEARD_MS, OPEN_MS } from './gmailPort';
+import { UNKNOWN_MS } from './strays';
 import { longId } from './token';
 
 const t = (n: number): ThreadId => 'thread-f:' + n;
@@ -30,6 +32,8 @@ const STAR: Op = { type: 'star', on: true };
 const UNREAD: Op = { type: 'read', on: false };
 const BACK: Op = { type: 'inbox', from: 'archive' };
 const TRASH: Op = { type: 'trash' };
+/** So long real Gmail takes for an email it has yet to load, ms (live round 24, F1 and F2). One that takes longer than AGAIN_MS is asked for once more: saidAgain.ts, and its scenes. */
+const LOADS: [number, number] = [471, 1047];
 /** Three of the inbox, and two that were archived. (A label is on Gmail's menu when some mail has it.) */
 const MAILS = [mail(t(7)), mail(t(6), ['A']), mail(t(5)), mail(t(2), ['B'], { inbox: false }), mail(t(1), [], { inbox: false })];
 
@@ -233,6 +237,7 @@ describe('the email Gmail has up behind our list is asked for', () => {
       h.end();
       // Hurried for another one: Gmail goes to that one, for its list is still on show.
       const o = scene(seed);
+      o.gmail.newAfter = LOADS;
       o.look(2);
       o.sched.advance(50);
       o.on('answer of nothing', () => o.open(7));
@@ -313,6 +318,7 @@ describe('another email is asked for while Gmail has one up behind our list', ()
         const s = scene(seed);
         // (As fast as Gmail was seen to be.)
         s.gmail.noticeMs = [130, 400];
+        s.gmail.newAfter = LOADS;
         s.on('told 1', () => s.open(next));
         s.act(1, LABEL, 2);
         s.until(() => s.gmail.address !== 'inbox' && s.gmail.address !== outOf(2));
@@ -344,6 +350,7 @@ describe('another email is asked for while Gmail has one up behind our list', ()
   it('Gmail goes on from there by itself after the change, or is on its way back already: the email comes up from the list', () => {
     for (const seed of SEEDS) {
       const s = scene(seed);
+      s.gmail.newAfter = LOADS;
       s.on('told 1', () => s.open(7));
       s.act(1, UNREAD, 2);
       s.hears('answer opened 7');
@@ -494,6 +501,32 @@ describe("the user goes to an email by one of Gmail's own ways", () => {
         expect([s.gmail.onShow, s.gmail.address, s.engine.atHome(), s.seen()], `seed ${seed}`).toEqual(['home', 'inbox', true, ['our list']]);
         s.end();
       }
+    }
+  });
+
+  it('a button pressed over an email of the inbox, with one from all mail on its way, and Gmail off to its list of all mail by itself: it is sent back there', () => {
+    for (const seed of SEEDS) {
+      const s = scene(seed);
+      s.open(5);
+      s.hears('answer opened 5');
+      s.sched.advance(4000);
+      s.gmail.quirks.refused = 1;
+      s.open(2);
+      s.sched.advance(UNKNOWN_MS + 100);
+      expect([s.gmail.address, s.gmail.opened], `seed ${seed}`).toEqual([outOf(2), t(5)]);
+      s.more();
+      // (It leads nowhere, as Reply does.)
+      const { MouseEvent } = s.gmail.doc.defaultView as unknown as { MouseEvent: typeof globalThis.MouseEvent };
+      const reply = s.gmail.doc.createElement('button');
+      mainView(s.gmail.doc)!.append(reply);
+      reply.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+      s.sched.advance(100);
+      s.gmail.quirks.refused = 0;
+      s.gmail.tab.go('all', true, false);
+      s.sched.advance(1);
+      expect([s.more(), s.gmail.address], `seed ${seed}`).toEqual([[], outOf(2)]);
+      s.hears('answer opened 2');
+      s.end();
     }
   });
 });

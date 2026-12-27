@@ -6,8 +6,10 @@
 //   mailbox a moment later, and stays;
 // - our list, the header above it and the panel stand still meanwhile, in every frame the browser painted, and
 //   nothing of the email Gmail has open behind them shows in any;
-// - the address is the inbox's again, the tab's history is as long as after an email was opened once, and the browser's
-//   Back does not lead to what was done behind. So it is where the user clicks Gmail's own "Inbox" while Home's search is
+// - the address is the inbox's again, the way back is no longer for it, and the browser's Back leads to the screen the user
+//   was on before, at the first press, and not to what was done behind. (Steps AHEAD of the tab there can be: the click on
+//   "Inbox" at the start is one of Gmail's own, on top of ours, and Gmail goes back over it. They go as the user goes on to
+//   anything, and are in nobody's way: so it is the step the tab is on that counts, not the length of its history.) So it is where the user clicks Gmail's own "Inbox" while Home's search is
 //   made at the tab's start, and where they click another view then: Back is the inbox, not the list of that search;
 // - e, e, z, z: the second z has no Undo of Gmail's either, and both conversations are back and stay;
 // - unread mail that is brought back like this is unread in our list in every frame, and in Gmail in the end, though
@@ -19,7 +21,7 @@
 //   the same and stays there (live round 22). No painted frame shows it, nor a list of Gmail's, and the next one comes up;
 // - an inbox with nothing in it is Gmail's own list, with nothing of ours in front of it: what Gmail opens for us
 //   does not show there either.
-import { begun, boxes, check, ELSEWHERE, fakeGmail, forget, GMAIL, idOf, launch, mail, report, sight, stageIs, stages, switchTab, toInbox, until } from './lib/v2.mjs';
+import { begun, boxes, check, ELSEWHERE, fakeGmail, forget, GMAIL, idOf, launch, mail, report, resting, sight, stageIs, stages, switchTab, toInbox, until } from './lib/v2.mjs';
 import { eyes } from './lib/eyes.mjs';
 import { linesIn, record } from './lib/frames.mjs';
 
@@ -31,7 +33,7 @@ const MAILS = [8, 7, 6, 5, 4, 3, 2, 1].map((n) => mail(n, n % 2 ? { unread: fals
 const ALL = MAILS.map((m) => m.id);
 const but = (...ns) => ALL.filter((id) => !ns.map(idOf).includes(id));
 
-/** A tab on Gmail's page, switched to the new structure, the whole inbox in our list, and what the tab asks of Gmail at its start over: until then nothing is told Gmail. How long the tab's history was before that. */
+/** A tab on Gmail's page, switched to the new structure, the whole inbox in our list, and what the tab asks of Gmail at its start over: until then nothing is told Gmail. Which step of its history the tab was on before that. */
 async function open(setup = {}, css) {
   b.serve('<!doctype html><title>Gmail</title>');
   await page.goto(ELSEWHERE);
@@ -39,7 +41,7 @@ async function open(setup = {}, css) {
   b.serve(await fakeGmail({ mails: MAILS, quirks: { bySelf: 0 }, ...setup }, css));
   await page.goto(GMAIL + '#inbox');
   const first = await steps();
-  // (That is a click on Gmail's own "Inbox", most of the time in the middle of Home's search: it costs no step.)
+  // (That is a click on Gmail's own "Inbox", most of the time in the middle of Home's search: the step Gmail makes of it is gone back over, and the whole inbox is one of ours.)
   await toInbox(page);
   await begun(page);
   await page.evaluate(() => {
@@ -80,11 +82,11 @@ const archivedAre = (...ns) => until(page, (want) => JSON.stringify([...window.g
 const did = (from = 0) => page.evaluate((n) => window.gmail.did.slice(n).map((d) => `${d.op.type}${d.op.type === 'read' ? (d.op.on ? ' on' : ' off') : ''} ${d.ids.map((id) => Number(id.slice(9)) - 1000).join(' ')}`), from);
 /** Gmail is behind our list, at the conversation or on its way to it. */
 const away = () => until(page, () => location.hash.startsWith('#all/'));
-/** Gmail is on the inbox's own list again, and nothing more comes of what was asked of it. */
+/** Gmail is back where it is to be, and nothing more comes of what was asked of it. (All of the mail is on one page here: that is the inbox's own list, as the checks say.) */
 async function home() {
-  await until(page, () => location.hash === '#inbox' && window.gmail.opened === null);
+  await resting(page);
   await page.waitForTimeout(2500);
-  await until(page, () => location.hash === '#inbox' && window.gmail.opened === null);
+  await resting(page);
 }
 /** Gmail's notice is up, or gone. */
 const notice = (up) => until(page, (want) => !!document.querySelector('.b8.UC.bAp') === want, up);
@@ -94,7 +96,12 @@ async function dismiss() {
   await page.click('.b8.UC.bAp .bBe');
   await notice(false);
 }
-const steps = () => page.evaluate(() => history.length);
+/** The step of its history the tab is on: so far it is to go back all the way. */
+const steps = () => page.evaluate(() => navigation.currentEntry.index);
+/** The browser's own Back, as its button has it. (By the page's code, history.back(), it would be Gmail that goes back, and no press of the user's.) */
+const back = () => page.goBack({ waitUntil: 'commit' });
+/** The name over our list. */
+const title = () => page.evaluate(() => document.querySelector('#tidings-list > .tidings-head')?.shadowRoot?.querySelector('h1')?.textContent ?? null);
 /** The mark in a picture of the window: Gmail was behind our list then; its own column was on show. */
 const marked = (png) => {
   const i = (Math.round((800 - 24) * (png.width / 1280)) * png.width + png.width - 4) * png.channels;
@@ -124,7 +131,7 @@ let s = await sight(page);
 check('z long after the archive: the mail is back in our list at once, the cursor on it', [s.rows, s.cursor], [ALL, [idOf(7)]]);
 await away();
 await archivedAre();
-await until(page, () => location.hash === '#inbox' && window.gmail.opened === null);
+await resting(page);
 await page.waitForTimeout(600);
 await film.now();
 const frames = film.cut();
@@ -156,16 +163,21 @@ await home();
 s = await sight(page);
 check('z long after: the mail stays, in our list and in the inbox of Gmail', [s.rows, s.cursor, s.stage, await did()], [ALL, [idOf(7)], 'list', ['archive 7', 'inbox 7']]);
 check('nothing else came on show meanwhile', await stages(page), ['list']);
-check("the address is the inbox's, and the tab's history one step longer than when the tab was opened, as after an email was opened", [s.address, s.steps], ['inbox', first + 1]);
+check("the address is the inbox's, and the way back one step long: from the inbox the user clicked to what was on show before", [s.address, await steps(), await title()], ['inbox', first + 1, 'Inbox']);
 await went();
-await page.evaluate(() => history.back());
+await back();
 await page.waitForTimeout(1000);
 s = await sight(page);
-check("the browser's Back does not lead to what was done behind", [s.address, s.stage, s.rows, (await went()).filter((a) => a !== 'inbox'), await page.evaluate(() => window.gmail.opened)], ['inbox', 'list', ALL, [], null]);
+// (Home has no mail here: none is important or starred.)
+check("the browser's Back leads there at the first press", [await title(), await steps(), s.stage, s.rows], ['Home', first, 'list', []]);
+check('and not to what was done behind', [s.address, (await went()).filter((a) => a !== 'inbox'), await page.evaluate(() => window.gmail.opened)], ['inbox', [], null]);
+await page.goForward({ waitUntil: 'commit' });
+await page.waitForTimeout(1000);
+check('Forward leads to the inbox again', [await title(), await steps(), (await sight(page)).rows], ['Inbox', first + 1, ALL]);
 
 // ---- e, e, z, z ----
 await open();
-// (An email is read first: from then on the tab's history has the step all of it is written over.)
+// (An email is read first, and its step is gone with it.)
 await press('Enter');
 await stageIs(page, 'read');
 await press('u');
@@ -194,7 +206,7 @@ await home();
 s = await sight(page);
 check("e, e, z, z: the second by Gmail's Undo, the first by its id, and both stay", [(await did(from)).filter((d) => !d.startsWith('read')), s.rows, s.stage, await stages(page)], [['archive 8', 'archive 7', 'inbox 7', 'inbox 8'], ALL, 'list', ['list']]);
 check('Gmail had the first alone open for it', await there(), [idOf(8)]);
-check("the address and the length of the tab's history are as before", [s.address, s.steps], ['inbox', once]);
+check('the address and the way back are as before', [s.address, await steps()], ['inbox', once]);
 /** In how many of the frames since the list was emptied a row did not show as unread, or was not there; and whether Gmail was behind our list in some of them. */
 const read = (n) => page.evaluate((id) => [window.__looks.filter((l) => !l.rows.some(([row, unread]) => row === id && unread)).length, window.__looks.some((l) => l.away)], idOf(n));
 check('the unread one is unread in our list in every frame, and unread in Gmail in the end', [await read(8), await page.evaluate((id) => [window.gmail.box.get(id).unread, window.gmail.box.get(id).inbox], idOf(8))], [[0, true], [true, true]]);
@@ -214,7 +226,7 @@ for (const [what, keys, n] of [['another email', ['j', 'Enter'], 7], ['the very 
   if (n === 8) await archivedAre();
   await page.waitForTimeout(1500);
   s = await sight(page);
-  check(`${what}, opened while Gmail is behind our list: it comes up and stays, and nothing else shows before it`, [s.stage, s.email, await stages(page), s.steps], ['read', idOf(n), ['list', 'read'], once]);
+  check(`${what}, opened while Gmail is behind our list: it comes up and stays, and nothing else shows before it, with a step of its own`, [s.stage, s.email, await stages(page), await steps()], ['read', idOf(n), ['list', 'read'], once + 1]);
   await press('u');
   await archivedAre();
   await home();
@@ -253,7 +265,7 @@ await press('e');
 await press('e');
 await until(page, () => document.documentElement.getAttribute('data-tidings-stage') === 'native');
 await archivedAre(7, 9);
-await until(page, () => location.hash === '#inbox' && window.gmail.opened === null);
+await resting(page);
 await page.waitForTimeout(600);
 await bare.now();
 const pictures = bare.cut();
@@ -275,7 +287,7 @@ await until(page, () => location.hash.startsWith('#search/'));
 await page.evaluate(() => window.gmail.visit('starred'));
 await until(page, () => document.documentElement.getAttribute('data-tidings-stage') === 'native');
 await page.waitForTimeout(500);
-await page.evaluate(() => history.back());
+await back();
 await until(page, () => location.hash === '#inbox').catch(() => {});
 await stageIs(page, 'list').catch(() => {});
 s = await sight(page);

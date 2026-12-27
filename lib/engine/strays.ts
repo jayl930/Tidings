@@ -30,12 +30,28 @@
  * too, the second time long after it was up and left (`twice`): it counts as
  * given up from the moment it is left. So is one we ask for again that had been
  * given up a moment before: mail that is to be unread again, where Gmail went
- * off before it could be told.
+ * off before it could be told. And so is one the user goes back to: from the
+ * email to Gmail's Sent, and by the browser's Back to the email again. Where Sent
+ * was not there yet, the email is up all that while, and was taken for one that
+ * is there and does not have to come: closed by the next Back, it was up again
+ * 0.4s later (random use, "20,paged,backs"). The same where it is up behind our
+ * list for a change, and the user opens it as Gmail is about to leave ("49,backs").
+ *
+ * So is the email Gmail had up as its own Undo was pressed, once it is sent on
+ * from that (`anew`): Gmail builds it anew some moments later, and is back at it
+ * then, whatever it had been sent to. Taken for the user's own way there, their
+ * key was lost: the cursor went to the next email for 0.1s and back again (j or
+ * k right behind z z, live round 25, 4 of 4). It is not come late but was never
+ * gone: as long as Gmail has it on show it stands there as it does behind any
+ * step, until the next one is up.
  *
  * The user can go to that very email by themselves a moment later, and then it
  * is theirs. Two things tell: a hand of theirs on something of Gmail's that
  * leads somewhere, just before its address changed (GO_MS), and the browser,
- * which says itself what was done by its own means (Env.by).
+ * which says itself what was done by its own means (Env.by). A hand leads to one
+ * place: once Gmail is at the list it led to, it tells of no email any more. (An
+ * email closed, and a label of Gmail's clicked at once: the email came up over the
+ * label as if they had gone to it.)
  *
  * A LIST nobody asked for is the same thing. Told to change an email it has up
  * under '#all/X', Gmail leaves that by itself for its list of all mail (away.ts
@@ -82,11 +98,23 @@
  * that it goes to from a place of ours, however that was taken above, unless
  * the user is known to have asked for it (`isSure`): by the browser, by a door
  * of ours, by its place in Gmail's menu, by a link to it or a key for it. A hand
- * of theirs on anything else of Gmail's may have led there, so it is not sent
- * back. But where whoever expected it does not see to it, or it was no hand of
- * theirs, they are not left there. (The hurried user of the browser tests:
- * Escape in a reply, or an email gone on from that Gmail was to leave, and its
- * All Mail stood there for good.)
+ * of theirs on a link that does not say where it leads (the word in Gmail's
+ * notice) may have led there, so it is not sent back (`doorAt`). But where whoever
+ * expected it does not see to it, or it was no hand of theirs, they are not left
+ * there. (The hurried user of the browser tests: Escape in a reply, or an email
+ * gone on from that Gmail was to leave, and its All Mail stood there for good.)
+ * Nothing else leads to a list of Gmail's own from a place of ours, and none of it
+ * counts: no button, no letter, no Enter in the text of an email, and no link to
+ * another place. (Each of them did, for five seconds. Enter pressed with an email
+ * up, Escape 2.6s later, Gmail off to its All Mail by itself: that was on show for
+ * 4 to 9s, and e, z and s went to whatever Gmail had there. So did Gmail's own
+ * "Inbox", clicked 73ms before Gmail went to its Sent.)
+ *
+ * WHOSE KEYS THEN. At what nobody is known to have asked for, a key that changes
+ * mail may be meant for our list, which was there a moment ago, and Gmail would
+ * do it to a row of its own. So it is nobody's (`unsure`), and the user is told
+ * (lib/screen/nobodys.ts). A press of the mouse on that list tells that they see
+ * it: from then on the keys are Gmail's there.
  *
  * Should Gmail insist on such an email, it is let go there in the end (TRIES):
  * sent to and fro for ever, the tab would be of no use at all. It is an email
@@ -95,7 +123,7 @@
  * (Live it was a view of Gmail's own, and Escape led to its list of all mail.)
  */
 import type { ThreadId } from '../core/types';
-import { cleanHash, emailIn, pageOf } from './dom';
+import { cleanHash, emailIn, pageOf, undoLink } from './dom';
 import type { Env } from './env';
 import { OPEN_MS } from './loop';
 import { isOurs } from './press';
@@ -105,6 +133,8 @@ import { longId } from './token';
 export const LATE_MS = OPEN_MS;
 /** The same once it was up like that, and is not any more. */
 export const AGAIN_MS = 2_000;
+/** So long after its own Undo was pressed Gmail may build the email it had up anew, and be back at it (160 to 340ms, live round 23; more where the line is slow). */
+export const ANEW_MS = 3_000;
 /** So soon after the user's hand Gmail's address is taken to change by it. It does within the click, or the key. */
 export const GO_MS = 1_000;
 /** So often Gmail is sent on from the same email, and so long after the time before it takes it for sure (away.ts, HOLD_MS). */
@@ -133,6 +163,8 @@ const LISTS = /^(inbox(\/p\d+)?|all|starred|snoozed|sent|drafts|imp|scheduled|ch
 const OWN = /^(all|starred|snoozed|sent|drafts|imp|scheduled|chats|spam|trash)(\/p\d+)?$/;
 /** That menu. */
 const MENU = '.aeN';
+/** What leads somewhere and does not say where: a word in Gmail's notice ("View"), and a link with no address. (A "Reply" under an email is called a link too, and leads nowhere.) */
+const DOORS = 'a:not([href]), .b8 [role="link"]:not(#link_undo)';
 /** The text of an email: a press there leads nowhere, but on a link in it. */
 const TEXT = '.a3s';
 
@@ -161,20 +193,32 @@ export class Strays {
   private gone = new Map<string, Gone>();
   /** Where Gmail is to be: where we sent it last, or the user took it. */
   private meant: string;
+  /** The step of the tab's history it was last seen on there. */
+  private step: string | null = null;
   /** Its address as it was last seen, or written. */
   private was: string;
   /** The view such an email is up in. */
   private on: { view: HTMLElement; name: string } | null = null;
-  /** The one Gmail was sent on to once more. */
+  /** The one Gmail was sent to once more, by us or by the user. */
   private twice: string | null = null;
   /** The one Gmail had its way with. */
   private let: string | null = null;
+  /** The one that was up as Gmail's own Undo was pressed, and how long Gmail may go back to it. */
+  private anew: { name: string; until: number } | null = null;
   /** The user's last hand on something of Gmail's that leads to an email, on anything that can lead to a list, and on Gmail's page at all. */
   private handAt = -Infinity;
   private listAt = -Infinity;
   private touchedAt = -Infinity;
   /** The same on what is known to lead to a list, and to which where that is known. */
   private sure: { at: number; to: string | null } = { at: -Infinity, to: null };
+  /** The same on what can lead to one of Gmail's own lists, and does not say to which. */
+  private doorAt = -Infinity;
+  /** The same on anything that leads somewhere, with an email before them that came up under '#all'. */
+  private outAt = -Infinity;
+  /** The address the email that is on show came up under. Null: none is up, or it came up under no address of its own. */
+  private under: string | null = null;
+  /** When they last pressed the mouse on Gmail's page. */
+  private pressedAt = -Infinity;
   /** When they last pressed g. */
   private gAt = -Infinity;
   /** Where Gmail is to be is where the engine sent it. */
@@ -231,7 +275,9 @@ export class Strays {
     for (const [type, fn] of Object.entries(heard)) win.addEventListener(type, fn, true);
     // (The keys of ours never come this far.)
     win.addEventListener('keydown', this.key);
+    win.addEventListener('click', this.undone, true);
     this.stops.push(() => {
+      win.removeEventListener('click', this.undone, true);
       for (const [type, fn] of Object.entries(heard)) win.removeEventListener(type, fn, true);
       win.removeEventListener('keydown', this.key);
     });
@@ -240,25 +286,30 @@ export class Strays {
   stop(): void {
     for (const s of this.stops.splice(0)) s();
     this.gone.clear();
-    this.due = this.on = this.let = this.twice = this.list = null;
+    this.due = this.on = this.let = this.twice = this.list = this.anew = null;
     this.asks(null);
   }
 
   /** The user has just told Gmail to go somewhere, by a key or a button that is not heard here (or not heard as theirs). `to`: to this list. */
   led(to?: string): void {
-    this.handAt = this.listAt = this.touchedAt = this.env.now();
+    this.handAt = this.listAt = this.doorAt = this.outAt = this.touchedAt = this.env.now();
     if (to !== undefined) this.sure = { at: this.listAt, to };
   }
 
   /** The user has just asked us to take Gmail to its inbox: what they did with Gmail before that is over, and leads nowhere any more. */
   over(): void {
-    this.handAt = this.listAt = this.gAt = -Infinity;
+    this.handAt = this.listAt = this.doorAt = this.outAt = this.gAt = -Infinity;
     this.sure = { at: -Infinity, to: null };
   }
 
   /** What Gmail is at is nobody's doing, and it was not sent back from it. */
   get unasked(): boolean {
     return this.idle !== null && this.idle.at === this.at;
+  }
+
+  /** So is it, and the user has not shown that they see it: a key may be meant for what was there before. */
+  get unsure(): boolean {
+    return this.unasked && this.pressedAt <= this.idle!.since;
   }
 
   /** One that was given up can still come up: Gmail may put it in the place of the email it has up now. */
@@ -307,6 +358,7 @@ export class Strays {
     }
     if (at !== this.meant && this.named) this.sendOn(emailAt(at)!);
     else if (this.list?.at === at) this.sendBack(this.list);
+    this.stands();
     this.note();
   }
 
@@ -318,16 +370,33 @@ export class Strays {
 
   private note(): void {
     this.was = this.at;
+    if (this.was === this.meant) this.step = this.env.steps.at();
+  }
+
+  /** Which address the email on show came up under. With the next one on its way that is Gmail's address no more. */
+  private stands(): void {
+    const view = this.view();
+    const names = view ? namesIn(view) : [];
+    const { at, under } = this;
+    if (names.includes(emailAt(at) ?? '')) this.under = at;
+    else if (under !== null && !names.includes(emailAt(under)!)) this.under = null;
+  }
+
+  /** A hand of theirs, or a key, on what leads somewhere. */
+  private leadsOn(): void {
+    this.stands();
+    this.handAt = this.env.now();
+    if (this.under?.startsWith('all/')) this.outAt = this.handAt;
   }
 
   /** We send Gmail there. */
   private sends(to: string): void {
     const name = emailAt(to);
     this.awaits(this.due);
+    const again = name !== null && this.isAgain(name);
     this.leaves(name);
     this.first = null;
-    // (Asked for once more, one that was given up can come up twice.)
-    if (name !== null && this.isGone(name)) this.twice = name;
+    if (again) this.twice = name;
     if (name !== null) this.gone.delete(name);
     this.let = null;
     this.meant = to;
@@ -339,21 +408,36 @@ export class Strays {
     this.awaits(name);
   }
 
+  /** The email of this name is on show. */
+  private isUp(name: string | null): boolean {
+    const view = this.view();
+    return name !== null && !!view && namesIn(view).includes(name);
+  }
+
   /** The email of this name is to come up, unless it is there already. */
   private awaits(name: string | null): void {
-    const view = this.view();
-    this.due = name !== null && !(view && namesIn(view).includes(name)) ? name : null;
+    this.due = this.isUp(name) ? null : name;
+  }
+
+  /**
+   * Gmail is told to go to the email of this name once more: to one that was given up, or to one that is on show still from
+   * before its address was another one. It loads that for each time it is told, so it can come up twice.
+   */
+  private isAgain(name: string): boolean {
+    return this.isGone(name) || (this.isUp(name) && !this.isUp(emailAt(this.was)));
   }
 
   /** Gmail goes to the email of this name, or to none: what it was to have up until now is given up. */
   private leaves(to: string | null): void {
-    const { due, twice } = this;
+    const { due, twice, anew } = this;
     const since = this.env.now();
     const view = this.view();
+    const up = (name: string): boolean => this.isUp(name);
     for (const name of [due, twice]) {
       if (name === null || name === to) continue;
-      this.gone.set(name, { since, until: since + LATE_MS, tries: 0, next: 0, still: view && namesIn(view).includes(name) ? view : null });
+      this.gone.set(name, { since, until: since + LATE_MS, tries: 0, next: 0, still: up(name) ? view : null });
     }
+    if (anew && anew.name !== to && since <= anew.until && up(anew.name) && !this.isGone(anew.name)) this.gone.set(anew.name, { since, until: anew.until, tries: 0, next: 0, still: view });
     if (due !== to) this.due = null;
     if (twice !== to) this.twice = null;
   }
@@ -362,13 +446,17 @@ export class Strays {
   private moved(at: string): void {
     const name = emailAt(at);
     const theirs = this.isTheirs(name);
+    const again = name !== null && this.isAgain(name);
     if (name !== null && this.isGone(name)) {
       if (!theirs) return;
       this.gone.delete(name);
     }
     if (name === null && !theirs && this.isNobodys(at)) return;
+    // (The hand that led to a list has led there: an email that comes up over it after that does so by itself.)
+    if (name === null) this.handAt = -Infinity;
     const starts = !theirs && this.first !== null && this.due === this.first;
     if (!starts) this.leaves(name);
+    if (again) this.twice = name;
     if (name !== this.let) this.let = null;
     const was = emailAt(this.meant);
     const astray = !starts && OWN.test(at) && !this.isUsers && !this.isSure(at);
@@ -395,8 +483,12 @@ export class Strays {
   private isTheirs(name: string | null): boolean {
     if (this.env.by() !== 'page') return true;
     const now = this.env.now();
-    // (To a list of Gmail's own nothing leads but what leads somewhere: not a click on a subject, or beside a button.)
-    if (name === null) return now - this.listAt <= LIST_MS && (!OWN.test(this.at) || now - Math.max(this.handAt, this.sure.at) <= LIST_MS);
+    // (To a list of Gmail's own nothing leads but what leads to lists: not a button, or a click on a subject. But from an
+    // email up under '#all' any button over it can: Back, or what takes the email out of there. Our list is there then,
+    // for it is brought home from that: GmailPort.homeward. It goes by what they had before them as they pressed: Gmail
+    // can have been sent on to another email by then, that is yet to come up.)
+    const outOf = this.at === 'all' ? Math.max(this.outAt, this.doorAt) : this.doorAt;
+    if (name === null) return OWN.test(this.at) ? this.isSure(this.at) || now - outOf <= LIST_MS : now - this.listAt <= LIST_MS;
     return now - this.handAt <= GO_MS && this.handAt > (this.gone.get(name)?.since ?? -Infinity);
   }
 
@@ -434,10 +526,15 @@ export class Strays {
     }
     // (At once each time: for as long as it stood there, whatever Gmail was sent off for would count as left.)
     list.last = this.sentAt = this.env.now();
-    this.env.go(this.meant);
+    this.again();
     this.sentBack();
     // (Asked for twice, it can come up twice: once more after Gmail was sent on.)
     this.twice = emailAt(this.meant);
+  }
+
+  /** Gmail is to be where it was before it went off by itself: on the step it was on, where it has added one of its own. */
+  private again(): void {
+    if (!this.env.takeBack(this.meant, this.step)) this.env.go(this.meant);
   }
 
   /** Gmail is at this address, and nobody asked for it. Null: it is where someone wants it. */
@@ -461,7 +558,8 @@ export class Strays {
     const { env } = this;
     const gone = this.gone.get(name)!;
     const now = env.now();
-    if (now < gone.next) return;
+    // (On its way out no more: until Gmail is sent on it is at that email.)
+    if (now < gone.next) return void (gone.still = null);
     if (++gone.tries > TRIES) {
       this.gone.delete(name);
       this.let = name;
@@ -470,7 +568,7 @@ export class Strays {
     }
     gone.next = now + APART_MS;
     if (gone.tries > 1) env.after(APART_MS, this.settle);
-    env.go(this.meant);
+    this.again();
     this.twice = emailAt(this.meant);
     this.awaits(this.twice);
   }
@@ -486,6 +584,13 @@ export class Strays {
     return this.gone.size ? (namesIn(view).find((name) => this.isGone(name) && this.gone.get(name)!.still !== view) ?? null) : null;
   }
 
+  /** Gmail's own Undo was pressed, by us or by the user. */
+  private undone = (e: Event): void => {
+    const view = this.view();
+    const name = view && undoLink(this.env.doc)?.contains(e.target as Node) ? namesIn(view)[0] : undefined;
+    if (name !== undefined) this.anew = { name, until: this.env.now() + ANEW_MS };
+  };
+
   private hand = (e: Event): void => {
     const on = e.target as Element | null;
     if (isOurs(e)) return;
@@ -495,11 +600,15 @@ export class Strays {
     if (!browsers && onOurs(e)) return;
     // (Of its menu the whole of a line does, and not the link in it alone.)
     const leads = browsers || !!on?.closest?.(`${LEADS}, ${MENU}`);
-    if (leads) this.handAt = this.env.now();
+    if (leads) this.leadsOn();
     // (Nor does one in a box for words.)
     if (leads || !on?.closest?.(`${TEXT}, ${FIELD}`)) this.listAt = this.env.now();
-    const to = /#(.+)$/.exec(on?.closest?.('a[href]')?.getAttribute('href') ?? '')?.[1];
+    this.pressedAt = this.env.now();
+    // (Of its menu a line leads where the link in it does.)
+    const link = on?.closest?.('a[href]') ?? on?.closest?.('.TO')?.querySelector('a[href]');
+    const to = /#(.+)$/.exec(link?.getAttribute('href') ?? '')?.[1];
     if (browsers || to || on?.closest?.(MENU)) this.sure = { at: this.env.now(), to: to ? cleanHash(to) : null };
+    else if (on?.closest?.(DOORS)) this.doorAt = this.env.now();
   };
 
   /** Anything the user does on Gmail's part of the page. (A key typed into a box of Gmail's can lead to a list: a search. Whether Gmail lets go of it is not known, so it is heard before Gmail is.) */
@@ -530,7 +639,9 @@ export class Strays {
     // (With its keys turned off Gmail does nothing at a letter, wherever it goes after that.)
     if (!browsers && key !== 'Enter' && this.keysOff()) return;
     if (browsers ? BROWSERS.test(key) : key === 'Enter' || /^\S$/.test(key)) this.listAt = this.env.now();
-    if ((browsers ? BROWSERS : KEYS).test(key)) this.handAt = this.env.now();
+    if ((browsers ? BROWSERS : KEYS).test(key)) this.leadsOn();
+    // (Enter is that link's where it is on one, and the browser's own keys go anywhere.)
+    if (browsers ? BROWSERS.test(key) : key === 'Enter' && on?.closest?.(DOORS)) this.doorAt = this.env.now();
   };
 }
 

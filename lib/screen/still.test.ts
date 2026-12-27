@@ -48,6 +48,8 @@ describe('rows come into our list, and what the user looks at stays', () => {
 
   it('a list at its top shows new mail, and stays there for a row that comes in further down', () => {
     expect(by(list('abcdefghij', 0), 'Xabcdefghij', 'c')).toBe(0);
+    // (Also where the row under the cursor goes out of sight for that: they are at the top, and see what comes.)
+    for (const cursor of ['e', 'j', null]) expect(by(list('abcdefghij', 0), 'XYabcdefghij', cursor)).toBe(0);
     for (const cursor of ['a', 'c', 'd', 'j', null]) expect(by(list('abcdefghij', 0), 'abXcdefghij', cursor)).toBe(0);
   });
 
@@ -67,7 +69,9 @@ describe('rows come into our list, and what the user looks at stays', () => {
     const was = { cut: cards(3, 7) };
     expect(heldBy(list('abcdefghij', 120, was), [...'abcXdefghij'], cards(4, 7), 'e')).toBe(40);
     expect(heldBy(list('abcdefghij', 120), [...'abcdefghij'], cards(10), 'a')).toBe(HEAD);
-    expect(heldBy(list('abcdefghij', 0), [...'abcdefghij'], cards(10), 'a')).toBe(0);
+    // (The last row in sight is not all in sight then. Nothing of the heading goes for it.)
+    for (const cursor of ['a', 'e']) expect(heldBy(list('abcdefghij', 0), [...'abcdefghij'], cards(10), cursor)).toBe(0);
+    expect(heldBy(list('abcdefghij', 0), [...'abXcdefghij'], cards(11), 'e')).toBe(40);
   });
 });
 

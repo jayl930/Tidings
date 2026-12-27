@@ -4,7 +4,7 @@
  * looks, frame by frame: e2e/v2-give-way.mjs.
  */
 import { afterEach, describe, expect, it } from 'vitest';
-import type { ThreadId } from '../core/types';
+import type { Facts, ThreadId } from '../core/types';
 import { STAGE } from '../engine/column';
 import { STILL_ID } from '../engine/emailStill';
 import { appWorld, type AppWorld, type AppWorldOptions } from '../fakepage/world';
@@ -89,6 +89,23 @@ describe('an email that is closed and opened again', () => {
     expect(num(s.w.gmail.opened)).toBe('6');
   });
 
+  it('what is known of it is only said in another way: the picture stands there', () => {
+    const s = tab();
+    const { core } = s.w.app;
+    const facts = core.facts.bind(core);
+    let more: Partial<Facts> = { labels: ['One', 'Two'] };
+    core.facts = (id) => ({ ...facts(id)!, ...more });
+    // (Nor is a box in the way that Gmail has ready there, out of sight.)
+    const box = s.doc.createElement('textarea');
+    box.getClientRects = () => [] as unknown as DOMRectList;
+    s.doc.querySelector('div[role="main"] div.bh')!.append(box);
+    s.key('Escape');
+    s.w.sched.advance(300);
+    more = { labels: ['Two', 'One'], trash: false, star: null };
+    s.key('Enter');
+    expect(s.sees()).toBe('read-split picture of 6');
+  });
+
   it('nor where a reply was being written in it', () => {
     const s = tab();
     const box = s.doc.createElement('div');
@@ -111,8 +128,8 @@ describe('an email that is closed and opened again', () => {
     expect(s.sees()).not.toContain('picture');
   });
 
-  it('a key on the picture is about that email, and the picture is gone with it', () => {
-    for (const [k, then, open] of [['Escape', 'list', '-'], ['j', 'list-split', '5']] as const) {
+  it('a key on the picture is about that email. Closed, the picture is gone. Gone on from, it stays, pale, until the next one is there', () => {
+    for (const [k, then, open] of [['Escape', ['list'], '-'], ['j', ['read-split picture of 6', 'read-split 5'], '5']] as const) {
       const s = tab();
       s.key('Escape');
       s.w.sched.advance(500);
@@ -120,8 +137,9 @@ describe('an email that is closed and opened again', () => {
       s.w.sched.advance(20);
       expect(s.sees()).toBe('read-split picture of 6');
       s.key(k);
-      expect([s.sees(), num(s.w.app.core.view.open)]).toEqual([then, open]);
-      s.w.sched.advance(4000);
+      expect(num(s.w.app.core.view.open)).toBe(open);
+      expect(!!s.still()?.querySelector('[style*="opacity: 0.4"]')).toBe(k === 'j');
+      expect(s.over(4000)).toEqual(then);
       expect(num(s.w.gmail.opened)).toBe(open);
       s.w.dispose();
     }

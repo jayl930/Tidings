@@ -63,3 +63,14 @@ describe('what came up unread, by what was on show', () => {
     expect(s.wasSeen('a', 2000)).toBe(true);
   });
 });
+
+describe('mail nobody has seen, and a menu of Gmail\'s', () => {
+  it('is no longer to be unread where the user has just marked it as read there, and is as before where they did something else', () => {
+    const s = new SeenMail();
+    for (const id of ['a', 'b']) s.cameUp(id, true, 0);
+    s.cameUp('c', false, 10);
+    expect(s.due).toEqual(['a', 'b']);
+    s.picked(new Map([['a', true], ['b', false], ['c', false]]), new Map([['a', { unread: false }], ['b', { unread: false }], ['c', { unread: false }]]));
+    expect(s.due).toEqual(['b']);
+  });
+});

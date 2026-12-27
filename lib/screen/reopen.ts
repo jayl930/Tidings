@@ -14,6 +14,9 @@
  *   where a reply was being written in it.
  * - Gmail may not bring it at all: after WAIT_MS our list is back, as it stands
  *   there while any email is on its way.
+ * - The user goes on from it before it is there (j, e, a click): the picture is
+ *   whoever's who sees to the next one (`hand`, lib/screen/reading.ts), or its place
+ *   were empty for as long as that takes.
  */
 import type { Core } from '../core/core';
 import type { ThreadId } from '../core/types';
@@ -51,12 +54,26 @@ export class Reopen {
     return this.picture.on && this.id === this.core.view.open;
   }
 
+  /** The picture stands there, also in the moment in which the user goes on from it. */
+  get stands(): boolean {
+    return this.picture.on;
+  }
+
+  /** The user goes on from the email: the picture is whoever's asks for it, as it stands. Null: there is none. */
+  hand(): HTMLElement | null {
+    if (!this.picture.on) return null;
+    const el = this.picture.hand();
+    this.stop();
+    return el;
+  }
+
   /** The page is about to be laid out for how things stand now. */
   before(): void {
     const { open } = this.core.view;
     const { was } = this;
     if (open === was) return;
     this.was = open;
+    if (this.picture.on && open !== null) return;
     const { kept } = this;
     this.stop();
     if (open === null) {
@@ -77,13 +94,16 @@ export class Reopen {
   /** It was laid out. */
   look(): void {
     if (!this.picture.on) return;
+    // (Nobody asked for it.)
+    if (this.id !== this.core.view.open) return this.stop();
     if (this.showing() !== this.id) return this.picture.waits();
     if (this.picture.gives()) this.stop();
   }
 
-  /** All that is known of it, but whether it is read: it is, by having been up. */
+  /** What of it is seen in it. Not whether it is read: it is, by having been up. (By name: the rows of one list say the same in another order than those of the next, or leave out what is not so.) */
   private says(id: ThreadId): string {
-    return JSON.stringify({ ...this.core.facts(id), unread: false });
+    const f = this.core.facts(id);
+    return f ? JSON.stringify([f.inbox, !!f.trash, f.starred, f.star ?? null, [...f.labels].sort(), f.senders, f.subject]) : '';
   }
 
   stop(): void {

@@ -36,6 +36,9 @@
  *   after one of them until there are rows: it would be about another row
  *   than the one meant. Gmail gets none of all these: its list may be there
  *   already, out of sight.
+ *   The same in a bundle the user goes to before its rows are there, in the
+ *   first seconds of a tab (lib/core/bundleFirst.ts): the arrows down and up
+ *   handed the keys to the panel there, and Enter did nothing.
  * - The keys that change mail are Gmail's own for it: e archives, #
  *   deletes, Shift+I marks as read, Shift+U as unread. They act on what is
  *   under the keys at that moment (the ticked rows, else the email being
@@ -131,6 +134,8 @@
  *   show, and once however long it is held down.
  * - An email asked for and not up yet: only our own keys do anything.
  *   What Gmail would do with a key, it would do to whatever it has up.
+ *   (r, a and f are pressed once it is up, and what is typed behind them
+ *   is for the box of the reply: replyKeys.ts.)
  *   So too on the way from one email to the next, while the one before
  *   is still on show (alone on show, the arrows do nothing then: our list
  *   is not there to move in), and for as long as Gmail is on its way.
@@ -258,6 +263,8 @@ export interface Hands {
     step(way: 1 | -1, again: boolean): void;
     /** A page on in the email (1), or back. False: the key is for the button or the link it is pressed on. */
     page(way: 1 | -1): boolean;
+    /** The same where Gmail is away from the email for a moment, in the picture of it. */
+    pageStill(way: 1 | -1): void;
     /** An arrow in an email that is up alone. False: none is. */
     arrow(way: 1 | -1, again: boolean): boolean;
     /** The mail under the keys was changed. `was`: the email that was being read before. `way`: where the one that is read now stands from it, below (1) or above. */
@@ -410,6 +417,7 @@ export const KEYS: readonly KeyEntry[] = [
   { keys: ['v'], in: ['list', 'panel', 'empty'], off: 'viewAll', what: "moves the ticked rows, by Gmail's own menu, or shows every conversation with the label of the pinned bundle, or the bundle again", does: (h) => (h.core.view.picked.length ? h.gmails('move') : h.core.viewAll()) },
   { keys: ['Escape'], in: ['list', 'empty'], shift: 'any', what: 'in "View all" leads back to the bundle, with no row ticked', does: (h) => h.core.leaveAll() },
   // (Turned off, the key still is Gmail's own for the ticked rows.)
+  { keys: ['v'], in: ['starting'], off: 'viewAll', what: 'shows every conversation with the label of the pinned bundle', does: (h) => h.core.viewAll() },
   { keys: ['v'], in: ['list'], what: "moves the ticked rows, by Gmail's own menu", does: (h) => h.gmails('move') },
   { keys: ['b'], in: ['list'], what: "snoozes the ticked rows, or the cursor's, by Gmail's own menu", does: (h) => h.gmails('snooze') },
   { keys: ['!'], in: ['list'], shift: 'any', what: 'reports the ticked rows as spam', does: (h) => h.gmails('spam') },
@@ -438,7 +446,8 @@ export const KEYS: readonly KeyEntry[] = [
   { keys: [' '], in: ['reading', 'reading-split'], repeat: true, what: 'a page down in the email', does: (h) => h.reading.page(1) },
   { keys: [' '], in: ['reading', 'reading-split'], shift: 'with', repeat: true, what: 'a page up in the email', does: (h) => h.reading.page(-1) },
   // (Left to the browser it would scroll our list, which is still on show, and take the cursor out of sight.)
-  { keys: [' '], in: ['coming'], shift: 'any', what: 'nothing: the email it is meant for is not up yet', does: () => {} },
+  { keys: [' '], in: ['coming'], repeat: true, what: 'a page down in the email, where its picture stands there while Gmail is away from it; nothing where it is not up yet', does: (h) => h.reading.pageStill(1) },
+  { keys: [' '], in: ['coming'], shift: 'with', repeat: true, what: 'a page up, likewise', does: (h) => h.reading.pageStill(-1) },
 
   // ---- beside a view of Gmail's own (Sent, a label, a search, Trash): what is there is done by Gmail's own buttons ----
   { keys: ['ArrowLeft'], in: ['gmail'], repeat: true, what: 'hands the keys to the panel', does: (h) => h.theirs.here() && toPanel(h) },

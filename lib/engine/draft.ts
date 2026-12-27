@@ -82,6 +82,12 @@ const EDITOR = '[contenteditable="true"]:not(.Pv5YRd)';
 export const DISCARD = '[aria-label^="Discard"], [data-tooltip^="Discard"], .oh.J-Z-I';
 /** Gmail's Reply and Forward: under the email, and the arrow in its head. */
 const ASKS = /^(reply|forward|답장|전달)/i;
+const BUTTON = '.ams, [role="button"][aria-label], [role="button"][data-tooltip]';
+/** A click there asks Gmail for the box of a reply. (Also in a picture of the email, where the buttons have their names and are buttons still.) */
+export function asksToWrite(at: EventTarget | null): boolean {
+  const button = (at as Element | null)?.closest?.(BUTTON);
+  return !!button && (button.matches('.ams') || ASKS.test(button.getAttribute('aria-label') || button.getAttribute('data-tooltip') || ''));
+}
 export const SAVING = /(\u2026|\.\.\.)$/;
 
 /** The box of a reply something is in, outside a window of its own. */
@@ -89,6 +95,8 @@ export const boxOf = (at: EventTarget | null): HTMLElement | null => {
   const box = (at as Element | null)?.closest?.<HTMLElement>('.M9') ?? null;
   return box?.closest('[role="dialog"]') ? null : box;
 };
+/** The caret is in the box of a reply, in its text or at who it goes to, or in that of a message in a window of its own. */
+export const isWriting = (at: Element | null): boolean => !!at?.matches('input, textarea, [contenteditable="true"]') && !!at.closest('.M9');
 export const boxesIn = (view: HTMLElement): HTMLElement[] => [...(view.getElementsByClassName('M9') as HTMLCollectionOf<HTMLElement>)].filter((box) => box.querySelector(EDITOR) && !box.closest('[role="dialog"]'));
 
 /** Files were chosen, or dropped here. */
@@ -135,6 +143,10 @@ export class Draft {
   private id: string | null = null;
   private view: HTMLElement | null = null;
   private since = -Infinity;
+  /** There was no box under it at the last look. */
+  private none = false;
+  /** The email that was left last with none under it, after it had been up for long enough to get one: no saved draft comes with it as Gmail is back at it. (r right after a trip, lib/screen/replyKeys.ts: left with nothing in its box, which nobody took for a new one, Gmail opened an empty window.) */
+  private bare: string | null = null;
   /** The boxes that were seen under it: any other is one that was drawn since. */
   private seen = new WeakSet<HTMLElement>();
   private unsaved: Unsaved[] = [];
@@ -206,11 +218,15 @@ export class Draft {
     // (The head of an email can be gone for a moment while Gmail draws it anew.)
     if (id !== this.id && (id !== null || view !== this.view)) {
       this.forget();
+      const now = this.env.now();
+      if (!this.none && this.bare === this.id) this.bare = null;
+      else if (this.none && now - this.since >= EARLY_MS) this.bare = this.id;
       this.id = id;
-      this.since = this.env.now();
+      this.since = now;
     }
     this.view = view;
     const boxes = boxesIn(view);
+    this.none = !boxes.length;
     const anew = boxes.filter((box) => !this.seen.has(box));
     for (const box of boxes) this.seen.add(box);
     this.unsaved = this.unsaved.filter((u) => {
@@ -374,8 +390,7 @@ export class Draft {
 
   private clicked(e: Event): void {
     if (isOurs(e)) return;
-    const button = (e.target as Element | null)?.closest?.('.ams, [role="button"][aria-label], [role="button"][data-tooltip]');
-    if (button && (button.matches('.ams') || ASKS.test(button.getAttribute('aria-label') || button.getAttribute('data-tooltip') || ''))) this.asks();
+    if (asksToWrite(e.target)) this.asks();
   }
 
   /** One of the buttons of a box is pressed, a file is put to it. */
@@ -393,7 +408,7 @@ export class Draft {
   /** The user asks for a new box. Not where there is one, or where one may be on its way that came with the email: that is a saved draft. */
   private asks(): void {
     const { view } = this;
-    if (this.id === null || !view || this.env.now() - this.since < EARLY_MS || view.querySelector('.M9')) return;
+    if (this.id === null || !view || (this.env.now() - this.since < EARLY_MS && this.bare !== this.id) || view.querySelector('.M9')) return;
     this.due = this.env.now() + COMES_MS;
   }
 }

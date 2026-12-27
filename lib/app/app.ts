@@ -12,6 +12,8 @@
  * - every two minutes while the tab is on show.
  * Never more often than once in ten seconds, and the engine only presses
  * when Gmail's list is on show and nothing else is asked of Gmail.
+ * That is its first page. What was changed elsewhere on a further one the numbers
+ * in Gmail's menu tell, after each of these: elsewhere.ts.
  *
  * A tab opened on Gmail's bare inbox starts on Home, as in the structure in
  * use. Opened on anything else it is where the user asked to be. (When Home
@@ -25,13 +27,13 @@
  * takes everything away at once, `leave` as the user is to see it (leave.ts).
  */
 import { Core } from '../core/core';
-import { lookedAt } from '../core/ahead';
+import { lookedAt, onScreen } from '../core/ahead';
 import { whereabouts } from '../core/gather';
 import { pinnedWith, type PanelSettings } from '../core/panel';
 import { Runner } from '../core/runner';
-import { HOME, INBOX, type ThreadId, type ViewKey } from '../core/types';
+import { bundleOf, HOME, INBOX, type ThreadId, type ViewKey } from '../core/types';
 import { cardOf, middleOf, panelOf, stageOf, type Stage as Mode } from '../engine/column';
-import { accountOf, accountSlot, inboxName, senderIn, shortIn } from '../engine/dom';
+import { accountOf, accountSlot, inboxName, isHome, pageOf, senderIn, shortIn } from '../engine/dom';
 import { openCompose } from '../engine/compose';
 import { onSearchCleared } from '../engine/cross';
 import type { Env } from '../engine/env';
@@ -43,12 +45,13 @@ import { installNotice } from '../engine/notice';
 import { OtherApp } from '../engine/otherApp';
 import { typing, viewerUp } from '../engine/popups';
 import { Quiet } from '../engine/quiet';
+import { Rebuilt } from '../engine/rebuilt';
 import { Shortcuts } from '../engine/shortcuts';
 import { onTheme } from '../engine/theme';
 import { Title, unreadIn } from '../engine/title';
 import { Theirs } from '../engine/theirs';
 import { shortId } from '../engine/token';
-import { Around, countedIn } from '../screen/around';
+import { Around, countedIn, shownBundle } from '../screen/around';
 import { Beside } from '../screen/beside';
 import { heldKeys, soon } from '../screen/earlyKeys';
 import { Fold } from '../screen/fold';
@@ -57,9 +60,11 @@ import { installKeys, type Hands, type KeyMode } from '../screen/keys';
 import { entryOf } from '../screen/keyTable';
 import { List } from '../screen/list';
 import { MorePlace } from '../screen/more';
+import { changesMail, NOT_DONE } from '../screen/nobodys';
 import { Notice } from '../screen/notice';
 import { Picker } from '../screen/picker';
 import { Reading } from '../screen/reading';
+import { ReplyKeys } from '../screen/replyKeys';
 import { ShownKeys, type ShownKey } from '../screen/shownKeys';
 import { ours, Stage } from '../screen/stage';
 import { Reopen } from '../screen/reopen';
@@ -67,6 +72,7 @@ import { Stay } from '../screen/stay';
 import { Toolbar } from '../screen/toolbar';
 import { Unseen } from '../screen/unseen';
 import { notesIn, type Notes } from './atHand';
+import { Elsewhere } from './elsewhere';
 import { noteErrand } from './errand';
 import { standsAhead } from './flag';
 import { awaitFirst } from './handOver';
@@ -75,10 +81,12 @@ import { InboxNote } from './inboxNote';
 import type { Change } from './item';
 import { LabelLog, type About, type Clock } from './labelLog';
 import { leave } from './leave';
+import { emptyLeftovers } from './leftovers';
 import { LongRest } from './longRest';
 import { Owed } from './owed';
 import { OwedNotes } from './owedNotes';
 import { DEFAULT_PREFS, Stored, type Kept, type Prefs } from './stored';
+import { Steps } from './steps';
 import type { Tabs } from './tabs';
 import { Width } from './width';
 
@@ -177,7 +185,7 @@ export const SLOW_MS = 12_500;
 export const ROW_MS = 12_000;
 
 /** The notes in the storage of the page's own site. */
-const notesAt = (env: Env): Notes => notesIn(() => env.doc.defaultView?.localStorage);
+const notesAt = (env: Env): Notes => notesIn(() => env.doc.defaultView?.localStorage, () => env.doc.defaultView?.sessionStorage);
 
 /** After the inbox was brought up to date, the next time is this much later at the earliest. */
 export const FRESHEN_GAP_MS = 10_000;
@@ -268,7 +276,8 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
   list.onMenu = (id, at) => bar.rowMenu(id, at);
   const around = new Around(core, {
     known: () => setup.settingsKnown(),
-    goHome: () => engine.goHome(),
+    // (From a view of Gmail's own: that stays a step of the tab's history, below the bundle's.)
+    goHome: () => engine.goHome(true),
     fold: toggle,
     drag: (by) => width.drag(by),
     compose: () => openCompose(env),
@@ -316,7 +325,7 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
         return engine.arriving;
       },
       get pictured() {
-        return steps.pictured || stay.on;
+        return steps.pictured || stay.on || rebuilt.on || reopen.stands;
       },
       get reopened() {
         return reopen.on;
@@ -339,18 +348,19 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
     beside: () => stageOf(doc) === 'read-split',
     // (Whoever knows of a reply that Gmail has not saved yet answers here.)
     mayLeave: () => true,
-    stands: () => stay.hand(),
+    stands: () => stay.hand() ?? rebuilt.hand() ?? reopen.hand(),
   });
   /** Whether Gmail is on a trip: the email is up by itself again after it. */
   let away = (): boolean => false;
   const stay = new Stay(env, { open: () => core.view.open, showing: () => engine.showing(), away: () => away() || engine.moving, mayLose: () => engine.mayLose }, () => asks.rested?.());
+  const rebuilt = new Rebuilt(env, { open: () => core.view.open, showing: () => (engine.moving ? null : engine.showing()), changes: (id) => core.commands.open().some((c) => c.ids.includes(id)) });
   const reopen = new Reopen(env, core, () => (engine.moving ? null : engine.showing()), () => update());
   const unseen = new Unseen(env, core, {
     email: () => {
       if (stage.pictured) return engine.arrivesOn;
       if (reopen.on) return core.view.open;
       // (A picture goes in the moment the user's email is up, so far as was seen. This is for one that would not.)
-      if (steps.pictured || stay.on || !/^(read|native)/.test(stageOf(doc) ?? '')) return null;
+      if (steps.pictured || stay.on || rebuilt.on || !/^(read|native)/.test(stageOf(doc) ?? '')) return null;
       // (One the user has gone on from as it comes up is kept out of sight: reading.ts.)
       const up = engine.showing();
       return up === (core.view.open ?? core.view.guest) ? up : null;
@@ -360,14 +370,22 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
   /** A view of Gmail's own on show: whose the keys are beside it, and what they do there. */
   const beside = new Beside(env, core, () => engine.atHome());
   const theirs = new Theirs(env, (go) => engine.leaveFor(go));
+  /** The screens in the tab's history, for the browser's Back. */
+  const history = new Steps(env, core, { atHome: () => engine.atHome(), arriving: () => engine.arriving !== null, away: () => away() || engine.moving, showing: () => engine.showing() }, notes.steps);
   // (With nothing left in the inbox Gmail's own list has its turn once the last row has left ours.)
   list.onRest = () => update();
   engine.arrives = () => stage.picture();
   /** The key's work, as things stand once the email it was pressed on is known. */
   const workOf = ({ key, shift }: ShownKey) => entryOf(core.view.open !== null ? (stage.sideBySide ? 'coming' : 'changing') : core.view.guest !== null ? 'guest' : 'list', key, shift, setup.prefs().keysOff);
   const shown = new ShownKeys({ pictured: () => (stage.pictured ? engine.arrivesOn : null), up: () => core.view.open ?? core.view.guest, act: (k) => void workOf(k)?.does(hands, false) });
+  /** Gmail went somewhere by itself, and the key may be meant for what was there before: it is nobody's. (In the panel the keys are about our bundles.) */
+  const nobodys = (k: ShownKey): boolean => {
+    if (core.view.zone === 'panel' || !changesMail(k) || !engine.withholds()) return false;
+    engine.onWords?.(NOT_DONE);
+    return true;
+  };
   /** An email is seen and not known yet: a key that is about one is kept for it, and what is pressed after that with it. */
-  const keep = (k: ShownKey): boolean => (k.key === 'Escape' && engine.comeHome()) || !!(entryOf('changing', k.key, k.shift, setup.prefs().keysOff) ?? (shown.some && entryOf('list', k.key, k.shift, setup.prefs().keysOff))) && shown.keep(k);
+  const keep = (k: ShownKey, e: KeyboardEvent, m: KeyMode): boolean => (k.key === 'Escape' && engine.comeHome()) || nobodys(k) || reply.asks(e, k.key, m) || !!(entryOf('changing', k.key, k.shift, setup.prefs().keysOff) ?? (shown.some && entryOf('list', k.key, k.shift, setup.prefs().keysOff))) && shown.keep(k);
   const update = (): void => {
     if (!on) return;
     if (held) {
@@ -379,6 +397,7 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
     const at = core.view.open ?? core.view.cursor;
     reopen.before();
     stay.before();
+    rebuilt.look();
     const mode = stage.update(at === null ? null : list.rowOf(at));
     const { open } = core.view;
     hideInbox(doc, open !== null && core.facts(open)?.inbox === false);
@@ -415,6 +434,7 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
     answer(mode);
     awaitRow();
     further.look();
+    history.look();
     asks.laidOut?.();
   };
   /** How our screen stands, for the first frame of the next tab (firstLook.ts). */
@@ -441,8 +461,8 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
     // Everyone who draws by the core draws once more: our list with what is around it, the label picker.
     if (stage.dark !== was) core.update(() => {});
   };
-  /** Our list has no rows yet: it is only about to be there, or it is not known yet what is on Home. */
-  const starting = (): boolean => soon(doc) || (core.view.key === HOME && core.waiting);
+  /** Our list has no rows yet: it is only about to be there, or it is not known yet what is on Home, or those of the bundle on screen are on their way. */
+  const starting = (): boolean => soon(doc) || (core.view.key === HOME && core.waiting) || core.bundleComes;
   /** The keys are still the first script's: until it is known which of them the user has turned off. */
   let early = true;
   /** What the user asked for before there were any, and the screen they asked it on. */
@@ -525,11 +545,18 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
     allMail: () => {
       if (asks.shortcuts?.says !== 'off') engine.allMail();
     },
-    home: () => engine.goHome(),
+    home: () => engine.goHome(true),
     theirs,
     more,
   };
   const notice = new Notice(core, engine, (ms, fn) => env.after(ms, fn));
+  // (Before the keys: what is typed for a reply whose box is still to come is none of ours.)
+  const reply = new ReplyKeys(env, {
+    // (Seen in its picture, not known yet: the one the tab was opened on. And one that was closed Gmail can have up a moment longer.)
+    id: () => core.view.open ?? core.view.guest ?? (stage.pictured ? engine.arrivesOn : stageOf(doc) === 'native' && !engine.moving ? engine.showing() : null),
+    there: () => !engine.moving && engine.showing() !== null && engine.showing() === (core.view.open ?? core.view.guest),
+    keysOff: () => engine.keysOff(),
+  });
   // (Before the keys: one pressed on the notice's own button is the notice's, not the list's.)
   const removeNotice = installNotice(doc, () => notice.close());
   const stops = [core.watch(redraw), installKeys(doc, keyMode, hands, () => setup.prefs().keysOff, keep), env.onHash(update)];
@@ -564,6 +591,7 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
     },
     stay(is) {
       away = is;
+      rebuilt.drop();
       stay.begin();
     },
     recolor,
@@ -587,10 +615,13 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
       picker.stop();
       steps.stop();
       stay.end();
+      rebuilt.stop();
       reopen.stop();
+      reply.stop();
       unseen.stop();
       list.stop();
       further.stop();
+      history.stop();
       width.stop();
       around.stop();
       bar.stop();
@@ -667,6 +698,7 @@ export function startApp(env: Env, outside: Outside, kept: Kept, byHand = false,
       screen.during(() => {
         runner.handle(ev);
         if (ev.type === 'rows' && ev.list === INBOX) owed.read(ev.stamp, ev.complete);
+        elsewhere.heard(ev);
         screen!.update();
       });
       title.look();
@@ -677,12 +709,24 @@ export function startApp(env: Env, outside: Outside, kept: Kept, byHand = false,
   core.lastMessage = (id) => engine.lastMessage(id);
   core.readsAtOnce = () => stored.prefs().markReadOnOpen;
   engine.noted = (id) => core.noted(id);
+  engine.awaited = (id) => core.view.open === id;
   engine.rowless = () => core.rowDue !== null;
+  /** Loaded anew the tab is on the screen it was on (lastView.ts). */
+  const last = byHand ? null : notes.view.read();
   if (isBareInbox(env.hash())) {
-    core.show(HOME);
-    core.await(true);
+    core.comeBack(last?.key ?? HOME, last?.cursor ?? null);
+    if (core.view.key === HOME) core.await(true);
+  } else if (last && last.key !== HOME && isHome(env.hash(), false) && pageOf(env.hash()) === null) {
+    // (An email: beside it the mail of "View all" is not there yet. The bundle is.)
+    core.comeBack(bundleOf(last.key), null);
   }
+  core.watch(() => {
+    const { key, cursor, open, guest } = core.view;
+    // (Before there are any rows the cursor is nowhere, and what was noted of it stands.)
+    if (core.rows().length || open || guest || key !== last?.key) notes.view.keep({ key, cursor: open ?? guest ?? cursor, bundle: shownBundle(core) });
+  });
   const home = new HomeSearch(env, core, runner, () => stored.settingsKnown());
+  const elsewhere = new Elsewhere(env, core, runner, () => engine.numbers, () => stored.settings().hidden);
   const { now } = outside.clock;
   const owing = new OwedNotes(() => doc.defaultView?.localStorage, accountSlot(doc.location?.pathname ?? ''), outside.joins(), now);
   const owed = new Owed(core, runner, (id) => engine.lastMessage(id), owing, { now, after: env.after }, () => engine.arrivesOn);
@@ -717,6 +761,7 @@ export function startApp(env: Env, outside: Outside, kept: Kept, byHand = false,
     stored.use(name);
     log.use(name);
     note.use(name);
+    stops.push(emptyLeftovers(env, kept, name, () => doc.defaultView?.localStorage));
   };
   /** Gmail's page is asked whose it is, until it says. */
   const who = (): void => {
@@ -803,9 +848,12 @@ export function startApp(env: Env, outside: Outside, kept: Kept, byHand = false,
   stops.push(core.watch(() => owed.look()));
   // Gmail stands on the list the user looks at. (Noted as it goes there: the browser can throw the tab away, or copy it, without a word.)
   if (standsAhead(() => doc.defaultView!.sessionStorage)) engine.ahead.finds = lookedAt(core, runner, () => stored.settings());
+  engine.owes = () => core.owes();
   engine.ahead.tells = (at) => noteErrand(() => doc.defaultView!.sessionStorage, at);
   engine.ahead.sight(outside.visible());
-  stops.push(core.watch(() => engine.ahead.look()), outside.onSight((seen) => engine.ahead.sight(seen)));
+  const lookAhead = (): void => engine.ahead.look(onScreen(core));
+  lookAhead();
+  stops.push(core.watch(lookAhead), outside.onSight((seen) => engine.ahead.sight(seen)));
   const refresh = (): void => {
     runner.refresh();
     home.ask();
@@ -821,6 +869,7 @@ export function startApp(env: Env, outside: Outside, kept: Kept, byHand = false,
     waiting?.();
     early?.();
     home.stop();
+    elsewhere.stop();
     shortcuts.stop();
     note.stop();
     stored.stop();

@@ -799,11 +799,14 @@ function Data() {
           accept="application/json,.json"
           hidden
           onChange={async (e) => {
-            const f = (e.currentTarget as HTMLInputElement).files?.[0];
+            // (Kept: once the file has been read the event has no element any more.)
+            const input = e.currentTarget as HTMLInputElement;
+            const f = input.files?.[0];
             if (!f) return;
             const err = importSettings(await f.text());
             setMsg(err ?? `Imported ${f.name}`);
-            (e.currentTarget as HTMLInputElement).value = '';
+            // The same file can be picked again: the browser says nothing of a file that is picked already.
+            input.value = '';
           }}
         />
         <button class="btn tonal" onClick={() => file.current?.click()}>

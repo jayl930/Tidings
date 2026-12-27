@@ -6,7 +6,7 @@
  * can lead back to.
  */
 import { AllMail, type Asking } from './allMail';
-import { BundleFirst, type Wish } from './bundleFirst';
+import { BundleFirst, bundleSearch, type Wish } from './bundleFirst';
 import { inView } from './bundles';
 import { adopt, type Theirs } from './byHand';
 import { Clearing, newestOf, type LastMessage } from './clearing';
@@ -447,6 +447,14 @@ export class Core {
   /** Another bundle on screen, the cursor on its first row. `zone`: where the keys are from now on (where they were, when left out). */
   show(key: ViewKey, zone: Zone = this.view.zone): void {
     this.change(() => this.come(key, zone));
+  }
+
+  /** A tab that was loaded anew is on the screen it was on (lib/app/lastView.ts), and the cursor is on the same mail once there are rows, if that is among them. */
+  comeBack(key: ViewKey, cursor: ThreadId | null): void {
+    this.change(() => {
+      this.come(key);
+      this.from = cursor;
+    });
   }
 
   /** The user goes to another screen: z does not lead back from there any more. */
@@ -1008,6 +1016,7 @@ export class Core {
       this.over = list === INBOX && asked && (complete || rows.length > 0);
       if (page) return this.all.answered(list, stamp, rows, complete, page);
       if (isSearch(list)) return this.home.answered(list, stamp, rows, complete);
+      if (list === INBOX && asked) this.early.again();
       // (A read that was cut short before it saw a single row, with an email up that the tab was opened on, tells nothing.)
       if (list !== INBOX || !asked || (!complete && !rows.length)) return;
       // (What of it is not known stays as it is while the user archives and mail comes in.)
@@ -1043,6 +1052,18 @@ export class Core {
     if (allOf(this.view.key) !== null) this.change(() => this.all.renew(false));
   }
 
+  // ---- what is not made yet ----
+
+  /**
+   * Something the user did is still to be told, shown or settled, whatever it
+   * waits for (Gmail's word, a rest, a read, the next trip), or mail is still
+   * to be unread again. For whoever would send Gmail somewhere of its own
+   * accord meanwhile (lib/engine/ahead.ts): what is owed goes first.
+   */
+  owes(): boolean {
+    return this.commands.open().length > 0 || this.commands.owes();
+  }
+
   // ---- what Gmail is asked for "View all", for the runner ----
 
   /** What is due to be asked for. Null: nothing is. */
@@ -1064,9 +1085,16 @@ export class Core {
     return this.early.due(key, this.rows(key).length, total, () => this.counted().flatMap((r) => r.labels));
   }
 
-  /** Gmail was asked for it, and has answered. */
-  bundleCame(wish: Wish): void {
-    this.early.came(wish);
+  /** The bundle on screen has mail by the panel, and none of its rows is there yet: they are on their way. */
+  get bundleComes(): boolean {
+    const { key } = this.view;
+    return !this.through && bundleSearch(key, this.settings(), () => []) !== null && !this.rows(key).length && !!this.bundles().find((b) => b.key === key)?.total;
+  }
+
+  /** Gmail was asked for it, and has answered with these. */
+  bundleCame(wish: Wish, rows: readonly Facts[]): void {
+    const has = new Set(this.rows(wish.key));
+    this.early.came(wish, rows.some((f) => has.has(f.id)));
   }
 
   /**

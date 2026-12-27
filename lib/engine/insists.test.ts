@@ -19,6 +19,8 @@ function insists(list: string) {
     hash: () => at,
     go: (to: string) => void (at = to),
     rewind: () => false,
+    takeBack: () => false,
+    steps: { at: () => null },
     by: () => 'page',
     now: () => sched.now,
     after(ms: number, fn: () => void) {

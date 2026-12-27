@@ -72,6 +72,11 @@ export class SeenMail {
     if (this.up?.id === id) this.up = null;
   }
 
+  /** The user has just picked something in a menu of Gmail's: mail that was read or unread before that (`were`) and is not any more is so by their word. (The engine need not hear of it: seed "314,clicks" of lib/fakepage, "Mark as read" in a menu that came up late.) */
+  picked(were: ReadonlyMap<ThreadId, boolean>, box: ReadonlyMap<ThreadId, { unread: boolean }>): void {
+    for (const [id, unread] of were) if (box.get(id)?.unread !== unread) this.decided(id);
+  }
+
   /** It was up long enough: it is not made unread for want of being seen. */
   wasSeen(id: ThreadId, now: number): boolean {
     if (this.up?.id === id) this.over(now);

@@ -273,7 +273,7 @@ async function run({ seed, keys, split, paged, menus, also }) {
     let did = -1;
     for (let still = 0; still < 6 && Date.now() - from < 90_000; await wait(500)) {
       // (With Gmail slow a Refresh alone takes as long as this waits: nothing is at rest before it is over.)
-      const [n, home] = await page.evaluate(() => [window.gmail.did.length, window.gmail.onShow === 'home' && location.hash === '#inbox' && !window.gmail.refreshing]);
+      const [n, home] = await page.evaluate(() => [window.gmail.did.length, window.gmailRests()]);
       still = n === did && home ? still + 1 : 0;
       did = n;
       // (An email that was asked for may be up only now.)

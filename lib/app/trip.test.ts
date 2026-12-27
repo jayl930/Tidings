@@ -9,6 +9,7 @@ import type { Port } from '../core/port';
 import type { Facts, ThreadId } from '../core/types';
 import { STAGE } from '../engine/column';
 import { STILL_ID } from '../engine/emailStill';
+import { isOurs } from '../engine/press';
 import { CLICKED_MS, QUIET_MS } from '../engine/quiet';
 import { owedIn, owedNotesIn } from '../fakepage/neighbours';
 import { gmailLongId } from '../fakepage/page';
@@ -269,6 +270,75 @@ describe('what waits because an email is up', () => {
     expect([still(w), num(w.gmail.opened)]).toEqual([null, '4']);
   });
 
+  /** The user's mouse on the picture. False: the browser is not to do anything of its own. */
+  const pressStill = (w: AppWorld, at: string): boolean => {
+    const { MouseEvent } = w.gmail.doc.defaultView!;
+    return ['mousedown', 'mouseup', 'click'].map((type) => still(w)!.querySelector(at)!.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true }) as unknown as Event)).at(-1)!;
+  };
+  const toPicture = (w: AppWorld): void => {
+    for (let i = 0; i < 6000 && !(still(w) && w.app.engine.showing() !== t(4)); i += 5) w.sched.advance(5);
+    expect([still(w) !== null, num(w.app.engine.showing()) === '4']).toEqual([true, false]);
+  };
+
+  it('what is pressed meanwhile that only Gmail can answer for is pressed in the email once that is there again: Reply, a button over it, an address', () => {
+    const w = broughtBack();
+    const { doc } = w.gmail;
+    w.gmail.replies.on = true;
+    // (Up once more, with the buttons under it. An address the picture has no answer for.)
+    key(w, 'j');
+    w.sched.advance(2000);
+    key(w, 'k');
+    w.sched.advance(2000);
+    const heard: string[] = [];
+    doc.addEventListener('click', (e) => void heard.push(`${(e.target as Element).textContent} in ${num(w.gmail.opened)}`));
+    toPicture(w);
+    expect(pressStill(w, '.ams.bkH')).toBe(false);
+    expect([w.gmail.replies.editor, heard]).toEqual([null, []]);
+    w.sched.advance(3000);
+    expect([still(w), num(w.gmail.opened), num(w.app.core.view.open), heard, w.gmail.replies.editor !== null]).toEqual([null, '4', '4', ['Reply in 4'], true]);
+    // (What the trip was for waits until they are done with the reply.)
+    expect(w.app.core.failures()).toEqual([]);
+  });
+
+  it('nor does it go to another email: the user has gone on by then', () => {
+    for (const on of [(w: AppWorld) => key(w, 'j'), (w: AppWorld) => key(w, 'e'), (w: AppWorld) => key(w, 'Escape')]) {
+      const w = broughtBack();
+      const { doc } = w.gmail;
+      toPicture(w);
+      const archives = 'div.aeH .T-I[title="Archive"]';
+      pressStill(w, archives);
+      let heard = 0;
+      doc.addEventListener('mousedown', (e) => void ((e.target as Element).closest('[act="7"]') && !isOurs(e) && heard++));
+      on(w);
+      w.sched.advance(9000);
+      expect(heard).toBe(0);
+    }
+  });
+
+  it('Archive over the picture archives that email, and Space reads on in it', () => {
+    const w = broughtBack();
+    toPicture(w);
+    const { HTMLElement: El } = w.gmail.doc.defaultView as unknown as { HTMLElement: typeof HTMLElement };
+    const told: string[] = [];
+    El.prototype.scrollBy = function (this: HTMLElement) {
+      told.push(still(w)?.contains(this) ? 'the picture' : 'something else');
+    } as typeof El.prototype.scrollBy;
+    try {
+      key(w, ' ');
+      expect(told).toEqual(['the picture']);
+      pressStill(w, 'div.aeH .T-I[title="Archive"]');
+      w.sched.advance(20_000);
+      expect([inbox(w), num(w.app.core.view.open), num(w.gmail.opened)]).toEqual(['6 5 3 2 1', '3', '3']);
+      // (Not in one they have gone on from.)
+      key(w, 'j');
+      w.sched.advance(30);
+      key(w, ' ');
+      expect(told).toHaveLength(1);
+    } finally {
+      Reflect.deleteProperty(El.prototype, 'scrollBy');
+    }
+  });
+
   it('not while the user has something going on in the email: it goes once that is left', () => {
     const busy: [string, (w: AppWorld) => void][] = [
       ['a message was folded there', (w) => (click(w, HEAD), folds(w, true))],
@@ -418,6 +488,56 @@ describe('what waits because an email is up', () => {
     key(w, 'z');
     expect(places(8000)).toEqual([300]);
     expect([inbox(w), num(w.gmail.opened), w.gmail.rebuilds.times - times > 1]).toEqual([ALL, '4', true]);
+  });
+
+  it('nor is there a moment without its text: Gmail takes that out as it builds the email anew after its own Undo', () => {
+    for (const about of ['another mail', 'another mail, and it takes a while', 'the email itself']) {
+      const w = tab(MAILS.map((f) => (f.id === t(1) ? { ...f, labels: ['One'] } : f)));
+      if (about.endsWith('while')) w.gmail.rebuilds.gone = 500;
+      w.app.core.open(t(6));
+      w.sched.advance(1500);
+      key(w, 'e');
+      w.sched.advance(2000);
+      const open = w.app.core.view.open!;
+      // (By a change to the email that is up as well: a picture would show it as it was before that.)
+      if (about === 'the email itself') (w.app.core.actOn([open], { type: 'label', label: 'One', on: true }), w.sched.advance(3000), expect(w.gmail.box.get(open)!.labels).toContain('One'));
+      const { times } = w.gmail.rebuilds;
+      key(w, 'z');
+      let [bare, pictured] = [0, 0];
+      for (let i = 0; i < 1500; i++) {
+        w.sched.advance(1);
+        const text = (still(w) ?? w.gmail.doc.querySelector('div[role="main"]'))?.querySelector('div.a3s');
+        if (!text) bare++;
+        if (still(w)) pictured++;
+      }
+      expect([w.gmail.rebuilds.times - times, num(w.gmail.opened)], about).toEqual([1, num(open)]);
+      if (about === 'the email itself') expect(pictured).toBe(0);
+      else expect([bare, pictured - w.gmail.rebuilds.gone >= 50 && pictured - w.gmail.rebuilds.gone < 200], about).toEqual([0, true]);
+      expect(still(w)).toBeNull();
+      w.dispose();
+    }
+  });
+
+  it.each([['z, and Space right behind it', true], ['Space, and z in the middle of its way', false]])('%s: the email goes down by it, and no picture stands in the way', (_, first) => {
+    const w = tab();
+    w.app.core.open(t(6));
+    w.sched.advance(1500);
+    key(w, 'e');
+    w.sched.advance(2000);
+    w.gmail.rebuilds.when.undo = [900, 900];
+    const text = w.gmail.doc.querySelector<HTMLElement>('div[role="main"] div.a3s')!;
+    const el = text.closest<HTMLElement>('div.Tm')!;
+    text.getBoundingClientRect = () => ({ top: 200 - el.scrollTop, bottom: 3000 - el.scrollTop }) as DOMRect;
+    if (first) (key(w, 'z'), w.sched.advance(50));
+    key(w, ' ');
+    for (let i = 1; i <= 45; i++) {
+      w.sched.advance(16);
+      if (!first && i === 4) key(w, 'z');
+      el.scrollTop = i * 16;
+      el.dispatchEvent(new (w.gmail.doc.defaultView!.Event)('scroll') as unknown as Event);
+      expect([i, still(w), el.scrollTop]).toEqual([i, null, i * 16]);
+    }
+    expect(w.gmail.doc.getElementById('link_undo')).toBeNull();
   });
 
   it('loaded anew on that very email, the next tab does it while it is up', () => {

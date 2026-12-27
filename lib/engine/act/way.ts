@@ -76,6 +76,8 @@ export interface Tools {
   menu: Pick<LabelMenu, 'open' | 'again' | 'close' | 'up' | 'taken' | 'soon'>;
   /** The changes (their commands) that could not be made in Gmail's reader: from then on their way is the row in the list. */
   inRow: Set<number>;
+  /** The changes (their commands) whose row had no button for them, for it says that they are made (row.ts): asked for once more they go by the id. */
+  saidSo: Set<number>;
   /** The changes (their commands) for which a star was taken off in the row of a conversation: that row may leave the list before it says so (star.ts). */
   offInRow: Set<number>;
   /** The stars that are left alone for a while (turns.ts). */

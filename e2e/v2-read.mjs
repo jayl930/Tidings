@@ -8,13 +8,13 @@
 // - however many emails are read, the tab's history grows by one step, and the browser's Back from an email
 //   comes back to the list;
 // - mail that comes in shows in our list once Gmail's title says there is more unread;
-// - a click on a row opens it, and Gmail's own Back button ends the reading at once;
+// - a click on a row opens it, and Gmail's own Back button ends the reading at once, and leaves no step to go back over;
 // - Gmail's own keys reach Gmail only while the email being read is up;
 // - with Gmail in its split layout our list has the whole width until an email is up, then stands beside it,
 //   and the arrows go on moving;
 // - an inbox Gmail shows in several pages is in our list whole, and reading its pages leaves the tab's
 //   history as long as it was.
-import { begun, check, ELSEWHERE, fakeGmail, forget, GMAIL, idOf, launch, mail, report, sight, stageIs, stages, stagesWith, switchTab, toInbox, until } from './lib/v2.mjs';
+import { begun, check, ELSEWHERE, fakeGmail, forget, GMAIL, idOf, launch, mail, report, resting, sight, stageIs, stages, stagesWith, switchTab, toInbox, until } from './lib/v2.mjs';
 
 const ext = process.argv[2];
 const b = await launch(ext);
@@ -55,8 +55,8 @@ check('rows say which mail is unread', s.unread, ALL.filter((id) => id !== idOf(
 const LEFT = 68 + 264;
 const WIDE = 1280 - 56 - LEFT;
 check("our list stands in place of Gmail's column: from the panel of bundles to Gmail's side panel", [s.panel, s.listLeft, s.list, s.column], ['wide', LEFT, WIDE, 0]);
-// (One step for all that is done behind our list, Home's search first. An email that is opened is written over it.)
-check("Home's search added one step to the tab's history, and reading the inbox none", s.steps, steps + 1);
+// (The one is the click on Inbox: a screen the user went to, lib/app/steps.ts.)
+check("the click on Inbox is one step of the tab's history; Home's search and reading the inbox are none", s.steps, steps + 1);
 
 await press('j');
 await press('ArrowDown');
@@ -84,7 +84,7 @@ await stageIs(page, 'read');
 s = await sight(page);
 check("Enter opens the cursor's email in Gmail's column", [s.stage, s.email, s.list, s.column > 0], ['read', idOf(5), 0, true]);
 check("our list stood until that very email was up in Gmail's reader", (await stagesWith(page)).slice(1), [['read', idOf(5)]]);
-check("the tab's history is one step longer", s.steps, steps + 1);
+check("the tab's history is one step longer", s.steps, steps + 2);
 // (Not in the same moment: somebody who goes on at once has not read it, lib/screen/unseen.ts.)
 check('the row of an opened email is read once it was seen', await page.evaluate(async (id) => {
   const unread = () => document.querySelector(`#tidings-list [data-tidings-row="${id}"]`).classList.contains('zE');
@@ -103,24 +103,28 @@ await emailIs(idOf(4));
 s = await sight(page);
 check('j and k go from one email to the next', [s.email, s.cursor], [idOf(4), [idOf(4)]]);
 check('our list did not show in between', await stages(page), ['read']);
-check("the tab's history is no longer for it", s.steps, steps + 1);
+check("the tab's history is no longer for it", s.steps, steps + 2);
 check('Gmail heard none of those keys', await heard(), []);
 // A key of Gmail's own is Gmail's while the email being read is up.
-await press('r');
-check("a key of Gmail's own reaches Gmail while the email is up", await heard(), ['r']);
+// (Not r: what comes behind that is for the reply's box, e2e/v2-reply-keys.mjs. And not at once: mail that was on show
+// for less than 0.3s is told to be unread again, and Gmail leaves it by itself for that, by a step of its own.)
+await page.waitForTimeout(400);
+await press(';');
+check("a key of Gmail's own reaches Gmail while the email is up", await heard(), [';']);
 
 // Close: our list is there at once, before Gmail is back on its own.
 await press('u');
 s = await sight(page);
 check('u closes: our list is back at once, the cursor on the email that was read', [s.stage, s.cursor, s.column], ['list', [idOf(4)], 0]);
 await until(page, () => window.gmail.opened === null);
-check("the tab's history is as long as it was", (await sight(page)).steps, steps + 1);
+// (The step of the email is still there to go forward to, and the tab is one before it.)
+check("the tab's history is as long as it was", (await sight(page)).steps, steps + 2);
 
 // Again, and out with the browser's Back.
 await press('Enter');
 await emailIs(idOf(4));
 await stageIs(page, 'read');
-check('an email opened after that adds no step', (await sight(page)).steps, steps + 1);
+check('an email opened after that adds no step', (await sight(page)).steps, steps + 2);
 await page.goBack();
 await stageIs(page, 'list');
 await until(page, () => window.gmail.opened === null);
@@ -144,6 +148,8 @@ s = await sight(page);
 check('new mail shows at the top of our list, the cursor where it was', [s.rows, s.cursor], [[idOf(7), ...ALL], [idOf(4)]]);
 
 // The mouse: a click on a row opens it, and Gmail's own Back button ends the reading.
+const index = () => page.evaluate(() => navigation.currentEntry.index);
+const under = await index();
 await page.click(`#tidings-list [data-tidings-row="${idOf(2)}"] .bog`);
 await emailIs(idOf(2));
 await stageIs(page, 'read');
@@ -155,6 +161,10 @@ check('the cursor is on the email that was read', (await sight(page)).cursor, [i
 await until(page, () => window.gmail.opened === null);
 await page.waitForTimeout(700);
 check('and it stays closed', [(await sight(page)).stage, await up()], ['list', null]);
+// (Gmail went there by a step of its own, on top of that of the email. Back led from the list to the email that had just been
+// closed. Both are gone back over once nothing is asked of Gmail any more: it is told first what waited for that.)
+await until(page, (want) => navigation.currentEntry.index === want, under).catch(() => {});
+check('and the way back is as long as before the email', await index(), under);
 
 // ---- Gmail's split layout: our list beside the email (to the pixel: e2e/v2-layout.mjs) ----
 await open({ split: true });
@@ -180,12 +190,12 @@ check('split: Esc closes, and our list has the whole width again', [(await sight
 // ---- an inbox of several pages ----
 steps = await open({ page: 3 });
 await until(page, (n) => document.querySelectorAll('#tidings-list [data-tidings-row]').length === n, ALL.length);
-// Gmail goes through its pages for it, and is back on the first when it is done.
-await until(page, () => location.hash === '#inbox' && document.querySelector('div[role="main"] span.Dj')?.textContent.startsWith('1–3'));
+// Gmail goes through its pages for it, and is back when it is done: on the first, or on the one with the next mail to be opened.
+await resting(page);
 s = await sight(page);
 check('pages: our list has the whole inbox, in order', s.rows, ALL);
 check('pages: our list stood all the while', (await stages(page)).filter((x) => x !== null), ['boot', 'list']);
-check("pages: going through them added no step to the tab's history", s.steps, steps + 1);
+check("pages: going through them added no step to the tab's history (the click on Inbox did)", s.steps, steps + 1);
 // An email Gmail has on its second page opens like any other.
 await page.click(`#tidings-list [data-tidings-row="${idOf(1)}"] .bog`);
 await emailIs(idOf(1));

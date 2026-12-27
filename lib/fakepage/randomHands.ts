@@ -14,10 +14,18 @@
  * (lib/engine/act/gmails.ts). And it stands there until somebody closes it,
  * with the engine looking after it all the while: nobody leaves one open and
  * walks away (`noMenu`).
+ *
+ * Nobody presses what they cannot see. Gmail's notice is kept out of sight for
+ * what no key was pressed for (lib/engine/hush.ts), and its Undo with it: just
+ * so that mail nobody has read is not made read by it. It was pressed here all
+ * the same, for "Conversation marked as unread", and then the mail was to stay
+ * read as by the user's word, while the core made it unread again (seed
+ * "1448,paged,home").
  */
 import { inView } from '../engine/came';
-import { isList, mainView, menusOf, readRows, systemNames } from '../engine/dom';
+import { isList, mainView, menusOf, OUR_NOTICE, readRows, systemNames } from '../engine/dom';
 import { PLACING } from '../engine/menu';
+import { HUSHED } from '../engine/notice';
 import { menuItem, readersButton } from './hands';
 import type { TestPage } from './testPage';
 import type { PageWorld } from './world';
@@ -93,12 +101,16 @@ export function noMenu(w: PageWorld, fingers: Fingers): void {
   }
 }
 
+/** The user has Gmail's notice before them: it is not hushed, and none of ours stands in its place (engine/notice.ts, `noticeCss`). */
+const noticeSeen = (doc: Document): boolean => !doc.documentElement.hasAttribute(HUSHED) && !doc.querySelector(`div.b8.UC[${OUR_NOTICE}]`);
+
 /** The user's own hand on Gmail, once. `up`: Gmail's reader is on screen for them, with the email our screen is on. Says what they did. */
 export function ownHand(w: PageWorld, up: boolean, dice: Dice, pass: (ms: number) => void, { mouse, key }: Fingers): string | undefined {
   const page = w.gmail as TestPage;
   const { doc } = page;
   const undo = doc.querySelector<HTMLElement>('.b8.UC.bAp #link_undo');
-  if (undo && dice() < 0.3) {
+  // (The dice fall for one out of sight, too: a run in which none is pressed goes its way as before.)
+  if (undo && dice() < 0.3 && noticeSeen(doc)) {
     mouse(page, undo);
     return did('Undo');
   }

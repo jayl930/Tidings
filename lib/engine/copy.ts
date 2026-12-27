@@ -191,6 +191,16 @@ export function sizeRows(frame: Frame): void {
   root.classList.add(SIZED);
 }
 
+/** How high the rows of our list are counted to be. Null: no height was read. */
+export const highOf = (frame: Frame): number | null => (isSized(frame) ? parseFloat(frame.root.style.getPropertyValue(ROW_HIGH)) : null);
+
+/** How high the rows that are drawn are now, whatever they are counted to be. Null: none is on show, or they are not all alike. */
+export function drawnHigh(frame: Frame): number | null {
+  const all = [...frame.body.querySelectorAll(`:scope > [${NEAR}]`)].map((row) => row.getBoundingClientRect().height);
+  const [first] = all;
+  return first !== undefined && first > 0 && all.every((high) => high === first) ? first : null;
+}
+
 /**
  * The rows of our list that stand in sight, and a few above and below
  * them, are drawn: said on each of them, and taken back from the others,

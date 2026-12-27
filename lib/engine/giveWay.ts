@@ -8,8 +8,12 @@
  * - Nothing jumps. Gmail has an email up before all of it is there: what
  *   stands above its text came some 50ms later, and until then the text stood
  *   88px too high (live round 21). So the picture stays until the text of the
- *   email stands where the picture has it. That is asked of what is seen: an
- *   email that is still rising in as a picture has first come to its place.
+ *   email stands where the picture has it. That is asked of what is seen.
+ * - Nor does a motion break off. A picture that is still rising in, or coming in
+ *   from the side with the page (glide.ts), first comes to its place: the email
+ *   behind it has none of that motion, and stood there in full while a sixth of the
+ *   picture was still to come, 3 to 6px beside it (Escape, and Enter 0.2s later,
+ *   on the stand-in, 2026-12-27).
  * - The email is as far down as the picture. The picture scrolls as an email
  *   does, and where the user scrolled it is where they are reading. While it
  *   is still scrolling it stays.
@@ -19,7 +23,7 @@
  *   that is not loaded any more) is no reason to keep the user from the email.
  */
 import type { Env } from './env';
-import { scrollerOf, scrollsIn } from './reader';
+import { scrollerOf, scrollsIn, shownOff } from './reader';
 
 /** So long the text of an email gets to come to its place, ms, looked at this often. */
 export const GIVE_MS = 300;
@@ -34,6 +38,8 @@ const topOf = (el: Element): number => el.getBoundingClientRect().top;
 /** The text the user sees first in `from` stands in the same place in `to`. */
 function same(from: HTMLElement, to: HTMLElement): boolean {
   if (Math.abs(to.scrollTop - from.scrollTop) > NEAR) return false;
+  const { aside, down } = shownOff(from);
+  if (aside || down) return false;
   const texts = [...from.querySelectorAll(TEXT)];
   const edge = topOf(from);
   const at = texts.findIndex((el) => el.getBoundingClientRect().bottom > edge);

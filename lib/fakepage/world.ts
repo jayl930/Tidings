@@ -4,6 +4,8 @@
  * page and a clock the test moves.
  */
 import { startApp, startScreen, type App, type Screen } from '../app/app';
+import { Elsewhere } from '../app/elsewhere';
+import { ERRAND_NOTE } from '../app/errand';
 import type { Clock } from '../app/labelLog';
 import { browserClock } from '../app/outside';
 import { InboxNote } from '../app/inboxNote';
@@ -12,12 +14,13 @@ import { OwedNotes } from '../app/owedNotes';
 import { DEFAULT_PREFS, PREFS_KEY, settingsKey, type Kept, type Prefs } from '../app/stored';
 import { DEFAULT_GROUPING, type Grouping } from '../core/bundles';
 import { Core } from '../core/core';
-import { lookedAt } from '../core/ahead';
+import { lookedAt, onScreen } from '../core/ahead';
 import { whereabouts } from '../core/gather';
 import { DEFAULT_PANEL, type PanelSettings } from '../core/panel';
 import type { Port, PortEvent } from '../core/port';
 import { Runner } from '../core/runner';
 import { INBOX, type Facts, type ThreadId } from '../core/types';
+import { cleanHash } from '../engine/dom';
 import { GmailPort } from '../engine/gmailPort';
 import { rng, Sched } from '../sim/sched';
 import type { Call } from '../sim/world';
@@ -150,6 +153,8 @@ export interface PageWorldOptions {
   gathers?: boolean;
   /** Gmail stands on the list the user looks at when nothing else is asked of it (lib/engine/ahead.ts), and loads the mail of that ahead. */
   standsAhead?: boolean;
+  /** Gmail's menu has its numbers, and what they tell of mail changed elsewhere is searched for (lib/app/elsewhere.ts). */
+  numbers?: boolean;
 }
 
 /** Gmail is set as the test wants it: how its inbox is split, and whether its rows have markers. */
@@ -225,6 +230,7 @@ export function pageWorld(mails: readonly Facts[], o: PageWorldOptions = {}): Pa
   const runner = new Runner(core, port);
   core.lastMessage = (id) => engine.lastMessage(id);
   engine.noted = (id) => core.noted(id);
+  engine.awaited = (id) => core.view.open === id;
   if (o.gathers !== undefined) runner.gathers = o.gathers;
   engine.gmails.finds = whereabouts(core.mail, core.commands);
   const store = gmail.doc.defaultView!.localStorage;
@@ -235,9 +241,11 @@ export function pageWorld(mails: readonly Facts[], o: PageWorldOptions = {}): Pa
   const now = (): number => DAY + day * 86_400_000 + sched.now;
   const owed = o.owes ? new Owed(core, runner, (id) => engine.lastMessage(id), new OwedNotes(() => store, 'u0', new Neighbours(sched).join(), now), { now, after: gmail.env.after }, () => engine.arrivesOn) : null;
   if (owed) core.watch(() => owed.look());
+  const elsewhere = o.numbers ? new Elsewhere(gmail.env, core, runner, () => engine.numbers, () => settings.hidden) : null;
   gmail.emit = (ev) => {
     runner.handle(ev);
     if (ev.type === 'rows' && ev.list === INBOX) owed?.read(ev.stamp, ev.complete);
+    elsewhere?.heard(ev);
   };
   const kept = o.notes ? new TestKept(sched, o.notes) : null;
   const noted = kept && new InboxNote(gmail.env, core, kept, () => sched.now);
@@ -256,12 +264,15 @@ export function pageWorld(mails: readonly Facts[], o: PageWorldOptions = {}): Pa
     set: (change) => setSettings(() => change),
     dispose: () => {
       engine.stop();
+      elsewhere?.stop();
       noted?.stop();
       w.screen?.stop();
       gmail.dispose();
     },
   };
   gmail.start();
+  // (A run is over before real Gmail's would say anything.)
+  if (elsewhere) gmail.numbers.start(5_000);
   engine.start();
   // (The page says whose mail it is a moment after it is there: lib/app/outside.ts.)
   if (noted) sched.after(20, () => noted.use(ACCOUNT));
@@ -282,7 +293,8 @@ export function pageWorld(mails: readonly Facts[], o: PageWorldOptions = {}): Pa
   if (o.standsAhead) {
     gmail.loadsAhead = true;
     engine.ahead.finds = lookedAt(core, runner, () => settings);
-    core.watch(() => engine.ahead.look());
+    engine.owes = () => core.owes();
+    core.watch(() => engine.ahead.look(onScreen(core)));
   }
   if (o.screen) w.screen = startScreen(gmail.env, core, engine, { refresh: () => runner.refresh(), options: () => {}, ...(o.knowsKeys ? { shortcuts } : {}) }, { prefs: () => w.prefs, prefsKnown: () => true, settingsKnown: () => true, setPrefs, setSettings });
   return w;
@@ -335,6 +347,13 @@ export interface AppWorldOptions extends Omit<PageWorldOptions, 'before' | 'scre
   home?: boolean;
   /** False: the scene says where Gmail is once a request is through, so it is to stay at its inbox then, and not go on to the list the user looks at (lib/engine/ahead.ts). */
   ahead?: false;
+}
+
+/** Gmail is where it is to be with nothing asked of it: at its inbox, or on the list the user looks at behind ours (lib/engine/ahead.ts, which notes the address of that in the tab), with that list on show. */
+export function gmailRests({ gmail }: Pick<AppWorld, 'gmail'>): boolean {
+  const at = cleanHash(gmail.address);
+  if (at === 'inbox') return gmail.onShow === 'home';
+  return at === gmail.doc.defaultView!.sessionStorage.getItem(ERRAND_NOTE) && (gmail.onShow === 'aside' || gmail.onShow === 'other');
 }
 
 /** What day it is when a test's clock begins. */

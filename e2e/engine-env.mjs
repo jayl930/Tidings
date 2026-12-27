@@ -105,6 +105,42 @@ await theirs(() => (window.went = []));
 check('a step to the inbox that the page added on ours is told, until Gmail is back past both', await ours('[env.atop(), env.rewind(), env.atop(), env.hash()]'), [true, true, true, 'inbox']);
 await settle();
 check('and then it is not any more, with no change of address on the way', [await ours('env.atop()'), await index(), await theirs(() => window.went)], [false, from, []]);
+// The page goes off by a step of its own from where it was sent: back over that, on the step it was on, and at the address it had, which counts at once.
+await ours("env.go('all/FFF', true)");
+await ours('globalThis.on = env.steps.at()');
+await theirs(() => { location.hash = 'all'; });
+await settle();
+await theirs(() => (window.went = []));
+check('a step the page added by itself is taken back', await ours("[env.takeBack('all/FFF', on), env.hash(), env.mine()]"), [true, 'all/FFF', true]);
+await settle();
+check('and it is where it was, by one change of address', [await index(), await ours('[env.hash(), env.mine(), env.by()]'), await theirs(() => window.went)], [from + 1, ['all/FFF', true, 'us'], ['#all/FFF']]);
+await theirs(() => { location.hash = 'all'; });
+await settle();
+check('sent home meanwhile, it is there on that step', await ours("(env.takeBack('all/FFF', on), env.go('inbox'), env.hash())"), 'inbox');
+await settle();
+check('and no other', [await index(), await ours('[env.hash(), env.mine()]')], [from + 1, ['inbox', true]]);
+check('where it wrote over the step there is nothing to take back', await ours("env.takeBack('inbox', on)"), false);
+// It left an email of ours by a step of its own, for its list: the next one is on the step of that.
+await ours("env.go('inbox/FFF')");
+await theirs(() => { location.hash = 'inbox'; });
+await settle();
+await theirs(() => (window.went = []));
+check('the next email after one the page has left is at its address at once', await ours("(env.go('inbox/GGG', true), [env.hash(), env.mine()])"), ['inbox/GGG', true]);
+await settle();
+// (Told once, and with the new address: Gmail loads an email as often as it is told to go there, and builds it anew under the user's eyes.)
+check('and on the step of that one, by one change of address', [await index(), await ours('[env.hash(), env.mine(), env.by()]'), await theirs(() => window.went)], [from + 1, ['inbox/GGG', true, 'us'], ['#inbox/GGG']]);
+// The way to the step changes no address here, and what is written over it is told all the same.
+await ours('globalThis.on = env.steps.at()');
+await theirs(() => { location.hash = 'inbox/GGG?'; });
+await theirs(() => { history.replaceState(null, '', '#inbox/GGG'); });
+await settle();
+await theirs(() => (window.went = []));
+await ours("(env.takeBack('inbox/HHH', on), 0)");
+await settle();
+check('the same with no change of address on the way to that step', [await index(), await ours('env.hash()'), await theirs(() => window.went)], [from + 1, 'inbox/HHH', ['#inbox/HHH']]);
+await ours("env.go('inbox')");
+await ours('env.rewind()');
+await settle();
 await theirs(() => { location.hash = 'sent'; });
 await ours("env.go('all/FFF', true)");
 await settle();
@@ -148,7 +184,8 @@ await theirs(() => { location.replace('#inbox/CCC?projector=1&messagePartId=0.1&
 await settle();
 check('an attachment on show does not go along, drafts do', await ours("(env.go('inbox'), env.hash())"), 'inbox?compose=abc%2Cdef');
 // (Our own step, and a draft that was opened on it: the step below knows nothing of that draft, and would close it.)
-await theirs(() => { location.replace('#inbox'); });
+await theirs(() => { location.hash = 'sent'; });
+await theirs(() => { location.hash = 'inbox'; });
 await settle();
 await ours("env.go('all/FFF', true)");
 await theirs(() => { location.replace('#all/FFF?compose=new'); });
