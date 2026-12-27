@@ -13,7 +13,7 @@ import { OwedNotes } from '../app/owedNotes';
 import { DEFAULT_PREFS, PREFS_KEY, settingsKey, type Kept, type Prefs } from '../app/stored';
 import { DEFAULT_GROUPING, type Grouping } from '../core/bundles';
 import { Core } from '../core/core';
-import { lookedAt } from '../core/ahead';
+import { lookedAt, onScreen } from '../core/ahead';
 import { whereabouts } from '../core/gather';
 import { DEFAULT_PANEL, type PanelSettings } from '../core/panel';
 import type { Port, PortEvent } from '../core/port';
@@ -285,7 +285,7 @@ export function pageWorld(mails: readonly Facts[], o: PageWorldOptions = {}): Pa
   if (o.standsAhead) {
     gmail.loadsAhead = true;
     engine.ahead.finds = lookedAt(core, runner, () => settings);
-    core.watch(() => engine.ahead.look());
+    core.watch(() => engine.ahead.look(onScreen(core)));
   }
   if (o.screen) w.screen = startScreen(gmail.env, core, engine, { refresh: () => runner.refresh(), options: () => {}, ...(o.knowsKeys ? { shortcuts } : {}) }, { prefs: () => w.prefs, prefsKnown: () => true, settingsKnown: () => true, setPrefs, setSettings });
   return w;

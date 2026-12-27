@@ -25,7 +25,7 @@
  * takes everything away at once, `leave` as the user is to see it (leave.ts).
  */
 import { Core } from '../core/core';
-import { lookedAt } from '../core/ahead';
+import { lookedAt, onScreen } from '../core/ahead';
 import { whereabouts } from '../core/gather';
 import { pinnedWith, type PanelSettings } from '../core/panel';
 import { Runner } from '../core/runner';
@@ -823,7 +823,9 @@ export function startApp(env: Env, outside: Outside, kept: Kept, byHand = false,
   if (standsAhead(() => doc.defaultView!.sessionStorage)) engine.ahead.finds = lookedAt(core, runner, () => stored.settings());
   engine.ahead.tells = (at) => noteErrand(() => doc.defaultView!.sessionStorage, at);
   engine.ahead.sight(outside.visible());
-  stops.push(core.watch(() => engine.ahead.look()), outside.onSight((seen) => engine.ahead.sight(seen)));
+  const lookAhead = (): void => engine.ahead.look(onScreen(core));
+  lookAhead();
+  stops.push(core.watch(lookAhead), outside.onSight((seen) => engine.ahead.sight(seen)));
   const refresh = (): void => {
     runner.refresh();
     home.ask();

@@ -1,6 +1,6 @@
 /** Which list of Gmail's has the mail the user is most likely to open next (ahead.ts). */
 import { describe, expect, it } from 'vitest';
-import { NEAR, placeFor, type Screen } from './ahead';
+import { LOADS, NEAR, placeFor, type Screen } from './ahead';
 import { allView, HOME, INBOX, labelView, NO_LABEL, SEARCH, type ThreadId } from './types';
 
 const t = (n: number): ThreadId => 'thread-f:' + n;
@@ -34,6 +34,7 @@ describe('the whole inbox', () => {
   });
   it('never at a page for mail of the first one, whether Gmail has loaded that yet or not', () => {
     expect(placeFor(screen({}), none, SIZE)).toBeNull();
+    expect(placeFor(screen({ cursor: t(85) }), none, SIZE)).toEqual({ list: INBOX, page: 2 });
   });
 });
 
@@ -51,9 +52,17 @@ describe('a bundle', () => {
   it('leaves it where it is with all of the next ones known: loaded with the first page, or opened before', () => {
     expect(placeFor(screen({ key: labelView('Bills'), rows: ids(95, 86) }), first, SIZE)).toBeNull();
     expect(placeFor(screen({ key: labelView('Bills'), rows: ids(50, 41) }), () => true, SIZE)).toBeNull();
-    // (One that is not among the next ones is no reason to go.)
-    expect(placeFor(screen({ key: labelView('Bills'), rows: [...ids(95, 95 - NEAR + 1), t(30)] }), first, SIZE)).toBeNull();
-    expect(placeFor(screen({ key: labelView('Bills'), rows: [...ids(95, 95 - NEAR + 2), t(30)] }), first, SIZE)).not.toBeNull();
+  });
+  it('has it at the search for a mail further down too, but there is no hurry about that', () => {
+    const list = SEARCH + 'in:inbox label:bills';
+    expect(placeFor(screen({ key: labelView('Bills'), rows: [...ids(95, 95 - NEAR + 1), t(30)] }), first, SIZE)).toEqual({ list, page: 1, further: true });
+    expect(placeFor(screen({ key: labelView('Bills'), rows: [...ids(95, 95 - NEAR + 2), t(30)] }), first, SIZE)).toEqual({ list, page: 1 });
+    // (Not for one further down than Gmail would load, nor for one above the cursor.)
+    const has = (id: ThreadId): boolean => id !== t(30);
+    const rows = (n: number): ThreadId[] => [...ids(100, 101 - n), t(30)];
+    expect(placeFor(screen({ key: labelView('Bills'), rows: rows(LOADS - 1) }), has, SIZE)?.further).toBe(true);
+    expect(placeFor(screen({ key: labelView('Bills'), rows: rows(LOADS) }), has, SIZE)).toBeNull();
+    expect(placeFor(screen({ key: labelView('Bills'), rows: [t(30), ...ids(95, 86)], cursor: t(95) }), has, SIZE)).toBeNull();
   });
   it('that has no list of its own in Gmail leaves it there, too', () => {
     expect(placeFor(screen({ key: 'something else', rows: ids(50, 41) }), first, SIZE)).toBeNull();
@@ -64,6 +73,7 @@ describe('Home, and "View all"', () => {
   it("has it at Home's own search, and at the page of the inbox where there is none", () => {
     expect(placeFor(screen({ key: HOME, rows: ids(60, 51), home: SEARCH + 'is:starred' }), first, SIZE)).toEqual({ list: SEARCH + 'is:starred', page: 1 });
     expect(placeFor(screen({ key: HOME, rows: ids(60, 51) }), first, SIZE)).toEqual({ list: INBOX, page: 3 });
+    expect(placeFor(screen({ key: HOME, rows: [t(500)] }), first, SIZE)).toBeNull();
   });
   it('has it at the search "View all" is made of, at the page of the row', () => {
     const rows = ids(400, 351);
