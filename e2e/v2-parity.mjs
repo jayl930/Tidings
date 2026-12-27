@@ -11,6 +11,9 @@
 // - An email that comes after another is laid out as if it had come up first.
 // - So is one that comes up because the one before was archived, while the rows of our list close up (v2-motion.mjs
 //   looks at the frames of that).
+// - In a window of 1024px, where the buttons are a little too wide for the column, they stand closer and stay on one line
+//   (the structure in use puts them over its list there, where ours has a toolbar): the email starts no further down than
+//   in a wide window. Made wide again everything is in its place.
 // - An email that has the screen to itself stands as Gmail has it, the same in both.
 // With BOXES=1 every box is printed.
 import { check, clickBundle, ELSEWHERE, fakeGmail, GMAIL, idOf, inUse, launch, mail, report, stageIs, switchTab, until } from './lib/v2.mjs';
@@ -134,6 +137,28 @@ for (const [width, css] of [[1275, ''], [1600, ''], [1275, AT_72]]) {
   await upNow('1', 9, true);
   check(`${wide}: the next email after e on the one before it`, apart(all[9][0], await boxesOf('1')), {});
 }
+
+// A column a little too narrow for all the buttons.
+await page.setViewportSize({ width: 1275, height: 800 });
+await open('1', true);
+await read('1', 12, true);
+const roomy = await boxesOf('1');
+/** The buttons over the email from the left: their tops, and where the last one ends, from the card's right. */
+const line = async (width) => {
+  const all = Object.entries(await boxesOf('1')).filter(([k]) => /^(Archive|Report spam|Delete|Mark as unread|Snooze|Add to Tasks|Move to|Labels|Automate|More)$/.test(k)).map(([, at]) => at);
+  const steps = all.slice(1).map((at, i) => at[0] - all[i][0]);
+  return { many: all.length, tops: [...new Set(all.map((at) => Math.round(at[1])))], end: Math.round(width - all.at(-1)[0] - 20), least: Math.min(...steps) };
+};
+const was = await line(1275);
+await page.setViewportSize({ width: 1024, height: 800 });
+await page.waitForTimeout(400);
+const narrow = await line(1024);
+check('1024 wide: all the buttons are on the one line they have in a wide window, and end where they end there', { ...narrow, least: 0 }, { ...was, least: 0 });
+check('1024 wide: closer together than there, and not on top of each other', [was.least, narrow.least >= 28 && narrow.least < 40], [40, true]);
+check('1024 wide: the text of the email starts as far down as in a wide window', (await boxesOf('1')).body[1], roomy.body[1]);
+await page.setViewportSize({ width: 1275, height: 800 });
+await page.waitForTimeout(400);
+check('and made wide again: as if it had been so from the start', apart(roomy, await boxesOf('1')), {});
 
 // The email alone on the screen: Gmail's reader is its own there.
 await page.setViewportSize({ width: 1275, height: 800 });
