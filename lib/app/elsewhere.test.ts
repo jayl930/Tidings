@@ -175,6 +175,20 @@ describe('what it costs', () => {
     g.w.dispose();
   });
 
+  it('nor does anything wait for Gmail while they read, whenever that email was opened', () => {
+    for (let ms = 0; ms <= 3_000; ms += 500) {
+      const g = tab();
+      const said = g.w.app.engine.numbers.inbox;
+      g.w.gmail.elsewhere(t(24), READ);
+      g.until(() => g.w.app.engine.numbers.inbox !== said);
+      g.w.sched.advance(ms);
+      g.w.app.core.open(t(41));
+      g.w.sched.advance(20_000);
+      expect(g.w.app.runner.idle(), `opened ${ms} ms after the number moved`).toBe(true);
+      g.w.dispose();
+    }
+  });
+
   it('also where the number is what it was before: one mail less for the email they opened, one more from elsewhere', () => {
     const g = tab();
     const { core } = g.w.app;
