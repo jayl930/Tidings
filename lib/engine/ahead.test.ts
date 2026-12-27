@@ -268,19 +268,23 @@ describe('what the user does while it stands there', () => {
     expect(menu()).toBe(true);
   });
 
-  it('e, e, e on rows of the first page, with mail to load further down: Gmail does not leave between two of them', () => {
+  it('s, s, s or e, e, e on rows of the first page, with mail to load further down: Gmail does not leave between two of them', () => {
     const w = tab({}, MAILS.map((f, i) => ({ ...f, unread: false, labels: i < 6 || (i >= 25 && i < 30) ? ['Both'] : [] })));
     const both = 'search/in%3Ainbox+label%3Aboth';
     goTo(w, labelView('Both'));
     w.sched.advance(5000);
     expect(w.gmail.address).toBe(both);
-    const at: string[] = [];
-    for (let i = 0; i < 3; i++) {
-      key(w, 'e');
-      at.push(...watch(w, 450));
+    // (After e its Undo keeps Gmail there. A star has none.)
+    for (const press of ['s', 'e']) {
+      const at: string[] = [];
+      for (let i = 0; i < 3; i++) {
+        key(w, press);
+        if (press === 's') key(w, 'j');
+        for (const a of watch(w, 450)) if (at.at(-1) !== a) at.push(a);
+      }
+      expect([press, ...at]).toEqual([press, both, 'inbox']);
+      expect(watch(w, 20_000).at(-1)).toBe(both);
     }
-    expect([...new Set(at)]).toEqual([both, 'inbox']);
-    expect(watch(w, 20_000).at(-1)).toBe(both);
   });
 
   it('a bundle is cleared, and the next one comes: Gmail goes on to it once the change is made, with its Undo still on offer, and z finds that', () => {
