@@ -57,6 +57,8 @@ export class ModelTab implements Tab {
   private made = 0;
   /** Whether what a step's address says was last written through the engine's own door, for something of ours. */
   private byUs = [false];
+  /** The address a step was added for by the user or by Gmail: written back there by the engine (lib/engine/strays.ts), it is theirs still. */
+  private meant: (string | null)[] = [null];
   private screens = new Set<string>();
   /** Where the engine's last step is. None, or no more: -1. */
   private last = -1;
@@ -77,15 +79,17 @@ export class ModelTab implements Tab {
     this.who = door ? 'us' : 'page';
     if (push) this.add(hash, ours);
     else this.history[this.step] = { hash, ours: ours && this.history[this.step]!.ours };
-    this.byUs[this.step] = ours;
+    if (push && !ours) this.meant[this.step] = hash;
+    this.byUs[this.step] = ours && this.meant[this.step] !== hash;
     this.moved();
   }
 
   private add(hash: string, ours: boolean): void {
-    this.history.length = this.keys.length = this.byUs.length = this.step + 1;
+    this.history.length = this.keys.length = this.byUs.length = this.meant.length = this.step + 1;
     this.history.push({ hash, ours });
     this.keys.push(`step ${++this.made}`);
     this.byUs.push(true);
+    this.meant.push(null);
     this.step++;
     if (ours) this.last = this.step;
     else if (this.last >= this.step) this.last = -1;
