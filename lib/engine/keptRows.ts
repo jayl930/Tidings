@@ -25,8 +25,18 @@
  * The rows are looked up afresh at every read all the same: which there are,
  * in which order, and which list is on show, is never kept.
  */
-import type { Row } from './dom';
+import type { Facts, ThreadId } from '../core/types';
 import type { Change, Env } from './env';
+
+/** A conversation's row in a list of Gmail's, as it was read. */
+export interface Row {
+  id: ThreadId;
+  /** The id Gmail's address takes to show the conversation. */
+  legacy: string;
+  facts: Facts;
+  /** Gmail's own row. */
+  el: HTMLElement;
+}
 
 interface Said {
   /** What was read of the row. Null: it is no conversation's. Left out: that was not asked yet. */

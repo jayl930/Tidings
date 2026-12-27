@@ -21,17 +21,9 @@
 import { CATEGORIES } from '../core/ops';
 import type { Facts, ThreadId, Total } from '../core/types';
 import { learnChip } from './chips';
-import { KeptRows } from './keptRows';
+import { KeptRows, type Row } from './keptRows';
 
-/** A conversation's row in a list of Gmail's, as it was read. */
-export interface Row {
-  id: ThreadId;
-  /** The id Gmail's address takes to show the conversation. */
-  legacy: string;
-  facts: Facts;
-  /** Gmail's own row. */
-  el: HTMLElement;
-}
+export type { Row };
 
 /** Gmail's count over a list: rows `from` to `to` are on the page, of `total` (null when Gmail does not say how many). */
 export interface Pager {
