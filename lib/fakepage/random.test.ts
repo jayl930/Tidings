@@ -251,10 +251,11 @@ const page = (quirks: Quirks, { divided, reload = false, clicks = false, ahead =
     // The browser's Back shows something of the user's (lib/app/steps.ts): a screen of ours, an email they had up, or
     // whatever they or Gmail itself had the tab at. Never where Gmail was sent behind our list.
     backs(w as PageWorld);
-    // However many emails were read, the tab's history is one step longer for it at most.
-    const ours = gmail.history.filter((h) => h.ours).length;
-    const others = gmail.history.length - ours;
-    if (ours > others) throw new Error(`the tab's history has ${ours} steps of ours on ${others} of Gmail's`);
+    // However many emails were read, the way back is one step longer for it at most. (The steps ahead of the tab do not
+    // count: an email that was closed leaves its step there, for Forward alone, until the user goes anywhere: 2410.)
+    const back = gmail.history.slice(0, gmail.step + 1);
+    const ours = back.filter((h) => h.ours).length;
+    if (ours > back.length - ours) throw new Error(`the tab's history has ${ours} steps of ours on ${back.length - ours} of Gmail's: ${steps(gmail)}`);
   },
   // Gmail's reader is on show with the email they are on, or a still picture stands in its place.
   sees(w) {
