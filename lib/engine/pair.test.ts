@@ -114,6 +114,19 @@ describe('mail brought back and made unread again', () => {
     expect(seen).toContain('true,false false,false');
   });
 
+  it('a notice that comes later than it is waited for is still for one of them, and not for something the user did; the next one is', () => {
+    const s = scene({ quirks: { noNotice: 1 }, ...both });
+    const page = s.gmail as unknown as { note(words: string, undo: object): void };
+    const theirs = (): number => s.said.filter(({ ev }) => ev.type === 'theirs').length;
+    s.back(2000);
+    page.note('Conversation moved to Inbox.', { op: BACK, ids: [t(2)], ticked: false });
+    s.sched.advance(500);
+    expect(theirs()).toBe(0);
+    page.note('Conversation archived.', { op: { type: 'archive' }, ids: [t(9)], ticked: false });
+    s.sched.advance(500);
+    expect(theirs()).toBe(1);
+  });
+
   it("an Undo of Gmail's that may be for either is not pressed for one of them", () => {
     let single = 0;
     for (const seed of SEEDS) {
