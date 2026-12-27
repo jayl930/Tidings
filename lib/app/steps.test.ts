@@ -435,6 +435,24 @@ describe('Gmail sent behind our list', () => {
   });
 });
 
+// (Random use, "4,backs".)
+it("the browser's Back closes an email that was asked for while Gmail is at something else, and has no step yet: its list stays", () => {
+  const w = up({ ahead: false });
+  pick(w, WORK!);
+  w.app.core.actOn([t(3)], { type: 'archive' });
+  until(w, () => w.gmail.address.startsWith('all/') && w.app.core.commands.open()[0]?.state === 'sent');
+  const { step } = w.gmail;
+  press(w, 'Enter', 0);
+  expect([w.app.core.view.open, w.gmail.step], 'none for it yet').toEqual([t(24), step]);
+  back(w, 0);
+  for (let ms = 0; ms < 8000; ms += 5) {
+    expect([w.app.core.view.key, w.app.core.view.open], `${ms} ms after it`).toEqual([WORK, null]);
+    w.sched.advance(5);
+  }
+  expect([at(w), w.gmail.step, w.gmail.box.get(t(3))!.inbox]).toEqual([WORK, step, false]);
+  expect(backAll(w)).toEqual([HOME]);
+});
+
 describe('what is written down of the steps', () => {
   it('is not gone by where it is none of ours, and storage may be blocked', () => {
     for (const words of ['', '{}', '[1,["a"],["a",2],["a",""]]', 'x']) expect(stepNotes(() => ({ getItem: () => words, setItem: () => {} })).read()).toEqual([]);
