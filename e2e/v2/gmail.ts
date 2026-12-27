@@ -43,6 +43,9 @@ export interface Setup {
   chipsAfter?: number;
   /** The text itself comes this long after the head of the email, ms (`textAfter` there). */
   textAfter?: number;
+  /** The text of these emails, as it is written, and so long after an email is up again its pictures get their height, ms (`texts` in page.ts, `pictures` in lib/fakepage/rebuilt.ts). */
+  texts?: Record<string, string>;
+  pictures?: number[];
   /** Gmail's top bar is there with the page, as it is on the real one. With the first view when left out. */
   bar?: boolean;
   /** What the tab's title says once the first list is there: on the real page it has the address in it. */
@@ -154,6 +157,8 @@ window.setTimeout(() => {
   gmail.firstList = setup.listMs;
   gmail.headAfter = setup.headAfter ?? null;
   gmail.textAfter = setup.textAfter ?? 0;
+  for (const [id, text] of Object.entries(setup.texts ?? {})) gmail.texts.set(id, text);
+  gmail.rebuilds.pictures = setup.pictures ?? [];
   gmail.chipsAfter = setup.chipsAfter ?? gmail.chipsAfter;
   if (setup.bar && gmail.account !== null) gmail.signIn(gmail.account);
   shutBy(document, setup.shuts ?? 'seen', !!setup.shuts);

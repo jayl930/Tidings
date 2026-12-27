@@ -1,0 +1,97 @@
+/**
+ * When a still picture is put over the email Gmail builds anew after its own
+ * Undo (rebuilt.ts). The page has no layout here: where the line stands that is
+ * read is said by the test (a picture in the mail stands for it). In a real
+ * browser: e2e/v2-rebuilt.mjs, e2e/v2-late-pictures.mjs. With the screen around
+ * it: lib/app/trip.test.ts.
+ */
+import { Window } from 'happy-dom';
+import { describe, expect, it } from 'vitest';
+import type { ThreadId } from '../core/types';
+import { Sched } from '../sim/sched';
+import { STILL_ID } from './emailStill';
+import type { Env } from './env';
+import { pick } from './press';
+import { DUE_MS, Rebuilt } from './rebuilt';
+
+const A: ThreadId = 'thread-f:1';
+
+/** The email A is up beside our list, and Gmail's own Undo was pressed for another one. */
+function undone() {
+  const sched = new Sched();
+  const win = new Window();
+  const doc = win.document as unknown as Document;
+  doc.documentElement.setAttribute('data-tidings-stage', 'read-split');
+  doc.body.innerHTML = `<div class="b8 UC bAp"><span id="link_undo">Undo</span></div><div class="nH bkK"><div class="nH"><div class="Tm"><div class="aeF"><div role="main"><h2 class="hP" data-thread-perm-id="${A}">Subject</h2><div class="a3s"><img src="line"></div></div></div></div></div></div>`;
+  const state = { line: 100 };
+  const tops = new WeakMap<Element, number>();
+  const proto = win.HTMLElement.prototype as unknown as HTMLElement;
+  Object.defineProperty(proto, 'scrollTop', { configurable: true, get: function (this: Element) { return tops.get(this) ?? 0; }, set: function (this: Element, v: number) { tops.set(this, v); } });
+  proto.getClientRects = () => [{}] as unknown as DOMRectList;
+  proto.getBoundingClientRect = function (this: HTMLElement): DOMRect {
+    const still = this.closest('#' + STILL_ID);
+    const top = this.matches('img') ? (still ? 100 : state.line) : 0;
+    const off = this.matches('img, .a3s') ? (this.closest('.Tm')?.scrollTop ?? 0) : 0;
+    return { top: top - off, bottom: top - off + (this.matches('img') ? 20 : 900), left: 0, right: 500, width: 500, height: this.matches('img') ? 20 : 900 } as DOMRect;
+  };
+  const watchers = new Set<() => void>();
+  const env = {
+    doc,
+    now: () => sched.now,
+    after: (ms: number, fn: () => void) => {
+      let on = true;
+      sched.after(ms, () => on && fn());
+      return () => void (on = false);
+    },
+    watch: (_: unknown, fn: () => void) => (watchers.add(fn), () => watchers.delete(fn)),
+    sizes: (_: unknown, fn: () => void) => (watchers.add(fn), () => watchers.delete(fn)),
+  } as unknown as Env;
+  const rebuilt = new Rebuilt(env, { open: () => A, showing: () => A, changes: () => false });
+  const email = doc.querySelector<HTMLElement>('.Tm')!;
+  sched.advance(5000);
+  pick(doc.getElementById('link_undo')!);
+  return {
+    sched, doc, state, rebuilt, email,
+    changed: () => [...watchers].forEach((fn) => fn()),
+    hand: (type: string) => void email.dispatchEvent(new win.MouseEvent(type, { bubbles: true }) as unknown as Event),
+    scrolled: () => void email.dispatchEvent(new win.Event('scroll') as unknown as Event),
+  };
+}
+
+describe('the picture of an email that Gmail builds anew', () => {
+  it('is there where the line the user reads stands elsewhere in a text that is still there, until it is back', () => {
+    const u = undone();
+    u.sched.advance(200);
+    u.changed();
+    expect(u.rebuilt.on).toBe(false);
+    u.state.line = 58;
+    u.changed();
+    expect(u.rebuilt.on).toBe(true);
+    u.sched.advance(500);
+    expect(u.rebuilt.on).toBe(true);
+    u.state.line = 100;
+    u.sched.advance(30);
+    expect(u.rebuilt.on).toBe(false);
+    u.rebuilt.stop();
+  });
+
+  it('is not there where it was the user who moved it, nor where nothing moved', () => {
+    const u = undone();
+    u.changed();
+    u.hand('mousedown');
+    u.state.line = 58;
+    u.changed();
+    expect(u.rebuilt.on).toBe(false);
+    const v = undone();
+    v.hand('wheel');
+    v.email.scrollTop = 40;
+    v.changed();
+    v.scrolled();
+    v.changed();
+    v.sched.advance(DUE_MS + 100);
+    v.changed();
+    expect(v.rebuilt.on).toBe(false);
+    u.rebuilt.stop();
+    v.rebuilt.stop();
+  });
+});
