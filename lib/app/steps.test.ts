@@ -13,6 +13,7 @@ import { appWorld, type AppWorld, type AppWorldOptions } from '../fakepage/world
 import { mail } from '../sim/world';
 import { KEY } from '../widgets/panel';
 import { MAX_STEPS, PASS_MS, STEPS_NOTE, stepNotes } from './steps';
+import { settingsKey } from './stored';
 
 const t = (n: number): ThreadId => 'thread-f:' + n;
 const [WORK, NEWS, BILLS] = ['label:Work', 'label:News', 'label:Bills'];
@@ -162,6 +163,18 @@ describe.each([
       expect(at(w), 'as it was left').toBe('all:Work');
       back(w);
       expect([at(w), w.gmail.step]).toEqual([HOME, 0]);
+    });
+
+    // (Random use, "13,backs".)
+    it('leads to the bundle where "View all" was on show, and its label is not pinned any more', () => {
+      const w = up({ split, settings: { pinned: ['Work'] }, ...(ahead === undefined ? {} : { ahead }) });
+      pick(w, WORK!);
+      press(w, 'v');
+      pick(w, NEWS!);
+      w.kept.set(settingsKey(w.gmail.account!), { pinned: [] });
+      w.sched.advance(1000);
+      back(w);
+      expect(at(w)).toBe(WORK);
     });
 
     it('does not lead to a bundle that was emptied, and the screen went on from', () => {

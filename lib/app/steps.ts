@@ -243,6 +243,13 @@ export class Steps {
     return (open ?? guest) !== null && ((env.mine() && this.home) || !AN_EMAIL.test(cleanHash(env.hash())));
   }
 
+  /** That screen is on show again: the bundle, where it was all mail of a label that is not pinned any more. (It has no "View all" then, and nothing led from there to the bundle.) */
+  private comes({ key, cursor }: Held): void {
+    const { core } = this;
+    core.comeBack(key, cursor);
+    if (key !== bundleOf(key) && core.viewsAll === null) core.comeBack(bundleOf(key), cursor);
+  }
+
   /** The user came to another step, by the browser's Back or Forward. Nobody has heard of the address yet. */
   private walked(by: -1 | 1): void {
     const { env, core } = this;
@@ -253,7 +260,7 @@ export class Steps {
     if (due !== null && due === env.steps.at()) return;
     if (is && !same(is.key, key)) {
       // (Asked for while Gmail was busy with something else, the email has no step yet: Back went over that of its list.)
-      if (by > 0 || !this.bare || !this.reads()) return core.comeBack(is.key, is.cursor);
+      if (by > 0 || !this.bare || !this.reads()) return this.comes(is);
       core.close();
       this.returns = this.list;
       if (!env.steps.on(1)) this.returns = null;
