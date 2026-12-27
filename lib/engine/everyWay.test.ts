@@ -10,9 +10,11 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { mouseDown, type } from '../fakepage/userHand';
 import { letGo, num, t, watchedTab } from '../fakepage/watchedTab';
+import { Answers } from './answers';
 import { STAGE } from './column';
 import { mainView } from './dom';
 import { REST_MS } from './strays';
+import { longId } from './token';
 
 afterEach(letGo);
 
@@ -100,4 +102,13 @@ describe('a list of Gmail\'s that nobody asked for, whatever goes on as it comes
         strays(s, to, true, how, /written|there/.test(hand) ? 0 : REST_MS, `${after}ms, ${how}`);
       }
   }, 60_000);
+});
+
+describe('an email Gmail is to leave for what it was told', () => {
+  it('is that one, and no other the user has gone on to by then', () => {
+    const answers = new Answers({ env: { hash: () => 'inbox/x', now: () => 0, after: () => () => {} } } as never);
+    expect(answers.isParting()).toBe(false);
+    answers.part(t(4), {} as never);
+    expect([null, longId(t(4)), longId(t(3))].map((from) => answers.isParting(from))).toEqual([true, true, false]);
+  });
 });

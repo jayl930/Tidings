@@ -7,6 +7,7 @@
  */
 import { afterEach, describe, expect, it } from 'vitest';
 import { letGo, t, watchedTab } from '../fakepage/watchedTab';
+import { mainView } from './dom';
 import { WARY_MS } from './searchBox';
 
 afterEach(letGo);
@@ -60,9 +61,10 @@ describe("letters typed in Gmail's search box", () => {
       types(s);
       s.pass(100);
       s.gmail.search.write('');
-      const row = s.gmail.homeRow(t(9))!;
-      row.tabIndex = -1;
-      row.focus();
+      // (To a row of it, or to all of it: which was not seen.)
+      const to = seed % 2 ? mainView(s.doc)! : s.gmail.homeRow(t(9))!;
+      to.tabIndex = -1;
+      to.focus();
       s.pass(200);
       stands(s, `seed ${seed}`);
       s.pass(WARY_MS + 1000);

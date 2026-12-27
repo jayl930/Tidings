@@ -218,7 +218,8 @@ describe('a list nobody asked for', () => {
   });
 
   it('a press in the text of an email, on what is ours, or long before, is no sign of that', () => {
-    for (const how of ['text', 'ours', 'long']) {
+    // (For a list Gmail has a place in its menu for less is a sign than for any other: `OWN`.)
+    for (const [how, to] of ['text', 'ours', 'long'].flatMap((how) => [[how, 'all'], [how, 'label/Work']] as const)) {
       const s = reading(1);
       if (how === 'text') mouseDown(mainView(s.doc)!.querySelector('.a3s')!);
       if (how === 'ours') mouseDown(s.doc.querySelector('#tidings-list')!.appendChild(s.doc.createElement('a')));
@@ -227,9 +228,9 @@ describe('a list nobody asked for', () => {
         s.pass(LIST_MS + 50);
       }
       s.seen();
-      wanders(s, 'all');
+      wanders(s, to);
       s.pass(3000);
-      expect([s.at(9), s.seen().native], how).toEqual([true, false]);
+      expect([s.at(9), s.seen().native], `${how}, ${to}`).toEqual([true, false]);
     }
   });
 });
@@ -237,10 +238,12 @@ describe('a list nobody asked for', () => {
 describe('and neither is it theirs', () => {
   /** The user is at our list, and Gmail goes to its list of all mail by itself: ours stays, and Gmail is back at the inbox. */
   const stays = (s: Tab, how: string): void => {
-    s.seen();
-    wanders(s, 'all');
-    s.pass(3000);
-    expect([s.gmail.address, stage(s), s.seen().native], how).toEqual(['inbox', 'list', false]);
+    for (const to of ['all', 'label/Work']) {
+      s.seen();
+      wanders(s, to);
+      s.pass(1000);
+      expect([s.gmail.address, stage(s), s.seen().native], `${how}, ${to}`).toEqual(['inbox', 'list', false]);
+    }
   };
 
   it("for a letter that Gmail does nothing at, with its keys turned off", () => {
@@ -261,6 +264,12 @@ describe('and neither is it theirs', () => {
     type(box, 'a', 'Escape');
     s.pass(1000);
     stays(s, 'the label picker');
+    // (Enter in a box for one line is what leads somewhere in Gmail's. A box of ours keeps its keys to itself.)
+    const own = s.doc.querySelector('#tidings-list')!.appendChild(s.doc.createElement('input'));
+    own.addEventListener('keydown', (e) => e.stopPropagation());
+    type(own, 'a', 'Enter');
+    s.pass(1000);
+    stays(s, 'a box in our list');
   });
 
   it('for what they did with Gmail before they had us take it to its inbox', () => {
