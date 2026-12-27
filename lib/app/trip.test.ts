@@ -448,6 +448,28 @@ describe('what waits because an email is up', () => {
     }
   });
 
+  it.each([['z, and Space right behind it', true], ['Space, and z in the middle of its way', false]])('%s: the email goes down by it, and no picture stands in the way', (_, first) => {
+    const w = tab();
+    w.app.core.open(t(6));
+    w.sched.advance(1500);
+    key(w, 'e');
+    w.sched.advance(2000);
+    w.gmail.rebuilds.when.undo = [900, 900];
+    const text = w.gmail.doc.querySelector<HTMLElement>('div[role="main"] div.a3s')!;
+    const el = text.closest<HTMLElement>('div.Tm')!;
+    text.getBoundingClientRect = () => ({ top: 200 - el.scrollTop, bottom: 3000 - el.scrollTop }) as DOMRect;
+    if (first) (key(w, 'z'), w.sched.advance(50));
+    key(w, ' ');
+    for (let i = 1; i <= 45; i++) {
+      w.sched.advance(16);
+      if (!first && i === 4) key(w, 'z');
+      el.scrollTop = i * 16;
+      el.dispatchEvent(new (w.gmail.doc.defaultView!.Event)('scroll') as unknown as Event);
+      expect([i, still(w), el.scrollTop]).toEqual([i, null, i * 16]);
+    }
+    expect(w.gmail.doc.getElementById('link_undo')).toBeNull();
+  });
+
   it('loaded anew on that very email, the next tab does it while it is up', () => {
     const before = broughtBack();
     const stored = owedNotesIn(before.gmail.doc.defaultView!.localStorage);

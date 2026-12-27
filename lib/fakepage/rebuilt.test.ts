@@ -2,13 +2,14 @@
 import { describe, expect, it } from 'vitest';
 import type { ThreadId } from '../core/types';
 import { mail } from '../sim/world';
+import { gmailLongId } from './page';
 import type { Rebuilds } from './rebuilt';
 import { pageWorld } from './world';
 
 const t = (n: number): ThreadId => 'thread-f:' + n;
 
 /** The email 3 is up and scrolled to 200, some time after 2 was archived. */
-function up() {
+function up3() {
   const w = pageWorld([3, 2, 1].map((n) => mail(t(n), [])));
   w.runner.refresh();
   w.sched.advance(5000);
@@ -24,7 +25,7 @@ function up() {
 
 describe('Gmail builds the email it has up anew', () => {
   it('160 to 340ms after its own Undo, and is at its top', () => {
-    const w = up();
+    const w = up3();
     const was = w.text();
     const { times } = w.rebuilds;
     w.core.undo();
@@ -35,8 +36,25 @@ describe('Gmail builds the email it has up anew', () => {
     w.dispose();
   });
 
+  it('is back at it then where it was sent on meanwhile, and the next one never comes; from its list only where a scene says so', () => {
+    for (const [to, fromList, up] of [[t(1), false, t(3)], [null, false, null], [null, true, t(3)]] as const) {
+      const w = up3();
+      w.rebuilds.fromList = fromList;
+      w.rebuilds.when.undo = [60, 60];
+      const its = w.gmail.address;
+      w.rebuilds.after('undo');
+      w.sched.advance(20);
+      // (By the address alone: what our side makes of it is another matter.)
+      w.engine.stop();
+      w.gmail.tab.go(to ? 'inbox/' + gmailLongId(to) : 'inbox', false, true);
+      w.sched.advance(3000);
+      expect([to, w.gmail.opened, w.gmail.address === its]).toEqual([to, up, up !== null]);
+      w.dispose();
+    }
+  });
+
   it('a scene can have it do so for more, with the text gone for a moment, and have a reply come in at the end', () => {
-    const w = up();
+    const w = up3();
     const was = w.text();
     w.rebuilds.after('label');
     w.sched.advance(500);

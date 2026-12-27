@@ -32,6 +32,14 @@
  * given up a moment before: mail that is to be unread again, where Gmail went
  * off before it could be told.
  *
+ * So is the email Gmail had up as its own Undo was pressed, once it is sent on
+ * from that (`anew`): Gmail builds it anew some moments later, and is back at it
+ * then, whatever it had been sent to. Taken for the user's own way there, their
+ * key was lost: the cursor went to the next email for 0.1s and back again (j or
+ * k right behind z z, live round 25, 4 of 4). It is not come late but was never
+ * gone: as long as Gmail has it on show it stands there as it does behind any
+ * step, until the next one is up.
+ *
  * The user can go to that very email by themselves a moment later, and then it
  * is theirs. Two things tell: a hand of theirs on something of Gmail's that
  * leads somewhere, just before its address changed (GO_MS), and the browser,
@@ -95,7 +103,7 @@
  * (Live it was a view of Gmail's own, and Escape led to its list of all mail.)
  */
 import type { ThreadId } from '../core/types';
-import { cleanHash, emailIn, pageOf } from './dom';
+import { cleanHash, emailIn, pageOf, undoLink } from './dom';
 import type { Env } from './env';
 import { OPEN_MS } from './loop';
 import { isOurs } from './press';
@@ -105,6 +113,8 @@ import { longId } from './token';
 export const LATE_MS = OPEN_MS;
 /** The same once it was up like that, and is not any more. */
 export const AGAIN_MS = 2_000;
+/** So long after its own Undo was pressed Gmail may build the email it had up anew, and be back at it (160 to 340ms, live round 23; more where the line is slow). */
+export const ANEW_MS = 3_000;
 /** So soon after the user's hand Gmail's address is taken to change by it. It does within the click, or the key. */
 export const GO_MS = 1_000;
 /** So often Gmail is sent on from the same email, and so long after the time before it takes it for sure (away.ts, HOLD_MS). */
@@ -169,6 +179,8 @@ export class Strays {
   private twice: string | null = null;
   /** The one Gmail had its way with. */
   private let: string | null = null;
+  /** The one that was up as Gmail's own Undo was pressed, and how long Gmail may go back to it. */
+  private anew: { name: string; until: number } | null = null;
   /** The user's last hand on something of Gmail's that leads to an email, on anything that can lead to a list, and on Gmail's page at all. */
   private handAt = -Infinity;
   private listAt = -Infinity;
@@ -231,7 +243,9 @@ export class Strays {
     for (const [type, fn] of Object.entries(heard)) win.addEventListener(type, fn, true);
     // (The keys of ours never come this far.)
     win.addEventListener('keydown', this.key);
+    win.addEventListener('click', this.undone, true);
     this.stops.push(() => {
+      win.removeEventListener('click', this.undone, true);
       for (const [type, fn] of Object.entries(heard)) win.removeEventListener(type, fn, true);
       win.removeEventListener('keydown', this.key);
     });
@@ -240,7 +254,7 @@ export class Strays {
   stop(): void {
     for (const s of this.stops.splice(0)) s();
     this.gone.clear();
-    this.due = this.on = this.let = this.twice = this.list = null;
+    this.due = this.on = this.let = this.twice = this.list = this.anew = null;
     this.asks(null);
   }
 
@@ -347,13 +361,15 @@ export class Strays {
 
   /** Gmail goes to the email of this name, or to none: what it was to have up until now is given up. */
   private leaves(to: string | null): void {
-    const { due, twice } = this;
+    const { due, twice, anew } = this;
     const since = this.env.now();
     const view = this.view();
+    const up = (name: string): boolean => !!view && namesIn(view).includes(name);
     for (const name of [due, twice]) {
       if (name === null || name === to) continue;
-      this.gone.set(name, { since, until: since + LATE_MS, tries: 0, next: 0, still: view && namesIn(view).includes(name) ? view : null });
+      this.gone.set(name, { since, until: since + LATE_MS, tries: 0, next: 0, still: up(name) ? view : null });
     }
+    if (anew && anew.name !== to && since <= anew.until && up(anew.name) && !this.isGone(anew.name)) this.gone.set(anew.name, { since, until: anew.until, tries: 0, next: 0, still: view });
     if (due !== to) this.due = null;
     if (twice !== to) this.twice = null;
   }
@@ -461,7 +477,8 @@ export class Strays {
     const { env } = this;
     const gone = this.gone.get(name)!;
     const now = env.now();
-    if (now < gone.next) return;
+    // (On its way out no more: until Gmail is sent on it is at that email.)
+    if (now < gone.next) return void (gone.still = null);
     if (++gone.tries > TRIES) {
       this.gone.delete(name);
       this.let = name;
@@ -485,6 +502,13 @@ export class Strays {
   private nameIn(view: HTMLElement): string | null {
     return this.gone.size ? (namesIn(view).find((name) => this.isGone(name) && this.gone.get(name)!.still !== view) ?? null) : null;
   }
+
+  /** Gmail's own Undo was pressed, by us or by the user. */
+  private undone = (e: Event): void => {
+    const view = this.view();
+    const name = view && undoLink(this.env.doc)?.contains(e.target as Node) ? namesIn(view)[0] : undefined;
+    if (name !== undefined) this.anew = { name, until: this.env.now() + ANEW_MS };
+  };
 
   private hand = (e: Event): void => {
     const on = e.target as Element | null;

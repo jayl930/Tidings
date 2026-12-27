@@ -13,6 +13,16 @@
  * before it is as long as it will be, and no email that short can be scrolled so
  * far (`undone`).
  *
+ * Gmail had been sent on from the email meanwhile, and the next one was not up
+ * yet: it is back at the one it builds anew, with the address of that written
+ * over the later one, and the next one never comes (`back`). So it was read from
+ * what the user saw: j or k right behind z z, 4 of 4, had the cursor on the next
+ * email for 0.1s and then back, with the same email up, drawn anew (live round
+ * 25). That our screen goes back so far has no other way: Gmail has to be at the
+ * address of that email (GmailPort.visited). The address itself was not
+ * looked at. Whether it does the same on its way to its list was not seen
+ * either: a scene can have it do so (`fromList`).
+ *
  * What else has it do so was not seen: a scene can have it after a label, a
  * star, or mail marked read or unread in the reader (`when`), with the text gone
  * for as long as it says (`gone`). With a reply being written it was not looked
@@ -33,14 +43,16 @@ export class Rebuilds {
   gone = 0;
   /** After its own Undo they are gone so long at the least, and then the text is short for so long, ms. */
   undone = { gone: 20, short: 17 };
+  /** It is back at the email also where it had been sent to its list. */
+  fromList = false;
   /** So long after a reply came in it stands at the end of the email, ms. Null: that shows none. */
   grows: number | null = null;
   /** How often it did. */
   times = 0;
   private asked = 0;
 
-  /** `up`: the email Gmail has on show, but not one that is being answered. `late`: what stands above its text comes so long from now, ms. */
-  constructor(private page: { up(): HTMLElement | null; after(ms: number, fn: () => void): void; touch(el: Node): void; late(el: HTMLElement, ms: number): void }) {}
+  /** `up`: the email Gmail has on show, but not one that is being answered. `late`: what stands above its text comes so long from now, ms. `back`: Gmail is at that email again, wherever it had been sent since. */
+  constructor(private page: { up(): HTMLElement | null; after(ms: number, fn: () => void): void; touch(el: Node): void; late(el: HTMLElement, ms: number): void; back(fromList: boolean, step: boolean): void }) {}
 
   after(cause: Cause): void {
     const when = this.when[cause];
@@ -70,6 +82,8 @@ export class Rebuilds {
     const was = el.querySelector('div.h7');
     if (!was) return;
     this.times++;
+    // (Over the step it is on, or by one of its own: as for one that comes up late.)
+    if (cause === 'undo') page.back(this.fromList, this.asked % 2 === 0);
     const late = cause !== 'again' ? el.querySelector('.' + LATE) : null;
     const next = was.cloneNode(true) as HTMLElement;
     const parent = was.parentElement!;

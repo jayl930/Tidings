@@ -1268,7 +1268,11 @@
     "an email Gmail is slow over is asked for once more also where it was asked for from a list": "lib/engine/saidAgain.test.ts 6 for from a list is waited for: from there none was ever lost",
     "an email that is not in the inbox counts as a view of Gmail's own once it was asked for once more": "lib/engine/saidAgain.test.ts 5 where the one Gmail was sent on from has come up in between",
     "z right behind the x of a label does not know which label that was": "lib/engine/hands.test.ts 29 thing: the label is back, for it is known which one that was",
-    "one notice for two changes told in one step counts as no answer at all": "lib/fakepage/twoBack.test.ts 10 mail is sent to each of them once, and they are as they were"
+    "one notice for two changes told in one step counts as no answer at all": "lib/fakepage/twoBack.test.ts 10 mail is sent to each of them once, and they are as they were",
+    "the email Gmail builds anew after its own Undo counts as one the user went to, and their key is lost": "lib/engine/afterUndo.test.ts 6 however soon Gmail builds the email anew and goes back to it",
+    "that is so only where the user did not press it in the notice themselves": "lib/engine/afterUndo.test.ts 24 Gmail's own Undo pressed by the user, and j behind it",
+    "an email that is at its top right after a Space is there by the Space": "lib/engine/emailPlace.test.ts 2 ds down; Gmail sends it to its top first",
+    "a Home key right before it is no hand that leads up": "lib/engine/emailPlace.test.ts 2 one that leads up is the user going up"
   },
   "screen": {
     "Gmail's column comes on show the moment an email is asked for, with whatever Gmail has in it": "lib/screen/screen.test.ts 15 ch it comes up there, and left as Gmail has it anywhere else",
@@ -2717,6 +2721,8 @@
     "a key pressed in a bundle before its rows are there is lost": "lib/app/bundleEarly.test.ts 3 second one, and nothing else is opened or changed",
     "it is lost where that was before Gmail had its list there": "lib/app/bundleEarly.test.ts 3 second one, and nothing else is opened or changed",
     "Gmail's Back button, pressed as the email comes up, has it read": "lib/app/unseen.test.ts 9 s own Back button, over an email that has the page to itself",
-    "back in an empty inbox nothing is said until Gmail is": "lib/screen/viewAll.test.ts 6 the inbox. And a label with no mail at all has an empty list"
+    "back in an empty inbox nothing is said until Gmail is": "lib/screen/viewAll.test.ts 6 the inbox. And a label with no mail at all has an empty list",
+    "a Space still on its way as z is pressed is broken off by the picture of the email": "lib/app/trip.test.ts 3 : the email goes down by it, and no picture stands in the way",
+    "the user's hands are heard behind our keys, and a Space behind a z is lost": "lib/app/trip.test.ts 3 : the email goes down by it, and no picture stands in the way"
   }
 }

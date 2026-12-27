@@ -65,7 +65,7 @@ export class EmailScroll {
   page(way: 1 | -1): boolean {
     const el = scrollerOf(this.doc);
     if (!el || this.doc.activeElement?.closest(PRESSED)) return false;
-    this.place.moved();
+    this.place.moved(way > 0);
     el.scrollBy({ top: way * Math.max(KEPT, el.clientHeight - KEPT), behavior: this.smooth() });
     return true;
   }
@@ -79,7 +79,7 @@ export class EmailScroll {
     const going = goal?.el === el && now - goal.at < GOING_MS && Math.abs(el.scrollTop - goal.top) > 1;
     const top = Math.max(0, Math.min(el.scrollHeight - el.clientHeight, (going ? goal.top : el.scrollTop) + way * STEP));
     this.goal = { el, top, at: now };
-    this.place.moved();
+    this.place.moved(way > 0);
     el.scrollTo({ top, behavior: again ? 'auto' : this.smooth() });
     return true;
   }
