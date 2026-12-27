@@ -384,7 +384,9 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
       if (c.state !== 'done' && c.state !== 'failed' && c.state !== 'cancelled') continue;
       live.delete(id);
       // It came to nothing: then the mail is read as Gmail opened it, and nobody could tell that it had not been.
-      if (c.state !== 'done' || c.missed) for (const t of leftTo.get(id) ?? []) if (gmail.box.get(t)?.unread === false) gmail.self(t, { type: 'read', on: true });
+      // (Unless another one that is still to be told decides it now: Shift+U and Shift+I on the same mail, and z for the second.)
+      const decided = (t: ThreadId) => core.commands.open().some((x) => leftTo.get(x.id)?.has(t));
+      if (c.state !== 'done' || c.missed) for (const t of leftTo.get(id) ?? []) if (gmail.box.get(t)?.unread === false && !decided(t)) gmail.self(t, { type: 'read', on: true });
       if (moot.has(id)) continue;
       // The mail, looked at by itself, said how it was before the last change: nobody could know better.
       const misled = (t: ThreadId) => !!gmail.misled?.has(t);
