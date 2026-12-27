@@ -250,6 +250,12 @@ describe('Gmail sent behind our list', () => {
     }
     // (The list of all mail came up late, with Gmail back at its inbox already.)
     expect(seen).toBeGreaterThan(3);
+    // Within the call itself: a trip begins in the middle of a look, and the next look is another step.
+    const now = scene();
+    now.inLook(() => {
+      now.out(t(3));
+      expect(now.gmail.doc.documentElement.hasAttribute(BEHIND)).toBe(true);
+    });
     // The user takes Gmail somewhere else: until that is in, what is on show is still ours.
     const s = scene();
     const told = (): boolean => s.gmail.doc.documentElement.hasAttribute(BEHIND);

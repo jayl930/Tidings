@@ -320,6 +320,22 @@ describe('from one email to the next beside our list', () => {
     r.stop();
   });
 
+  it('back at the email that Gmail could not be sent on from: that one itself is there again, softly, with no picture over it', () => {
+    const s = reading();
+    const w = started([mail('a'), mail('b'), mail('c')]);
+    const r = new Reading(clock(w, s.doc), w.core, { step: (go) => go() }, { showing: () => 'a', moving: () => false, beside: () => true, mayLeave: () => false });
+    w.core.open('a');
+    r.look();
+    r.step(1, false);
+    r.look();
+    w.sched.advance(300);
+    expect([w.core.view.open, s.moves()]).toEqual(['b', OUT(-10)]);
+    r.step(-1, false);
+    r.look();
+    expect([w.core.view.open, s.moves(), s.doc.querySelectorAll('#tidings-email-still').length]).toEqual(['a', both('0 0px 0 > 0 0px 1, 150 ease-out none'), 0]);
+    r.stop();
+  });
+
   it('gone on again before the next email is up: that one stays out of sight as it comes, and the wanted one rises in', () => {
     const s = reading();
     const w = started([mail('a'), mail('b'), mail('c')]);

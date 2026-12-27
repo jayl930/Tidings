@@ -662,6 +662,24 @@ describe('a change to one conversation by its id', () => {
     expect(s.engine.showing()).toBe(t(7));
   });
 
+  it('another email is asked for before Gmail has gone on from there by itself: it gets there by its inbox, for its own step and ours would cross', () => {
+    for (const seed of SEEDS) for (const op of [ARCHIVE, UNREAD]) {
+      const s = scene({ page: 3, seed, quirks: { bySelf: 1 } });
+      s.act(9, op, 4);
+      s.hears('told 9');
+      s.engine.open(t(7));
+      const been = [s.gmail.address];
+      while (s.engine.showing() !== t(7)) {
+        if (been.length > 20) throw new Error(been.join(', '));
+        s.sched.advance(1);
+        if (been.at(-1) !== s.gmail.address) been.push(s.gmail.address);
+      }
+      expect(been.filter((at) => at !== 'all'), `${op.type}, seed ${seed}`).toEqual(['all/' + longId(t(4)), 'inbox', 'inbox/' + longId(t(7))]);
+      s.sched.drain();
+      expect([s.engine.showing(), s.gmail.address], `${op.type}, seed ${seed}`).toEqual([t(7), 'inbox/' + longId(t(7))]);
+    }
+  });
+
   it('nor is a press that Gmail did not take said to be answered as Gmail comes back early, for something else that waits', () => {
     const s = scene({ page: 3, quirks: { dropped: 1 } });
     s.act(9, ARCHIVE, 4);
