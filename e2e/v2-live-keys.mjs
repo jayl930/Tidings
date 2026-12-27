@@ -32,7 +32,7 @@ const page = await b.ctx.newPage();
 const MAILS = Array.from({ length: 24 }, (_, i) => mail(24 - i, { unread: false, labels: i % 3 ? ['Work'] : [] }));
 const ALL = MAILS.map((f) => f.id);
 /** Wide on purpose: this looks at the tool, and not at how quick the screen is. (GitHub's machines are slower than any user's.) */
-const WIDE = { picture: 4000, fresh: 1000, comes: 6000, owed: 15_000, empty: 500, opens: 3000 };
+const WIDE = { picture: 4000, fresh: 1000, comes: 6000, up: 6000, owed: 15_000, empty: 500, opens: 3000 };
 /** Emails one can be further down in. */
 const CSS = 'div.a3s { min-height: 1400px; }';
 
@@ -76,6 +76,8 @@ await begin();
   if (process.env.LIVE_SAY) for (const r of says.trips) console.log(`     ${JSON.stringify(r)}`);
   const by = (what) => [...new Set(says.trips.map((r) => r[what]))].sort().join(', ');
   console.log(`     ${says.keys} keys, ${says.trips.length} rounds with mail brought back: from ${by('how')}, and then ${by('then')}; pictures up for ${says.trips.flatMap((r) => r.pictures).join(' ')} ms; Gmail owed something until ${says.trips.map((r) => r.owed).join(' ')} ms`);
+  const ups = says.last.filter((x) => /^(open|next|outOpen)$/.test(x.what)).map((x) => `${x.what} ${x.settled}`);
+  if (process.env.LIVE_SAY) console.log(`     the last emails that were asked for, up when it looked after so many ms: ${ups.join(', ')}`);
   check('with rounds of every way there', [by('how'), says.trips.length >= 5, says.trips.some((r) => r.pictures.length), says.trips.some((r) => r.down > 0)], ['email to email, the list, the list, at once', true, true, true]);
   check(`it knows where Gmail stood behind the list: ${JSON.stringify(says.gmailAt)}`, says.gmailAt["the user's list"] > 0, true);
   check('the list is as at the start, and so is the mailbox', [says.listAsAtTheStart, (await mailbox()) === was], [true, true]);

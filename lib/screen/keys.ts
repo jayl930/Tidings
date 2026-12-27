@@ -58,10 +58,11 @@ function buttonOf(m: KeyMode, e: KeyboardEvent): HTMLElement | null {
  * Takes the keys from now on. `mode`: how things stand at the moment of a
  * key. `hands`: what the keys do their work with. `off`: the options that
  * turn keys off, as the user has them at that moment. `keep`: the
- * key is kept for an email that is seen and not known yet (shownKeys.ts).
+ * key is kept for an email that is seen and not known yet (shownKeys.ts), or
+ * that is not up yet and is to be answered (replyKeys.ts).
  * Returns the call that gives the keys back.
  */
-export function installKeys(doc: Document, mode: () => KeyMode, hands: Hands, off: () => readonly string[] = () => [], keep: (k: ShownKey) => boolean = () => false): () => void {
+export function installKeys(doc: Document, mode: () => KeyMode, hands: Hands, off: () => readonly string[] = () => [], keep: (k: ShownKey, e: KeyboardEvent, m: KeyMode) => boolean = () => false): () => void {
   const win = doc.defaultView;
   if (!win) return () => {};
   /**
@@ -84,11 +85,11 @@ export function installKeys(doc: Document, mode: () => KeyMode, hands: Hands, of
 
   /**
    * What a key does here. True: it is ours, and Gmail does not get it.
-   * `shift`: it is pressed with Shift. `again`: it is held down, and this
-   * is one more of it.
+   * (`again`: it is held down, and this is one more of it.)
    */
-  const act = (m: KeyMode, key: string, shift: boolean, again: boolean): boolean => {
-    if (!again && keep({ key, shift })) return true;
+  const act = (m: KeyMode, key: string, e: KeyboardEvent): boolean => {
+    const { shiftKey: shift, repeat: again } = e;
+    if (!again && keep({ key, shift }, e, m)) return true;
     const entry = entryOf(m, key, shift, off());
     if (entry) {
       if (!again || entry.repeat) did.set(entry, entry.does(hands, again) !== false);
@@ -120,7 +121,7 @@ export function installKeys(doc: Document, mode: () => KeyMode, hands: Hands, of
         if (after === 'inbox') hands.inbox();
         if (after === 'place' && key === 'a') hands.allMail();
       } else if (rows && ticksRows(m)) hands.tick(rows);
-      else ours = act(m, key, e.shiftKey, e.repeat);
+      else ours = act(m, key, e);
     } finally {
       // (Also when something of ours failed over it: on its own Gmail would do with it whatever it does to the row we do not show.)
       if (ours) {

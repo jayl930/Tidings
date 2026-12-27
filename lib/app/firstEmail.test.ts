@@ -196,6 +196,19 @@ describe.each([
     expect([seen, view(), w.gmail.address]).toEqual([[title(3), 'our list'], 'reads none, cursor 3', 'inbox']);
   });
 
+  it('r, and at once a few words: they are the reply, and nothing is done to mail (lib/screen/replyKeys.ts)', () => {
+    tab(3, split);
+    w.gmail.keys = w.gmail.replies.on = true;
+    pictured();
+    press('r');
+    for (const key of ['d', 'e']) {
+      w.sched.advance(20);
+      press(key);
+    }
+    w.sched.advance(4_000);
+    expect([view(), w.gmail.replies.text, w.gmail.did]).toEqual(['reads 3, cursor 3', 'de', []]);
+  });
+
   it('several keys are done in the order they were pressed: j, and e to the email that leads to', () => {
     tab(4, split);
     pictured();

@@ -64,6 +64,7 @@ import { changesMail, NOT_DONE } from '../screen/nobodys';
 import { Notice } from '../screen/notice';
 import { Picker } from '../screen/picker';
 import { Reading } from '../screen/reading';
+import { ReplyKeys } from '../screen/replyKeys';
 import { ShownKeys, type ShownKey } from '../screen/shownKeys';
 import { ours, Stage } from '../screen/stage';
 import { Reopen } from '../screen/reopen';
@@ -384,7 +385,7 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
     return true;
   };
   /** An email is seen and not known yet: a key that is about one is kept for it, and what is pressed after that with it. */
-  const keep = (k: ShownKey): boolean => (k.key === 'Escape' && engine.comeHome()) || nobodys(k) || !!(entryOf('changing', k.key, k.shift, setup.prefs().keysOff) ?? (shown.some && entryOf('list', k.key, k.shift, setup.prefs().keysOff))) && shown.keep(k);
+  const keep = (k: ShownKey, e: KeyboardEvent, m: KeyMode): boolean => (k.key === 'Escape' && engine.comeHome()) || nobodys(k) || reply.asks(e, k.key, m) || !!(entryOf('changing', k.key, k.shift, setup.prefs().keysOff) ?? (shown.some && entryOf('list', k.key, k.shift, setup.prefs().keysOff))) && shown.keep(k);
   const update = (): void => {
     if (!on) return;
     if (held) {
@@ -549,6 +550,13 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
     more,
   };
   const notice = new Notice(core, engine, (ms, fn) => env.after(ms, fn));
+  // (Before the keys: what is typed for a reply whose box is still to come is none of ours.)
+  const reply = new ReplyKeys(env, {
+    // (Seen in its picture, not known yet: the one the tab was opened on. And one that was closed Gmail can have up a moment longer.)
+    id: () => core.view.open ?? core.view.guest ?? (stage.pictured ? engine.arrivesOn : stageOf(doc) === 'native' && !engine.moving ? engine.showing() : null),
+    there: () => !engine.moving && engine.showing() !== null && engine.showing() === (core.view.open ?? core.view.guest),
+    keysOff: () => engine.keysOff(),
+  });
   // (Before the keys: one pressed on the notice's own button is the notice's, not the list's.)
   const removeNotice = installNotice(doc, () => notice.close());
   const stops = [core.watch(redraw), installKeys(doc, keyMode, hands, () => setup.prefs().keysOff, keep), env.onHash(update)];
@@ -609,6 +617,7 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
       stay.end();
       rebuilt.stop();
       reopen.stop();
+      reply.stop();
       unseen.stop();
       list.stop();
       further.stop();

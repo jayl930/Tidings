@@ -127,6 +127,18 @@ export class ReplyBoxes {
       if (!this.on || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || at?.closest?.('input, textarea, [contenteditable="true"]')) return;
       if (e.key === 'r' || e.key === 'a' || e.key === 'f') this.asked(e.key === 'f');
     });
+    // (The page of a unit test has nothing that writes for a script. In a browser that is the browser's.)
+    if (!doc.execCommand) {
+      doc.execCommand = (does: string, _ui?: boolean, words = ''): boolean => {
+        const at = doc.activeElement as HTMLInputElement | null;
+        if (!at?.matches('input, [contenteditable="true"]')) return false;
+        const text = at.matches('input') ? 'value' : 'textContent';
+        const was = at[text] ?? '';
+        at[text] = does === 'delete' ? was.slice(0, -1) : was + (does === 'insertParagraph' ? '\n' : words);
+        at.dispatchEvent(new (doc.defaultView!.Event)('input', { bubbles: true }));
+        return true;
+      };
+    }
     doc.addEventListener('click', (e) => {
       const button = (e.target as Element | null)?.closest?.('.ams');
       if (button) this.asked(button.classList.contains('bkG'));

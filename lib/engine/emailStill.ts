@@ -41,7 +41,8 @@ import type { ThreadId } from '../core/types';
 import type { Env } from './env';
 import { GiveWay } from './giveWay';
 import { LAST_ID } from './dom';
-import { foundIn, pressLate, type Pressed } from './heldPress';
+import { foundIn, type Pressed } from './heldPress';
+import { pressLate } from './press';
 import { BAR, CARD, STILL_ID, scrollsIn, turningIn } from './reader';
 import { StillHands } from './stillHands';
 

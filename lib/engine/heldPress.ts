@@ -11,9 +11,7 @@
  * where the email has just as many of its kind: a press that cannot be placed
  * for sure is none.
  *
- * It is the user's own press, and goes as theirs (not marked as one of ours,
- * press.ts): whoever listens for what the user does with Gmail hears of it, and Gmail
- * may give the focus to what it opens.
+ * It is the user's own press, and goes as theirs (`pressLate` in press.ts).
  */
 
 /** What says of itself what it is. */
@@ -49,13 +47,4 @@ export function foundIn(card: Element, { says, nth, of }: Pressed): Element | nu
   // (Gmail keeps its other views in the same card, out of sight. The picture has none of them.)
   const its = all.length === of ? all : all.filter((el) => el.getClientRects().length > 0);
   return its.length === of ? its[nth]! : null;
-}
-
-/** The user's press, a moment later. */
-export function pressLate(el: Element): void {
-  const view = el.ownerDocument.defaultView;
-  if (!view) return;
-  const { left, top, width, height } = el.getBoundingClientRect();
-  const at = { button: 0, detail: 1, clientX: Math.round(left + width / 2), clientY: Math.round(top + height / 2) };
-  for (const type of ['mousedown', 'mouseup', 'click']) el.dispatchEvent(new view.MouseEvent(type, { bubbles: true, cancelable: true, composed: true, view, ...at }));
 }
