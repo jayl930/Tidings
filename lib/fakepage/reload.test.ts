@@ -5,7 +5,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Facts, Op } from '../core/types';
 import { mail } from '../sim/world';
-import { decided, elsewhereTo } from './reload';
+import { decided, elsewhereTo, unwritten } from './reload';
 import { pageStarted, type PageWorld } from './world';
 
 const ID = 'thread-f:1';
@@ -38,5 +38,14 @@ describe('mail somebody does something to while there is no tab', () => {
     const back: Op = { type: 'inbox', from: 'archive' };
     const notes = [{ id: ID, op: back }, { id: ID, op: { type: 'label', label: 'B', on: false } as Op }, { id: 'thread-f:2', op: { type: 'read', on: true } as Op }];
     expect([elsewhereTo(notes, ID), elsewhereTo(notes, 'thread-f:2')]).toEqual([back, { type: 'archive' }]);
+  });
+});
+
+describe('an archive that is kept back as the tab goes', () => {
+  it('is written down with the last message of the mail, but for mail the user has archived with Gmail itself since', () => {
+    // (Random use, 1092 with two pages and more, loaded anew: e on an email that was read on, then Gmail's own Archive, and the email opened once more.)
+    const box = new Map([mail('in'), mail('blank'), mail('none'), mail('out', [], { inbox: false })].map((f) => [f.id, f]));
+    const notes = [{ id: 'in', op: { type: 'archive' } as Op, last: 'm1' }, { id: 'blank', op: { type: 'archive' } as Op, last: '' }, { id: 'none', op: { type: 'read', on: true } as Op, last: 'm2' }];
+    expect(unwritten(['in', 'blank', 'none', 'out'], notes, box)).toEqual(['blank', 'none']);
   });
 });

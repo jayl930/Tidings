@@ -56,6 +56,13 @@ export function decided(gmail: Pick<PageWorld['gmail'], 'box' | 'elsewhere'>, id
  */
 export const elsewhereTo = (notes: readonly { id: ThreadId; op: Op }[], id: ThreadId): Op => notes.find((n) => n.id === id && n.op.type === 'inbox')?.op ?? { type: 'archive' };
 
+/**
+ * Mail whose archive is kept back, and is not written down with the mail's last message. (Not where Gmail has it out of the
+ * inbox by now, for the user archived it once more with Gmail's own button: nothing of that is left to a later tab.)
+ */
+export const unwritten = (kept: readonly ThreadId[], notes: readonly { id: ThreadId; op: Op; last: string }[], box: ReadonlyMap<ThreadId, Facts>): ThreadId[] =>
+  kept.filter((id) => box.get(id)?.inbox && !notes.find((n) => n.id === id && n.op.type === 'archive')?.last);
+
 /** The tab, loaded anew: the settings are the same, and nobody has touched it yet. */
 function anew(over: PageWorld, quirks: Quirks, seed: number, at: string, notes: Record<string, unknown>): PageWorld {
   const { pageSize, grouping, split } = over.gmail;
@@ -110,7 +117,7 @@ export const reloads = (quirks: Quirks): NonNullable<Profile['leaves']> =>
     const want = new Map([...w.gmail.box].map(([id, f]) => [id, face(f)]));
     /** What the tab wrote down, of the mail that is not that way in Gmail and has had no message since: all that Gmail was not told of, and what it was told of and has not done. */
     const due = new Map(noted(w).filter(({ id, last, op }) => w.gmail.box.has(id) && !settled(op, w.gmail.box.get(id)!) && last === w.gmail.lastOf(id)).map(({ id, op }) => [thing(id, op), { id, op }]));
-    for (const id of kept) if (!noted(w).find((n) => n.id === id && n.op.type === 'archive')?.last) wrong(`the archive of ${id} is kept back, and is not written down with its last message`);
+    for (const id of unwritten(kept, noted(w), w.gmail.box)) wrong(`the archive of ${id} is kept back, and is not written down with its last message`);
     // The last word the user had on each thing of each conversation: it is in Gmail, or written down. (Not where they did it with Gmail itself, or it was deleted.)
     const word = new Map<string, { id: ThreadId; op: Op } | null>();
     for (const c of w.core.commands.open()) for (const id of c.ids) if (!c.proven.includes(id)) word.set(thing(id, c.op), c.hand !== undefined || w.core.commands.lone(c) || c.op.type === 'trash' ? null : { id, op: c.op });
