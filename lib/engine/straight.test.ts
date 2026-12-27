@@ -101,6 +101,18 @@ describe('from one conversation behind our list straight to the next', () => {
     }
   });
 
+  it('also where the change shows before its notice is up: nothing is pressed in the next one before that', () => {
+    const s = scene([[LABEL, 1], [LABEL, 2]], { quirks: { noNotice: 1 } });
+    while (!s.said.some(({ ev }) => ev.type === 'peeked' && ev.id === t(2))) s.pass(1);
+    // (Far longer than such a change takes by itself.)
+    s.pass(350);
+    expect([s.sent(), s.of(2, 'told')]).toEqual(['1 2', undefined]);
+    (s.gmail as unknown as { note(words: string, undo: object): void }).note('Conversation added to A.', { op: LABEL, ids: [t(1)], ticked: false });
+    s.pass(1000);
+    expect(s.said.some(({ ev }) => ev.type === 'acked' && ev.cmd === 1 && ev.undo)).toBe(true);
+    expect(s.of(2, 'told')).toBeDefined();
+  });
+
   it('after a change Gmail does not leave the conversation for as well', () => {
     for (const seed of SEEDS) {
       const s = scene([[LABEL, 1], [LABEL, 2]], { seed });
@@ -127,12 +139,15 @@ describe('from one conversation behind our list straight to the next', () => {
   });
 
   it('three in a row are all brought back, and no step of all that is left for the browser\'s Back', () => {
-    for (const seed of SEEDS) {
-      const s = scene([[BACK, 1], [BACK, 2], [BACK, 3]], { seed });
-      s.pass(9000);
-      expect([1, 2, 3].map((n) => s.gmail.box.get(t(n))!.inbox), `seed ${seed}`).toEqual([true, true, true]);
-      expect(s.steps().some((h) => h.startsWith('all')), `seed ${seed}: ${s.steps().join(' ')}`).toBe(false);
-    }
+    // (With no notice Gmail has left by itself before it has answered, by a step of its own: then it comes back to the list first.)
+    for (const noNotice of [0, 1])
+      for (const seed of SEEDS) {
+        const s = scene([[BACK, 1], [BACK, 2], [BACK, 3]], { seed, quirks: { noNotice } });
+        s.pass(20_000);
+        const what = `seed ${seed}, ${noNotice}: ${s.sent()}; ${s.steps().join(' ')}`;
+        expect([1, 2, 3].map((n) => s.gmail.box.get(t(n))!.inbox), what).toEqual([true, true, true]);
+        expect(s.steps().some((h) => h.startsWith('all')), what).toBe(false);
+      }
   });
 
   it('given up on the way for an email the user asks for, nothing was changed of the second', () => {
