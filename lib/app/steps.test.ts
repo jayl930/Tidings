@@ -656,6 +656,18 @@ describe.each([undefined, false] as const)("a bundle is clicked before a view of
     expect(at(w)).toBe(NEWS);
     expect(backAll(w)).toEqual(['search/from%3Asomeone', WORK, HOME]);
   });
+
+  it.each([0, 40, 100])('%s ms after, from an email, with a change on its way: it is one step', (ms) => {
+    const w = up({ split: true, ...(ahead === undefined ? {} : { ahead }) });
+    pick(w, WORK!);
+    press(w, 'Enter');
+    w.app.core.actOn([t(3)], { type: 'label', label: 'X', on: true });
+    w.gmail.visit('search/from%3Asomeone');
+    w.sched.advance(ms);
+    pick(w, NEWS!, 0);
+    noEmail(w, NEWS!);
+    expect(backAll(w)).toEqual(['search/from%3Asomeone', `${WORK} ${t(24)}`, WORK, HOME]);
+  });
 });
 
 // (Random use, "21,backs": a click on a bundle did this too, until that had Gmail turn back. A key that is held down has been heard by then.)
@@ -726,6 +738,56 @@ it('an email opened before the step of the one Gmail has left by itself is gone 
     w.sched.advance(30_000);
     expect([at(w), w.gmail.step, backAll(w)], `${ms} ms`).toEqual([WORK, 1, [HOME]]);
   }
+});
+
+// (Seen in a walk of eighty keys, walkBack.test.ts: an email was left for a search, and archived from its list later. Back brought it up.)
+describe.each([true, false])('an email that was left for a view of Gmail\'s own, and archived from its list since, split layout: %s', (split) => {
+  const archived = (): AppWorld => {
+    const w = up({ split });
+    pick(w, WORK!);
+    press(w, 'Enter');
+    expect(at(w)).toBe(`${WORK} ${t(24)}`);
+    w.gmail.visit('starred');
+    w.sched.advance(3000);
+    pick(w, WORK!);
+    press(w, 'Home');
+    w.app.core.actOn([t(24)], { type: 'archive' });
+    w.sched.advance(15_000);
+    expect(w.gmail.box.get(t(24))!.inbox).toBe(false);
+    return w;
+  };
+
+  it("the browser's Back goes on to the list it was opened from", () => {
+    const w = archived();
+    expect(backAll(w)).toEqual(['starred', WORK, HOME]);
+  });
+
+  it('so it does where the email was closed a moment before they went on', () => {
+    const w = up({ split });
+    pick(w, WORK!);
+    press(w, 'Enter');
+    press(w, 'Escape', 0);
+    w.gmail.visit('starred');
+    w.sched.advance(3000);
+    pick(w, WORK!);
+    press(w, 'Home');
+    w.app.core.actOn([t(24)], { type: 'archive' });
+    w.sched.advance(15_000);
+    expect(backAll(w)).toEqual(['starred', WORK, HOME]);
+  });
+
+  it('so it does in a tab that was loaded anew', () => {
+    const w = archived();
+    const known = stepNotes(() => w.gmail.doc.defaultView!.sessionStorage).read();
+    expect(known.filter(([, is]) => is.mail).map(([, is]) => is.cursor)).toEqual([t(24)]);
+  });
+
+  it('it leads to the email where that was brought back', () => {
+    const w = archived();
+    press(w, 'z', 15_000);
+    expect(w.gmail.box.get(t(24))!.inbox).toBe(true);
+    expect(backAll(w)).toEqual(['starred', `${WORK} ${t(24)}`, WORK, HOME]);
+  });
 });
 
 describe('what is written down of the steps', () => {
