@@ -1391,7 +1391,8 @@
     "the still picture of an email waits for a picture in the mail no longer than for its head": "lib/engine/giveWay.test.ts 1 a picture the user sees first is still to come in the email",
     "the place in an email is given up while the picture the user sees first is still to come": "lib/engine/emailPlace.test.ts 2 is waited for where it is a picture that has no place yet",
     "a read that cannot come out whole is made again every few seconds for ever": "lib/engine/gmailPort.test.ts 12 again for as long as it takes, after a longer wait each time",
-    "a read that is made again in a moment is said to be all there is": "lib/engine/gmailPort.test.ts 12 again for as long as it takes, after a longer wait each time"
+    "a read that is made again in a moment is said to be all there is": "lib/engine/gmailPort.test.ts 12 again for as long as it takes, after a longer wait each time",
+    "Gmail's Back button right after a change of the user's own that Gmail did not take counts as Gmail leaving the email for that": "lib/engine/hands.test.ts 5 its Back button right after that: the user left the email"
   },
   "screen": {
     "Gmail's column comes on show the moment an email is asked for, with whatever Gmail has in it": "lib/screen/screen.test.ts 15 ch it comes up there, and left as Gmail has it anywhere else",
@@ -2979,7 +2980,8 @@
     "a tab loaded anew does not know which step was that of an email of the inbox": "lib/app/steps.test.ts 20 plit layout: true > so it does in a tab that was loaded anew",
     "a view of Gmail's own comes up over the bundle that was clicked before it was in": "lib/app/steps.test.ts 20 ome up over the bundle (Gmail ahead: undefined) > 0 ms after",
     "the browser's Back leads to an email that was closed right before its user went on, and archived since": "lib/app/steps.test.ts 5 sed before it was in, and they went on before Gmail was told",
-    "a bundle clicked right after an email was left for a view of Gmail's own is two steps": "lib/app/walkBack.test.ts 10 walk 39",
+    "an email that was asked for on the way to a view of Gmail's own gets a step as a bundle is clicked from that": "lib/app/steps.test.ts 20 and never comes up. It has no step either once they click",
+    "the step of an archived email is known for that of the next one, which Gmail never was at, and Back leads to it": "lib/app/steps.test.ts 20 archived where the user left the next one before Gmail was at it",
     "the picture for a trip is made anew of an email whose own pictures are still to come: the text jumps, and stays there": "lib/app/trip.test.ts 4 the picture that stands there as Gmail leaves is the one the user goes on seeing",
     "Gmail leaves an email again right after a trip, and its picture is made anew of what is there of it": "lib/screen/stay.test.ts 1 also where that is its own",
     "a picture handed on for a trip is not put away after it": "lib/screen/stay.test.ts 1 is the one that stands there already",
