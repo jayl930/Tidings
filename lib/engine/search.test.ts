@@ -217,17 +217,18 @@ describe('the user goes somewhere by a link of Gmail\'s while a search of ours i
       const s = at(ms);
       const { tab } = s.gmail;
       const now = tab.rewind.bind(tab);
-      let told = 0;
+      let [told, went] = [0, false];
       tab.rewind = () => {
         if (!tab.atop()) return now();
         told++;
-        s.sched.after(700, now);
+        s.sched.after(700, () => ((went = true), now()));
         return true;
       };
       s.gmail.visit('inbox');
       s.until(() => {
-        if (tab.step < 2) return true;
-        expect([steps(s.gmail).length, s.gmail.address], `${ms} ms`).toEqual([3, 'inbox']);
+        if (went) return true;
+        // (Sent on before that, Gmail would leave the step of the click for the one of the search by itself: Env.go.)
+        expect([tab.step, steps(s.gmail).length, s.gmail.address], `${ms} ms`).toEqual([2, 3, 'inbox']);
         return false;
       }, 2000);
       s.sched.drain();
