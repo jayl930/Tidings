@@ -2897,6 +2897,11 @@
     "the browser's Back leads to all mail of a label that has no such screen any more": "lib/app/steps.test.ts 10 where \"View all\" was on show, and its label is not pinned any more",
     "fifty emails later the browser's Back to the screen before changes nothing": "lib/app/steps.test.ts 10 emails were read and closed, each with a step that is gone",
     "Gmail is told twice of the next email, and builds it anew right after it came up: its text is gone for two frames": "lib/engine/browser.test.ts 1 step of the one it has left: told twice, it built the email that was up already anew",
-    "Gmail is not told of the next email where the way back to its step changed no address": "lib/engine/browser.test.ts 1  once where the way to that step changes no address, of which nobody would hear"
+    "Gmail is not told of the next email where the way back to its step changed no address": "lib/engine/browser.test.ts 1  once where the way to that step changes no address, of which nobody would hear",
+    "a change the user broke off on its way counts as a refusal: the second time it is given up, and they are told so": "lib/app/brokenOff.test.ts 4 er the user gave them, whichever of them was broken off",
+    "what Gmail broke off by itself is no try either: a change it never lets happen is asked for without end": "lib/app/brokenOff.test.ts 4 ith no hand of the user's, it comes to an end, and that is said",
+    "Gmail going off by itself is taken for a hand of the user's that took it there": "lib/app/brokenOff.test.ts 4 ith no hand of the user's, it comes to an end, and that is said",
+    "a change is refused where the user has gone to an email by a link: the second one is the end of it": "lib/app/brokenOff.test.ts 4 ail: however often, it is made all the same, and nothing is said",
+    "many that go by way of a search go one by one after Gmail's own Inbox was pressed on the way": "lib/app/brokenOff.test.ts 4 o all the same, also where the user pressed Gmail's own Inbox"
   }
 }
