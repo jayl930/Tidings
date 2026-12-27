@@ -2971,6 +2971,14 @@
     "cut short by the user a few times, the inbox is not read again": "lib/app/stoodStill.test.ts 6 user is out of the search box, however long they were in it",
     "a page of the inbox that Gmail is still loading is given up, and asked for again from the beginning": "lib/app/stoodStill.test.ts 6 any did, with Gmail saying that it is loading, is waited for",
     "the bundle the user goes to waits for its missing rows as long as a tab nobody looks at": "lib/app/stoodStill.test.ts 6 t once when the user goes to a bundle, or to the whole inbox",
-    "asked for by the user, a read that comes to nothing is made again only after the long wait it had come to": "lib/app/stoodStill.test.ts 6 and soon again where they do not come then either"
+    "asked for by the user, a read that comes to nothing is made again only after the long wait it had come to": "lib/app/stoodStill.test.ts 6 and soon again where they do not come then either",
+    "Gmail is sent out over the step of a screen nobody has said anything of yet, and Back leads to where it was for us": "lib/app/steps.test.ts 44 a change that waited for that > no step comes of it",
+    "the browser's Back leads to an email that was archived from its list since": "lib/app/steps.test.ts 20 > the browser's Back goes on to the list it was opened from",
+    "the browser's Back goes over an email that was archived and brought back": "lib/app/steps.test.ts 20 ut: true > it leads to the email where that was brought back",
+    "the browser's Back from a view of Gmail's own goes over the list of an email that was archived since, too": "lib/app/steps.test.ts 20 > the browser's Back goes on to the list it was opened from",
+    "a tab loaded anew does not know which step was that of an email of the inbox": "lib/app/steps.test.ts 20 plit layout: true > so it does in a tab that was loaded anew",
+    "a view of Gmail's own comes up over the bundle that was clicked before it was in": "lib/app/steps.test.ts 20 ome up over the bundle (Gmail ahead: undefined) > 0 ms after",
+    "the browser's Back leads to an email that was closed right before its user went on, and archived since": "lib/app/steps.test.ts 5 sed before it was in, and they went on before Gmail was told",
+    "a bundle clicked right after an email was left for a view of Gmail's own is two steps": "lib/app/walkBack.test.ts 10 walk 39"
   }
 }

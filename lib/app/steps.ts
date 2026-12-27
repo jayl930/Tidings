@@ -17,6 +17,7 @@
  *   own, as it does for what is archived: that step goes as well, or the next email comes in its place (Env.go). (Each
  *   email read and archived was two steps more, and Back led through all of them again, one after the other.) A bundle clicked with an email up has the step
  *   of that.
+ * - It leads to no email that was archived or deleted since, but on to the list that was opened from. Taken back (z), it is there again.
  * - "View all" is no step: Back leads to what was on show before the bundle.
  * - Neither is a way the screen went by itself, from a bundle that was emptied to
  *   the next one: an empty bundle is no place to go back to.
@@ -56,6 +57,8 @@ export interface Held {
   holds: boolean;
   /** It is that of an email Gmail has left by itself, for its list and by a step of its own on top: nobody comes back to it, until something is up on it again. */
   left?: boolean;
+  /** It is that of an email (`cursor`) which was in the inbox as it was up: archived or deleted since, nobody comes back to it. */
+  mail?: boolean;
 }
 export type Known = [step: string, is: Held][];
 
@@ -77,14 +80,14 @@ export function stepNotes(store: () => Store | null | undefined): StepNotes {
         if (!Array.isArray(all)) return [];
         return all.flatMap((one: unknown): Known => {
           const [step, key, cursor, holds] = Array.isArray(one) ? (one as unknown[]) : [];
-          return typeof step === 'string' && typeof key === 'string' && key ? [[step, { key, cursor: typeof cursor === 'string' ? cursor : null, holds: holds === 1 }]] : [];
+          return typeof step === 'string' && typeof key === 'string' && key ? [[step, { key, cursor: typeof cursor === 'string' ? cursor : null, holds: holds === 1, ...(holds === 2 ? { mail: true } : {}) }]] : [];
         });
       } catch {
         return [];
       }
     },
     keep(known) {
-      const now = JSON.stringify(known.map(([step, { key, cursor, holds }]) => [step, key, cursor, holds ? 1 : 0]));
+      const now = JSON.stringify(known.map(([step, { key, cursor, holds, mail }]) => [step, key, cursor, holds ? 1 : mail ? 2 : 0]));
       if (now === said) return;
       said = now;
       try {
@@ -124,6 +127,8 @@ export class Steps {
   private bare = false;
   /** The step it is on its way back to, for that. */
   private returns: string | null = null;
+  /** It is on its way on from the step of such an email: whether our screen was on show as the user pressed Back. (By the address, that is so as soon as the step is written over.) */
+  private went: boolean | null = null;
   private off: () => void;
 
   constructor(
@@ -168,7 +173,10 @@ export class Steps {
       if (env.by() === 'page') this.parted();
       this.holds(false);
     }
-    this.note({ key, cursor: open ?? guest ?? cursor, holds: env.held() });
+    // (Closed a moment ago, and Gmail sent on by the user before it was told: the step is that of the email still.)
+    const left = open === null && guest === null && this.now?.mail && AN_EMAIL.test(cleanHash(env.hash())) ? this.now.cursor : null;
+    const on = open ?? guest ?? left;
+    this.note({ key, cursor: on ?? cursor, holds: env.held(), ...(this.ofInbox(on) ? { mail: true } : {}) });
     const under = env.held() ? this.known.get(this.under() ?? '') : undefined;
     if (under?.holds && same(under.key, key) && pageOf(env.hash()) === 1) {
       env.steps.spares();
@@ -202,6 +210,18 @@ export class Steps {
     for (const [step] of this.known) if (this.known.size > MAX_STEPS && step !== at) this.known.delete(step);
   }
 
+  /** This email is on the step, and in the inbox, or was as it came up there. */
+  private ofInbox(up: ThreadId | null): boolean {
+    if (up === null) return false;
+    const was = this.now;
+    return this.core.facts(up)?.inbox === true || (was?.mail === true && was.cursor === up);
+  }
+
+  /** The step is that of an email which was archived or deleted since. */
+  private archived({ cursor, mail }: Held): boolean {
+    return !!mail && cursor !== null && this.core.facts(cursor)?.inbox === false && AN_EMAIL.test(cleanHash(this.env.hash()));
+  }
+
   /** Gmail has left the email of the step below by itself, where that is one of ours. (An email the user went to by its address keeps its place, and so does one they left themselves.) */
   private parted(): void {
     const { below, list } = this.env.steps;
@@ -219,8 +239,11 @@ export class Steps {
   private goes(): void {
     const { env, young } = this;
     const passing = young?.at === env.steps.at() && env.now() - young!.since < PASS_MS;
-    // (The step of an email that is up is that of the bundle now, for the email closes with it.)
-    this.holds(!passing && !env.mine());
+    // (The step of an email that is up is that of the bundle now, for the email closes with it. And the one Gmail was just
+    // sent to its inbox by, for this very click, has shown nothing else yet: the core may take an email for up still that
+    // was left for a view of Gmail's own a moment ago.)
+    const blank = !env.held() && pageOf(env.hash()) !== null;
+    this.holds(!passing && !env.mine() && !blank);
   }
 
   /**
@@ -272,13 +295,16 @@ export class Steps {
     const is = this.now;
     const { key, open, guest } = core.view;
     const due = this.returns;
-    this.returns = null;
+    const home = this.went ?? this.home;
+    this.returns = this.went = null;
     if (due !== null && due === env.steps.at()) return;
     // (The step of an email that was archived, say. It goes with the one Gmail has put on top of it, but only once nothing is
     // asked of Gmail any more, and until then Back brought that email up again. Gmail does not get to hear of its address.)
-    if (by < 0 && is?.left && this.home && open === null && guest === null) {
+    // (Nor to that of an email they archived from a list since, wherever they press it.)
+    if (by < 0 && is && ((is.left && home) || this.archived(is)) && open === null && guest === null) {
+      this.went = home;
       env.go('inbox');
-      env.steps.on(by);
+      if (!env.steps.on(by)) this.went = null;
       return;
     }
     if (is && !same(is.key, key)) {
@@ -292,7 +318,7 @@ export class Steps {
     if (by < 0 && this.leaves()) return core.close();
     if (!is) return;
     // (Nothing would be any different.)
-    if (this.home && open === null && guest === null && pageOf(env.hash()) === 1) env.steps.on(by);
+    if (home && open === null && guest === null && pageOf(env.hash()) === 1) env.steps.on(by);
   }
 }
 

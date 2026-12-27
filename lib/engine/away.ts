@@ -182,10 +182,14 @@ export class Away {
   /** Gmail's search box: Gmail writes over what is in it on every such way. */
   readonly box: SearchBox;
 
-  /** `home`: the list of the inbox Gmail keeps, once it was seen. */
+  /**
+   * `home`: the list of the inbox Gmail keeps, once it was seen. `leaves`: Gmail is about to be sent out from a step
+   * nobody has said anything of yet: whoever keeps the screens says now whether it is that of one (lib/app/steps.ts).
+   */
   constructor(
     private loop: Loop & Pick<Upkeep, 'again' | 'broken'>,
     private home: () => HTMLElement | null,
+    private leaves: () => void = () => {},
   ) {
     this.box = new SearchBox(loop.env, () => loop.settle());
     this.owed = new Owed(loop.env);
@@ -214,6 +218,9 @@ export class Away {
   go(to: string, whose: object, { makes = null, ms = OPEN_MS }: Out = {}): Trip {
     if (this.way) throw new Error('Gmail was sent behind our list twice at once');
     const { env } = this.loop;
+    // (The user went to our screen a moment ago, by a step of theirs, with nothing on it any different: no look has told of
+    // it since. Sent out by a step on top of that, Gmail had been here for us in the tab's history, and Back led there.)
+    if (!this.isOurStep()) this.leaves();
     this.calm();
     this.rest = null;
     const way: Way = (this.way = { view: null, left: false, late: false, over: false, to, past: new Set(), makes, whose, stay: null, since: env.now(), came: to.startsWith('all/'), told: null, hop: null, stop: () => {} });
