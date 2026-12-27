@@ -1023,6 +1023,28 @@ describe("in a view of Gmail's own, beside our panel", () => {
       w.dispose();
     }
   });
+
+  it('a row\'s own "Mark as read" there: Gmail has it read, our list shows it so at once, and z makes it unread again', () => {
+    for (const seed of SEEDS) {
+      world({ seed }, [5, 4, 3, 2, 1].map((n) => mail(t(n), ['A'], { unread: n === 4 })));
+      w.gmail.visit('label/A');
+      w.sched.advance(2000);
+      const button = (): Element | null => {
+        const rows = [...w.gmail.doc.querySelectorAll('[role="main"] tr.zA')];
+        return rows.find((tr) => tr.querySelector('[data-thread-id]')?.getAttribute('data-thread-id') === '#' + t(4))!.querySelector('li:is(.brr, .SHFPQe)');
+      };
+      const isUnread = (): boolean[] => [!!w.core.mail.shown(t(4))?.unread, !!w.gmail.box.get(t(4))?.unread];
+      byMouse(w.gmail, button());
+      w.sched.advance(1);
+      expect([isUnread(), button()!.matches('.SHFPQe')], `seed ${seed}`).toEqual([[false, false], true]);
+      until(() => !!undoUp());
+      w.sched.advance(200);
+      w.core.undo();
+      w.sched.advance(12000);
+      expect([isUnread(), failed()], `seed ${seed}`).toEqual([[true, true], '']);
+      w.dispose();
+    }
+  });
 });
 
 describe("the place of Gmail's notice", () => {

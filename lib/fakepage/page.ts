@@ -2038,10 +2038,10 @@ export class FakePage implements Truth {
         this.touch(list);
       },
       facts: (id) => this.box.get(id),
-      change: (type, ids) => {
+      change: (op, ids) => {
         const was = this.telling;
         this.telling = 0;
-        this.does({ type }, ids, ids.length > 1);
+        this.does(op, ids, ids.length > 1);
         this.telling = was;
       },
       touch: (el) => this.touch(el),

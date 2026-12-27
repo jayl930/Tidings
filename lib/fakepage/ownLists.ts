@@ -14,7 +14,9 @@
  *   layout bring up the next one. o opens the cursor's email, u leads back
  *   to the list, x ticks the row, # deletes and e archives what is ticked,
  *   else what is up. With only the cursor on a row they do nothing ("No
- *   conversations selected"). A row's own buttons are about that row.
+ *   conversations selected"). A row's own buttons are about that row, "Mark
+ *   as read" and "Mark as unread" too (once nothing here did what those two
+ *   say, and random use took Gmail for one that lets the press go by).
  * - An email is at the list's address and its own id ("sent/<id>"), and
  *   Back leads to that list. In the pane of the split layout the address
  *   stays as it was.
@@ -22,7 +24,7 @@
  *   discarded for good. (That a row's own button does so there too is
  *   taken to be so: `forever` has whatever was.)
  */
-import type { Facts, ThreadId } from '../core/types';
+import type { Facts, Op, ThreadId } from '../core/types';
 
 /** What this needs of the page. */
 export interface ListsPage {
@@ -43,8 +45,8 @@ export interface ListsPage {
   /** The pane is empty again. */
   emptied(list: HTMLElement): void;
   facts(id: ThreadId): Facts | undefined;
-  /** Gmail moves these conversations to Trash, or archives them. */
-  change(type: 'trash' | 'archive', ids: ThreadId[]): void;
+  /** Gmail moves these conversations to Trash, archives them, or marks them read or unread. */
+  change(op: Op, ids: ThreadId[]): void;
   touch(el: HTMLElement): void;
   /** Gmail writes this into its search box. */
   search(words: string): void;
@@ -91,7 +93,9 @@ export class OwnLists {
       if (!tr) return;
       if (at!.closest('[role="checkbox"]')) return this.tick(el, tr);
       if (at!.closest('li.bru')) this.gone(el, [tr]);
-      if (at!.closest('li.brq')) this.page.change('archive', [idOf(tr)]);
+      if (at!.closest('li.brq')) this.page.change({ type: 'archive' }, [idOf(tr)]);
+      const mark = at!.closest('li.brr, li.SHFPQe');
+      if (mark) this.mark(el, tr, mark);
     });
   }
 
@@ -206,13 +210,27 @@ export class OwnLists {
 
   private gone(el: HTMLElement, rows: Element[]): void {
     if (this.forGood(el)) this.forever.push(...rows.map(idOf));
-    else this.page.change('trash', rows.map(idOf));
+    else this.page.change({ type: 'trash' }, rows.map(idOf));
     this.take(el, rows);
   }
 
   private leave(el: HTMLElement, type: 'archive'): void {
-    this.page.change(type, this.about(el).map(idOf));
+    this.page.change({ type }, this.about(el).map(idOf));
     for (const tr of this.rows(el)) if (tr.classList.contains('x7')) this.tick(el, tr);
+  }
+
+  /** A row's own "Mark as read" (.brr), or as unread: the row says so from then on, and its button is the other one. */
+  private mark(el: HTMLElement, tr: Element, button: Element): void {
+    const on = button.matches('.brr');
+    this.page.change({ type: 'read', on }, [idOf(tr)]);
+    // (Not where Gmail did nothing.)
+    const unread = !!this.page.facts(idOf(tr))?.unread;
+    tr.classList.toggle('zE', unread);
+    tr.classList.toggle('yO', !unread);
+    button.classList.toggle('brr', unread);
+    button.classList.toggle('SHFPQe', !unread);
+    button.setAttribute('data-tooltip', unread ? 'Mark as read' : 'Mark as unread');
+    this.page.touch(el);
   }
 
   /** These rows are out of the list, and the cursor is on the one that comes after them. */
