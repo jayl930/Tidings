@@ -74,6 +74,8 @@ export interface RowSource {
   rev(id: ThreadId): number;
   /** What Gmail says over a search that found nothing. Null: it has not said it yet. */
   nothing(): string | null;
+  /** What Gmail says over an inbox with no mail in it. Null: it has not in this tab. */
+  empty(): string | null;
 }
 
 /** The attribute that names the conversation of a row of ours. */
@@ -557,12 +559,19 @@ export class List {
     return !!was && this.clock.now() - was.since > MOMENT_MS;
   }
 
-  /** A bundle with no mail says so, once its last row has left. (Home has its cards, and an empty inbox Gmail's own page.) */
+  /**
+   * A bundle with no mail says so, once its last row has left. (Home has its cards.) An empty inbox is Gmail's own
+   * page, whichever bundle is on screen (stage.ts). While Gmail is on its way back to that ours stands, and says what
+   * is about to stand there.
+   */
   private say(): void {
     const { key, body, core } = this;
     this.known ||= !core.resorting;
-    const none = this.known && key !== null && key !== HOME && key !== INBOX && !this.ids.length && !this.leaving.size;
-    if (body) this.noRows.show(body, none ? (this.source.nothing() ?? SAYS) : null);
+    const none = this.known && key !== null && key !== HOME && !this.ids.length && !this.leaving.size;
+    if (!body) return;
+    if (!none) return this.noRows.show(body, null);
+    const empty = allOf(key) === null && !core.rows(INBOX).length ? this.source.empty() : null;
+    this.noRows.show(body, empty ?? (key === INBOX ? null : (this.source.nothing() ?? SAYS)));
   }
 
   /** The last of these rows was in our list before, left it, and is back. */

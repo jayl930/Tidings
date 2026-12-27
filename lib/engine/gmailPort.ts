@@ -205,6 +205,8 @@ export class GmailPort implements Port {
 
   /** The request Gmail is busy with. */
   private job: Job | null = null;
+  /** What Gmail said last over an inbox with no mail in it. */
+  private none: string | null = null;
   /** Its time limit, and whether it ran out. */
   private timer: (() => void) | null = null;
   private late = false;
@@ -481,6 +483,14 @@ export class GmailPort implements Port {
    */
   homeView(): HTMLElement | null {
     return ((this.inbox.ready || this.searches.came) && this.inbox.home?.view) || null;
+  }
+
+  /**
+   * What Gmail says over an inbox with no mail in it. It stands in its list also while Gmail is somewhere else behind
+   * ours. Null: that has not said so in this tab.
+   */
+  empty(): string | null {
+    return (this.none = this.homeView()?.querySelector('td.TC')?.textContent?.trim() || this.none);
   }
 
   /** What Gmail says over a search that found nothing. Null: none has in this tab. */
