@@ -278,6 +278,11 @@ export class Away {
     this.loop.env.go(to);
   }
 
+  /** Gmail is still at work on it: it gets so much longer. */
+  longer(trip: Trip, ms: number): void {
+    if (this.way === trip && !this.way.over) this.limit(this.way, ms);
+  }
+
   /** Gmail is sent to this list for us. (Not where it is a page of the inbox: a read of it goes through those as well, and one that is left there is seen to by the loop.) */
   private known(to: string): void {
     if (pageOf(to) === null) this.lists.add(to);

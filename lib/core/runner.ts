@@ -328,7 +328,6 @@ export class Runner {
       const all = this.reading?.all;
       const first = this.reading?.first;
       this.reading = null;
-      if (first && !cut) this.core.bundleCame(first);
       if (cut) {
         if (all) this.core.allGoes(all, true);
         // (That for a bundle is due as it was, as long as that is on screen.)
@@ -341,6 +340,7 @@ export class Runner {
       }
       if (at !== null) this.sawOne(at, some);
       this.core.loaded(ev.list, ev.stamp, ev.rows, ev.complete, true, all && (ev.page ?? { n: all.page, to: 0, total: null, says: '' }), ev.short);
+      if (first) this.core.bundleCame(first, ev.rows);
       if (isSearch(ev.list)) {
         // Home still has nothing to show: the search is made again after the next read of the inbox, and not before (with Gmail on another view neither can be made, and both are answered at once).
         if (!all && !first) this.owed = this.core.waiting && !some && !ev.complete;

@@ -421,7 +421,7 @@ const MORE = group([['', 'nf', 'More']]);
 /** Stands beside Archive over the list of a search, in the same group (live 2026-12-25). Its number is that of the reader's. */
 const INBOX_BUTTON = '<div class="T-I J-J5-Ji fake-inbox mA T-I-ax7" act="8" role="button" tabindex="0" title="Move to Inbox"><div class="asa"><div class="T-I-J3 J-J5-Ji"></div></div></div>';
 /** The words ask for the mail of the inbox with a label, or with one of some. */
-const forLabel = (words: string): boolean => /^in:inbox \(?label:/.test(words);
+const forLabel = (words: string): boolean => /^\(?in:inbox \(?label:/.test(words);
 /** For anything with a label. */
 const ofLabel = (words: string): boolean => /\blabel:/.test(words);
 
@@ -1263,6 +1263,7 @@ export class FakePage implements Truth {
         this.wrote = h;
         this.tab.go(h, this.chance(0.5), false);
       });
+    if (!first && this.sched.now < this.deafUntil) return;
     // Something is written under the email that is not saved: the address is another one, and nothing else is. Gmail
     // does not go there later either, once it is saved.
     if (this.shown === 'reader' && this.replies.holds()) return;
@@ -1344,8 +1345,10 @@ export class FakePage implements Truth {
     }
     if (words !== null) {
       if (this.chance(this.quirks.stalls)) return;
+      const said = this.searchAfter?.(++this.searches);
+      if (said === Infinity) return;
       const up = this.loading(this.between(100, 400));
-      const ms = this.chance(this.quirks.oddSearch) ? this.between(500, 3000) : forLabel(words) ? this.between(569, 780) : this.searched ? this.between(1212, 1400) : this.between(1400, 2300);
+      const ms = said !== undefined ? said : this.chance(this.quirks.oddSearch) ? this.between(500, 3000) : forLabel(words) ? this.between(569, 780) : this.searched ? this.between(1212, 1400) : this.between(1400, 2300);
       this.searched = true;
       return this.sched.after(ms, () => {
         up();
@@ -1408,6 +1411,15 @@ export class FakePage implements Truth {
     });
   }
 
+  /**
+   * Gmail goes to no address that is set before this moment, and says nothing of it: the address stands there, and the
+   * list that was up stays. (Not seen: it is what fits a bundle clicked in the first second and a half of a tab, whose
+   * search stood in the address for 8s with nothing coming of it. Live 2026-12-27, round 24, C1, one of 5.)
+   */
+  deafUntil = 0;
+  /** How long this search takes, ms, by its number in this tab (from 1). Infinity: nothing comes of it, and nothing says so. Undefined, or left out: as measured. */
+  searchAfter: ((n: number) => number | undefined) | null = null;
+  private searches = 0;
   /** When the inbox's list comes in a tab that is opened on it, ms. Null: never (no network, and the page itself from the browser's cache). Left out: after 300 to 1500 ms. */
   firstList: number | null | undefined = undefined;
   /** The same where Gmail goes to the inbox for the first time from something else, ms. Left out: 200 to 400 ms (not measured yet). */

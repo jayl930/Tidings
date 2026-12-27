@@ -6,7 +6,7 @@
  * can lead back to.
  */
 import { AllMail, type Asking } from './allMail';
-import { BundleFirst, type Wish } from './bundleFirst';
+import { BundleFirst, bundleSearch, type Wish } from './bundleFirst';
 import { inView } from './bundles';
 import { adopt, type Theirs } from './byHand';
 import { Clearing, newestOf, type LastMessage } from './clearing';
@@ -1008,6 +1008,7 @@ export class Core {
       this.over = list === INBOX && asked && (complete || rows.length > 0);
       if (page) return this.all.answered(list, stamp, rows, complete, page);
       if (isSearch(list)) return this.home.answered(list, stamp, rows, complete);
+      if (list === INBOX && asked) this.early.again();
       // (A read that was cut short before it saw a single row, with an email up that the tab was opened on, tells nothing.)
       if (list !== INBOX || !asked || (!complete && !rows.length)) return;
       // (What of it is not known stays as it is while the user archives and mail comes in.)
@@ -1064,9 +1065,16 @@ export class Core {
     return this.early.due(key, this.rows(key).length, total, () => this.counted().flatMap((r) => r.labels));
   }
 
-  /** Gmail was asked for it, and has answered. */
-  bundleCame(wish: Wish): void {
-    this.early.came(wish);
+  /** The bundle on screen has mail by the panel, and none of its rows is there yet: they are on their way. */
+  get bundleComes(): boolean {
+    const { key } = this.view;
+    return !this.through && bundleSearch(key, this.settings(), () => []) !== null && !this.rows(key).length && !!this.bundles().find((b) => b.key === key)?.total;
+  }
+
+  /** Gmail was asked for it, and has answered with these. */
+  bundleCame(wish: Wish, rows: readonly Facts[]): void {
+    const has = new Set(this.rows(wish.key));
+    this.early.came(wish, rows.some((f) => has.has(f.id)));
   }
 
   /**

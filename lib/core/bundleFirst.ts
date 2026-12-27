@@ -11,9 +11,14 @@
  * - Only where mail of it is missing: the panel counts more of it than there
  *   are rows, or there is no row at all. Mostly all of it is on Gmail's first
  *   page.
- * - Once for each bundle. What the search leaves out (a label that was put on
- *   a moment ago, a bundle of more than one page) comes with the inbox, as
- *   ever. So does all of it where the search could not be made.
+ * - Once for each bundle, where it brought some of it. What the search leaves
+ *   out (a label that was put on a moment ago, a bundle of more than one page)
+ *   comes with the inbox, as ever.
+ * - Where it brought nothing, the inbox has its turn, and is as good a way to
+ *   that mail. Should that not be read to its end, the search is due again after
+ *   it, and so on: a bundle that is said to have mail is not given up while it is
+ *   on screen. (Live 2026-12-27, round 24, C1: a list that stayed empty for the
+ *   13s it was looked at. Its search had come to nothing after 8s.)
  * - Until the rows are there our list is empty under the bundle's name, as it
  *   was before, and does not say that there is no mail (List.say).
  * - The first of Gmail's pages shows what it has of the bundle at once. The
@@ -45,6 +50,8 @@ export function under(label: string, { nested, hidden }: Grouping, labels: () =>
 export class BundleFirst {
   /** Those Gmail was asked for already. */
   private asked = new Set<ViewKey>();
+  /** Those of them of which it showed nothing: they are due again once the inbox had its turn. */
+  private vain = new Set<ViewKey>();
 
   constructor(private settings: () => Grouping) {}
 
@@ -55,8 +62,16 @@ export class BundleFirst {
     return list === null ? null : { key, list };
   }
 
-  /** Gmail has answered. */
-  came({ key }: Wish): void {
+  /** Gmail has answered. `some`: with mail of that bundle. */
+  came({ key }: Wish, some: boolean): void {
     this.asked.add(key);
+    if (some) this.vain.delete(key);
+    else this.vain.add(key);
+  }
+
+  /** The inbox had its turn. */
+  again(): void {
+    for (const key of this.vain) this.asked.delete(key);
+    this.vain.clear();
   }
 }
