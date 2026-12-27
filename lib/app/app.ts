@@ -75,6 +75,7 @@ import { InboxNote } from './inboxNote';
 import type { Change } from './item';
 import { LabelLog, type About, type Clock } from './labelLog';
 import { leave } from './leave';
+import { emptyLeftovers } from './leftovers';
 import { LongRest } from './longRest';
 import { Owed } from './owed';
 import { OwedNotes } from './owedNotes';
@@ -717,6 +718,7 @@ export function startApp(env: Env, outside: Outside, kept: Kept, byHand = false,
     stored.use(name);
     log.use(name);
     note.use(name);
+    stops.push(emptyLeftovers(env, kept, name, () => doc.defaultView?.localStorage));
   };
   /** Gmail's page is asked whose it is, until it says. */
   const who = (): void => {
