@@ -658,6 +658,42 @@ describe.each([undefined, false] as const)("a bundle is clicked before a view of
   });
 });
 
+// (Walk 109. The next email was asked for as they went, and Gmail never set out for it: its step had the address of the one
+// before still, and was known for that of the next.)
+it.each([true, false])("the browser's Back leads to no email that was archived where the user left the next one before Gmail was at it, split layout: %s", (split) => {
+  const w = up({ split });
+  pick(w, WORK!);
+  press(w, 'Enter');
+  const id = w.app.core.view.open!;
+  press(w, 'e', 0);
+  if (!split) press(w, 'Enter', 0);
+  expect(w.app.core.view.open, 'the next one').not.toBeOneOf([id, null]);
+  w.gmail.visit('starred');
+  w.sched.advance(3000);
+  // (Gmail leaves the archived email for its list by itself, whatever the user has gone to meanwhile.)
+  expect([at(w), w.gmail.history[2]!.hash]).toEqual([WORK, 'inbox/' + gmailLongId(id)]);
+  expect(backAll(w)).toEqual(['starred', WORK, HOME]);
+});
+
+// (Walk 45. Gmail has our list on show until its own view is in, and Enter opens an email there. While something else waits for
+// Gmail nobody asks it for that email, so nobody says either that it cannot be shown: the core holds it for the one that is up.)
+it.each([
+  ['a bundle', NEWS!],
+  ['the bundle they came from', WORK!],
+  ['Home', HOME],
+])("an email is opened before a view of Gmail's own is in that they went to, and never comes up. It has no step either once they click %s", (_, key) => {
+  const w = up({ split: true });
+  pick(w, WORK!);
+  press(w, 'e', 0);
+  w.gmail.visit('search/from%3Asomeone');
+  w.sched.advance(20);
+  press(w, 'Enter');
+  expect([at(w), w.app.core.view.open], 'asked for, and not to be seen').toEqual(['search/from%3Asomeone', expect.any(String)]);
+  pick(w, key, 0);
+  noEmail(w, key);
+  expect(backAll(w)).toEqual(['search/from%3Asomeone', WORK, HOME]);
+});
+
 // (Random use, "21,backs": a click on a bundle did this too, until that had Gmail turn back. A key that is held down has been heard by then.)
 describe.each([
   ['one of the bundle', 22, NEWS!],

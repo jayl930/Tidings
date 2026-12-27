@@ -591,6 +591,12 @@ export class GmailPort implements Port {
    * address counts as our screen's: what they asked for last is a bundle, and
    * the email would come up over it. Its step, where that is one added here,
    * is that of the bundle now, as with an email that is up.
+   *
+   * What was being read is over with it, and that is said first. An email that
+   * was opened as Gmail was on its way to a view of its own is still asked for
+   * where something else waited for Gmail before it, and nobody saw it. Gmail
+   * set out for it as soon as its address was the inbox's again, by a step of its
+   * own, and the browser's Back showed one screen too many (walk 45).
    */
   goHome(step = false): void {
     // (From an email of the inbox Gmail goes to its list by the key itself, g i.)
@@ -600,6 +606,7 @@ export class GmailPort implements Port {
     if (this.on && this.toEmail) return this.home(step && !this.env.mine());
     // (Not by what it has on show: it was somewhere for us as they went to a view of its own, and has that up until the view is in.)
     if (!this.on || isHome(this.env.hash(), this.opened()) || this.whereIs(view).at === 'behind') return;
+    this.say({ type: 'left' });
     this.home(step);
   }
 

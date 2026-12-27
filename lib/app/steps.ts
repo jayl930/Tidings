@@ -41,6 +41,7 @@ import type { Core } from '../core/core';
 import { bundleOf, type ThreadId, type ViewKey } from '../core/types';
 import { cleanHash, emailIn, isHome, mainView, pageOf } from '../engine/dom';
 import type { Env } from '../engine/env';
+import { longId } from '../engine/token';
 
 /** A screen that was on show for less than this is not come back to, ms. */
 export const PASS_MS = 200;
@@ -48,7 +49,7 @@ export const PASS_MS = 200;
 export const MAX_STEPS = 50;
 export const STEPS_NOTE = 'tidings-steps';
 /** The address of an email, and of no page of a list. */
-const AN_EMAIL = /^(inbox|all)\/(?!p\d+$)/;
+const AN_EMAIL = /^(?:inbox|all)\/(?!p\d+$)(.+)$/;
 
 /** What a step shows, and whether it holds that screen or is one of an email over it. */
 export interface Held {
@@ -175,7 +176,7 @@ export class Steps {
     }
     // (Closed a moment ago, and Gmail sent on by the user before it was told: the step is that of the email still.)
     const left = open === null && guest === null && this.now?.mail && AN_EMAIL.test(cleanHash(env.hash())) ? this.now.cursor : null;
-    const on = open ?? guest ?? left;
+    const on = this.leadsTo(open ?? guest ?? left);
     this.note({ key, cursor: on ?? cursor, holds: env.held(), ...(this.ofInbox(on) ? { mail: true } : {}) });
     const under = env.held() ? this.known.get(this.under() ?? '') : undefined;
     if (under?.holds && same(under.key, key) && pageOf(env.hash()) === 1) {
@@ -210,6 +211,17 @@ export class Steps {
     for (const [step] of this.known) if (this.known.size > MAX_STEPS && step !== at) this.known.delete(step);
   }
 
+  /**
+   * The email the step leads to, with this one up for the user. That is the one before where they went on from it and Gmail is
+   * not at the next one yet: left like that (archived, and Gmail's Sent clicked right after), the step has its address for good.
+   */
+  private leadsTo(up: ThreadId | null): ThreadId | null {
+    const was = this.now;
+    if (up === null || !was?.mail || was.cursor === null) return up;
+    const [, named] = AN_EMAIL.exec(cleanHash(this.env.hash())) ?? [];
+    return named !== undefined && named === longId(was.cursor) ? was.cursor : up;
+  }
+
   /** This email is on the step, and in the inbox, or was as it came up there. */
   private ofInbox(up: ThreadId | null): boolean {
     if (up === null) return false;
@@ -239,11 +251,8 @@ export class Steps {
   private goes(): void {
     const { env, young } = this;
     const passing = young?.at === env.steps.at() && env.now() - young!.since < PASS_MS;
-    // (The step of an email that is up is that of the bundle now, for the email closes with it. And the one Gmail was just
-    // sent to its inbox by, for this very click, has shown nothing else yet: the core may take an email for up still that
-    // was left for a view of Gmail's own a moment ago.)
-    const blank = !env.held() && pageOf(env.hash()) !== null;
-    this.holds(!passing && !env.mine() && !blank);
+    // (The step of an email that is up is that of the bundle now, for the email closes with it.)
+    this.holds(!passing && !env.mine());
   }
 
   /**
