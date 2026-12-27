@@ -20,6 +20,14 @@
  * from an email that stands on a further one and has no row yet: the row is
  * what they wait for.
  *
+ * The first read of a tab, with Gmail's Undo on offer (the user archives within
+ * the first seconds): a Refresh would take the notice away with the Undo in it,
+ * from before their eyes, and z would go the slower way by the mail's id. So none
+ * is pressed, as in gmailPort.ts: an inbox of several pages is gone through all
+ * the same, for its other mail is waited for, and is read in full once the offer
+ * is gone. One of a single page has nothing more to show until then. (A read of an
+ * inbox that is known is made for the user's own Refresh too, and is not held up.)
+ *
  * An inbox that Gmail splits (parted.ts) has no pages that could be gone
  * through like that: it is read through the search that has all of it, in
  * one trip behind our list (sweep.ts). Its rows are as Gmail has them, so
@@ -31,6 +39,7 @@
 import type { Short } from '../core/port';
 import { INBOX, type ThreadId } from '../core/types';
 import type { Ticks } from './act/ticks';
+import type { Answers } from './answers';
 import { cleanHash, pageHash, pagerOf, type Row, type Where } from './dom';
 import { diff, facts, ids, type Home, type Pages, type Parts } from './inbox';
 import { BACK_MS, START_MS, type Reader, type Turn, type Upkeep } from './loop';
@@ -89,8 +98,9 @@ export class Scans {
 
   constructor(
     private loop: Turn & Reader & Upkeep,
-    private inbox: Pages & Pick<Parts, 'parted'>,
+    private inbox: Pages & Pick<Parts, 'parted'> & { isKnown(): boolean },
     private ticks: Pick<Ticks, 'leaving'>,
+    private answers: Pick<Answers, 'pending' | 'offered'>,
     private sweeps: Sweeps,
     /** A search was made in this tab. */
     private sought: () => boolean,
@@ -162,7 +172,7 @@ export class Scans {
       case 'page':
         return this.onPage(job, w);
       case 'back':
-        if (w.at === 'list' && w.page === 1) return this.press(job, w.view, 'last');
+        if (w.at === 'list' && w.page === 1) return this.spares(job) ? undefined : this.press(job, w.view, 'last');
         if (this.loop.late()) this.cut(job, true);
         return;
       case 'sweep':
@@ -198,7 +208,7 @@ export class Scans {
       // Gmail's reader is left for the list: said as it is, not as the user's doing.
       if (this.loop.shown() !== null) this.loop.moved(null);
       if (this.inbox.parted) return this.sweep(job);
-      if (!this.young(job, w.view)) this.press(job, w.view, 'fresh');
+      if (!this.waits() && !this.young(job, w.view) && !this.spares(job)) this.press(job, w.view, 'fresh');
       return;
     }
     if (this.loop.late()) {
@@ -209,11 +219,25 @@ export class Scans {
     if (this.loop.view()) this.loop.env.go('inbox');
   }
 
-  /** The tab has only just started, with a search, or the user waits for a row of a further page: the inbox has more than one, and they are gone through at once. */
+  /** It is the first read, and Gmail has yet to answer a change: its notice is on its way, and it is not sent anywhere before it has shown what it was told (live round 25, J5). */
+  private waits(): boolean {
+    return !this.inbox.isKnown() && this.answers.pending();
+  }
+
+  /** The same, with Gmail's Undo on offer: this read is over without a Refresh, and is made again once the offer is gone. */
+  private spares(job: Scan): boolean {
+    if (this.waits()) return true;
+    if (this.inbox.isKnown() || !this.answers.offered()) return false;
+    this.loop.again();
+    this.answer(job, this.read(job), false);
+    return true;
+  }
+
+  /** The tab has only just started, with a search, or with Gmail's Undo on offer, or the user waits for a row of a further page: the inbox has more than one, and they are gone through at once. */
   private young(job: Scan, view: HTMLElement): boolean {
     const { home, homeAt } = this.inbox;
     const p = pagerOf(view);
-    const goes = this.rowless() || (this.sought() && this.loop.env.now() - homeAt <= YOUNG_MS);
+    const goes = this.rowless() || (!this.inbox.isKnown() && !!this.answers.offered()) || (this.sought() && this.loop.env.now() - homeAt <= YOUNG_MS);
     if (!goes || home?.view !== view || home.stamp !== 0 || p?.total == null || p.from !== 1 || p.to >= p.total) return false;
     job.old = true;
     this.round(job, home.rows, p.total, p.to);
