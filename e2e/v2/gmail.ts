@@ -103,7 +103,7 @@ const tab: Tab = {
   held: () => false,
   spare: () => false,
   parts: () => {},
-  steps: { at: () => null, below: () => null, hold: () => {}, spares: () => {}, recall: () => [], on: () => false, onWalk: () => () => {} },
+  steps: { at: () => null, below: () => null, list: () => null, hold: () => {}, spares: () => {}, recall: () => [], on: () => false, onWalk: () => () => {} },
   holdsBelow: () => false,
   by: () => null,
   below: () => null,

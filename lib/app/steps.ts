@@ -13,7 +13,9 @@
  *   go through many (the structure in use sends Gmail there after as long).
  * - An email is one step more for as long as it is up, however many are read
  *   one after the other. Closed, its step goes (`spare`, in lib/engine/env.ts), and Back leads to the screen before
- *   the list it was opened from. A bundle clicked with an email up has the step
+ *   the list it was opened from. So it is where Gmail leaves the email by itself, for its list and by a step of its
+ *   own, as it does for what is archived: that step goes as well, or the next email comes in its place (Env.go). (Each
+ *   email read and archived was two steps more, and Back led through all of them again, one after the other.) A bundle clicked with an email up has the step
  *   of that.
  * - "View all" is no step: Back leads to what was on show before the bundle.
  * - Neither is a way the screen went by itself, from a bundle that was emptied to
@@ -36,7 +38,7 @@
  */
 import type { Core } from '../core/core';
 import { bundleOf, type ThreadId, type ViewKey } from '../core/types';
-import { cleanHash, isHome, pageOf } from '../engine/dom';
+import { cleanHash, emailIn, isHome, mainView, pageOf } from '../engine/dom';
 import type { Env } from '../engine/env';
 
 /** A screen that was on show for less than this is not come back to, ms. */
@@ -162,8 +164,8 @@ export class Steps {
     // (An email the user came to by its address is a step of their own, until it is closed.)
     if (!env.mine() && !env.held() && open === null && guest === null && pageOf(env.hash()) === 1) this.holds(false);
     this.note({ key, cursor: open ?? guest ?? cursor, holds: env.held() });
-    const below = this.known.get(env.steps.below() ?? '');
-    if (env.held() && below?.holds && same(below.key, key) && pageOf(env.hash()) === 1) {
+    const under = env.held() ? this.known.get(this.under() ?? '') : undefined;
+    if (under?.holds && same(under.key, key) && pageOf(env.hash()) === 1) {
       env.steps.spares();
       this.note({ ...this.now!, holds: false });
     }
@@ -205,10 +207,20 @@ export class Steps {
     this.holds(!passing && !env.mine());
   }
 
+  /**
+   * The step below that may hold the list on show already. Below that of an email, too: Gmail has left that one by a step of
+   * its own (it was archived, say), and Back led to it. Not before its list is in: until then the email is on Gmail's page.
+   */
+  private under(): string | null {
+    const { env } = this;
+    const view = mainView(env.doc);
+    return view && emailIn(view) === null ? env.steps.list() : env.steps.below();
+  }
+
   /** The screen went on by itself: no step tells of the one that was emptied. */
   private renames(from: ViewKey, to: ViewKey): void {
     const { env } = this;
-    for (const step of [env.steps.at(), env.mine() ? env.steps.below() : null]) {
+    for (const step of [env.steps.at(), env.mine() ? env.steps.list() : null]) {
       const is = this.known.get(step ?? '');
       if (is && same(is.key, from)) this.known.set(step!, { ...is, key: to, cursor: null });
     }

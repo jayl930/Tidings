@@ -17,6 +17,9 @@ export interface Env {
    * Sending Gmail where it already is does nothing. `theirs`: the user
    * asked for that step itself, as with a link of Gmail's. It is theirs
    * then, and not one that was added for something shown on it (`mine`).
+   * Where Gmail has left an email of ours by itself, for its list and by a step
+   * of its own (the email was archived, say), none is added for what comes next:
+   * the tab goes back over Gmail's step, to that of the email, and is there.
    */
   go(hash: string, push?: boolean, theirs?: boolean): void;
   /**
@@ -126,7 +129,9 @@ export interface TabSteps {
   below(): string | null;
   /** The step the tab is on holds a screen of ours from now on. `added`: one is added on top for it, with the same address. */
   hold(added: boolean): void;
-  /** It shows what the one below holds already: it is one that is done with (Env.spare). */
+  /** The same of the nearest step below that is not one of an email of ours: the list those were opened from. */
+  list(): string | null;
+  /** It shows what that one holds already: it is one that is done with (Env.spare). */
   spares(): void;
   /** Those of these that are still there held screens of ours before the tab was loaded anew. The others are gone: what is left is the answer. */
   recall(held: readonly string[]): string[];

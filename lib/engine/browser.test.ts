@@ -182,6 +182,47 @@ describe('the steps that hold screens of ours', () => {
     expect([all(), env.held(), env.mine()]).toEqual([['#inbox', '#inbox', '>#inbox/BBB', '#all'], false, false]);
   });
 
+  it('the next email comes on the step of the one Gmail has left by a step of its own, and with none the way home is past both', () => {
+    const { env, arrive, gmails, all } = browserTab();
+    env.steps.hold(false);
+    env.go('inbox/AAA', true);
+    gmails('inbox');
+    env.go('inbox/BBB', true);
+    expect([env.hash(), env.mine(), all()], 'at once').toEqual(['inbox/BBB', true, ['#inbox', '#inbox/AAA', '>#inbox']]);
+    arrive();
+    expect([env.hash(), env.mine(), all()]).toEqual(['inbox/BBB', true, ['#inbox', '>#inbox/BBB', '#inbox']]);
+    // Closed: what holds the list is below both.
+    gmails('inbox');
+    env.steps.hold(false);
+    expect([env.steps.list(), env.steps.below(), env.spare()]).toEqual(['k0', 'k1', false]);
+    env.steps.spares();
+    expect(env.spare()).toBe(true);
+    // (One more, before that is gone back over: in place of the one before, not on top of it.)
+    env.go('inbox/CCC', !env.mine());
+    arrive();
+    expect([env.mine(), all()]).toEqual([true, ['#inbox', '>#inbox/CCC', '#inbox']]);
+    gmails('inbox');
+    env.steps.hold(false);
+    env.steps.spares();
+    expect(env.rewind()).toBe(true);
+    arrive();
+    expect([env.held(), env.spare(), all()]).toEqual([true, false, ['>#inbox', '#inbox/CCC', '#inbox']]);
+  });
+
+  it('an email has a step of its own over a list of the user\'s, or over an email they went to by its address', () => {
+    const { env, gmails, all } = browserTab();
+    env.steps.hold(false);
+    env.go('inbox/AAA', true);
+    gmails('inbox');
+    env.steps.hold(false);
+    env.go('inbox/BBB', true);
+    expect(all()).toEqual(['#inbox', '#inbox/AAA', '#inbox', '>#inbox/BBB']);
+    gmails('inbox/CCC');
+    gmails('inbox');
+    env.go('inbox/DDD', true);
+    expect(all().slice(3)).toEqual(['#inbox/BBB', '#inbox/CCC', '#inbox', '>#inbox/DDD']);
+  });
+
   it("Gmail's own way back in the history is not the user's Back, and a way that goes on is", () => {
     const { env, arrive, press, itself, all } = browserTab();
     env.steps.hold(false);

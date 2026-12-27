@@ -143,12 +143,19 @@ export function browserEnv(win: Tab): Env {
     if (walking) arrived();
     if (theirs) walked?.(at < from ? -1 : 1);
   });
+  /** Gmail has left an email of ours by itself, by a step of its own to its list (archived, say), and is on that still. */
+  const leftOne = (): boolean => {
+    const [k, below] = [key() ?? '', under()];
+    return !walking && !held.has(k) && isInbox(win.location.href) && !!below?.sameDocument && ours.has(below.key);
+  };
   /** How far it is to the inbox's list below a step of ours, which is the one the tab is on or one of the next two down, or to the screen of ours that is as near. Null: that is not how it stands. */
   const past = (): number | null => {
     const all = steps();
     const at = index();
     for (let i = at; i >= 0 && i >= at - 2; i--) {
       const k = all[i]?.key ?? '';
+      // (Where Gmail left an email by a step of its own, there are two of ours on the list: past both.)
+      if (ours.has(k) && ours.has(all[i - 1]?.key ?? '')) continue;
       const is = i < at && held.has(k) ? i : ours.has(k) ? i - 1 : null;
       if (is === null) continue;
       const below = all[is];
@@ -183,13 +190,15 @@ export function browserEnv(win: Tab): Env {
       const now = next?.to ?? written();
       if (view(now) === hash) return;
       const to = hash + carried(now);
+      // (The next email is on the step of the one Gmail has left, or the tab's history grew by two for each: Env.go.)
+      if (!theirs && (push || ours.has(key() ?? '')) && leftOne()) walk(-1, false), (push = false);
       if (walking) next = { hash, to, push: !!push || !!next?.push, theirs: !!theirs };
       else write(to, !!push, !!theirs);
     },
     by: () => by,
     mine: () => (next?.push ? !next.theirs : ours.has(key() ?? '')),
     held: () => !next?.push && held.has(key() ?? ''),
-    spare: () => !walking && ours.has(key() ?? '') && isInbox(win.location.href) && held.has(under()?.key ?? '') && past() !== null,
+    spare: () => !walking && ours.has(key() ?? '') && isInbox(win.location.href) && held.has(steps()[index() + (past() ?? 0)]?.key ?? ''),
     parts() {
       more();
       mark(ours, held);
@@ -220,6 +229,12 @@ export function browserEnv(win: Tab): Env {
     steps: {
       at: key,
       below: () => under()?.key ?? null,
+      list() {
+        const all = steps();
+        let i = index() - 1;
+        while (ours.has(all[i]?.key ?? '')) i--;
+        return all[i]?.key ?? null;
+      },
       hold(added) {
         if (added) more();
         mark(held, ours);

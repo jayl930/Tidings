@@ -8,7 +8,7 @@
 // - however many emails are read, the tab's history grows by one step, and the browser's Back from an email
 //   comes back to the list;
 // - mail that comes in shows in our list once Gmail's title says there is more unread;
-// - a click on a row opens it, and Gmail's own Back button ends the reading at once;
+// - a click on a row opens it, and Gmail's own Back button ends the reading at once, and leaves no step to go back over;
 // - Gmail's own keys reach Gmail only while the email being read is up;
 // - with Gmail in its split layout our list has the whole width until an email is up, then stands beside it,
 //   and the arrows go on moving;
@@ -148,6 +148,8 @@ s = await sight(page);
 check('new mail shows at the top of our list, the cursor where it was', [s.rows, s.cursor], [[idOf(7), ...ALL], [idOf(4)]]);
 
 // The mouse: a click on a row opens it, and Gmail's own Back button ends the reading.
+const index = () => page.evaluate(() => navigation.currentEntry.index);
+const under = await index();
 await page.click(`#tidings-list [data-tidings-row="${idOf(2)}"] .bog`);
 await emailIs(idOf(2));
 await stageIs(page, 'read');
@@ -159,6 +161,10 @@ check('the cursor is on the email that was read', (await sight(page)).cursor, [i
 await until(page, () => window.gmail.opened === null);
 await page.waitForTimeout(700);
 check('and it stays closed', [(await sight(page)).stage, await up()], ['list', null]);
+// (Gmail went there by a step of its own, on top of that of the email. Back led from the list to the email that had just been
+// closed. Both are gone back over once nothing is asked of Gmail any more: it is told first what waited for that.)
+await until(page, (want) => navigation.currentEntry.index === want, under).catch(() => {});
+check('and the way back is as long as before the email', await index(), under);
 
 // ---- Gmail's split layout: our list beside the email (to the pixel: e2e/v2-layout.mjs) ----
 await open({ split: true });
