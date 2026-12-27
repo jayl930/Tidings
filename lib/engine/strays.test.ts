@@ -182,7 +182,7 @@ describe('an email Gmail was sent on from before it was up', () => {
   });
 
   it('a user in a hurry, over two pages: no email is seen but one they asked for, and Gmail is where they are in the end', () => {
-    // (70 and 106: a change is given up for the email the user asks for, with Gmail on its way out of another one for it.)
+    // (70 and 106 were found by a change that is given up for the email the user asks for. That has a scene of its own now, below: what is archived waits for the email.)
     for (const seed of [1, 2, 3, 4, 70, 106]) {
       const s = tab(seed, 0.6);
       const rand = rng(seed);
@@ -207,6 +207,21 @@ describe('an email Gmail was sent on from before it was up', () => {
       expect([rests, num(s.w.app.engine.showing()), open === null || s.gmail.address.includes(gmailLongId(open))], `seed ${seed}`).toEqual([2, num(open), true]);
       const { saw, native } = s.seen();
       expect([saw.split(' ').filter((x) => x && !asked.has(x)), native], `seed ${seed}`).toEqual([[], false]);
+    }
+  }, 30_000);
+
+  it('two emails are deleted from inside, one right after the other, with Gmail on its way out of the one before for the first of them: the next one comes up, and both are gone', () => {
+    // (Gmail takes so long to its list that the first is given up for the email the user has asked for by then. The second is asked for next.)
+    for (const seed of SEEDS.slice(0, 4)) {
+      const s = tab(seed, 0, { page: 9 });
+      s.to(7);
+      s.key('Enter');
+      s.pass(4000);
+      s.gmail.slower(3);
+      for (const k of ['j', 'd', 'd']) (s.key(k), s.pass(20));
+      expect([s.up(), num(s.core.view.open)], `seed ${seed}`).toEqual(['7', '4']);
+      s.pass(20_000, () => expect(num(s.core.view.open), `seed ${seed}`).toBe('4'));
+      expect([num(s.w.app.engine.showing()), s.at(4), s.gmail.box.get(t(6))!.trash, s.gmail.box.get(t(5))!.trash, s.core.view.guest], `seed ${seed}`).toEqual(['4', true, true, true, null]);
     }
   }, 30_000);
 
