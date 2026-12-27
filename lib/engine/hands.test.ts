@@ -330,6 +330,23 @@ describe('what no key of ours does', () => {
     expect([ours(), w.core.view.open]).toEqual(['5 4 3 2 1', null]);
   });
 
+  // (Random use, 3103: the email came up again.)
+  it("Move to Trash, which Gmail does not take, z, and its Back button right after that: the user left the email", () => {
+    world();
+    read(3);
+    w.gmail.quirks = { ...w.gmail.quirks, dropped: 1 };
+    byKey(w.gmail, 'v');
+    pick('Trash');
+    w.core.undo();
+    w.sched.advance(280);
+    expect([w.gmail.opened, w.core.view.open], 'still up').toEqual([t(3), t(3)]);
+    press('19');
+    for (let ms = 0; ms < 3000; ms += 50) {
+      w.sched.advance(50);
+      if (ms >= 450) expect(w.core.view.open).toBeNull();
+    }
+  });
+
   it.each(['!', 'm'])("%s where Gmail's keys are known to be off, and the browser's Back right after it: the user left the email, and it was neither reported nor muted", (key) => {
     for (const known of [true, false]) {
       world();

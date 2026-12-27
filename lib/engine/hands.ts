@@ -215,6 +215,8 @@ export class ByHand {
     if (menu) return this.picked(at, menu);
     const act = at.getAttribute('act') ?? '';
     if (act === BACK) this.parts.answers.led();
+    // (Nor is it Gmail leaving the email by itself for what they did to it a moment before, which it may not have taken.)
+    if (act === BACK) this.stays();
     // (On an email Gmail is leaving for it already: that is no other change.)
     if (this.parts.answers.isParting()) return void (this.did && (this.did.again = true));
     const view = this.parts.loop.view();
