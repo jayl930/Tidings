@@ -5,7 +5,8 @@
 //   Gmail's search box is empty, the tab's name is that of the inbox, and the tab's history is one step longer at most.
 // - Enter goes from there to the email, which Gmail has by then, and not by way of the inbox. j goes on from it.
 // - The browser's Back from there: Gmail is at its inbox, and our list stays.
-// - The tab is loaded again there: our list is on show, on Home as in every tab, and Gmail is not at that search.
+// - The tab is loaded again there: it begins at Gmail's inbox and not at that search, and our list is on show, that of the
+//   same bundle. Gmail goes to the search from there.
 // - A click on Starred in Gmail's menu shows that, with nothing of ours in the search box.
 // node e2e/v2-ahead.mjs <extension dir>
 import { asReal, film, seen } from './lib/pane.mjs';
@@ -72,11 +73,20 @@ await page.keyboard.press('j');
 await until(page, (to) => location.hash === to, FAR);
 await rest(500);
 
+// (Every address the new page has, once Gmail is there.)
+await page.addInitScript(() => {
+  const went = (window.__went = []);
+  const look = () => {
+    if (window.gmail && location.hash !== went.at(-1)) went.push(location.hash);
+    requestAnimationFrame(look);
+  };
+  look();
+});
 b.serve(html, { same: true });
 await page.reload({ waitUntil: 'commit' });
 await until(page, () => document.documentElement.getAttribute('data-tidings-stage') === 'list');
-// (On the bundle it was on: lib/app/lastView.ts. Gmail is at its inbox first, as in every tab.)
-check('F5: our list is on show, that of the bundle, and Gmail is not at that search', [(await at()) === FAR, (await state()).name], [false, 'Far']);
+// (On the bundle it was on: lib/app/lastView.ts.)
+check('F5: our list is on show, that of the bundle, and Gmail began at its inbox, not at that search', [await page.evaluate(() => window.__went[0]), (await state()).name], ['#inbox', 'Far']);
 await begun(page);
 await asReal(page, { loadsAhead: true });
 await pick('label:Far');
