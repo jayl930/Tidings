@@ -1,6 +1,9 @@
 // What stands in the place of the email beside our list, in every frame the tab paints: an email, a still picture of one,
 // or nothing, how much is seen of it, and which email the cursor and Gmail's address are at by then. For what is seen in
 // the middle of something (e2e/v2-trip-key.mjs): each stretch in which nothing of that changes is one line.
+// An email whose motion the browser has yet to begin ("about to come in") is not nothing: it stands there, its first frame
+// is one in which nothing is seen of it, and the browser shows that one until it is ready. That is one frame on a machine
+// that is quick, two with its CPU slowed down 6 times, and was three (50 ms) on GitHub's, 2026-12-27.
 
 /** Gmail's own times, as they were measured live (rounds 13 to 23), for the page of the stand-in (lib/fakepage/page.ts). */
 export const REAL = { againAfter: 125, newAfter: [500, 600], onAfter: [300, 500], allAfter: [220, 270], noticeMs: [60, 180], moves: true };
@@ -23,15 +26,21 @@ export const film = (page) =>
       for (let el = text; el && el !== document.body; el = el.parentElement) all *= Number(getComputedStyle(el).opacity);
       return all;
     };
+    /** The motion it comes in with was asked for, and the browser has not begun it. */
+    const begins = (card) => {
+      for (let el = card?.querySelector('div.a3s'); el && el !== document.body; el = el.parentElement) if (el.getAnimations().some((a) => a.pending)) return true;
+      return false;
+    };
     const look = () => {
       if (!me.on) return;
       const t = performance.now();
       const still = document.getElementById('tidings-email-still');
       const own = document.querySelector('div.nH.bkK div[role="main"] h2.hP');
       const pic = seen(still);
-      const up = own ? seen(own.closest('div.nH.bkK > div.nH')) : 0;
+      const its = own?.closest('div.nH.bkK > div.nH');
+      const up = its ? seen(its) : 0;
       const as = (what, id, much) => (much < 0.03 ? 'nothing' : `${what} ${id}${much < 0.97 ? (Math.abs(much - 0.4) < 0.02 ? ', pale' : ', fading') : ''}`);
-      const pane = still ? as('picture', byName(still.querySelector('h2.hP')?.textContent), pic) : as('email', n(own?.getAttribute('data-thread-perm-id')), up);
+      const pane = still ? as('picture', byName(still.querySelector('h2.hP')?.textContent), pic) : up < 0.03 && begins(its) ? `email ${n(own.getAttribute('data-thread-perm-id'))}, about to come in` : as('email', n(own?.getAttribute('data-thread-perm-id')), up);
       const row = document.querySelector('#tidings-list [data-tidings-row].btb');
       const stage = document.documentElement.getAttribute('data-tidings-stage');
       // What is in front where the email has its text: a row of a list that has the whole width, the text, or nothing.
