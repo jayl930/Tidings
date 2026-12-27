@@ -3,7 +3,9 @@
 // 200px down in an email, z z for two others, and it was at its top for good. Every frame that is painted is looked at,
 // after its layout:
 // - z z with an email up, the first of them told Gmail by its own Undo, which has it build the email anew 160 to 340ms
-//   later, the second on a trip, after which it builds it anew once more: the text stands in one place all along.
+//   later, the second on a trip, after which it builds it anew once more: the text stands in one place all along. By its
+//   own Undo the email is without any text for a frame, and too short for its place for another (live round 24): a
+//   picture stands over it then (lib/engine/rebuilt.ts).
 // - Whatever else has Gmail do so, with the text gone for a moment too: no frame shows the text at another place. Also
 //   where it is only hidden for a moment, and where Gmail's script scrolls it to its top: by these the browser is asked
 //   which of its words comes before the paint.
@@ -144,10 +146,27 @@ await rest(1100);
 await page.mouse.wheel(0, -DOWN);
 await until(page, () => document.querySelector('div.Tm:has(h2.hP)').scrollTop === 0);
 await rest(300);
+// (No Undo is pressed here, so no picture is there for it: the text comes back in one go.)
+await page.evaluate(() => (window.gmail.rebuilds.undone = { gone: 0, short: 0 }));
 await film();
 await page.evaluate(() => window.gmail.rebuilds.after('undo'));
 await rest(1200);
 check('at the top the text stands in one place as well, though what is above it comes later', [uniq((await seen()).map((f) => f.top)), await page.evaluate(() => document.querySelector('div[role="main"] div.a3s').style.paddingTop)], [[top + DOWN], '']);
+await page.mouse.wheel(0, DOWN);
+await until(page, (to) => document.querySelector('div.Tm:has(h2.hP)').scrollTop === to, DOWN);
+await rest(300);
+
+// ---- one z, at the top of the next email ----
+await page.evaluate(() => (window.gmail.rebuilds.undone = { gone: 20, short: 17 }));
+await page.keyboard.press('e');
+await upIs(N - 3);
+await rest(1200);
+await film();
+await page.keyboard.press('z');
+await rest(900);
+const one = await seen();
+check('z at the top: Gmail builds the email anew, and there is a picture for as long as that takes, and no longer', [one.at(-1).times - one[0].times, uniq(one.map((f) => f.still)).length, one.at(-1).still], [1, 2, false]);
+check('z at the top: the same email in every frame, and its text in one place', [uniq(one.map((f) => f.email)), uniq(one.map((f) => f.top)).length], [[title(N - 3)], 1]);
 await page.mouse.wheel(0, DOWN);
 await until(page, (to) => document.querySelector('div.Tm:has(h2.hP)').scrollTop === to, DOWN);
 await rest(300);

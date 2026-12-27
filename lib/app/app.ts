@@ -43,6 +43,7 @@ import { installNotice } from '../engine/notice';
 import { OtherApp } from '../engine/otherApp';
 import { typing, viewerUp } from '../engine/popups';
 import { Quiet } from '../engine/quiet';
+import { Rebuilt } from '../engine/rebuilt';
 import { Shortcuts } from '../engine/shortcuts';
 import { onTheme } from '../engine/theme';
 import { Title, unreadIn } from '../engine/title';
@@ -316,7 +317,7 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
         return engine.arriving;
       },
       get pictured() {
-        return steps.pictured || stay.on;
+        return steps.pictured || stay.on || rebuilt.on;
       },
       get reopened() {
         return reopen.on;
@@ -339,18 +340,19 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
     beside: () => stageOf(doc) === 'read-split',
     // (Whoever knows of a reply that Gmail has not saved yet answers here.)
     mayLeave: () => true,
-    stands: () => stay.hand(),
+    stands: () => stay.hand() ?? rebuilt.hand(),
   });
   /** Whether Gmail is on a trip: the email is up by itself again after it. */
   let away = (): boolean => false;
   const stay = new Stay(env, { open: () => core.view.open, showing: () => engine.showing(), away: () => away() || engine.moving, mayLose: () => engine.mayLose }, () => asks.rested?.());
+  const rebuilt = new Rebuilt(env, { open: () => core.view.open, showing: () => (engine.moving ? null : engine.showing()), changes: (id) => core.commands.open().some((c) => c.ids.includes(id)) });
   const reopen = new Reopen(env, core, () => (engine.moving ? null : engine.showing()), () => update());
   const unseen = new Unseen(env, core, {
     email: () => {
       if (stage.pictured) return engine.arrivesOn;
       if (reopen.on) return core.view.open;
       // (A picture goes in the moment the user's email is up, so far as was seen. This is for one that would not.)
-      if (steps.pictured || stay.on || !/^(read|native)/.test(stageOf(doc) ?? '')) return null;
+      if (steps.pictured || stay.on || rebuilt.on || !/^(read|native)/.test(stageOf(doc) ?? '')) return null;
       // (One the user has gone on from as it comes up is kept out of sight: reading.ts.)
       const up = engine.showing();
       return up === (core.view.open ?? core.view.guest) ? up : null;
@@ -379,6 +381,7 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
     const at = core.view.open ?? core.view.cursor;
     reopen.before();
     stay.before();
+    rebuilt.look();
     const mode = stage.update(at === null ? null : list.rowOf(at));
     const { open } = core.view;
     hideInbox(doc, open !== null && core.facts(open)?.inbox === false);
@@ -564,6 +567,7 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
     },
     stay(is) {
       away = is;
+      rebuilt.drop();
       stay.begin();
     },
     recolor,
@@ -587,6 +591,7 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
       picker.stop();
       steps.stop();
       stay.end();
+      rebuilt.stop();
       reopen.stop();
       unseen.stop();
       list.stop();

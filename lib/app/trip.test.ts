@@ -420,6 +420,32 @@ describe('what waits because an email is up', () => {
     expect([inbox(w), num(w.gmail.opened), w.gmail.rebuilds.times - times > 1]).toEqual([ALL, '4', true]);
   });
 
+  it('nor is there a moment without its text: Gmail takes that out as it builds the email anew after its own Undo', () => {
+    for (const about of ['another mail', 'the email itself']) {
+      const w = tab();
+      w.app.core.open(t(6));
+      w.sched.advance(1500);
+      key(w, 'e');
+      w.sched.advance(2000);
+      const open = w.app.core.view.open!;
+      // (By a change to the email that is up as well: a picture would show it as it was before that.)
+      if (about !== 'another mail') (key(w, 's'), w.sched.advance(1500));
+      const { times } = w.gmail.rebuilds;
+      key(w, 'z');
+      let [bare, pictured] = [0, 0];
+      for (let i = 0; i < 1500; i++) {
+        w.sched.advance(1);
+        const text = (still(w) ?? w.gmail.doc.querySelector('div[role="main"]'))?.querySelector('div.a3s');
+        if (!text) bare++;
+        if (still(w)) pictured++;
+      }
+      if (about === 'another mail') expect([bare, pictured >= 50 && pictured < 200, w.gmail.rebuilds.times - times, num(w.gmail.opened)]).toEqual([0, true, 1, num(open)]);
+      else expect(pictured).toBe(0);
+      expect(still(w)).toBeNull();
+      w.dispose();
+    }
+  });
+
   it('loaded anew on that very email, the next tab does it while it is up', () => {
     const before = broughtBack();
     const stored = owedNotesIn(before.gmail.doc.defaultView!.localStorage);
