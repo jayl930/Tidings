@@ -128,8 +128,8 @@ describe('an email that is closed and opened again', () => {
     expect(s.sees()).not.toContain('picture');
   });
 
-  it('a key on the picture is about that email, and the picture is gone with it', () => {
-    for (const [k, then, open] of [['Escape', 'list', '-'], ['j', 'list-split', '5']] as const) {
+  it('a key on the picture is about that email. Closed, the picture is gone. Gone on from, it stays, pale, until the next one is there', () => {
+    for (const [k, then, open] of [['Escape', ['list'], '-'], ['j', ['read-split picture of 6', 'read-split 5'], '5']] as const) {
       const s = tab();
       s.key('Escape');
       s.w.sched.advance(500);
@@ -137,8 +137,9 @@ describe('an email that is closed and opened again', () => {
       s.w.sched.advance(20);
       expect(s.sees()).toBe('read-split picture of 6');
       s.key(k);
-      expect([s.sees(), num(s.w.app.core.view.open)]).toEqual([then, open]);
-      s.w.sched.advance(4000);
+      expect(num(s.w.app.core.view.open)).toBe(open);
+      expect(!!s.still()?.querySelector('[style*="opacity: 0.4"]')).toBe(k === 'j');
+      expect(s.over(4000)).toEqual(then);
       expect(num(s.w.gmail.opened)).toBe(open);
       s.w.dispose();
     }

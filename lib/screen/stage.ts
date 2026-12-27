@@ -10,6 +10,10 @@
  *   email that was up, as it does in Gmail itself, and with nothing but an
  *   email the user went to on the way. Whatever else Gmail's reader comes
  *   to show is not ours to show: our list stands in front of it.
+ *   One the user has gone on from does not bring the column on show, though:
+ *   where none is up yet, that waits for the one they are on (Enter, e and e
+ *   with a mail that takes 3s: the archived one came up for 0.15s, and its
+ *   place stood empty for 3.3s after it).
  * - Closing shows our list at once: nothing waits for Gmail to get back
  *   to its own. Only an email with a reply that is not saved yet stays on
  *   show until it is (lib/engine/draft.ts), as in the structure in use.
@@ -313,7 +317,7 @@ export class Stage {
     const { core } = this;
     const some = core.rows(INBOX).length || (core.view.key === HOME && (core.waiting || core.rows().length)) || core.bundleComes || (allOf(core.view.key) !== null && core.rows().length);
     // (An email that is being read is on show whatever our list has.)
-    const reading = up !== null && this.trail.has(up);
+    const reading = up !== null && (up === open || (this.trail.has(up) && (stood === 'read' || stood === 'read-split')));
     if (!this.frame || (!some && !reading && !this.outlasts(stood))) {
       this.bare = !some && up === null && !this.passing;
       return 'native';

@@ -9,6 +9,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import type { Facts } from '../core/types';
 import { DIVIDE_ID, GLIDE, HOST_ID, middleOf, PANE_ID, PANEL, PANEL_ID, STAGE } from '../engine/column';
 import { GROWS } from '../engine/copy';
+import { PALE } from '../engine/emailMotion';
 import { gmailLongId } from '../fakepage/page';
 import { appWorld, type AppWorld, type AppWorldOptions } from '../fakepage/world';
 import { mail } from '../sim/world';
@@ -215,7 +216,7 @@ describe('an email folds the panel', () => {
     expect(s.left().map((x) => x.split(':')[0])).toEqual(['box-shadow']);
   });
 
-  it('from email to email the page stays where it is: a step by a key moves the emails and the cursor, a click on a row nothing', async () => {
+  it('from email to email the page stays where it is: a step by a key moves the emails and the cursor, a click on a row has the email of before go pale where it is', async () => {
     const s = start();
     s.go('Enter');
     await s.over();
@@ -226,7 +227,7 @@ describe('an email folds the panel', () => {
     s.runs.length = 0;
     s.doc.querySelectorAll<HTMLElement>(`[${ROW}]`)[3]!.click();
     s.w.sched.advance(3000);
-    expect([s.stage(), s.w.gmail.opened, s.runs]).toEqual(['read-split rail', s.w.app.core.rows()[3], []]);
+    expect([s.stage(), s.w.gmail.opened, s.runs.map((r) => [r.from.opacity, r.from.translate, r.to.opacity, r.to.translate])]).toEqual(['read-split rail', s.w.app.core.rows()[3], Array(2).fill([1, '0 0px', PALE, '0 0px'])]);
   });
 
   it.each([

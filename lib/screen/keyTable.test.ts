@@ -169,7 +169,8 @@ describe('the table of keys', () => {
         'z: takes the last change back, if there is one',
         "Home End Tab ? / c g F5: Gmail's",
         '\\: folds the panel, or unfolds it (collapse)',
-        'Space: nothing: the email it is meant for is not up yet',
+        'Space: a page down in the email, where its picture stands there while Gmail is away from it; nothing where it is not up yet, on and on while held down',
+        'Shift+Space: a page up, likewise, on and on while held down',
       ],
       // The same, the email before still up alone.
       changing: [

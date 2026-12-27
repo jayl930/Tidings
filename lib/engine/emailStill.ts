@@ -6,8 +6,8 @@
  *   comes back from there, 0.4 to 0.7s on the stand-in, and that long the
  *   place was empty where the email had been a moment ago (e2e/v2-hammer.mjs,
  *   seed 3).
- * - The email was archived or deleted, or left the list by a label. Gmail
- *   leaves it by itself 0.13s after that, and the next one takes 0.2s and
+ * - The user went on from it, and the next one is still to come. After e
+ *   Gmail leaves it by itself after 0.13s, and the next one takes 0.2s and
  *   more: the place was empty for 0.5 to 0.9s (live 2026-12-26).
  * - It was closed, and is opened again in the next moment (lib/screen/reopen.ts).
  * The structure in use keeps such a picture for the same reasons
@@ -33,13 +33,15 @@
  *   in the next one (emailPlace.ts).
  * - It is no email: a press on it does nothing, and does not reach what lies
  *   behind it, which is another email at that moment, or Gmail's list. But
- *   where it is of the very email the user is reading (`live`) its links open
- *   and its text can be selected (stillHands.ts).
+ *   where it is of the very email the user is reading (`live`) its links open,
+ *   its text can be selected, and what else is pressed there is pressed in the
+ *   email itself as soon as that is there again (stillHands.ts).
  */
 import type { ThreadId } from '../core/types';
 import type { Env } from './env';
 import { GiveWay } from './giveWay';
 import { LAST_ID } from './dom';
+import { foundIn, pressLate, type Pressed } from './heldPress';
 import { BAR, CARD, STILL_ID, scrollsIn, turningIn } from './reader';
 import { StillHands } from './stillHands';
 
@@ -164,17 +166,43 @@ export class EmailStill {
     this.last = null;
   }
 
-  /** The other side of `hand`. Returns what of it is to move as the email would. */
-  adopt(el: HTMLElement): HTMLElement[] {
+  /** The other side of `hand`. */
+  adopt(el: HTMLElement): void {
     this.drop();
     this.el = el;
-    return turningIn(el);
+  }
+
+  /** The user reads on in it, or goes on from it: what a press on it does goes by that. */
+  lives(is: boolean): void {
+    if (this.el) this.hands.on(this.el, is);
+  }
+
+  /** What of the picture is to move as the email would. */
+  get parts(): HTMLElement[] {
+    return this.el ? turningIn(this.el) : [];
   }
 
   /** Gmail has this very email up, behind the picture. True: that can go, for the email stands there just as it does. */
   gives(): boolean {
     if (this.hands.busy) return this.way.stop(), false;
-    return !this.el || this.way.gives(this.el);
+    if (!this.el) return true;
+    if (!this.way.gives(this.el)) return false;
+    this.passOn(this.hands.held());
+    return true;
+  }
+
+  /** What the user pressed in the picture is pressed in the email, now that this is seen: as long as it is that one. */
+  private passOn(presses: readonly Pressed[]): void {
+    const up = (): string | null => this.doc.querySelector('div[role="main"] h2.hP')?.getAttribute('data-thread-perm-id') ?? null;
+    const id = up();
+    if (!presses.length || id === null) return;
+    this.env.after(0, () => {
+      for (const was of presses) {
+        const card = this.doc.querySelector<HTMLElement>(CARD);
+        const el = card && up() === id && !this.doc.getElementById(STILL_ID) ? foundIn(card, was) : null;
+        if (el) pressLate(el);
+      }
+    });
   }
 
   /** The email came up once behind the picture, which is about to go. */
