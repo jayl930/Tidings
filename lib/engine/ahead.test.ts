@@ -208,7 +208,8 @@ describe('where Gmail stands while the user looks at a list', () => {
     v.sched.advance(200);
     key(v, 'j', 'Enter');
     expect(watch(v, 3000)).toEqual([FAR, inbox(31)]);
-    expect([v.gmail.opened, v.gmail.history.length]).toEqual([t(31), steps]);
+    // (One step for the bundle and one for the email, both the user's: lib/app/steps.ts. None for Gmail's way.)
+    expect([v.gmail.opened, v.gmail.history.length]).toEqual([t(31), steps + 2]);
   });
 
   it('a bundle the user steps over in the panel is none they have come to: only the one they stay on', () => {
