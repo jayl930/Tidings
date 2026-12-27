@@ -284,7 +284,7 @@ export class GmailPort implements Port {
     private tick: () => number,
   ) {
     // (Out of the email it was to change; on a trip of ours, which sees to it; from the first search of a tab to the inbox it has just loaded: search.ts.)
-    const expects = (list: string): boolean => this.answers.isParting() || this.behind.errand === list || (this.job?.type === 'search' && pageOf(list) === 1);
+    const expects = (list: string, from: string | null): boolean => this.answers.isParting(from) || this.behind.errand === list || (this.job?.type === 'search' && pageOf(list) === 1);
     this.strays = new Strays(env, () => this.view(), (id) => this.say({ type: 'peeked', id }), () => this.settle(), expects, () => this.behind.beware(), () => this.keysOff());
     this.env = env = this.strays.guard;
     // What the parts know of all this.
@@ -574,7 +574,7 @@ export class GmailPort implements Port {
    * Gmail was told of behind our list.
    */
   allMail(): void {
-    this.strays.led();
+    this.strays.led('all');
     this.behind.allMail();
   }
 

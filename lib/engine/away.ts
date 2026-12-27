@@ -221,7 +221,7 @@ export class Away {
    */
   onTo(to: string, whose: object, o: Out = {}): Trip | null {
     const way = this.way;
-    if (!way?.stay || way.over || way.late || way.to === to || !this.isOver(way) || !this.isLater(way)) return null;
+    if (!way?.stay || way.over || way.late || way.to === to || this.box.isBusy() || !this.isOver(way) || !this.isLater(way)) return null;
     this.end(way);
     return this.go(to, whose, o);
   }
@@ -229,7 +229,7 @@ export class Away {
   /** It is over there, but Gmail may not heed it yet if it is sent on: in a moment it can be, and is not to come back before that. */
   soonOn(): boolean {
     const way = this.way;
-    if (!way?.stay || way.over || way.late || !this.isOver(way) || this.isLater(way)) return false;
+    if (!way?.stay || way.over || way.late || this.box.isBusy() || !this.isOver(way) || this.isLater(way)) return false;
     this.looks();
     return true;
   }
