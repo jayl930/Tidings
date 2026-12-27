@@ -14,6 +14,9 @@ export const asReal = (page, more = {}) => page.evaluate((how) => void Object.as
 export const film = (page) =>
   page.evaluate(() => {
     const me = (window.__pane = { from: performance.now(), said: [], on: true });
+    // What the page itself was busy with for longer than 50 ms. A gap between two frames without one of these is the machine's.
+    me.busy = [];
+    new PerformanceObserver((l) => me.busy.push(...l.getEntries().map((e) => [e.startTime, e.startTime + e.duration]))).observe({ type: 'longtask' });
     const n = (id) => (id ? Number(id.slice(9)) - 1000 : null);
     const hand = (e) => void (e.isTrusted && !me.key && ((me.key = true), (me.from = performance.now())));
     for (const type of ['keydown', 'mousedown']) addEventListener(type, hand, { capture: true });
@@ -55,8 +58,12 @@ export const film = (page) =>
     look();
   });
 
-/** What was seen since `film`: [from ms, ms, what is in the place, cursor, address, stage]. */
+/** What was seen since `film`: [from ms, ms, what is in the place, cursor, address, stage]. `busy`: ms of that in which the page was at work for more than 50 ms on end. */
 export const seen = async (page) => {
-  const all = await page.evaluate(() => ((window.__pane.on = false), { from: window.__pane.from, said: window.__pane.said }));
-  return all.said.map(({ from, frames, now }, i) => ({ at: Math.round(from - all.from), ms: Math.round((all.said[i + 1]?.from ?? from + 16) - from), frames, ...now }));
+  const all = await page.evaluate(() => ((window.__pane.on = false), { from: window.__pane.from, said: window.__pane.said, busy: window.__pane.busy }));
+  return all.said.map(({ from, frames, now }, i) => {
+    const to = all.said[i + 1]?.from ?? from + 16;
+    const busy = all.busy.reduce((ms, [a, b]) => ms + Math.max(0, Math.min(b, to) - Math.max(a, from)), 0);
+    return { at: Math.round(from - all.from), ms: Math.round(to - from), frames, busy: Math.round(busy), ...now };
+  });
 };
