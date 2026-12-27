@@ -202,6 +202,13 @@ function click(w: AppWorld, el: Element): void {
 const toInbox = (w: AppWorld): void => click(w, doc(w).querySelector('.aeN a[href$="#inbox"]')!);
 
 /** How the panel of bundles stands: wide, rail, or none when it is not there. */
+/** The clock runs, looked at every moment, until it is so. */
+function until(w: AppWorld, is: () => boolean): void {
+  for (let ms = 0; !is(); ms++) {
+    if (ms > 20_000) throw new Error('it never came to that');
+    w.sched.advance(1);
+  }
+}
 const side = (w: AppWorld): string => doc(w).documentElement.getAttribute(PANEL) ?? 'none';
 const panelRoot = (w: AppWorld): ShadowRoot => doc(w).getElementById(PANEL_ID)!.shadowRoot!;
 const bundleRows = (w: AppWorld): HTMLElement[] => [...panelRoot(w).querySelectorAll<HTMLElement>('.bun')];
@@ -1861,6 +1868,24 @@ describe('the panel of bundles', () => {
     w.gmail.catchUp();
     w.sched.advance(5000);
     expect([stage(w), side(w)]).toEqual(['list', 'wide']);
+    w.dispose();
+  });
+
+  it('is gone in the very moment in which that is known, though nothing else happens', () => {
+    const w = up(MAILS, { page: 3 });
+    // Gmail was sent behind our list to mail of a further page, and is deaf to being called back.
+    w.app.core.actOn([t(1)], { type: 'label', label: 'X', on: true });
+    until(w, () => w.gmail.address.startsWith('all/'));
+    const { env } = w.gmail;
+    const { go } = env;
+    env.go = (to, ...how) => void (to !== 'inbox' && go(to, ...how));
+    let moments = 0;
+    until(w, () => {
+      const { broken } = w.app.engine;
+      expect([stage(w), side(w)], `lost for ${moments} ms`).toEqual(broken ? ['native', 'none'] : ['list', 'wide']);
+      if (broken) moments++;
+      return moments > 200;
+    });
     w.dispose();
   });
 

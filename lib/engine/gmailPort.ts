@@ -344,10 +344,11 @@ export class GmailPort implements Port {
         if (this.inbox.isKnown()) this.whole.done();
       },
       sound: () => {
-        this.broken = this.blocked = false;
+        this.blocked = false;
+        this.lost(false);
       },
       broken: (blocked) => {
-        this.broken = true;
+        this.lost(true);
         if (blocked) this.blocked = true;
       },
     };
@@ -880,6 +881,12 @@ export class GmailPort implements Port {
     if (this.on && !this.settling && this.byHand.admit()) this.settle();
   }
 
+  /** Gmail's page is as this code knows it, or is not. The screen goes by that, and hears of it in this very look, also when nothing else is said in it: ours stood for 86ms more. */
+  private lost(is: boolean): void {
+    this.looked ||= is !== this.broken;
+    this.broken = is;
+  }
+
   private limit(ms: number): void {
     this.unlimit();
     this.timer = this.env.after(ms, () => {
@@ -1352,7 +1359,7 @@ export class GmailPort implements Port {
     if (this.behind.on) this.want = true;
     // Gmail did not come back, or has another view on show by now (an email that was opened meanwhile): nothing to go by.
     if (fresh.late || !home || this.view() !== home.view) return;
-    this.broken = home.rows.length === 0 && saysMore(home.view);
+    this.lost(home.rows.length === 0 && saysMore(home.view));
     this.blocked = false;
     this.inbox.loaded(stamp, fresh.at);
     this.rowsDue.loaded();
