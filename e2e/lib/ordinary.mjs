@@ -21,7 +21,7 @@ const [ROW, CURSOR] = [200, 100];
 const patch = (n, blue) => `rgb(${n * 12}, ${255 - n * 12}, ${blue})`;
 const CSS = `${COLORS}
 #tidings-panel { background: rgb(${PANEL}) !important; }
-#tidings-list#tidings-list#tidings-list tr.zA { background-color: #ffff00 !important; }
+#tidings-list#tidings-list#tidings-list tr.zA { background: #ffff00 !important; }
 div.b8 { opacity: 0 !important; }
 ${NUMBERS.map((n) => `[data-tidings-row="${idOf(n)}"] td.yX::after { content: ""; position: absolute; left: 110px; top: 4px; width: 20px; height: 10px; background: ${patch(n, ROW)}; }
 [data-tidings-row="${idOf(n)}"].btb td.yX::after { background: ${patch(n, CURSOR)}; }`).join('\n')}`;

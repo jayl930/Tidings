@@ -18,7 +18,7 @@ export const V2_KEY = 'tidings-v2';
 const bundled = new Map();
 /** Gmail's page as one script for the tab: a file of e2e/v2. */
 async function script(file) {
-  if (!bundled.has(file)) bundled.set(file, (await build({ entryPoints: [path.join(here, '../v2', file)], bundle: true, format: 'iife', platform: 'browser', target: 'es2022', write: false, logLevel: 'warning' })).outputFiles[0].text);
+  if (!bundled.has(file)) bundled.set(file, (await build({ entryPoints: [path.join(here, '../v2', file)], bundle: true, format: 'iife', platform: 'browser', target: 'es2022', define: { 'import.meta.env.MODE': '"production"' }, write: false, logLevel: 'warning' })).outputFiles[0].text);
   return bundled.get(file);
 }
 

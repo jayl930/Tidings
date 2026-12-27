@@ -116,6 +116,8 @@ await press('k');
 await press('Enter');
 await emailIs(idOf(6));
 await stageIs(page, 'read');
+// (It is seen before it goes: one that was only passed by is to be unread again, and Gmail's Undo is for the archive alone.)
+await page.waitForTimeout(500);
 await forget(page);
 await press('e');
 s = await sight(page);
