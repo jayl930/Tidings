@@ -463,7 +463,8 @@
     "e e with mail that has yet to load: the second email is waited for to be archived, and only then the third is asked for": "lib/core/passing.test.ts 2 o see goes first, and Gmail is told in the next quiet moment",
     "before the email the user asks for Gmail goes back to its list for each row it is to change": "lib/core/passing.test.ts 2 mail that is still up, and the next one is asked for at once",
     "mail that was deleted waits for a quiet moment, though no other tab would do it": "lib/core/passing.test.ts 2 s written down for no other tab, so Gmail is told on the way",
-    "what is for the email Gmail has right now waits for a quiet moment too": "lib/core/runner.test.ts 3 or it, and nothing asked of Gmail while the email is read on"
+    "what is for the email Gmail has right now waits for a quiet moment too": "lib/core/runner.test.ts 3 or it, and nothing asked of Gmail while the email is read on",
+    "a star put on again is off the screen while it waits for its second try, for something given later was told before it": "lib/core/putBack.test.ts 3 mail was made unread again before the two: a star"
   },
   "engine": {
     "a list Gmail still has on show from somewhere else is taken for the inbox as soon as the address says inbox": "lib/engine/gmailPort.test.ts 9 for what it is though the user left it the moment it came up",
