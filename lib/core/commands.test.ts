@@ -210,6 +210,26 @@ describe('when Gmail does not do it', () => {
     expect(c.state).toBe('done');
   });
 
+  it('told and not answered, it can be settled while an email is up: by a look where that tells, else by telling Gmail once more, but for the last time', () => {
+    const { cs } = setup();
+    const [archive, star] = [cs.add(ARCHIVE, ['t1'])!, cs.add({ type: 'star', on: true }, ['t2'])!];
+    for (const c of [tell(cs), tell(cs)]) expect(cs.unanswered().some((x) => x.c === c)).toBe(false), cs.check(c);
+    expect(cs.unanswered()).toEqual([
+      { c: archive, ids: ['t1'], look: true },
+      { c: star, ids: ['t2'], look: false },
+    ]);
+    cs.retry(star);
+    expect(cs.unanswered().map((x) => x.c)).toEqual([archive]);
+    // (Told as often as it is, it would be given up with nobody having looked.)
+    expect(tell(cs)).toBe(star);
+    cs.check(star);
+    expect([star.tries, cs.unanswered().map((x) => x.c)]).toEqual([MAX_TRIES, [archive]]);
+    // What the user did with Gmail itself is not told again either.
+    const theirs = cs.enter({ type: 'star', on: true }, ['t3'], { hand: -1 });
+    cs.check(theirs);
+    expect(cs.unanswered().map((x) => x.c)).toEqual([archive]);
+  });
+
   it('one conversation done and one not: only the one that is not is told again', () => {
     const { m, cs, rows } = setup();
     cs.add(ARCHIVE, ['t1', 't2']);

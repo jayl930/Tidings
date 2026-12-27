@@ -1,0 +1,84 @@
+/** What a trip does for changes Gmail was told of and never answered (runner.ts, "A change Gmail never answered"), as requests to a port that answers what the test says. The whole of it on Gmail's page: lib/app/unanswered.test.ts. */
+import { describe, expect, it } from 'vitest';
+import { mail } from '../sim/world';
+import { Core } from './core';
+import { DEFAULT_PANEL } from './panel';
+import type { Port, PortEvent } from './port';
+import { Runner, SETTLES } from './runner';
+import { byId, INBOX, type Op, type ThreadId } from './types';
+
+const LABEL: Op = { type: 'label', label: 'X', on: true };
+const row = (id: ThreadId) => mail(id, [], { unread: false });
+
+/** t1 is up, and `n` others were changed: Gmail was told, and has said nothing. (`told` false: it was not told yet, for they are not at hand.) */
+function silent(op: Op, n: number, told = true, unread = false) {
+  const core = new Core(() => DEFAULT_PANEL);
+  const calls: string[] = [];
+  let near = told;
+  const says = (what: string) => (...args: unknown[]): void => void calls.push([what, ...args.filter((x) => typeof x === 'string')].join(' '));
+  const port = { act: (_: number, o: Op) => void calls.push(`act ${o.type}`), undo: says('undo'), read: says('read'), open: says('open'), close: says('close'), hurry: says('hurry'), near: () => near, kept: () => [] } as unknown as Port;
+  const runner = new Runner(core, port);
+  const say = (ev: PortEvent): void => runner.handle(ev);
+  const ids = Array.from({ length: 6 }, (_, i) => `t${i + 1}`);
+  runner.refresh();
+  say({ type: 'rows', list: INBOX, stamp: core.mail.tick(), rows: ids.map((id) => ({ ...row(id), unread })), complete: true, asked: true });
+  core.open('t1');
+  say({ type: 'opened', id: 't1', asked: true });
+  const c = core.actOn(ids.slice(1, n + 1), op)!;
+  near = false;
+  if (told) say({ type: 'told', cmd: c.id });
+  if (told) say({ type: 'silent', cmd: c.id });
+  calls.length = 0;
+  return { core, runner, calls, c, say };
+}
+
+describe('a trip for a change Gmail never answered', () => {
+  it('has Gmail go to its list first, and what a row says there is all it takes', () => {
+    const { core, runner, calls, c, say } = silent(LABEL, 1);
+    runner.quiet(true);
+    expect([calls.splice(0), runner.away]).toEqual([['close'], true]);
+    say({ type: 'news', list: INBOX, rows: [{ ...row('t2'), labels: ['X'] }] });
+    say({ type: 'opened', id: null, asked: true });
+    expect([c.state, calls]).toEqual(['done', ['open t1']]);
+    expect(core.view.open).toBe('t1');
+  });
+
+  it('has the mail looked at once after that, and where the user cut that short once more', () => {
+    const { core, runner, calls, c, say } = silent(LABEL, 1);
+    runner.quiet(true);
+    say({ type: 'opened', id: null, asked: true });
+    expect([calls, runner.away]).toEqual([['close', `read ${byId(['t2'])}`], true]);
+    calls.length = 0;
+    runner.quiet(false);
+    expect(calls.splice(0)).toEqual(['hurry']);
+    say({ type: 'rows', list: byId(['t2']), stamp: core.mail.tick(), rows: [], complete: false, asked: true });
+    expect([calls.splice(0), c.state]).toEqual([['open t1'], 'checking']);
+    say({ type: 'opened', id: 't1', asked: true });
+    runner.quiet(true);
+    expect(calls.splice(0)).toEqual([`read ${byId(['t2'])}`]);
+    say({ type: 'rows', list: byId(['t2']), stamp: core.mail.tick(), rows: [{ ...row('t2'), labels: ['X'] }], complete: false, asked: true });
+    expect([c.state, runner.away]).toEqual(['done', false]);
+  });
+
+  it('goes no further than the list for one to more mail than a few, or to mail that is unread', () => {
+    for (const [n, unread] of [[SETTLES, false], [SETTLES + 1, false], [1, true]] as const) {
+      const { runner, calls, c, say } = silent(LABEL, n, true, unread);
+      runner.quiet(true);
+      say({ type: 'opened', id: null, asked: true });
+      expect([calls, c.state], `${n}`).toEqual([['close', n > SETTLES || unread ? 'open t1' : `read ${byId(['t2'])}`], 'checking']);
+      if (n <= SETTLES && !unread) continue;
+      // And it is not made again.
+      say({ type: 'opened', id: 't1', asked: true });
+      runner.quiet(false);
+      runner.quiet(true);
+      expect(calls).toHaveLength(2);
+    }
+  });
+
+  it('has a star told once more, for a look at the mail does not tell it', () => {
+    const { runner, calls, say } = silent({ type: 'star', on: true }, 1);
+    runner.quiet(true);
+    say({ type: 'opened', id: null, asked: true });
+    expect(calls).toEqual(['close', 'act star']);
+  });
+});
