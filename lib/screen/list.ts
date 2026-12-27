@@ -50,7 +50,7 @@
  */
 import type { Core } from '../core/core';
 import { allOf, HOME, INBOX, labelOf, type Op, type ThreadId, type ViewKey } from '../core/types';
-import { changeAt, copyRow, drawNear, isNarrow, isSized, isSplit, partOf, patchRow, reveal, showButtons, sizeRows, standing, type Frame } from '../engine/copy';
+import { changeAt, copyRow, drawNear, holdPlace, isNarrow, isSized, isSplit, partOf, patchRow, reveal, showButtons, sizeRows, standing, type Frame } from '../engine/copy';
 import { CardLayer } from '../engine/cards';
 import { stageOf } from '../engine/column';
 import { CursorGlide } from '../engine/cursorGlide';
@@ -59,7 +59,8 @@ import { snoozeAt } from '../engine/dom';
 import { FOLD } from '../engine/glide';
 import { ListScroll } from '../engine/listScroll';
 import { hideChip, keepChips } from '../engine/look';
-import { longIs, sameCards, spotsOf, type Cards } from '../engine/places';
+import { longIs, rowTops, sameCards, spotsOf, type Cards } from '../engine/places';
+import { watchHigh } from '../engine/rowHigh';
 import { maySlide, Slides, type Moving } from '../engine/slides';
 import { inSight, reckon, Turns, type Going } from './clear';
 import { leftOrBack, Motion, shown } from './motion';
@@ -135,11 +136,12 @@ export class List {
   /** How our list stood before the email being read, and with which bundle. */
   private then: (Drawn & { key: ViewKey | null }) | null = null;
   private glide: CursorGlide | null = null;
+  private unwatch: (() => void) | null = null;
 
   constructor(
     private core: Core,
     private source: RowSource,
-    private clock: Pick<Env, 'now' | 'after' | 'frame'>,
+    private clock: Pick<Env, 'now' | 'after' | 'frame' | 'sizes'>,
   ) {
     this.turns = new Turns(core, clock);
     this.motion = new Motion(clock, () => {
@@ -168,6 +170,26 @@ export class List {
     drawNear(this.frame);
   }
 
+  /**
+   * Gmail draws rows at another height than ours were read at, `was` (rowHigh.ts). They are counted by the new one, and
+   * what the user looks at stays where it stood: the row of the cursor, or the first one in sight where that is not.
+   */
+  private otherHigh(was: number): void {
+    const { frame } = this;
+    if (!frame) return;
+    this.still();
+    this.scroll?.stop();
+    this.then = null;
+    const { scrollTop, clientHeight } = frame.scroller;
+    const tops = rowTops(this.cut, this.ids.length, was);
+    const seen = (i: number): boolean => i >= 0 && tops[i]! + was > scrollTop && tops[i]! < scrollTop + clientHeight;
+    const cursor = this.cursor === null ? -1 : this.ids.indexOf(this.cursor);
+    const at = seen(cursor) ? cursor : tops.findIndex((_, i) => seen(i));
+    sizeRows(frame);
+    if (at >= 0 && scrollTop > 0) holdPlace(frame, this.entries.get(this.ids[at]!)!.el, tops[at]! - scrollTop);
+    else drawNear(frame);
+  }
+
   /** The frame the rows go in. Rows that stood in another one move over at the next `render`. */
   into(frame: Frame): void {
     const body = frame.body;
@@ -183,6 +205,8 @@ export class List {
     this.cards = new CardLayer(frame);
     this.scroll = new ListScroll(frame, this.clock);
     this.glide = new CursorGlide(frame, this.clock);
+    this.unwatch?.();
+    this.unwatch = watchHigh(frame, this.clock, (was) => this.otherHigh(was));
     this.frame = frame;
     this.body = body;
     const rowAt = (e: Event): ThreadId | null => (e.target as Element | null)?.closest?.(`[${ROW}]`)?.getAttribute(ROW) ?? null;
@@ -615,6 +639,8 @@ export class List {
     this.noRows.stop();
     this.unhook?.();
     this.unhook = null;
+    this.unwatch?.();
+    this.unwatch = null;
     this.still();
     this.turns.shows();
     this.cards?.stop();

@@ -698,6 +698,7 @@ export class FakePage implements Truth {
   private watchers = new Set<{ node: Node; fn: () => void; due: boolean }>();
   private attrs = new Set<{ node: Element; name: string; fn: (was: string | null) => void }>();
   private hashers = new Set<() => void>();
+  private sizers = new Set<() => void>();
 
   /**
    * `pageSize`: how many rows of the inbox Gmail shows at a time (100 at
@@ -856,13 +857,18 @@ export class FakePage implements Truth {
         this.attrs.add(a);
         return () => this.attrs.delete(a);
       },
-      // (Nothing has a size where this page is not in a browser.)
-      sizes: () => () => {},
+      // (Nothing has a size where this page is not in a browser: a test that gives it a layout says when it changed, `resized`.)
+      sizes: (_, fn) => (this.sizers.add(fn), () => void this.sizers.delete(fn)),
       onHash: (fn) => {
         this.hashers.add(fn);
         return () => this.hashers.delete(fn);
       },
     };
+  }
+
+  /** What has a size on this page may have another one now. (A browser says so before it paints.) */
+  resized(): void {
+    for (const fn of [...this.sizers]) fn();
   }
 
   /**

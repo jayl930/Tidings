@@ -1272,7 +1272,10 @@
     "the email Gmail builds anew after its own Undo counts as one the user went to, and their key is lost": "lib/engine/afterUndo.test.ts 6 however soon Gmail builds the email anew and goes back to it",
     "that is so only where the user did not press it in the notice themselves": "lib/engine/afterUndo.test.ts 24 Gmail's own Undo pressed by the user, and j behind it",
     "an email that is at its top right after a Space is there by the Space": "lib/engine/emailPlace.test.ts 2 ds down; Gmail sends it to its top first",
-    "a Home key right before it is no hand that leads up": "lib/engine/emailPlace.test.ts 2 one that leads up is the user going up"
+    "a Home key right before it is no hand that leads up": "lib/engine/emailPlace.test.ts 2 one that leads up is the user going up",
+    "nobody hears that the rows are drawn at another height": "lib/engine/rowHigh.test.ts 1 ones have another height, and not for a list that got longer",
+    "one row that is another by itself has the whole list counted by it": "lib/engine/rowHigh.test.ts 1 that is another by itself, nor by rows that are not on show",
+    "rows a tenth of a pixel higher, at another zoom, are taken for as high as they were": "lib/engine/rowHigh.test.ts 1 ones have another height, and not for a list that got longer"
   },
   "screen": {
     "Gmail's column comes on show the moment an email is asked for, with whatever Gmail has in it": "lib/screen/screen.test.ts 15 ch it comes up there, and left as Gmail has it anywhere else",
@@ -2723,6 +2726,9 @@
     "Gmail's Back button, pressed as the email comes up, has it read": "lib/app/unseen.test.ts 9 s own Back button, over an email that has the page to itself",
     "back in an empty inbox nothing is said until Gmail is": "lib/screen/viewAll.test.ts 6 the inbox. And a label with no mail at all has an empty list",
     "a Space still on its way as z is pressed is broken off by the picture of the email": "lib/app/trip.test.ts 3 : the email goes down by it, and no picture stands in the way",
-    "the user's hands are heard behind our keys, and a Space behind a z is lost": "lib/app/trip.test.ts 3 : the email goes down by it, and no picture stands in the way"
+    "the user's hands are heard behind our keys, and a Space behind a z is lost": "lib/app/trip.test.ts 3 : the email goes down by it, and no picture stands in the way",
+    "another density: the rows out of sight are counted as high as they were": "lib/screen/screen.test.ts 5 ist is counted by that, and the cursor stays where it stands",
+    "another density: the row of the cursor goes elsewhere": "lib/screen/screen.test.ts 5 ist is counted by that, and the cursor stays where it stands",
+    "another density: what is in sight goes elsewhere, with the cursor out of sight": "lib/screen/screen.test.ts 5 ist is counted by that, and the cursor stays where it stands"
   }
 }
