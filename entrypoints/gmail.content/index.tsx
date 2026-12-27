@@ -98,7 +98,7 @@ export default defineContentScript({
     // A tab switched to the new structure runs that alone: nothing below starts in it.
     if (mode === 'new') {
       const env = browserEnv(window);
-      const tab = startSwitched(env, browserOutside(window, options), browserKept(), notesIn(() => localStorage));
+      const tab = startSwitched(env, browserOutside(window, options), browserKept(), notesIn(() => localStorage, () => sessionStorage));
       ctx.onInvalidated(() => tab.stop());
       ctx.addEventListener(window, 'pagehide', () => noteErrand(() => sessionStorage, tab.app?.engine.errand ?? null));
       // Sort existing mail runs here when the options page asks, bundles on or off.

@@ -75,9 +75,8 @@ await rest(500);
 b.serve(html, { same: true });
 await page.reload({ waitUntil: 'commit' });
 await until(page, () => document.documentElement.getAttribute('data-tidings-stage') === 'list');
-// (On Home, as from any bundle.)
-// (At the inbox, and from there to the search for Home, as every tab.)
-check('F5: our list is on show, and Gmail is not at that search', [(await at()) === FAR, (await state()).name], [false, 'Home']);
+// (On the bundle it was on: lib/app/lastView.ts. Gmail is at its inbox first, as in every tab.)
+check('F5: our list is on show, that of the bundle, and Gmail is not at that search', [(await at()) === FAR, (await state()).name], [false, 'Far']);
 await begun(page);
 await asReal(page, { loadsAhead: true });
 await pick('label:Far');
