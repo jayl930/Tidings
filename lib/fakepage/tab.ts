@@ -148,6 +148,11 @@ export class ModelTab implements Tab {
     return hash !== undefined && this.byUs[step] && !this.holds(step) && !/^(inbox(\/p\d+)?)?(\?|$)/.test(hash) ? hash : null;
   }
 
+  /** The address the step there was added for by the user or by Gmail, whatever was written over it since. Null: it was not, or it is the first. */
+  madeFor(step: number): string | null {
+    return this.meant[step] ?? null;
+  }
+
   spare(): boolean {
     return this.mine() && INBOX.test(this.address()) && this.holds(this.past() ?? -1);
   }

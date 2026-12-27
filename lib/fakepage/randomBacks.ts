@@ -18,7 +18,7 @@
  * Whether what Back would show is something of the user's is looked at all along
  * (`backs` in random.test.ts), as is what becomes of the changes.
  */
-import { INBOX, type ThreadId, type ViewKey } from '../core/types';
+import { allOf, bundleOf, INBOX, type ThreadId, type ViewKey } from '../core/types';
 import type { TestPage } from './testPage';
 import type { PageWorld } from './world';
 
@@ -42,11 +42,16 @@ function lookAt(w: PageWorld): Map<string, ViewKey> {
   return known;
 }
 
-/** The step the tab is on is one the user made: by a link to an email, or its address. */
+/**
+ * The step the tab is on is one the user made: by a link to an email, or its address. (Not what its address says at the
+ * moment: on from that email to the next one Gmail can be at its list for 0.2s, over the same step: seed 5, ",calm,backs".)
+ */
 function byAddress({ tab, step, history }: TestPage): boolean {
-  const { hash, ours } = history[step]!;
-  return !ours && !tab.holds(step) && /^(inbox|all)\/(?!p\d+$)/.test(hash);
+  return !history[step]!.ours && !tab.holds(step) && /^(inbox|all)\/(?!p\d+$)/.test(tab.madeFor(step) ?? '');
 }
+
+/** What that screen is by now: all mail of a label is its bundle again once the label is not pinned any more, for there is no "View all" then (seed 2888). */
+const byNow = ({ core }: PageWorld, key: ViewKey): ViewKey => (allOf(key) !== null && !core.bundles().some((b) => b.key === bundleOf(key) && b.pinned) ? bundleOf(key) : key);
 
 /** The user presses the browser's Back, or not. Says what came of it. (Asked before each thing they do: what is on show then is what they were on.) */
 export function pressBack(w: PageWorld, dice: () => number): string | undefined {
@@ -62,16 +67,21 @@ export function pressBack(w: PageWorld, dice: () => number): string | undefined 
   pressedBack[how]++;
   const from = page.address;
   const theirs = !w.engine.atHome() || (key === INBOX && byAddress(page));
-  const list = (theirs ? known.get(page.tab.steps.below()!) : undefined) ?? key;
+  const came = theirs ? known.get(page.tab.steps.below()!) : undefined;
+  const list = came === undefined ? key : byNow(w, came);
+  // (Asked for with a view of Gmail's own on show, that email was never up. Back leads out of that view, to whatever is on
+  // the step below, and so to an email they had gone to it from: that can be this one, seed 52.)
+  const never = !w.engine.atHome() && runner.showing() !== up;
   page.browserBack();
   sched.advance(0);
   const said = `the browser's Back, ${{ list: 'from the list', trip: `with Gmail away from ${up}`, email: `from ${up}` }[how]} (${from}), to ${w.engine.atHome() ? core.view.key : page.address}`;
   if (up === null) return said;
-  closed(w, up, list, said);
+  const was = never ? null : up;
+  closed(w, was, list, said);
   if (dice() < 0.5) {
     for (let ms = 0; ms < LOOKS.ms; ms += LOOKS.step) {
       sched.advance(LOOKS.step);
-      closed(w, up, list, said);
+      closed(w, was, list, said);
     }
   }
   return said;
@@ -90,9 +100,10 @@ export function backInTrip(w: PageWorld, did: (what: string) => void): void {
   });
 }
 
-function closed({ core, engine }: PageWorld, was: ThreadId, list: string, said: string): void {
+/** `was`: the email that was up. Null: none was, whatever they had asked for. */
+function closed({ core, engine }: PageWorld, was: ThreadId | null, list: string, said: string): void {
   const { key, open, guest } = core.view;
-  if (open === was || guest === was) throw new Error(`the email is still up, or up again, after ${said}`);
+  if (was !== null && (open === was || guest === was)) throw new Error(`the email is still up, or up again, after ${said}`);
   // (The step below can be that of another email, one they had gone to by its address.)
   if (engine.atHome() && (open ?? guest) === null && key !== list) throw new Error(`it was opened from ${list}, and our screen is on ${key} after ${said}`);
 }

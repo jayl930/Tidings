@@ -28,7 +28,7 @@ import type { Runner } from '../core/runner';
 import type { Then } from '../core/view';
 import { allOf, allView, BY_ID, bundleOf, HOME, INBOX, labelView, NO_LABEL, type Command, type Facts, type ListKey, type Op, type ThreadId, type ViewKey } from '../core/types';
 import { atHand } from './atHand';
-import { keysDue } from './lentKeys';
+import { keysDue, ownView } from './lentKeys';
 import { BY_MESSAGE, madeBefore } from './madeBefore';
 import { outdone } from './outdone';
 import { rng, type Sched } from './sched';
@@ -286,8 +286,8 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
   let handAt = -Infinity;
   /** The user went to an email in Gmail's own way, and it came up since time last began to pass: the screen is where that email is. */
   let went = false;
-  /** The view of Gmail's own that was on show when time last stopped. */
-  let theirs: string | null = null;
+  /** The views of Gmail's own that are on show. */
+  const own = ownView(() => profile.theirs?.(w) ?? null);
 
   const w = profile.make(mails, { seed, page, grouping, goesOn, before: door });
   /** What of the mail that came up unread was on show, and for how long. */
@@ -1141,6 +1141,7 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
     /** What the bundle on screen still had in it at the moment the screen left it. */
     let behind: ThreadId[] | undefined;
     const stop = core.watch(() => {
+      own.look();
       // (The rows of the bundle the screen was on: once that one has nothing left the screen goes on to another, which may hold the same conversation.)
       const rows = core.rows(key);
       if ((cursor !== null && !rows.includes(cursor)) || was.some((id) => !rows.includes(id))) left = true;
@@ -1159,9 +1160,7 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
     sched.advance(ms);
     if (quiet) runner.quiet((quiet = false));
     stop();
-    const now = profile.theirs?.(w) ?? null;
-    const came = now !== null && now !== theirs;
-    theirs = now;
+    const came = own.ends();
     // On Home a row stays whatever becomes of it, unless it is deleted, or the user asked for a refresh or set other
     // sections. (Or went to an email that has no row there: then another screen is up.)
     if (key === HOME && core.view.key === HOME && !renewing) {

@@ -7,11 +7,13 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { DEFAULT_PANEL } from '../core/panel';
 import { HOME, INBOX, labelView, type ThreadId } from '../core/types';
 import { HOST_ID, PANEL_ID } from '../engine/column';
+import { LOOK_MS } from '../engine/gmailPort';
+import { HUSHED } from '../engine/notice';
 import { ROW } from '../screen/list';
 import { mail } from '../sim/world';
 import { KEY } from '../widgets/panel';
 import { gmailLongId } from './page';
-import { screenAtRest, screenRules } from './screenRules';
+import { screenAtRest, screenRules, screenSight } from './screenRules';
 import { pageStarted, pageWorld, type PageWorld } from './world';
 
 const t = (n: number): ThreadId => 'thread-f:' + n;
@@ -100,5 +102,61 @@ describe('the panel, in the first moments of a tab', () => {
     expect(() => screenRules(w)).not.toThrow();
     for (const r of [...w.gmail.doc.getElementById(PANEL_ID)!.shadowRoot!.querySelectorAll(`[${KEY}]`)].slice(1)) r.remove();
     expect(() => screenRules(w)).toThrow(`the panel has [${HOME}], and the core's entries are [`);
+  });
+});
+
+describe("our notice, with one of Gmail's that comes after it", () => {
+  type Gmails = { note(words: string, undo: null): void; unnote(): void };
+  /** Ours is up, and one of Gmail's comes. Nobody of ours heeds that. `then`: what becomes of it in the moment it came. */
+  const later = (then: (gmail: Gmails) => void): void => {
+    w = pageStarted([mail(t(3)), mail(t(2))], { screen: true });
+    w.sched.advance(1000);
+    screenSight(w);
+    w.engine.onWords!("Couldn't star the conversation.");
+    screenSight(w);
+    w.sched.advance(500);
+    w.engine.onNotice = null;
+    const gmail = w.gmail as unknown as Gmails;
+    gmail.note('Conversation added to "A".', null);
+    then(gmail);
+    screenSight(w);
+  };
+  const after = (ms: number) => (): void => (w.sched.advance(ms), screenSight(w));
+
+  it('has to go where that one is seen', () => {
+    later(() => {});
+    expect(after(LOOK_MS)).not.toThrow();
+    expect(after(50)).toThrow(`our notice is still up ${LOOK_MS + 50}ms after Gmail showed a later one`);
+  });
+
+  it('may stay where that one is hidden from the user', () => {
+    // (The engine takes the mark off as it hears of it: it knows of no change this one is for.)
+    const hides = (): void => w.gmail.doc.documentElement.setAttribute(HUSHED, '');
+    later(hides);
+    w.sched.advance(5);
+    hides();
+    expect(after(0)).not.toThrow();
+    expect(after(LOOK_MS + 50)).not.toThrow();
+  });
+
+  // (Seed 2941: a label put back by itself, and Gmail's Refresh right behind it.)
+  it('may stay, or go, where that one was gone in the moment it came. It has to go for the next one', () => {
+    later((gmail) => gmail.unnote());
+    expect(after(LOOK_MS + 50)).not.toThrow();
+    (w.gmail as unknown as Gmails).note('Conversation archived.', null);
+    expect(after(0)).not.toThrow();
+    expect(after(LOOK_MS + 50)).toThrow('our notice is still up');
+    w.dispose();
+    later((gmail) => gmail.unnote());
+    w.screen!.notice.close();
+    expect(after(50)).not.toThrow();
+  });
+
+  it('has to be there where none of them came', () => {
+    later(() => {});
+    w.engine.onWords!("Couldn't archive the conversation.");
+    expect(after(10)).not.toThrow();
+    w.screen!.notice.close();
+    expect(after(10)).toThrow('and no notice says so');
   });
 });
