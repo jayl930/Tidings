@@ -435,6 +435,8 @@ describe('a change to one conversation by its id', () => {
   it('Move to Inbox brings back what was archived: told what Gmail shows of it first, then the change, then its answer with Undo', () => {
     for (const seed of SEEDS) {
       const s = scene({ seed });
+      // (As in a tab in which the mail had a row before. Else it comes with the next Refresh: rowsDue.ts.)
+      s.gmail.newRows = true;
       s.act(7, BACK, 2);
       const took = s.hears('acked 7 with Undo');
       expect(took, `seed ${seed}`).toBeLessThan(1300);
@@ -724,6 +726,7 @@ describe('a change to one conversation by its id', () => {
   it('a row that is on its way back into the list is waited for: the next change is made in it', () => {
     for (const seed of SEEDS) {
       const s = scene({ seed });
+      s.gmail.newRows = true;
       s.act(7, BACK, 2);
       s.hears('told 7');
       s.act(8, ARCHIVE, 2);
@@ -739,6 +742,7 @@ describe('a change to one conversation by its id', () => {
     // (It is on the second page of two, and then on the only one: there its row comes, and it is done in that.)
     for (const page of [3, undefined]) {
       const s = scene({ page });
+      s.gmail.newRows = true;
       s.act(1, BACK, 2);
       s.hears('acked 1 with Undo');
       while (!s.isHome()) s.pass(1);

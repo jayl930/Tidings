@@ -138,6 +138,11 @@
  *   (`keptOut`).
  * - With an email up, its own Undo has Gmail build that email anew, and an email
  *   that comes up once more is built twice (rebuilt.ts, live round 23).
+ * - Brought back by its id, a conversation that has had no row in this tab does
+ *   not get one in the kept list: it is there after the next Refresh. So it is
+ *   after a reload, for mail the tab before had brought back (live round 24,
+ *   three of three: neither at once nor 143s later. In two of them the row
+ *   stood in that list in the end, out of sight. `newRows` has it come at once).
  * And of stars (2026-12-23, 2026-12-24):
  * - One click on the star of a row puts the yellow one on. The star itself
  *   changes 24 to 90ms later (2026-12-26), what it is called only after some
@@ -638,6 +643,10 @@ export class FakePage implements Truth {
   private selfChanged = new Set<ThreadId>();
   /** When each conversation was last changed from outside. */
   private outsideAt = new Map<ThreadId, number>();
+  /** The kept list gets a row at once for mail brought back that had none in this tab. */
+  newRows = false;
+  /** The conversations a row was drawn of in this tab. */
+  private drew = new Set<ThreadId>();
   /** Back in the inbox, and missing from the kept list all the same (`keptOut`). */
   private out = new Set<ThreadId>();
   /** The email in the reader: when it came up, how long after that "Mark as unread" does nothing (it was unread), and whether Gmail is still to mark it as read. */
@@ -2394,6 +2403,7 @@ export class FakePage implements Truth {
     tr.innerHTML = `
       <td class="PF xY"></td>
       <td class="oZ-x3 xY"><div class="oZ-jc T-Jo J-J5-Ji" role="checkbox" aria-checked="false"></div></td>
+    this.drew.add(f.id);
       <td class="apU xY">${star}</td>
       <td class="WA xY">${marker}</td>
       <td class="yX xY"><div class="yW"><span class="bA4">${senders}</span>${this.replies?.saved.has(f.id) ? ', <span class="boq">Draft</span>' : ''}</div></td>
@@ -3029,6 +3039,7 @@ export class FakePage implements Truth {
         this.shows(id);
       }
     }
+        if (!this.newRows && !this.drew.has(id)) continue;
     // (A row that had not left yet when its change was taken back just stays, ticked or not.)
     for (const id of ids) this.backTicked.delete(id);
     // Over its size, the page loses its last rows; under it, it is filled up from the conversations that come next.
