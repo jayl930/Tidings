@@ -8,7 +8,7 @@
 // - the tab starts on Home, whose rows are the mail that is starred or important; the whole inbox has no entry:
 //   Gmail's own "Inbox" in its menu leads to it, no bundle is marked then, and the keys begin at the first one;
 // - a click on a bundle puts its mail in our list at once, under a header that names it, the keys with the
-//   list; Gmail stays where it is and hears nothing;
+//   list; Gmail hears nothing, and goes to stand on that bundle behind our list (lib/engine/ahead.ts);
 // - the left arrow takes the keys to the panel: the arrows (and j, k, Home, End) go from bundle to bundle,
 //   the list following; the right arrow, Enter or Esc hand them back to the list;
 // - through twenty moves from bundle to bundle, by clicks and by keys, no frame shows an empty list, a list
@@ -20,7 +20,7 @@
 // - the counts follow the mail, the bundles stay in their order, and when the bundle on screen has nothing
 //   left the next one comes on screen;
 // - the bundle settings (pinned, hidden) are followed while the tab is open.
-import { begun, boxes, check, clickBundle, header, idOf, launch, mail, panel, report, sight, stageIs, toInbox, until } from './lib/v2.mjs';
+import { begun, boxes, check, clickBundle, header, idOf, launch, mail, panel, report, resting, sight, stageIs, toInbox, until } from './lib/v2.mjs';
 import { COLOR, keysOf, NUMBERS, onOf, ORDER, paneling, SCREENS, SETTINGS } from './lib/paneling.mjs';
 
 const ext = process.argv[2];
@@ -93,7 +93,9 @@ h = await header(page);
 check('a click on a bundle puts its mail in our list, the cursor on its first row', [s.stage, s.rows, s.cursor], ['list', SCREENS['label:Work'].rows, [idOf(14)]]);
 check('the bundle is the one marked in the panel, the keys are with the list', [onOf(p), curOf(p), p.focused], [['label:Work'], [], false]);
 check('the header names the bundle, with what is new in it', [h.name, h.fresh, h.home], ['Work', '2 new', false]);
-check('Gmail stays on its inbox', [s.address, s.steps], ['inbox', await page.evaluate(() => history.length)]);
+// (Or at its inbox still, where it has that mail already: lib/core/ahead.ts.)
+await resting(page);
+check('Gmail is behind our list on that bundle, with our list on show and no key heard', [['inbox', 'search/in%3Ainbox+label%3Awork'].includes((await sight(page)).address), (await sight(page)).stage, await heard()], [true, 'list', []]);
 await clickBundle(page, 'label:Newsletters');
 await screenIs('label:Newsletters');
 h = await header(page);
@@ -201,7 +203,11 @@ const seen = (await page.evaluate(() => window.__frames)).map((f) => JSON.parse(
 const good = new Set(ORDER.map((k) => JSON.stringify(['list', k, SCREENS[k].name, SCREENS[k].rows.join(' '), 0])));
 check('twenty moves: every frame has one bundle marked, named in the header, and its mail in our list', [seen.filter((f) => !good.has(JSON.stringify(f))), await page.evaluate(() => window.__ticks > 60)], [[], true]);
 check('twenty moves: each came on screen, one after the other', seen.map((f) => f[1]).slice(1), MOVES.map(([, key]) => key));
-check('twenty moves: Gmail heard no key and stayed on its inbox', [await heard(), (await sight(page)).address], [[], 'inbox']);
+// (Behind our list it goes along to what is on show, lib/engine/ahead.ts. The frames above say that nobody saw it do so.)
+await page.waitForTimeout(3000);
+await resting(page);
+const BEHIND = ['inbox', 'search/(is%3Astarred)+OR+(is%3Aimportant+in%3Ainbox)'];
+check('twenty moves: Gmail heard no key, and is at its inbox or on Home as our list is', [await heard(), BEHIND.includes((await sight(page)).address) || (await sight(page)).address], [[], true]);
 
 // ---- reading, in Gmail's usual layout: the panel stays as it is ----
 await clickBundle(page, 'label:Work');

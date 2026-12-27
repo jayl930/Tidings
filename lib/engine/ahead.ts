@@ -73,9 +73,10 @@
  * - In the first seconds of a tab, before its first page is loaded (FIRST_MS),
  *   unless the user has done something by then. What of that page is not loaded
  *   yet counts as missing then, like any other mail (LOADED).
- * - Where the user has just taken Gmail from here by the browser's Back: sent
- *   there again, it would add its step again, and Back would never lead further.
- *   Not before they have done something else (`barred`).
+ * - To a list that did not come: not before the user has done something else, or
+ *   Gmail would be sent there over and over (`barred`). (The browser's Back from
+ *   here is no such case. It leads to another screen of ours, and Gmail goes on to
+ *   the list of that, over the step that holds it: lib/app/steps.ts.)
  *
  * NOT YET: with an email up. Whether an email opened under the address of a list
  * keeps the mail of that loaded is not known.
@@ -155,7 +156,7 @@ export class Ahead {
   private until = -Infinity;
   /** When Gmail was first free in this tab. */
   private begun: number | null = null;
-  /** Gmail is not sent there again before the user has done something. */
+  /** This list did not come: Gmail is not sent there again before the user has done something. */
   private barred: string | null = null;
   /** The emails that were up in this tab. */
   private had = new Set<ThreadId>();
@@ -229,9 +230,8 @@ export class Ahead {
     this.counts(home);
     const { at } = this;
     if (!at) return;
+    if (at.trip.late) this.barred = at.to;
     if (at.trip.over) {
-      // (Nobody here was done with it: the user has taken Gmail from there. Or the list never came.)
-      if (!at.given || at.trip.late) this.barred = at.to;
       this.at = null;
       this.tells(null);
       return this.look();
@@ -339,14 +339,13 @@ export class Ahead {
 
   private hand = (e: Event): void => {
     if (isOurs(e)) return;
-    const { altKey, ctrlKey, metaKey, button, key } = e as KeyboardEvent & MouseEvent;
+    const { key } = e as KeyboardEvent;
     this.touched = true;
     if (e.type === 'mousedown' || (e.type === 'keydown' && !MOVES.has(key))) {
       this.handAt = this.loop.env.now();
       if (this.screen) this.screen.fresh = false;
     }
-    // (The browser's own Back is one, too: by the keys, or by a button of the mouse.)
-    if (this.barred === null || altKey || ctrlKey || metaKey || button >= 3) return;
+    if (this.barred === null) return;
     this.barred = null;
     this.look();
   };

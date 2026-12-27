@@ -4284,6 +4284,24 @@ describe('the motion of our list', () => {
       s.w.dispose();
     });
 
+    it('emptied in the first moment of a tab it says so at once where the first page is all of the inbox, and nothing where more may come', () => {
+      for (const [page, says] of [[50, ['Work, All clear']], [3, ['Work', 'Work, 1 new']]] as const) {
+        const w = appWorld([mail(t(9), ['Work']), mail(t(8), ['Work']), mail(t(7), ['News']), mail(t(6), ['Work'])].map((f) => ({ ...f, unread: true })), { page, prefs: { autoAdvance: false }, quirks: { bySelf: 0 } });
+        while (!bundleRow(w, 'label:Work')) w.sched.advance(10);
+        click(w, bundleRow(w, 'label:Work'));
+        // (Gmail's rows are there, and the inbox is still being read.)
+        expect([shown(w), w.app.core.resorting]).toEqual([page === 3 ? '9 8' : '9 8 6', true]);
+        w.app.core.actOn(page === 3 ? [t(9), t(8)] : [t(9), t(8), t(6)], { type: 'archive' });
+        const seen: string[] = [];
+        for (let i = 0; i < 9000; i += 10) {
+          w.sched.advance(10);
+          if (header(w) !== seen.at(-1)) seen.push(header(w));
+        }
+        expect(seen, `${page} on a page`).toEqual(says);
+        w.dispose();
+      }
+    });
+
     it('beside an empty pane the rows are narrow and leave by their own height', () => {
       const s = on(3, 'panel', { split: true, prefs: { hideEmptyPane: false } });
       expect([stage(s.w), narrow(s.w)]).toEqual(['list-split', true]);

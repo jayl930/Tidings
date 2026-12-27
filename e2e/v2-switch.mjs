@@ -8,7 +8,7 @@
 // - switched on for the browser, a new tab runs the new structure, and a tab switched off stays as it was;
 // - a tab switched to neither runs nothing of ours at all: Gmail as it is, to measure against.
 import fs from 'node:fs';
-import { header, check, ELSEWHERE, fakeGmail, GMAIL, idOf, launch, mail, report, resting, sight, stageIs, stages, switchTab, toInbox, until, V2_KEY } from './lib/v2.mjs';
+import { header, check, clickBundle, ELSEWHERE, fakeGmail, GMAIL, idOf, launch, mail, report, resting, sight, stageIs, stages, switchTab, toInbox, until, V2_KEY } from './lib/v2.mjs';
 
 const ext = process.argv[2];
 const inUse = fs.readFileSync(process.argv[3], 'utf8');
@@ -70,11 +70,21 @@ check("Gmail's column has given way to it", [s.list > 0, s.column], [true, 0]);
 await page.reload();
 await stageIs(page, 'list');
 check('the tab stays switched through a reload', (await marks(page)).panel, false);
-// Gmail is behind our list for us, at the search for Home: the tab is loaded again at that very address.
-await until(page, () => location.hash.startsWith('#search/'));
+// Gmail is behind our list for us, at the search for Home: the tab is loaded again at that very address. It comes up on
+// the screen it was on (lib/app/lastView.ts), and that is the whole inbox here: they went there, not to a search.
+const amid = async () => {
+  await until(page, () => location.hash.startsWith('#search/'));
+  await page.reload();
+  await stageIs(page, 'list');
+  const [name, went] = [(await header(page)).name, (await stages(page)).filter((s) => s !== null)];
+  return [name, went, (await sight(page)).rows];
+};
+check('loaded again on the whole inbox while Gmail was at a search of ours, it is on that, not on what was searched for', await amid(), ['Inbox', ['boot', 'list'], [5, 4, 3, 2, 1].map(idOf)]);
+await clickBundle(page, 'home');
+await resting(page);
 await page.reload();
 await stageIs(page, 'list');
-check('loaded again while Gmail was at a search of ours, it begins on Home, not at what was searched for', [(await header(page)).name, (await stages(page)).filter((s) => s !== null)], ['Home', ['boot', 'list']]);
+check('and on Home it begins on Home', (await amid()).slice(0, 2), ['Home', ['boot', 'list']]);
 await resting(page);
 
 // ---- another tab ----

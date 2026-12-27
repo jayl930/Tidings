@@ -5,7 +5,7 @@
 //   Gmail's search box is empty, the tab's name is that of the inbox, and the tab's history is one step longer at most.
 // - Enter goes from there to the email, which Gmail has by then, and not by way of the inbox. j goes on from it.
 // - The browser's Back from there: the screen of before is there, with Gmail at its inbox. Forward: the bundle again, and
-//   Gmail goes back to standing on it with the next key.
+//   Gmail goes back to standing on it by itself, with no step more in the tab's history.
 // - The tab is loaded again there: it begins at Gmail's inbox and not at that search, and our list is on show, that of the
 //   same bundle. Gmail goes to the search from there.
 // - A click on Starred in Gmail's menu shows that, with nothing of ours in the search box.
@@ -72,12 +72,13 @@ await rest(1000);
 await page.goBack({ waitUntil: 'commit' });
 await rest(3000);
 check("the browser's Back: the screen the bundle was clicked from, and Gmail is at its inbox", [await at(), (await state()).stage, (await state()).name], ['#inbox', 'list', before]);
+const long = (await state()).steps;
 await page.goForward({ waitUntil: 'commit' });
 await rest(300);
 check('Forward: the bundle', [(await state()).stage, (await state()).name], ['list', 'Far']);
-await page.keyboard.press('j');
 await until(page, (to) => location.hash === to, FAR);
 await rest(500);
+check('and Gmail stands on it again, with no key pressed and no step more', [await at(), (await state()).steps, (await state()).name], [FAR, long, 'Far']);
 
 // (Every address the new page has, once Gmail is there.)
 await page.addInitScript(() => {
