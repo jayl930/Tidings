@@ -251,11 +251,8 @@ export class Steps {
   private goes(): void {
     const { env, young } = this;
     const passing = young?.at === env.steps.at() && env.now() - young!.since < PASS_MS;
-    // (The step of an email that is up is that of the bundle now, for the email closes with it. And the one Gmail was just
-    // sent to its inbox by, for this very click, has shown nothing else yet: the core may take an email for up still that
-    // was left for a view of Gmail's own a moment ago.)
-    const blank = !env.held() && pageOf(env.hash()) !== null;
-    this.holds(!passing && !env.mine() && !blank);
+    // (The step of an email that is up is that of the bundle now, for the email closes with it.)
+    this.holds(!passing && !env.mine());
   }
 
   /**
