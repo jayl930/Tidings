@@ -102,6 +102,8 @@ export interface Profile {
    * done with it before they do anything else. Says what they did; nothing when there is none.
    */
   inFront?(stack: Stack, dice: () => number): string | undefined;
+  /** The user touches nothing from now on for a while. What they do meanwhile that the page does not hear of (the browser's own Back) is done some time later, and told by `did`. */
+  inQuiet?(stack: Stack, did: (what: string) => void): void;
   /** The user clicks a bundle in the panel, where the stack has one on a page. Left out: the core is told directly. */
   pick?(stack: Stack, key: ViewKey): void;
   /**
@@ -1133,7 +1135,15 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
       if (behind === undefined && core.view.key !== key) behind = core.rows(key);
     });
     // (The user touches nothing for a while: with an email up Gmail is told then what waits for that. The next thing they do ends it.)
-    sched.after(QUIET_MS, () => (quiet = ms > QUIET_MS) && runner.quiet(true));
+    sched.after(QUIET_MS, () => {
+      if (!(quiet = ms > QUIET_MS)) return;
+      runner.quiet(true);
+      profile.inQuiet?.(w, (what) => {
+        handAt = sched.now;
+        eyes.touches();
+        trace.push(`${sched.now} ${what}`);
+      });
+    });
     sched.advance(ms);
     if (quiet) runner.quiet((quiet = false));
     stop();
