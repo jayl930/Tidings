@@ -18,11 +18,11 @@ const nums = (ids: readonly ThreadId[]): string => ids.map((id) => id.replace('t
 const five = (): Facts[] => [5, 4, 3, 2, 1].map((n) => mail(t(n), ['A'], { unread: false }));
 
 /** The user presses this with the mouse: down, up, and the click that follows. */
-function byMouse(page: TestPage, el: Element | null | undefined): void {
+function byMouse(page: TestPage, el: Element | null | undefined, at = { clientX: 0, clientY: 0 }): void {
   if (!el) throw new Error('there is nothing to press');
   const view = page.doc.defaultView as unknown as { MouseEvent: typeof MouseEvent };
   page.byUser(() => {
-    for (const type of ['mousedown', 'mouseup', 'click']) if (el.isConnected) el.dispatchEvent(new view.MouseEvent(type, { bubbles: true, cancelable: true }));
+    for (const type of ['mousedown', 'mouseup', 'click']) if (el.isConnected) el.dispatchEvent(new view.MouseEvent(type, { bubbles: true, cancelable: true, ...at }));
   });
 }
 /** The user types this, where the focus is. */
@@ -515,6 +515,100 @@ describe('at the email itself', () => {
       expect(ours.tries, `seed ${seed}`).toBe(1);
       w.dispose();
     }
+  });
+
+  /** A label in Gmail's own label menu, over the email that is up. */
+  function menuLabel(label: string): void {
+    const item = (): Element | undefined => [...w.gmail.doc.querySelectorAll('.J-LC')].find((e) => e.getAttribute('title') === label && e.closest<HTMLElement>('[role="menu"]')!.style.display !== 'none');
+    press('Labels');
+    until(() => !!item() && w.gmail.doc.querySelector('.mw')?.getAttribute('aria-expanded') !== 'false');
+    // (At another point than the button: a press at the very same one does nothing.)
+    byMouse(w.gmail, item(), { clientX: 20, clientY: 60 });
+  }
+
+  it("a label put on or taken off in Gmail's label menu, z right behind it, and Gmail says nothing: that very label is taken back", () => {
+    for (const seed of SEEDS) {
+      for (const [label, there] of [['B', 'A B'], ['A', '']] as const) {
+        world({ seed, quirks: { noNotice: 1 } }, [mail(t(5), ['B'], { unread: false }), ...five().slice(1)]);
+        read(4);
+        menuLabel(label);
+        expect(w.gmail.box.get(t(4))!.labels.join(' '), `seed ${seed}, ${label}`).toBe(there);
+        w.core.undo();
+        w.sched.advance(20_000);
+        expect([w.gmail.box.get(t(4))!.labels, w.core.facts(t(4))!.labels, failed()], `seed ${seed}, ${label}`).toEqual([['A'], ['A'], '']);
+        w.dispose();
+      }
+    }
+  });
+
+  it("a label we had Gmail put on a moment ago, taken off in Gmail's label menu before it answered that, and z right behind: it is on again, and a second z takes ours back", () => {
+    for (const seed of SEEDS) {
+      world({ seed, quirks: { noNotice: 1 } }, [mail(t(5), ['A', 'B'], { unread: false }), ...five().slice(1)]);
+      read(4);
+      w.core.act({ type: 'label', label: 'B', on: true }, 'list');
+      const ours = w.core.commands.get(1)!;
+      until(() => ours.told);
+      menuLabel('B');
+      expect(w.gmail.box.get(t(4))!.labels, `seed ${seed}`).toEqual(['A']);
+      w.core.undo();
+      w.sched.advance(20_000);
+      expect([w.gmail.box.get(t(4))!.labels, failed()], `seed ${seed}`).toEqual([['A', 'B'], '']);
+      w.core.undo();
+      w.sched.advance(20_000);
+      expect([w.gmail.box.get(t(4))!.labels, w.core.facts(t(4))!.labels, failed()], `seed ${seed}`).toEqual([['A'], ['A'], '']);
+      expect(ours.tries, `seed ${seed}`).toBe(1);
+      w.dispose();
+    }
+  });
+
+  it("two labels within a moment in Gmail's label menu: each z takes back one, the last one first", () => {
+    for (const noNotice of [0, 1]) {
+      for (const seed of SEEDS) {
+        // (How long after the first the second is pressed, and z after that.)
+        for (const [gap, wait] of [[0, 0], [0, 60], [0, 300], [0, 2000], [100, 0], [200, 200], [300, 0], [350, 60]] as const) {
+          world({ seed, quirks: { noNotice } }, [mail(t(5), ['B', 'C'], { unread: false }), ...five().slice(1)]);
+          read(4);
+          menuLabel('C');
+          w.sched.advance(gap);
+          menuLabel('B');
+          w.sched.advance(wait);
+          w.core.undo();
+          w.sched.advance(20_000);
+          const say = `seed ${seed}, ${gap} and ${wait} ms${noNotice ? ', no notice' : ''}`;
+          expect([w.gmail.box.get(t(4))!.labels, w.core.facts(t(4))!.labels, failed()], say).toEqual([['A', 'C'], ['A', 'C'], '']);
+          w.core.undo();
+          w.sched.advance(20_000);
+          expect([w.gmail.box.get(t(4))!.labels, w.core.facts(t(4))!.labels, w.core.commands.failures], say).toEqual([['A'], ['A'], []]);
+          w.dispose();
+        }
+      }
+    }
+  });
+
+  it("two labels in Gmail's label menu, the second between Gmail's Undo for the first and the subject showing that: each z takes back one", () => {
+    let between = 0;
+    for (let seed = 101; seed <= 200; seed++) {
+      world({ seed }, [mail(t(5), ['B', 'C'], { unread: false }), ...five().slice(1)]);
+      read(4);
+      menuLabel('C');
+      until(() => w.said.some((e) => e.type === 'theirs'));
+      // (Which one it was the subject has yet to show.)
+      if (w.said.some((e) => e.type === 'theirs' && e.op.type === 'label')) {
+        w.dispose();
+        continue;
+      }
+      between++;
+      menuLabel('B');
+      w.sched.advance(6000);
+      for (const left of [['A', 'C'], ['A']]) {
+        w.core.undo();
+        w.sched.advance(12_000);
+        expect([w.gmail.box.get(t(4))!.labels, w.core.facts(t(4))!.labels, failed()], `seed ${seed}`).toEqual([left, left, '']);
+      }
+      expect(w.core.commands.failures, `seed ${seed}`).toEqual([]);
+      w.dispose();
+    }
+    expect(between).toBeGreaterThan(2);
   });
 
   it("the x of a label, and z between Gmail's Undo and the labels at the subject: z is that Undo", () => {

@@ -121,12 +121,16 @@ export class Commands {
   /**
    * A change the user made with Gmail itself (byHand.ts): on screen from now
    * on, and told. It is the newest there is for z, unless it takes one back,
-   * or was made before others that were given here since (`stamp`).
+   * or was made before others that were given here since (`stamp`). It is as
+   * old as that then: of two of theirs that are told late the later one is the
+   * newer (two labels within a moment: z took back the first).
    */
   enter(op: Op, ids: ThreadId[], more: Pick<Command, 'hand' | 'only' | 'undoes' | 'out'>, stamp = Infinity): Command {
     const c = this.join(op, ids, more);
     this.all.set(c.hand!, c);
-    const since = this.undoable.findIndex((id) => this.all.get(id)!.given >= stamp);
+    const later = (x: Command): boolean => x.given > stamp || (x.given === stamp && x.hand === undefined);
+    const since = this.undoable.findIndex((id) => later(this.all.get(id)!));
+    c.given = Math.min(c.given, stamp);
     if (c.undoes === undefined) this.undoable.splice(since < 0 ? this.undoable.length : since, 0, c.id);
     this.start(c, ids);
     this.told(c);

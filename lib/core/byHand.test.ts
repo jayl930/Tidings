@@ -113,6 +113,20 @@ describe('a change the user makes with Gmail itself', () => {
     expect(b.failed()).toEqual([]);
   });
 
+  it('two of theirs that are told late, one after the other: each is as old as its press, and the later one is taken back first', () => {
+    for (const same of [false, true]) {
+      const b = bench();
+      const label = (name: string): Op => ({ type: 'label', label: name, on: true });
+      const first = b.core.mail.tick();
+      const second = same ? first : b.core.mail.tick();
+      const ours = b.core.actOn(['t3'], ARCHIVE)!;
+      b.core.mail.tick();
+      const one = b.byHand(label('B'), ['t2'], { stamp: first });
+      const two = b.byHand(label('C'), ['t2'], { stamp: second });
+      expect([0, 0, 0].map(() => b.core.undo()!.undoes), `same: ${same}`).toEqual([ours.id, ...[two, one].map((n) => b.core.commands.get(n)!.id)]);
+    }
+  });
+
   it('seen a moment after it was made stands before what was given here since: z z', () => {
     const b = bench();
     b.ours('t1');
