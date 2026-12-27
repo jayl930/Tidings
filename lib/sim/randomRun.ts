@@ -33,6 +33,7 @@ import { outdone } from './outdone';
 import { rng, type Sched } from './sched';
 import type { Truth } from './truth';
 import { TripLooks } from './tripLooks';
+import { Undone } from './undone';
 import { SeenMail, stillUp, takenIn } from './unseen';
 import { mail, type Call } from './world';
 
@@ -323,6 +324,11 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
       // (A "mark as unread" of ours taken back where Gmail had opened that mail behind our list again since: it was read by then, and they want it so. Seed "18,paged" of lib/fakepage.)
       if (ev.op.type === 'read' && ev.op.on) for (const id of ev.ids) if (gmail.box.get(id)?.unread === false) gmail.self(id, ev.op);
     }
+    if (ev.type === 'perhaps')
+      for (const { cmd, id } of undone.of(ev.cmds)) {
+        undoneByHand.add(`${cmd} ${id}`);
+        if (core.commands.get(cmd)?.op.type === 'read') eyes.decided(id);
+      }
     if (ev.type === 'silent') mute.add(ev.cmd);
     if (ev.type === 'rows' && ev.asked) tripLooks.ends(ev.rows.length > 0);
     if (ev.type === 'rows' && ev.asked && isSearch(ev.list)) found = ev.rows.length > 0 || ev.complete;
@@ -360,6 +366,11 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
   };
   /** Gmail made this change to this conversation. */
   const didTo = (cmd: number, id: ThreadId): boolean => gmail.did.some((d) => d.cmd === cmd && d.ids.includes(id));
+  /** What the user took back with an Undo that may have been for several changes. */
+  const undone = new Undone(gmail.did, ({ cmd, id }) => {
+    const [c, f] = [core.commands.get(cmd), gmail.box.get(id)];
+    return !!c && !!f && asAsked(c.op, f, gmail.category?.get(id));
+  });
   /** Something comes to pass in Gmail now: before whatever Gmail has yet to be told about that same thing. That comes after it, although its key was pressed earlier. */
   function now(entry: Entry, ids: readonly ThreadId[], op: Op): void {
     const waits = (e: Entry): boolean => {
@@ -421,7 +432,7 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
         for (const t of c.ids) {
           // Mail that was deleted for good meanwhile has no way to be: nothing is left to compare.
           const f = gmail.box.get(t);
-          if (!f || asAsked(c.op, f, gmail.category?.get(t)) || overtaken.has(`${id} ${t}`) || waited.get(`${id} ${t}`)?.some((x) => didTo(x, t)) || outdone(core.commands, c, t, f)) continue;
+          if (!f || asAsked(c.op, f, gmail.category?.get(t)) || overtaken.has(`${id} ${t}`) || undoneByHand.has(`${id} ${t}`) || waited.get(`${id} ${t}`)?.some((x) => didTo(x, t)) || outdone(core.commands, c, t, f)) continue;
           if (!misled(t)) throw new Error(`#${id} is called done, but ${t} is not that way in Gmail`);
           lied.add(`${id} ${t}`);
         }
@@ -885,6 +896,7 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
   /** Gmail's own buttons, menus and keys; and then, often, z, at once or after a while. */
   function hand(): boolean {
     const from = sched.now;
+    undone.before();
     // (A press on what stands over the email is something done in it, from that moment on. Counted only once z was
     // pressed as well, 1.5s later, the email Gmail had left for "Snooze" by then had been seen by nobody: 1448,paged.)
     const did = profile.hand!(w, handDice, (ms) => (eyes.touches(), check(), pass(ms), check()));
