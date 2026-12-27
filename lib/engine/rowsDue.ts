@@ -23,8 +23,9 @@
  *   (0.6 to 1.1s, LOAD_MS at the most). What is not there then is on a further
  *   page, or comes the next time Gmail's list is on show.
  * - With no email up Gmail's list stays on show after that. Where it has no row
- *   for the mail ROW_MS later it is loaded afresh as soon as nothing keeps that
- *   from being done (`late`): else the mail was missing for up to two minutes.
+ *   for the mail SHOWN_MS later it is loaded afresh (`late`): else the mail was
+ *   missing for up to two minutes. Not sooner: Refresh takes Gmail's own Undo
+ *   away, and a row that comes by itself is there by then.
  */
 import type { ThreadId } from '../core/types';
 import type { Env } from './env';
@@ -33,6 +34,8 @@ import type { Env } from './env';
 export const ROW_MS = 300;
 /** And for so long at most once Refresh was pressed for them, ms. */
 export const LOAD_MS = 1_500;
+/** With no email up its list has been on show for so long without them before Refresh is pressed, ms. */
+export const SHOWN_MS = 1_000;
 
 interface Wait {
   over: boolean;
@@ -98,7 +101,6 @@ export class RowsDue {
   loaded(): void {
     this.ids.clear();
     this.missing.clear();
-    if (this.wait) this.wait.over = true;
     this.rest?.stop();
     this.rest = null;
   }
@@ -110,7 +112,7 @@ export class RowsDue {
     for (const id of this.missing) if (this.known(id)) this.missing.delete(id);
     if (this.missing.size && !this.rest) {
       const rest: Wait = (this.rest = { over: false, stop: () => {} });
-      rest.stop = this.env.after(ROW_MS, () => {
+      rest.stop = this.env.after(SHOWN_MS, () => {
         rest.over = true;
         this.again();
       });

@@ -143,6 +143,7 @@
  *   after a reload, for mail the tab before had brought back (live round 24,
  *   three of three: neither at once nor 143s later. In two of them the row
  *   stood in that list in the end, out of sight. `newRows` has it come at once).
+ *   It is counted all the same, over the list (not looked at live).
  * And of stars (2026-12-23, 2026-12-24):
  * - One click on the star of a row puts the yellow one on. The star itself
  *   changes 24 to 90ms later (2026-12-26), what it is called only after some
@@ -3039,11 +3040,11 @@ export class FakePage implements Truth {
         this.behind.delete(id);
         this.shows(id);
       } else if (!tr && f && this.listed(f) && !this.out.has(id)) {
-        if (!this.newRows && !this.drew.has(id)) continue;
         total++;
         // Where it belongs: before the first row that is older than it. After the last row only on a page with room left.
         const next = v.order.find((x) => at(x) > at(id));
         if (next === undefined && (full || v.page !== 1)) continue;
+        if (!this.newRows && !this.drew.has(id)) continue;
         if (!body()) v.el.querySelector('.rows')!.innerHTML = '<table class="F cf zt" role="grid"><tbody></tbody></table>';
         if (this.backTicked.has(id)) v.ticked.add(id);
         const row = this.doc.createElement('tr');

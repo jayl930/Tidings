@@ -111,7 +111,7 @@ describe('the tab is loaded anew on an email, with mail to be brought back', () 
     for (let ms = 0; ms < 40_000 && !rows(w).startsWith('12 11 '); ms += 5) {
       w.sched.advance(5);
       if (did(w).split(', ').length === 2) told ||= ms;
-      if (told) expect(ms - told, 'since Gmail was told').toBeLessThan(2500);
+      if (told) expect(ms - told, 'since Gmail was told').toBeLessThan(4000);
     }
     expect([rows(w).split(' ').slice(0, 5).join(' '), inbox(w), noted(w)]).toEqual(['12 11 10 9 8', ALL, 0]);
   });
