@@ -148,6 +148,17 @@ export interface Port {
   instead?(id: ThreadId): boolean;
   /** Leave the reader, back to the list. Answered by 'opened' with `asked`. */
   close(): void;
+  /**
+   * The conversation that is brought back into the inbox by the `act` that is
+   * with Gmail is up for that, and Gmail has it as read by now: this one, that
+   * makes it unread, goes in the same step, right after the other. (Pressed
+   * like that Gmail takes both, live 2026-12-26.) True: it is answered as
+   * `act` is, with 'told' or 'refused', right after the other. Refused says
+   * nothing but that it was not tried, whatever became of the other. False:
+   * not now, or too late: it has to go by itself. (Where it is left out it is
+   * never possible.)
+   */
+  also?(cmd: number, op: Op, id: ThreadId): boolean;
 }
 
 export type PortEvent =

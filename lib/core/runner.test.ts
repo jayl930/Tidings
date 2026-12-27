@@ -1169,6 +1169,68 @@ describe('opened behind our list', () => {
     expect(w.core.failures()).toEqual([]);
   });
 
+  it('brought back it takes one way out, with what makes it unread again in the same step, and nothing else is asked for in between', () => {
+    for (let seed = 1; seed <= 20; seed++) {
+      const w = started(five().map((f) => ({ ...f, unread: true })), { seed, page: 2 });
+      for (const id of ['t4', 't5']) {
+        w.core.actOn([id], ARCHIVE);
+        w.sched.drain();
+      }
+      w.sched.advance(20_000);
+      const from = w.calls.length;
+      let peeked = 0;
+      const { emit } = w.gmail;
+      w.gmail.emit = (ev) => {
+        if (ev.type === 'peeked') peeked++;
+        emit(ev);
+      };
+      w.core.undo();
+      w.core.undo();
+      w.sched.drain();
+      expect(w.calls.slice(from).flatMap((c) => (c.type === 'act' ? [`${c.op.type} ${c.ids}`] : [])), `seed ${seed}`).toEqual(['inbox t5', 'read t5', 'inbox t4', 'read t4']);
+      expect([peeked, w.core.failures()], `seed ${seed}`).toEqual([2, []]);
+      for (const id of ['t4', 't5']) expect(w.gmail.box.get(id), `seed ${seed}`).toMatchObject({ inbox: true, unread: true });
+    }
+  });
+
+  it('not with the user on their way into that very email: they have read it then', () => {
+    const w = started(five().map((f) => ({ ...f, unread: true })), { page: 2 });
+    w.core.actOn(['t4'], ARCHIVE);
+    w.sched.drain();
+    w.sched.advance(20_000);
+    const from = w.calls.length;
+    const c = w.core.undo()!;
+    until(w, () => c.state === 'running');
+    w.core.open('t4');
+    w.sched.drain();
+    expect(w.calls.slice(from).flatMap((x) => (x.type === 'act' ? [`${x.op.type} ${x.ids}`] : []))).toEqual(['inbox t4']);
+    expect(w.gmail.box.get('t4')).toMatchObject({ inbox: true, unread: false });
+  });
+
+  it('where the second was not tried it goes by itself after that', () => {
+    const w = started(five().map((f) => ({ ...f, unread: true })), { page: 2 });
+    w.core.actOn(['t4'], ARCHIVE);
+    w.sched.drain();
+    w.sched.advance(20_000);
+    const c = w.core.undo()!;
+    until(w, () => c.state === 'running');
+    // Gmail does nothing of the first at that moment.
+    w.gmail.habits.refused = 1;
+    until(w, () => c.state !== 'running');
+    const mend = w.core.commands.open().find((x) => x.mends)!;
+    expect([mend.state, mend.tries, mend.told]).toEqual(['queued', 0, false]);
+    w.gmail.habits.refused = 0;
+    w.sched.drain();
+    expect(w.gmail.box.get('t4')).toMatchObject({ inbox: true, unread: true });
+  });
+
+  it('a change to several does not go along with one that is about one of them', () => {
+    const { commands } = started(five().map((f) => ({ ...f, unread: false })), { page: 2 }).core;
+    const c = commands.add({ type: 'read', on: false }, ['t4', 't5'])!;
+    expect([c.ids.length, commands.follows('t4')]).toEqual([2, null]);
+    expect(commands.add({ type: 'read', on: false }, ['t3'])).toBe(commands.follows('t3'));
+  });
+
   it('mail the user has read since stays read', () => {
     const w = started(five().map((f) => ({ ...f, unread: true })), { page: 2 });
     w.core.pick('t4');

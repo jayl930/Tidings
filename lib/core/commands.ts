@@ -335,6 +335,12 @@ export class Commands {
     return of?.state === 'failed' && !of.heard;
   }
 
+  /** The one that makes just this conversation unread, where that is what comes next for it after the change Gmail is being told of. */
+  follows(id: ThreadId): Command | null {
+    const next = this.open().find((c) => c.state === 'queued' && c.ids.includes(id));
+    return next?.op.type === 'read' && !next.op.on && next.ids.length === 1 && this.targets(next).length ? next : null;
+  }
+
   /** Gmail is being told now, about `ids`, and about the rest `later` (from next). */
   start(c: Command, ids: readonly ThreadId[], later: readonly ThreadId[] = []): void {
     c.state = 'running';
@@ -579,6 +585,8 @@ export class Commands {
    */
   private settle(c: Command, id: ThreadId): void {
     if (c.proven.includes(id)) return;
+    // (The user's own hand was the later word on that, too.)
+    if (this.owed.get(id) === c) this.owed.delete(id);
     const waits = !c.told || c.later.includes(id);
     if (waits) this.mail.drop(c.id, [id]);
     if (!waits || this.mail.doubted(id, c.op)) return void c.proven.push(id);
@@ -779,12 +787,17 @@ export class Commands {
 
   /** The change still to be told that says in the end whether this conversation is read. */
   private decides(id: ThreadId): Command | null {
-    return this.open().filter((c) => c.op.type === 'read' && c.ids.includes(id) && !c.told).pop() ?? null;
+    return this.open().filter((c) => c.op.type === 'read' && c.ids.includes(id) && (!c.told || c.later.includes(id))).pop() ?? null;
   }
 
   /** Mail that is to be unread again, and nothing else decides about that (any more). Or it is, and a change of the user's waited for that. */
   owes(): boolean {
-    return [...this.owed.values()].some((c) => !c || over(c)) || this.spared().length > 0;
+    return [...this.owed].some(([id, c]) => !this.awaited(id, c)) || this.spared().length > 0;
+  }
+
+  /** That change is still to say whether this conversation is read. (Not one that is about it no more: taken back, or given up, before Gmail was told of this one.) */
+  private awaited(id: ThreadId, by: Command | null): boolean {
+    return !!by && !over(by) && by.ids.includes(id);
   }
 
   /**
@@ -798,17 +811,19 @@ export class Commands {
    */
   mend(): void {
     for (const [id, by] of this.owed) {
-      if (by && !over(by)) continue;
-      const next = by?.state === 'done' ? null : this.decides(id);
+      if (this.awaited(id, by)) continue;
+      // (Called done of the others alone, it has said nothing of this one.)
+      const said = by?.state === 'done' && by.ids.includes(id);
+      const next = said ? null : this.decides(id);
       if (next) {
         this.owed.set(id, next);
         continue;
       }
       this.owed.delete(id);
       // (That one was the later word, whatever it says. But what was taken back by it nobody has seen made: that is not called done.)
-      if (by?.state === 'done') this.disown(id);
-      if (by?.state === 'done') this.spare(id, true);
-      if (by?.state === 'done' || !this.mail.has(id)) continue;
+      if (said) this.disown(id);
+      if (said) this.spare(id, true);
+      if (said || !this.mail.has(id)) continue;
       const c = this.join(UNREAD, [id], { mends: true });
       const at = this.live.findIndex((x) => x.state === 'queued' && x.ids.includes(id));
       this.live.splice(at, 0, ...this.live.splice(this.live.indexOf(c), 1));

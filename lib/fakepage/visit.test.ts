@@ -145,6 +145,18 @@ describe('a conversation opened by its id behind the inbox', () => {
     expect([g.page.opened, g.page.visited]).toEqual([null, t(1)]);
   });
 
+  it('nor one that was left by an entry of our own menu before it was there', () => {
+    const g = gmail([mail(t(2)), mail(t(1))], 1, { comesLate: 1 });
+    const known: string[] = [];
+    g.page.knownUnread = (id) => !!known.push(id);
+    g.page.wants(t(1));
+    g.page.env.go('inbox/' + gmailLongId(t(1)), true);
+    g.sched.advance(20);
+    g.page.env.go('sent', true, true);
+    g.until(() => g.up() === t(1));
+    expect([g.page.opened, g.page.visited, known]).toEqual([null, t(1), [t(1)]]);
+  });
+
   it('and Gmail leaves it by itself only once it was told something there', () => {
     for (const told of [false, true]) {
       let left = 0;

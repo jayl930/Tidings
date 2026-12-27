@@ -70,6 +70,8 @@ import { changeOf, inTheReader } from './act/changes';
 import { Ticks } from './act/ticks';
 import { Rests } from './act/turns';
 import { isFurther } from './act/further';
+import { joins } from './act/pair';
+import { straightOn } from './act/straight';
 import { undoing, type Undo } from './act/undo';
 import { refused, type Act, type Tools } from './act/way';
 import { Answers } from './answers';
@@ -739,6 +741,10 @@ export class GmailPort implements Port {
     this.take({ type: 'close', sent: false });
   }
 
+  also(cmd: number, op: Op, id: ThreadId): boolean {
+    return joins(this.job?.type === 'act' ? this.job : null, cmd, op, id);
+  }
+
   private take(job: Job): void {
     if (this.job) throw new Error('two requests were with Gmail at once');
     this.job = job;
@@ -936,7 +942,7 @@ export class GmailPort implements Port {
     this.byHand.look();
     if (was && this.job?.type === 'open' && !this.job.sent) w = this.fromBehind(this.job, w);
     this.glance.step(!!this.job);
-    this.behind.tend(!!this.job && !this.behind.isFor(this.job));
+    if (!this.goesOn(w)) this.behind.tend(!!this.job && !this.behind.isFor(this.job));
     this.behind.box.tend(w);
     this.menu.tend();
     // (Where Gmail was sent for what the user has it do itself, their rows are ticked as over its inbox.)
@@ -967,6 +973,18 @@ export class GmailPort implements Port {
     else if (job.type === 'undo') undoing(job, w, this.tools);
     else if (job.type === 'look') looking(job, w, this.tools);
     else this.over(job.ev);
+  }
+
+  /** The change that is asked for next has Gmail go right on from where it is behind our list, now or in a moment. (What the user has asked Gmail's list for comes before that.) */
+  private goesOn(w: Where): boolean {
+    const { job } = this;
+    return w.at === 'behind' && job?.type === 'act' && !this.gmails.busy && !this.labels.busy && straightOn(job, (id) => this.rowed(id), { ...this.tools, behind: this.behind });
+  }
+
+  /** It has a row on the first page of the inbox, or is about to have one there. */
+  private rowed(id: ThreadId): boolean {
+    const { home } = this.inbox;
+    return !home || ids(home.rows).includes(id) || (this.inbox.isBehind(id) && !isFurther(home.view, this.lastMessage(id)));
   }
 
   /**
@@ -1003,6 +1021,8 @@ export class GmailPort implements Port {
     this.job = null;
     this.unlimit();
     this.say(ev);
+    // (What was to go in the same step was not told: act/pair.ts.)
+    if (job?.type === 'act' && job.also) this.say({ type: 'refused', cmd: job.also.cmd, held: true });
     // Gmail is free: what waited for that gets its turn in the same look.
     this.again = true;
   }

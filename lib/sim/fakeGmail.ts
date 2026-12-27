@@ -197,12 +197,32 @@ export class FakeGmail implements Port, Truth {
         // An email nobody is reading any more is left for it. (Also the very email it is about, where only its row has a way.)
         if (this.opened !== null) this.leave(false);
         if (this.kept(ids).length !== ids.length) {
+          this.joins = op.type === 'inbox' ? { id: ids[0]!, cmd: null } : null;
           this.peek(ids[0]!, stamp, false, byItself(op));
           if (byItself(op)) return this.readThere(cmd, op, ids[0]!);
         }
       }
+      const also = this.joins?.cmd ?? null;
+      this.joins = null;
+      const made = this.did.length;
       this.tell(cmd, op, ids, !byRow);
+      if (also === null) return;
+      // (Not tried where Gmail was not told of the first.)
+      if (this.refusedNow === cmd) return this.emit({ type: 'refused', cmd: also, held: true });
+      this.tell(also, { type: 'read', on: false }, ids, true);
+      // One Undo at most, and nobody knows for which of the two (lib/engine/answers.ts).
+      if (this.did.length > made) this.last = null;
     });
+  }
+
+  /** The conversation that is up to be brought back can be made unread in the same step: which it is, and the command for that where one was given. */
+  private joins: { id: ThreadId; cmd: number | null } | null = null;
+  /** The command that was refused last. */
+  private refusedNow: number | null = null;
+  also(cmd: number, op: Op, id: ThreadId): boolean {
+    if (!this.joins || this.joins.cmd !== null || this.joins.id !== id || op.type !== 'read' || op.on) return false;
+    this.joins.cmd = cmd;
+    return true;
   }
 
   /**
@@ -270,7 +290,9 @@ export class FakeGmail implements Port, Truth {
   private tell(cmd: number, op: Op, ids: readonly ThreadId[], byId: boolean): void {
     // Deleted for good it is not found any more. A row whose conversation left the inbox somewhere else does not always take a press.
     const missing = ids.some((id) => !this.box.has(id) || (!byId && op.type !== 'inbox' && !this.box.get(id)!.inbox && this.chance(0.5)));
+    this.refusedNow = null;
     if (missing || this.chance(this.habits.refused)) {
+      this.refusedNow = cmd;
       // A star in the reader is a matter of a key and a click that may do nothing: its row in the list has a way of its own.
       if (missing || byId || op.type !== 'star' || this.opened === null) return this.emit({ type: 'refused', cmd, ...(this.found && { among: true }) });
       this.inRow.add(cmd);
@@ -278,7 +300,7 @@ export class FakeGmail implements Port, Truth {
     }
     // (Opened by its id a conversation has Archive, Delete, Mark as unread and Move to Inbox wherever it is: only the label menu and the star say there that nothing is to be done. Live 2026-12-23.)
     const always = byId && op.type !== 'label' && op.type !== 'star';
-    if (ids.some((id) => isNoop(op, this.box.get(id)!)) && this.chance(this.habits.noButton) && !always) return this.emit({ type: 'refused', cmd, ...(this.found && { among: true }) });
+    if (ids.some((id) => isNoop(op, this.box.get(id)!)) && this.chance(this.habits.noButton) && !always) return void (this.refusedNow = cmd), this.emit({ type: 'refused', cmd, ...(this.found && { among: true }) });
     if (this.chance(this.habits.lost)) {
       this.emit({ type: 'told', cmd, ...(this.found?.all === false && { ids: [...ids] }) });
       this.heard = this.sched.now + PATIENCE;

@@ -51,6 +51,14 @@
  *   user did that nobody heard (a menu, a message they sent). It is the
  *   newest change there is, whatever mail it was.
  *
+ * Two of ours are told in one step where mail is brought back and made unread
+ * again (act/pair.ts). Whether Gmail gives a notice for each of them then was
+ * not looked up. One alone can be for either: it proves neither, and its Undo
+ * is nobody's. Two are for both. The second is waited for SLOW_MS from the
+ * press, and nothing else is told before that. That Gmail leaves the email by
+ * itself shows only that it took one of them. So where no row shows it either
+ * (mail of a further page) the inbox is read for it.
+ *
  * What each sign proves, and where it stops. A change is said to be made in
  * one place (`made`), and each sign counts for no more than this:
  * - Gmail's notice with an Undo: it took one press, the one that waits for a
@@ -142,6 +150,8 @@ export interface Told {
   only?: true;
   /** Its time was up with that shown, and what the user pressed since had yet to show. */
   late?: true;
+  /** The one that was told in the same step (act/pair.ts). */
+  with?: Told;
   stop(): void;
 }
 
@@ -351,9 +361,21 @@ export class Answers {
     return !t.said && this.told.includes(t);
   }
 
-  /** Gmail left the email it was told to change by itself: it does so only when it took the press. */
+  /** Gmail left the email it was told to change by itself: it does so only when it took the press. (Of two presses in one step, one of them.) */
   took(t: Told): void {
-    if (this.waits(t)) this.made(t, false);
+    if (this.waits(t) && !t.with) this.made(t, false);
+  }
+
+  /** These two were told in one step. */
+  pair(one: Told, other: Told): void {
+    [one.with, other.with] = [other, one];
+    this.loop.env.after(SLOW_MS, () => {
+      if (!this.told.includes(other)) return;
+      one.passed = other.passed = true;
+      // (Should it come later than that, it is still for one of them, and not for something the user did.)
+      this.aside(HEARD_MS);
+      this.loop.settle();
+    });
   }
 
   /** Gmail has shown that it made this one: each of its conversations has, or its notice says that it took the Undo, where that says it all. */
@@ -442,6 +464,11 @@ export class Answers {
     // (It may be the notice nobody waits for any more, of a change whose time was up, or one that is about no mail.)
     if (!first && !second && this.loop.env.now() < this.overdue) return void (this.overdue = -Infinity);
     const t = first ?? second ?? this.whose() ?? this.byHand({ op: AWAY, ids: [], only: true });
+    // (The notice before this one was for the other of the two then.)
+    if (first?.with && this.told.includes(first.with)) {
+      this.forget(first.with);
+      if (!first.with.said) this.made(first.with, false);
+    }
     this.offer = { cmd: t.cmd, op: t.op, ids: t.ids, link, ...(t.only ? { only: t.only } : {}) };
     this.forget(t);
     this.made(t, true);

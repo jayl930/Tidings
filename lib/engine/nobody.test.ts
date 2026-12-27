@@ -29,6 +29,9 @@ const keysOn = (s: Tab): void => void (s.w.app.engine.keysOff = () => false);
 /** The email that is open is what the reader has, or its picture stands over it. */
 const holds = (s: Tab, n: number): boolean => stage(s) === 'read-split' && (s.up() === String(n) || !!s.doc.getElementById(STILL_ID));
 
+/** 4 and 3 are archived, and Gmail is on its way to one of them once more. (It may go there right from the other, which is up until this one is.) */
+const again = (s: Tab): boolean => [4, 3].every((n) => !s.gmail.box.get(t(n))!.inbox) && [4, 3].some((n) => s.at(n, 'all') && s.up() !== String(n));
+
 /** An email of the second page is open and has been up for a while. */
 function reading(seed: number, n = 9, page = 9): Tab {
   const s = watchedTab(seed, 0, { page });
@@ -122,7 +125,7 @@ describe('a list nobody asked for', () => {
       s.key('e');
       s.pass(340);
       s.key('Enter');
-      s.until(() => [4, 3].every((n) => !s.gmail.box.get(t(n))!.inbox) && s.gmail.address.startsWith('all/') && s.up() === '-');
+      s.until(() => again(s));
       s.pass(100);
       wanders(s, 'all');
       s.pass(15_000);
@@ -139,7 +142,7 @@ describe('a list nobody asked for', () => {
       s.key('e');
       s.pass(340);
       s.key('Enter');
-      s.until(() => [4, 3].every((n) => !s.gmail.box.get(t(n))!.inbox) && s.gmail.address.startsWith('all/') && s.up() === '-');
+      s.until(() => again(s));
       const to = s.gmail.address;
       const n = s.at(4, 'all') ? 4 : 3;
       s.pass(20);
@@ -163,17 +166,19 @@ describe('a list nobody asked for', () => {
       s.key('e');
       s.pass(340);
       s.key('Enter');
-      s.until(() => [4, 3].every((n) => !s.gmail.box.get(t(n))!.inbox) && s.gmail.address.startsWith('all/') && s.up() === '-');
+      s.until(() => again(s));
       const to = s.gmail.address;
       const n = s.at(4, 'all') ? 4 : 3;
       let times = 0;
       for (; times < TRIES; times++) {
         s.pass(UNKNOWN_MS + 20);
-        if (s.up() !== '-' || s.gmail.address !== to) break;
+        if (s.up() === String(n) || s.gmail.address !== to) break;
         wanders(s, 'all');
         s.pass(1);
-        // (The answer: the change was refused, and is begun a second time.)
-        expect([s.gmail.address === to, s.core.commands.open().find((c) => c.state === 'running')?.tries], `seed ${seed}, time ${times + 1}`).toEqual([true, times + 1 < TRIES ? 1 : 2]);
+        // (The answer: the change was refused, and is begun a second time. Sent there right from the other one, Gmail goes back to its list before that.)
+        const last = times + 1 === TRIES;
+        const at = s.gmail.address === to || (last && s.gmail.address.startsWith('inbox'));
+        expect([at, s.core.commands.open().find((c) => c.state === 'running')?.tries], `seed ${seed}, time ${times + 1}, ${s.gmail.address}`).toEqual([true, last ? 2 : 1]);
       }
       if (times >= 2) through++;
       s.pass(20_000);

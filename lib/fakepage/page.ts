@@ -536,6 +536,8 @@ export class FakePage implements Truth {
   private telling = 0;
   /** The conversations that command is about, where whoever asked says so: it is made whole once each of them shows it. */
   asked: readonly ThreadId[] | null = null;
+  /** The command "Mark as unread" is pressed for in the email that is up, where that goes in the same step as another one's button. */
+  also: number | null = null;
   /** Gmail takes the presses for a star of this asking, or none of them: a change to several is not made in part. Null: that is still to be seen. */
   private starTaken: boolean | null = null;
   /** When the star of a conversation was last pressed. */
@@ -776,7 +778,11 @@ export class FakePage implements Truth {
     this.env = {
       doc,
       hash: () => this.address,
-      go: (hash, push, theirs) => this.go(hash, !!push, !theirs, true),
+      go: (hash, push, theirs) => {
+        // (By a door of ours all the same: an entry of our menu, pressed with an email still on its way.)
+        if (theirs) this.turnedAway();
+        this.go(hash, !!push, !theirs, true);
+      },
       mine: () => this.tab.mine(),
       rewind: () => this.tab.rewind(),
       atop: () => this.tab.atop(),
@@ -2395,6 +2401,10 @@ export class FakePage implements Truth {
         const to: Op = { type: 'inbox', from: this.box.get(id)?.trash ? 'trash' : 'archive' };
         const op: Op | null = act === '7' ? { type: 'archive' } : act === '10' ? { type: 'trash' } : act === '2' ? { type: 'read', on: false } : act === '8' ? to : null;
         // (Not yet, for mail that was unread as it came up a moment ago: nothing comes of the press, and Gmail marks it as read.)
+        if (act === '2' && this.also !== null) {
+          [this.cmd, this.also] = [this.also, null];
+          this.asked = [id];
+        }
         if (act === '2' && this.sched.now - this.came.at < this.came.deaf) return void this.ignored.push({ op: op!, ids: [id] });
         if (!op || !this.does(op, [id], false, behind ? [28, 63] : undefined)) return;
         if (act === '2') this.came.marks = false;
