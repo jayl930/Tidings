@@ -230,7 +230,7 @@ describe('F5 on an email of a further page, where the inbox was noted', () => {
   });
 
   /** Two rows of 40 px are in sight at a time, in our list. `top`: how far it is scrolled. */
-  function laidOut(w: SwitchWorld): { readonly top: number; undo(): void } {
+  function laidOut(w: SwitchWorld): { top: number; undo(): void } {
     const proto = doc(w).defaultView!.HTMLElement.prototype;
     const ours = (): HTMLElement[] => [...doc(w).querySelectorAll<HTMLElement>(`#${HOST_ID} [${ROW}]`)];
     const scroller = doc(w).querySelector<HTMLElement>(`#${HOST_ID} .tf`)!;
@@ -247,25 +247,46 @@ describe('F5 on an email of a further page, where the inbox was noted', () => {
       get top() {
         return top;
       },
+      set top(to: number) {
+        top = to;
+      },
       undo: () => {
         for (const name of ['clientHeight', 'getBoundingClientRect']) Reflect.deleteProperty(proto, name);
       },
     };
   }
 
-  it('its row does not move our list as it comes in, and our list goes there with the next key that moves the cursor', () => {
+  it('its row is brought into sight as it comes in, seconds after the key', () => {
     const { w } = fresh(1);
     w.sched.advance(6_000);
     const list = laidOut(w);
     try {
       key(w, 'Escape');
       expect([rows(w), list.top]).toEqual(['8 7 6', 0]);
+      while (w.app.core.mail.isAdrift(t(1))) w.sched.advance(5);
+      expect([rows(w).includes('1*'), list.top >= 200]).toEqual([true, true]);
       w.sched.advance(30_000);
-      expect([rows(w), list.top]).toEqual(['8 7 6 5 4 3 2 1*', 0]);
+      expect([rows(w), list.top >= 200]).toEqual(['8 7 6 5 4 3 2 1*', true]);
+    } finally {
+      list.undo();
+      w.dispose();
+    }
+  });
+
+  it('but not where the user has scrolled our list meanwhile: that goes there with the next key that moves the cursor', () => {
+    const { w } = fresh(1);
+    w.sched.advance(6_000);
+    const list = laidOut(w);
+    try {
+      key(w, 'Escape');
+      w.sched.advance(100);
+      list.top = 30;
+      w.sched.advance(30_000);
+      expect([rows(w), list.top]).toEqual(['8 7 6 5 4 3 2 1*', 30]);
       // A key about that row is about the email the user has just closed, and moves nothing either.
       key(w, 's');
       w.sched.advance(3_000);
-      expect([w.gmail.box.get(t(1))!.starred, list.top]).toEqual([true, 0]);
+      expect([w.gmail.box.get(t(1))!.starred, list.top]).toEqual([true, 30]);
       key(w, 'k');
       w.sched.advance(1_000);
       expect([rows(w), list.top >= 200]).toEqual(['8 7 6 5 4 3 2* 1', true]);
@@ -285,27 +306,6 @@ describe('F5 on an email of a further page, where the inbox was noted', () => {
       expect(list.top).toBe(0);
       w.sched.advance(30_000);
       expect([rows(w), list.top >= 200]).toEqual(['8 7 6 5 4 3 2* 1', true]);
-    } finally {
-      list.undo();
-      w.dispose();
-    }
-  });
-
-  it.each([
-    ['within the first moment our list goes there at once', 20, true],
-    ['later than that it stays where it is', 600, false],
-  ])('its row came %s', (_, page, goes) => {
-    // (Not in the split layout: our list is seen from the key on.)
-    const { w } = fresh(1, { split: false });
-    w.sched.advance(6_000);
-    const list = laidOut(w);
-    try {
-      // Each step of Gmail takes so long, and no longer.
-      (w.gmail as unknown as { between(lo: number, hi: number): number }).between = (lo) => Math.min(lo, page);
-      key(w, 'Escape');
-      while (w.app.core.mail.isAdrift(t(1))) w.sched.advance(5);
-      w.sched.advance(1_000);
-      expect([rows(w).includes('1*'), list.top > 0]).toEqual([true, goes]);
     } finally {
       list.undo();
       w.dispose();
