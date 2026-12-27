@@ -25,6 +25,7 @@
  * takes everything away at once, `leave` as the user is to see it (leave.ts).
  */
 import { Core } from '../core/core';
+import { lookedAt } from '../core/ahead';
 import { whereabouts } from '../core/gather';
 import { pinnedWith, type PanelSettings } from '../core/panel';
 import { Runner } from '../core/runner';
@@ -65,6 +66,8 @@ import { Reopen } from '../screen/reopen';
 import { Stay } from '../screen/stay';
 import { Toolbar } from '../screen/toolbar';
 import { notesIn, type Notes } from './atHand';
+import { noteErrand } from './errand';
+import { standsAhead } from './flag';
 import { awaitFirst } from './handOver';
 import { HomeSearch, isBareInbox } from './homeSearch';
 import { InboxNote } from './inboxNote';
@@ -777,6 +780,11 @@ export function startApp(env: Env, outside: Outside, kept: Kept, byHand = false,
   };
   stops.push(outside.onSight((seen) => (runner.seen(seen), quiet.sight(seen))), () => quiet.stop());
   stops.push(core.watch(() => owed.look()));
+  // Gmail stands on the list the user looks at. (Noted as it goes there: the browser can throw the tab away, or copy it, without a word.)
+  if (standsAhead(() => doc.defaultView!.sessionStorage)) engine.ahead.finds = lookedAt(core, runner, () => stored.settings());
+  engine.ahead.tells = (at) => noteErrand(() => doc.defaultView!.sessionStorage, at);
+  engine.ahead.sight(outside.visible());
+  stops.push(core.watch(() => engine.ahead.look()), outside.onSight((seen) => engine.ahead.sight(seen)));
   const refresh = (): void => {
     runner.refresh();
     home.ask();

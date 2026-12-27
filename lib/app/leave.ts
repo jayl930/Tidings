@@ -49,6 +49,7 @@ export function leave(app: Leaving, moves: boolean, done: () => void): () => voi
   const began = env.now();
   app.close();
   runner.finish();
+  engine.ahead.pause(LEAVE_MS);
   foldAway(doc);
   /** The user sees that, and is to see it through. */
   const folds = moves && panelOf(doc) !== null && maySlide(doc);

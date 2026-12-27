@@ -82,6 +82,8 @@ interface Held {
   way: Direction;
   /** Gmail is back: what it still has in its box of ours goes. */
   back: boolean;
+  /** Has it looked at in every frame again. (Gmail can stand somewhere behind our list for minutes, ahead.ts: with nobody in the box there is nothing to look at.) */
+  wake: () => void;
   /** Takes back the call that lets go of it. */
   end: (() => void) | null;
   stops: (() => void)[];
@@ -119,7 +121,7 @@ export class SearchBox {
     const all = [...env.doc.querySelectorAll<HTMLInputElement>(BOX)];
     const input = all.find((i) => i.offsetParent) ?? all[0];
     if (!input) return;
-    const h: Held = (this.held = { input, text: input.value, ...selected(input), back: false, end: null, stops: [] });
+    const h: Held = (this.held = { input, text: input.value, ...selected(input), back: false, wake: () => {}, end: null, stops: [] });
     this.sheet();
     this.colour(h);
     this.draw(h);
@@ -140,6 +142,7 @@ export class SearchBox {
     const h = this.held;
     if (!h || h.end) return;
     h.back = true;
+    h.wake();
     h.end = this.env.after(BOX_MS, () => {
       this.mend(h);
       this.drop();
@@ -174,15 +177,18 @@ export class SearchBox {
 
   /** Looked at in every frame, just before it is painted. */
   private follow(h: Held): void {
-    let stop = (): void => {};
+    let stop: (() => void) | null = null;
     const look = (): void => {
+      stop = null;
       if (this.held !== h) return;
       // (Nobody is in it, and Gmail is at the search: its words may stand there, out of sight.)
-      if (h.back || this.env.doc.activeElement === h.input) this.mend(h);
-      stop = this.env.frame(look);
+      if (!h.back && this.env.doc.activeElement !== h.input) return;
+      this.mend(h);
+      h.wake();
     };
-    stop = this.env.frame(look);
-    h.stops.push(() => stop());
+    h.wake = () => void (stop ??= this.env.frame(look));
+    h.wake();
+    h.stops.push(() => stop?.());
   }
 
   /** The box holds what is the user's, whatever Gmail has written there. */
@@ -215,6 +221,7 @@ export class SearchBox {
     const heard: Record<string, (e: Event) => void> = {
       focusin: () => {
         mend();
+        this.held?.wake();
         this.tell();
         if (this.held) this.entered();
       },

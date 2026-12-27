@@ -29,6 +29,19 @@ export interface Wish {
   list: ListKey;
 }
 
+/** The search that finds a bundle's mail in the inbox. `labels`: all that are known of. Null: that screen is no bundle. */
+export function bundleSearch(key: ViewKey, settings: Grouping, labels: () => readonly string[]): ListKey | null {
+  const label = labelOf(key);
+  if (label === null) return key === NO_LABEL ? searchOf('in:inbox has:nouserlabels') : null;
+  return searchOf(`in:inbox ${queryFor(under(label, settings, labels))}`);
+}
+
+/** The labels it is made of: where it is one for a top-level label, those below it too, for a search for a label finds nothing of them. */
+export function under(label: string, { nested, hidden }: Grouping, labels: () => readonly string[]): string[] {
+  if (nested !== 'parent') return [label];
+  return [label, ...[...new Set(labels())].filter((l) => l.startsWith(label + '/') && !hidden.includes(l)).sort()];
+}
+
 export class BundleFirst {
   /** Those Gmail was asked for already. */
   private asked = new Set<ViewKey>();
@@ -38,20 +51,12 @@ export class BundleFirst {
   /** The bundle `key` is on screen with `rows` rows, and the panel counts `total` in it. `labels`: all that are known of. Null: nothing is to be asked for it. */
   due(key: ViewKey, rows: number, total: number, labels: () => readonly string[]): Wish | null {
     if (this.asked.has(key) || rows >= Math.max(1, total)) return null;
-    const label = labelOf(key);
-    if (label === null) return key === NO_LABEL ? { key, list: searchOf('in:inbox has:nouserlabels') } : null;
-    return { key, list: searchOf(`in:inbox ${queryFor(this.under(label, labels))}`) };
+    const list = bundleSearch(key, this.settings(), labels);
+    return list === null ? null : { key, list };
   }
 
   /** Gmail has answered. */
   came({ key }: Wish): void {
     this.asked.add(key);
-  }
-
-  /** The labels it is made of: where it is one for a top-level label, those below it too, for a search for a label finds nothing of them. */
-  private under(label: string, labels: () => readonly string[]): string[] {
-    const { nested, hidden } = this.settings();
-    if (nested !== 'parent') return [label];
-    return [label, ...[...new Set(labels())].filter((l) => l.startsWith(label + '/') && !hidden.includes(l)).sort()];
   }
 }

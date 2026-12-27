@@ -4,7 +4,9 @@
  * at hand sends Gmail there (`go`), sees at every look what has come of it
  * (`Trip`), and says when Gmail can come back (`back`). There is one trip at
  * a time, and until Gmail is back from it nothing else is asked of it
- * (`step`, in gmailPort.ts).
+ * (`step`, in gmailPort.ts). With nothing asked of it Gmail stands there for
+ * as long as the user looks at a list whose mail it is to load (`stands`,
+ * ahead.ts): that gives way to whatever is asked for next.
  *
  * The user sees nothing of it, and none of it is told as the user's doing:
  * from the call that sends Gmail there until the inbox's list is on show
@@ -144,8 +146,8 @@ interface Way extends Trip {
   makes: RegExp | null;
   /** The request it is for. */
   whose: object;
-  /** Gmail stays there while this holds, and comes back then. `since`: from when on. `leaves`: it goes on from there by itself before long. */
-  stay: { while: () => boolean; since: number; leaves: boolean } | null;
+  /** Gmail stays there while this holds, and comes back then. `since`: from when on. `leaves`: it goes on from there by itself before long. `still`: for as long as it likes. */
+  stay: { while: () => boolean; since: number; leaves: boolean; still?: true } | null;
   /** Gmail was told to come back, and its address is still the one it had then: it may change a moment after the call. */
   told: string | null;
   /** The user went to the inbox by a step on top of ours, which Gmail has to go back past first: it is to be told so, or was. */
@@ -317,6 +319,11 @@ export class Away {
     if (this.way === trip) this.way.stay = { while: holds, since: this.loop.env.now(), leaves };
   }
 
+  /** Gmail stands there while `holds` does (ahead.ts), for minutes: whoever has it there says when to look again. Its time runs only until its list is there. */
+  stands(trip: Trip, holds: () => boolean): void {
+    if (this.way === trip) this.way.stay = { while: holds, since: this.loop.env.now(), leaves: false, still: true };
+  }
+
   // ---- for the user, who asks for an email meanwhile ----
 
   /**
@@ -442,6 +449,7 @@ export class Away {
     if (!way.over) {
       way.view = ours && view && view !== this.home() && (!isList(view) || isOurs(way, first) || way.past.has(first ?? '')) ? view : null;
       way.left ||= ours && at !== way.to;
+      if (way.stay?.still && way.view) way.stop();
       if (ours) return true;
       if (pageOf(at) === 1 && this.loop.env.atop()) {
         way.over = true;
@@ -473,7 +481,7 @@ export class Away {
     if (!way.over) {
       if (!way.stay) return;
       if (this.isDue(way, waited)) return this.back(way);
-      return this.looks();
+      return way.stay.still ? undefined : this.looks();
     }
     if (way.late) {
       // Gmail does not come back. When its inbox does, it is read.

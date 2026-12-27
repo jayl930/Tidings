@@ -267,7 +267,7 @@ describe('an email Gmail was sent on from before it was up', () => {
 
   it('one given up before it was up, asked for again, read and left: it comes up a second time, and nobody sees it', () => {
     for (const seed of SEEDS) {
-      const s = tab(seed, 0);
+      const s = tab(seed, 0, { ahead: false });
       s.to(4);
       s.sentTo(4);
       s.key('j');

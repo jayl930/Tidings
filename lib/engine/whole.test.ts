@@ -119,7 +119,7 @@ describe('back on the inbox after something else of Gmail\'s', () => {
 
 describe('ten minutes of ordinary use', () => {
   it('have the whole inbox read once every other minute at the most, however often Gmail showed something else', () => {
-    const w = appWorld(box(15), { page: 3, quirks: { bySelf: 0 } });
+    const w = appWorld(box(15), { page: 3, ahead: false, quirks: { bySelf: 0 } });
     expect(through(w, 20_000).length).toBe(4);
     let reads = 0;
     let trips = 0;
