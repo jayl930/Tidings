@@ -159,6 +159,7 @@ for (const split of [true, false]) {
     await open({ split });
     await search('is:starred');
     await isBack();
+    await clickBundle(page, 'home'); // (Gone to, that is a step of its own: what is asked here is what the email adds.)
     const before = await page.evaluate(() => history.length);
     await read(idOf(14));
     await shown(idOf(14));
