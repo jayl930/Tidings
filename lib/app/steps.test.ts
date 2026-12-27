@@ -7,6 +7,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { HOME, INBOX, type ThreadId } from '../core/types';
 import { PANEL_ID, stageOf } from '../engine/column';
+import { emailIn, mainView } from '../engine/dom';
 import { gmailLongId } from '../fakepage/page';
 import { appWorld, type AppWorld, type AppWorldOptions } from '../fakepage/world';
 import { mail } from '../sim/world';
@@ -53,6 +54,13 @@ const at = (w: AppWorld): string => {
   expect(w.gmail.opened, 'the email that is up').toBe(email);
   expect(stageOf(w.gmail.doc)).toMatch(email ? /^read/ : /^list/);
   return key + (email ? ` ${email}` : '');
+};
+
+const until = (w: AppWorld, is: () => boolean): void => {
+  for (let ms = 0; !is(); ms++) {
+    if (ms > 20_000) throw new Error('it never came to that');
+    w.sched.advance(1);
+  }
 };
 
 describe.each([
@@ -222,14 +230,84 @@ describe("the tab's history", () => {
   });
 });
 
-describe('Gmail sent behind our list', () => {
-  const until = (w: AppWorld, is: () => boolean): void => {
-    for (let ms = 0; !is(); ms++) {
-      if (ms > 20_000) throw new Error('it never came to that');
-      w.sched.advance(1);
-    }
+describe.each([
+  ['Gmail stands on the list ahead', undefined],
+  ['Gmail stays at its inbox', false],
+] as const)("the browser's Back while Gmail is away from the email that is up, for a change to another one, %s", (_, ahead) => {
+  /** The first email of Work is up, 3 (of a further page) is archived, and Gmail leaves the email for that. (And for a star on these.) */
+  const trip = (stars: ThreadId[] = []): AppWorld => {
+    const w = up({ split: true, quirks: { bySelf: 0 }, ...(ahead === undefined ? {} : { ahead }) });
+    pick(w, WORK!);
+    press(w, 'Enter', 5000);
+    expect(at(w)).toBe(`${WORK} ${t(24)}`);
+    w.app.core.actOn([t(3)], { type: 'archive' });
+    if (stars.length) w.app.core.actOn(stars, { type: 'star', on: true });
+    until(w, () => w.app.runner.away);
+    return w;
   };
+  const told = (w: AppWorld): boolean => !w.gmail.box.get(t(3))!.inbox;
+  /** The other email is up in Gmail, where nobody sees it. */
+  const there = (w: AppWorld): boolean => {
+    const view = mainView(w.gmail.doc);
+    return !!view && emailIn(view) === t(3);
+  };
+  const MOMENTS: [string, (w: AppWorld) => void][] = [
+    ['before Gmail has left it', (w) => expect(w.gmail.opened).toBe(t(24))],
+    ['on its way there', (w) => until(w, () => w.gmail.address.startsWith('all/'))],
+    ['with the other one up', (w) => until(w, () => there(w))],
+    ['between the press and what Gmail makes of it', (w) => {
+      let pressed = false;
+      w.gmail.doc.addEventListener('mouseup', (e) => void (pressed ||= !!(e.target as Element).closest('[act="7"]')), true);
+      until(w, () => pressed);
+      expect([there(w), w.app.core.commands.open()[0]!.state]).toEqual([true, 'sent']);
+    }],
+    ['once Gmail was told', (w) => until(w, () => told(w))],
+    ['on its way back', (w) => {
+      until(w, () => told(w) && !w.app.runner.away);
+      expect(w.app.engine.showing()).toBeNull();
+    }],
+    ['right after it', (w) => until(w, () => told(w) && w.app.engine.showing() === t(24))],
+  ];
 
+  it.each(MOMENTS)('closes the email, for good, and leads to its list: %s', (_, comes) => {
+    const w = trip();
+    comes(w);
+    expect([w.app.core.view.open, stageOf(w.gmail.doc)]).toEqual([t(24), 'read-split']);
+    back(w, 0);
+    for (let ms = 0; ms < 8000; ms += 5) {
+      const { key, open, guest } = w.app.core.view;
+      expect([key, open, guest, w.app.engine.atHome()], `${ms} ms after it`).toEqual([WORK, null, null, true]);
+      w.sched.advance(5);
+    }
+    expect([at(w), w.app.core.view.cursor, told(w), w.app.core.failures()]).toEqual([WORK, t(24), true, []]);
+    expect(backAll(w)).toEqual([HOME]);
+  });
+
+  it('so it does once the email is asked for again, and Gmail has not set out for it yet', () => {
+    const w = trip([t(23)]);
+    until(w, () => told(w) && w.app.engine.moving && w.gmail.address.startsWith('all/'));
+    expect([w.app.runner.away, w.app.core.view.open]).toEqual([false, t(24)]);
+    back(w, 0);
+    for (let ms = 0; ms < 3000; ms += 5) {
+      expect(w.app.core.view.open, `${ms} ms after it`).toBeNull();
+      w.sched.advance(5);
+    }
+    expect(at(w)).toBe(WORK);
+  });
+
+  it('leads to the screen before where that is another: a bundle clicked meanwhile', () => {
+    const w = trip();
+    until(w, () => there(w));
+    pick(w, NEWS!, 0);
+    back(w);
+    expect(at(w)).toBe(WORK);
+    w.sched.advance(8000);
+    expect(told(w)).toBe(true);
+    expect(backAll(w)).toEqual([HOME]);
+  });
+});
+
+describe('Gmail sent behind our list', () => {
   it('an email that the user opens as Gmail is at it for us has a step of its own', () => {
     const w = up({ ahead: false });
     pick(w, WORK!);

@@ -21,6 +21,10 @@
  * - Gmail's own views are its own steps, and stay below the bundle that is clicked
  *   from there.
  * - Where Gmail is sent behind our list never is one (lib/engine/away.ts).
+ * - While Gmail is away from the email that is up (a trip: the head of
+ *   lib/core/runner.ts) it has none on show, so nothing in it tells that the user
+ *   left one. Back closes the email all the same, as Escape does (`leaves`). What
+ *   Gmail is being told meanwhile is told, or goes later, as after any key.
  *
  * HOW. What the steps hold is kept in a list beside the history, by the key
  * the browser gives each step, and in the tab's own storage: the history is
@@ -32,7 +36,7 @@
  */
 import type { Core } from '../core/core';
 import { bundleOf, type ThreadId, type ViewKey } from '../core/types';
-import { isHome, pageOf } from '../engine/dom';
+import { cleanHash, isHome, pageOf } from '../engine/dom';
 import type { Env } from '../engine/env';
 
 /** A screen that was on show for less than this is not come back to, ms. */
@@ -92,6 +96,8 @@ interface Place {
   atHome(): boolean;
   /** The email the tab was opened on is still on its way: Gmail goes to its list and back for it. */
   arriving(): boolean;
+  /** Gmail does not have the email that is up for the user: it is on a trip, or on its way to that email. */
+  away(): boolean;
 }
 
 export class Steps {
@@ -181,13 +187,20 @@ export class Steps {
     }
   }
 
+  /** Back leads out of the email that is up, and Gmail will not say so: it has another one, or its list. (One they come to by its address is the next they read.) */
+  private leaves(): boolean {
+    const { open, guest } = this.core.view;
+    return (open ?? guest) !== null && this.place.away() && !/^(inbox|all)\/(?!p\d+$)/.test(cleanHash(this.env.hash()));
+  }
+
   /** The user came to another step, by the browser's Back or Forward. Nobody has heard of the address yet. */
   private walked(by: -1 | 1): void {
     const { env, core } = this;
     const is = this.now;
-    if (!is) return;
     const { key, open, guest } = core.view;
-    if (!same(is.key, key)) return core.comeBack(is.key, is.cursor);
+    if (is && !same(is.key, key)) return core.comeBack(is.key, is.cursor);
+    if (by < 0 && this.leaves()) return core.close();
+    if (!is) return;
     // (Nothing would be any different.)
     if (this.home && open === null && guest === null && pageOf(env.hash()) === 1) env.steps.on(by);
   }
