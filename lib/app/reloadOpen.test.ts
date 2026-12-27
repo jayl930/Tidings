@@ -25,6 +25,8 @@ const num = (id: ThreadId | null): string => id?.slice(9) ?? '-';
 /** Three pages, five to a page. */
 const MAILS: Facts[] = Array.from({ length: 12 }, (_, i) => mail(t(12 - i), i % 2 ? ['Work'] : []));
 const ALL = '12 11 10 9 8 7 6 5 4 3 2 1';
+/** It may take Gmail two trips or three, with the email up for a while before each: one of them is short (lib/screen/stay.ts). */
+const SOON_MS = 3 * (REST_MS + 2500);
 
 const worlds: AppWorld[] = [];
 afterEach(() => worlds.splice(0).forEach((w) => w.dispose()));
@@ -67,7 +69,7 @@ describe('the tab is loaded anew on an email, with mail to be brought back', () 
     const w = anew(from);
     const on = from - 2;
     while (w.app.core.view.open === null) w.sched.advance(10);
-    for (let ms = 0; ms < REST_MS + 6000; ms += 5) {
+    for (let ms = 0; ms < SOON_MS; ms += 5) {
       w.sched.advance(5);
       if (ms > 300) expect(w.gmail.doc.getElementById(STILL_ID) !== null || w.app.engine.showing() === t(on), `at ${ms}`).toBe(true);
     }
@@ -76,7 +78,7 @@ describe('the tab is loaded anew on an email, with mail to be brought back', () 
   });
 
   it.each([
-    ['both of the first page', 12, '12 11 10 9 8 7 6', 1],
+    ['both of the first page', 12, '12 11 10 9 8 7 6', 2],
     ['one of them of the second: that one has none before the email is closed, and nobody asks for it', 8, '12 11 10 9 8 6', 1],
     ['both of the second: Gmail has no row for them, and its list is not asked for any', 6, '12 11 10 9 8', 0],
   ])('and in our list beside the email from then on, with the email still up: %s', (_, from, first, more) => {
@@ -84,19 +86,19 @@ describe('the tab is loaded anew on an email, with mail to be brought back', () 
     while (w.app.core.view.open === null) w.sched.advance(10);
     let lists = 0;
     let at = w.gmail.onShow;
-    for (let ms = 0; ms < REST_MS + 6000; ms += 5) {
+    for (let ms = 0; ms < SOON_MS; ms += 5) {
       w.sched.advance(5);
       if (w.gmail.onShow !== at && (at = w.gmail.onShow) === 'home') lists++;
     }
     expect([rows(w), num(w.app.core.view.open), num(w.gmail.opened)]).toEqual([first, String(from - 2), String(from - 2)]);
-    // (Where no row is missing Gmail's list comes on show four times all in all.)
+    // (Where no row is missing Gmail's list comes on show four times all in all. A second trip for the other mail passes it once more.)
     expect(lists).toBe(4 + more);
   });
 
   it('after Escape they are in our list from its first frame on, on their places', () => {
     const w = anew(12);
     while (w.app.core.view.open === null) w.sched.advance(10);
-    w.sched.advance(REST_MS + 6000);
+    w.sched.advance(SOON_MS);
     key(w, 'Escape');
     for (let ms = 0; ms < 3000; ms += 5) {
       w.sched.advance(5);

@@ -469,7 +469,9 @@
     "what is for the email Gmail has right now waits for a quiet moment too": "lib/core/runner.test.ts 3 or it, and nothing asked of Gmail while the email is read on",
     "a star put on again is off the screen while it waits for its second try, for something given later was told before it": "lib/core/putBack.test.ts 3 mail was made unread again before the two: a star",
     "random use takes keys for lost that the label picker gives back to the panel as it goes by itself": "lib/sim/lentKeys.test.ts 2 d from the panel: once it is gone they have to be back there",
-    "random use takes the keys for well placed in the panel while the label picker is up": "lib/sim/lentKeys.test.ts 1 d from the panel: once it is gone they have to be back there"
+    "random use takes the keys for well placed in the panel while the label picker is up": "lib/sim/lentKeys.test.ts 1 d from the panel: once it is gone they have to be back there",
+    "a trip goes on with one mail after the other, however long it takes": "lib/core/homeward.test.ts 17 es with the next one, which nobody has to touch anything for",
+    "in their long rest, and where nobody looks, a trip is as short as with the user there": "lib/core/homeward.test.ts 10 taken a while > takes as long as it takes in their long rest"
   },
   "engine": {
     "a list Gmail still has on show from somewhere else is taken for the inbox as soon as the address says inbox": "lib/engine/gmailPort.test.ts 9 for what it is though the user left it the moment it came up",
@@ -1381,7 +1383,9 @@
     "the pictures in the picture of an email have no height until they are loaded": "lib/engine/giveWay.test.ts 3 until they are, each has the size it has in the email",
     "of lines that say the same the first is taken for the one the user reads": "lib/engine/line.test.ts 3 fore it say the same, whatever else is there by then",
     "an empty piece of an email is taken for the line": "lib/engine/line.test.ts 3 he first piece of text, or the picture, that ends below the edge",
-    "a box with nothing to read below the edge ends the search for the line": "lib/engine/line.test.ts 3 ge below the last paragraph of a box, what is not laid out"
+    "a box with nothing to read below the edge ends the search for the line": "lib/engine/line.test.ts 3 ge below the last paragraph of a box, what is not laid out",
+    "the pictures in the mail get two seconds more after Gmail was away from it for as long": "lib/engine/giveWay.test.ts 2 e email: but what stands above its text always gets its time",
+    "an email Gmail was away from for long is seen before what stands above its text is there": "lib/engine/giveWay.test.ts 1 e email: but what stands above its text always gets its time"
   },
   "screen": {
     "Gmail's column comes on show the moment an email is asked for, with whatever Gmail has in it": "lib/screen/screen.test.ts 15 ch it comes up there, and left as Gmail has it anywhere else",
@@ -2952,6 +2956,9 @@
     "a menu that takes longer than a pause is not waited for: the name of the label is lost": "lib/screen/replyKeys.test.ts 2 something else, for longer than a pause between two letters",
     "Enter behind v and a few letters takes a label nobody has seen lit": "lib/screen/replyKeys.test.ts 2 in the box, and Enter takes no label nobody has seen lit",
     "a click on a bundle turns Gmail back from an email it was sent to for a change: that is begun once more": "lib/app/bundleMeanwhile.test.ts 5 page: Gmail goes on, and the change is made on this very way",
-    "the first key in the menu Move to is lost: Enter takes nothing": "lib/engine/act/far.test.ts 2 hears what is picked by that, and our list shows it all the same"
+    "the first key in the menu Move to is lost: Enter takes nothing": "lib/engine/act/far.test.ts 2 hears what is picked by that, and our list shows it all the same",
+    "nobody says that Gmail was away from the email for long enough": "lib/app/trip.test.ts 34 il, and of the other once the user had the email for a while",
+    "Gmail is back from a trip, and leaves the email for the rest at once": "lib/app/trip.test.ts 29 il, and of the other once the user had the email for a while",
+    "a mail an earlier tab left is looked at, and waits for a trip of its own to be told": "lib/app/trip.test.ts 38 anew on that very email, the next tab does it while it is up"
   }
 }
