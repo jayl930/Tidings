@@ -516,9 +516,9 @@ export class Core {
   /** The user goes to another screen: z does not lead back from there any more. */
   private come(key: ViewKey, zone: Zone = this.view.zone): void {
     this.ahead = [];
-    this.wanted = null;
     this.trail.forget();
     this.ticks.forget();
+    this.wanted = null;
     this.home.anew();
     this.all.come(key);
     Object.assign(this.view, { key, cursor: null, picked: [], open: null, guest: null, zone });

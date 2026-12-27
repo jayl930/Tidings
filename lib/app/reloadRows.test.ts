@@ -210,6 +210,17 @@ describe('F5 with no email up', () => {
     }
   });
 
+  it('F5 again before its row was there: it still waits for that one', () => {
+    const was = on(INBOX, 3, false);
+    was.kept.set(noteKey(ACCOUNT), null);
+    const once = anew(was);
+    while (!rows(once)) once.sched.advance(5);
+    once.sched.advance(100);
+    const w = anew(once);
+    const seen = film(w, 30_000).flatMap((s) => s.split(' ').filter((x) => x.endsWith('*')));
+    expect([...new Set(seen)]).toEqual(['3*']);
+  });
+
   it('archived elsewhere since: on the one below it', () => {
     const w = anew(on(INBOX, 9, false), { but: [9] });
     w.sched.advance(30_000);
