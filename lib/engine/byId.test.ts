@@ -668,14 +668,13 @@ describe('a change to one conversation by its id', () => {
       s.act(9, op, 4);
       s.hears('told 9');
       s.engine.open(t(7));
-      const been = [s.gmail.address];
-      while (s.engine.showing() !== t(7)) {
-        if (been.length > 20) throw new Error(been.join(', '));
-        s.sched.advance(1);
-        if (been.at(-1) !== s.gmail.address) been.push(s.gmail.address);
-      }
-      expect(been.filter((at) => at !== 'all'), `${op.type}, seed ${seed}`).toEqual(['all/' + longId(t(4)), 'inbox', 'inbox/' + longId(t(7))]);
+      // (What Gmail is told, and not where it is a moment later: the inbox may be there for less than that.)
+      const sent: string[] = [];
+      const { env } = s.gmail;
+      const go = env.go.bind(env);
+      env.go = (to, ...how) => (sent.push(to), go(to, ...how));
       s.sched.drain();
+      expect(sent, `${op.type}, seed ${seed}`).toEqual(['inbox', 'inbox/' + longId(t(7))]);
       expect([s.engine.showing(), s.gmail.address], `${op.type}, seed ${seed}`).toEqual([t(7), 'inbox/' + longId(t(7))]);
     }
   });

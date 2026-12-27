@@ -28,6 +28,7 @@ import type { Runner } from '../core/runner';
 import type { Then } from '../core/view';
 import { allOf, allView, BY_ID, bundleOf, HOME, INBOX, labelView, NO_LABEL, type Command, type Facts, type ListKey, type Op, type ThreadId, type ViewKey } from '../core/types';
 import { atHand } from './atHand';
+import { BY_MESSAGE, madeBefore } from './madeBefore';
 import { rng, type Sched } from './sched';
 import type { Truth } from './truth';
 import { stillUp, takenIn } from './unseen';
@@ -258,7 +259,7 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
   let since = false;
   /** What the user took back with Gmail's own Undo: the command, and the conversation. */
   const undoneByHand = new Set<string>();
-  /** What the user changed with Gmail itself after one of our commands had: the command, and the conversation. Of one that goes in parts the rest may still be to come, and it is done once that is, however this one stands by then. */
+  /** What the user changed with Gmail itself after one of our commands had, or a new message did, or somebody elsewhere: the command, and the conversation. Of one that goes in parts the rest may still be to come, and it is done once that is, however this one stands by then. */
   const overtaken = new Set<string>();
   /**
    * What still waited for Gmail as the user did something with Gmail itself to the same mail, by the number of their
@@ -710,7 +711,9 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
     const free = [...gmail.box.keys()].filter(settled);
     if (!free.length) return;
     const id = one(free);
+    const later = (...ops: readonly Op[]): void => madeBefore(gmail.did, id, ops).forEach((cmd) => overtaken.add(`${cmd} ${id}`));
     if (kind < 5) {
+      later(...BY_MESSAGE);
       gmail.bump(id);
       for (const had of cleaned.values()) had.delete(id);
       timeline.push({ kind: 'bump', id });
@@ -721,6 +724,7 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
       trace.push(`${sched.now} outside: ${id} deleted for good`);
     } else {
       const op = one<Op>([{ type: 'archive' }, { type: 'trash' }, { type: 'read', on: dice() < 0.5 }, { type: 'star', on: dice() < 0.5 }, { type: 'label', label: one(LABELS), on: dice() < 0.5 }]);
+      later(op);
       gmail.elsewhere(id, op);
       timeline.push({ kind: 'out', id, op });
       trace.push(`${sched.now} outside: ${JSON.stringify(op)} on ${id}`);

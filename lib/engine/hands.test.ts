@@ -895,3 +895,37 @@ describe("the place of Gmail's notice", () => {
     }
   });
 });
+
+describe("Gmail's own Undo of \"unread again\", for mail that was opened behind our list", () => {
+  it('leaves it read, also in the moment in which the next change of ours would have it unread once more', () => {
+    // (Random use, 1187: what the user had done was told once that look was over, and in it "Mark as unread" was pressed.)
+    const peeks = (): number => w.said.filter((ev) => ev.type === 'peeked').length;
+    const mends = (): number => w.calls.filter((c) => c.type === 'act' && c.op.type === 'read').length;
+    let near = 0;
+    for (const seed of SEEDS.slice(0, 5)) {
+      // (Gmail takes that press from 50ms on after the email is up, and it is looked at every 100ms.)
+      for (const ms of [0, 60, 80, 95]) {
+        const at = `seed ${seed}, ${ms}ms after the email was up`;
+        world({ seed }, [5, 4, 3, 2, 1].map((n) => mail(t(n), ['A'], { unread: n === 1 })));
+        // (Out of the inbox it has no row: what is changed about it is changed by its id.)
+        w.core.actOn([t(1)], ARCHIVE);
+        w.sched.advance(15_000);
+        noticed(() => w.core.actOn([t(1)], { type: 'star', on: true }));
+        expect([mends(), w.gmail.box.get(t(1))!.unread], at).toEqual([1, true]);
+        w.core.actOn([t(1)], { type: 'star', on: false });
+        until(() => mends() === 2);
+        const before = peeks();
+        until(() => peeks() > before);
+        w.sched.advance(ms);
+        if (undoUp()) {
+          near++;
+          byMouse(w.gmail, undoUp());
+          w.sched.advance(12_000);
+          expect([w.gmail.box.get(t(1))!.unread, w.core.facts(t(1))!.unread, w.core.facts(t(1))!.starred, failed()], at).toEqual([false, false, false, '']);
+        }
+        w.dispose();
+      }
+    }
+    expect(near).toBeGreaterThan(8);
+  }, 60_000);
+});
