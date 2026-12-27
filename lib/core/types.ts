@@ -189,6 +189,12 @@ export interface Command {
   /** And that is not on offer any more. */
   lapsed?: true;
   /**
+   * Of which mail it is, was never known, and most likely it is of none: a
+   * draft that was discarded, a message that was sent, a filter. Our list
+   * shows nothing of it.
+   */
+  unnamed?: true;
+  /**
    * Those of its mail that Gmail had out of the inbox already as the user
    * did it (a change of ours that is to bring it back still waits): only on
    * our screen it took them out, and what takes it back leaves them there.
