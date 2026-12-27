@@ -416,7 +416,17 @@
     "Gmail is sent to a list whose mail it has already": "lib/core/ahead.test.ts 7 inbox > has it at the page of the first of them that is not",
     "only the cursor's own row counts, and Gmail has nothing of the next ones": "lib/core/ahead.test.ts 6 inbox > has it at the page of the first of them that is not",
     "the page of a bundle's search goes by the order of our rows": "lib/core/ahead.test.ts 1 page of that where the mail is, in the order Gmail has it in",
-    "Gmail is sent to its first page, where it is": "lib/core/ahead.test.ts 6 l of the first one, whether Gmail has loaded that yet or not"
+    "Gmail is sent to its first page, where it is": "lib/core/ahead.test.ts 6 l of the first one, whether Gmail has loaded that yet or not",
+    "a \"mark as unread\" counts as gone before though Gmail has the mail otherwise than the later key asked": "lib/sim/outdone.test.ts 3 are over, and the mail is as the later one says",
+    "a change Gmail never answered holds up what comes after it for as long as an email is up": "lib/core/unanswered.test.ts 3 to its list first, and what a row says there is all it takes",
+    "a look at such a change that was cut short is not made again": "lib/core/unanswered.test.ts 3 once after that, and where the user cut that short once more",
+    "Gmail leaves the email for each mail of a big change it never answered": "lib/core/unanswered.test.ts 3 t for one to more mail than a few, or to mail that is unread",
+    "a star Gmail was told of as often as it is is given up with nobody having looked": "lib/core/commands.test.ts 4 else by telling Gmail once more, but for the last time",
+    "random use lets a conversation be looked at on a trip as often as one likes": "lib/sim/tripLooks.test.ts 3 is made once for each, where it showed the mail",
+    "after a star that had to rest no trip sets out before the user touches something": "lib/core/unanswered.test.ts 3 only had to rest: nobody has to touch anything for that",
+    "mail that is unread is opened to see what became of a change to it": "lib/core/unanswered.test.ts 3 t for one to more mail than a few, or to mail that is unread",
+    "the mail of a change Gmail never answered is opened where its row could have told": "lib/core/unanswered.test.ts 3 to its list first, and what a row says there is all it takes",
+    "a trip for a change Gmail never answered leaves behind what the email that is up is about to be told": "lib/core/unanswered.test.ts 3 for its archive: that is kept back as long as it is read"
   },
   "engine": {
     "a list Gmail still has on show from somewhere else is taken for the inbox as soon as the address says inbox": "lib/engine/gmailPort.test.ts 9 for what it is though the user left it the moment it came up",
@@ -1248,7 +1258,12 @@
     "where Gmail is gets looked at fifty times a second as long as it stands there": "lib/engine/ahead.test.ts 30 s there > nothing is looked at over and over while it stands",
     "Gmail's search box is looked at in every frame as long as it stands there": "lib/engine/ahead.test.ts 20 mail's search box: Gmail goes home, and what they type stays",
     "a tab that is copied, or thrown away, while Gmail stands there begins at a search": "lib/engine/ahead.test.ts 21 Gmail is at its inbox, and there again when it is looked at",
-    "mail Gmail has loaded ahead is there for good, on the page made for tests": "lib/fakepage/ahead.test.ts 1 was left, and no more of it is loaded but what was asked for"
+    "mail Gmail has loaded ahead is there for good, on the page made for tests": "lib/fakepage/ahead.test.ts 1 was left, and no more of it is loaded but what was asked for",
+    "an email whose address Gmail let go by is waited for as long as any": "lib/engine/saidAgain.test.ts 12 nce more, and nothing else is asked of Gmail before it is up",
+    "asked for once more, it is taken for left as Gmail is at its inbox in between": "lib/engine/saidAgain.test.ts 12 nce more, and nothing else is asked of Gmail before it is up",
+    "an email that was closed meanwhile is asked for once more": "lib/engine/saidAgain.test.ts 14 or gone on by then: it never comes up, and stays unread",
+    "an email Gmail is slow over is asked for once more also where it was asked for from a list": "lib/engine/saidAgain.test.ts 6 for from a list is waited for: from there none was ever lost",
+    "an email that is not in the inbox counts as a view of Gmail's own once it was asked for once more": "lib/engine/saidAgain.test.ts 5 where the one Gmail was sent on from has come up in between"
   },
   "screen": {
     "Gmail's column comes on show the moment an email is asked for, with whatever Gmail has in it": "lib/screen/screen.test.ts 15 ch it comes up there, and left as Gmail has it anywhere else",

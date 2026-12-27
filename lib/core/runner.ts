@@ -87,6 +87,23 @@
  * change on its way does not get the moment any other gets to be told all
  * the same (`hurry`): Gmail is not on its way to anything they want.
  *
+ * A change Gmail never answered. What Gmail made of it only a look can tell,
+ * and that was made once the email was closed. All that while whatever the
+ * user does to that mail next waits behind it, and they may read for minutes.
+ * So where the port has given up waiting for an answer (4s) a trip sets out
+ * for that as well, once for each change:
+ * - First Gmail goes back to its list, no further. That costs the least, and
+ *   what a row there says settles it. (Mail that was brought back and is unread
+ *   again stands there so. Opened by its id instead it was read in Gmail, and
+ *   had to be made unread once more.)
+ * - Where that does not tell, the mail is looked at by its id: that says where
+ *   it is and which labels it has. Whether it is read, and its star, it does
+ *   not say: such a change is told once more by the id, where nothing is
+ *   pressed if it is made already.
+ * - But mail that is unread is not opened for this, and neither is each of more
+ *   than SETTLES of them. Those wait until the email is closed, as before.
+ * A look that was cut short, for the user touched something, does not count.
+ *
  * An email the user may only be passing by (a key held down, Core.move) is
  * not asked for before they rest on it: Gmail marks as read whatever comes
  * up in its reader. What it shows stays there meanwhile, and nothing is
@@ -122,6 +139,8 @@ import { byId, HOME, INBOX, type Command, type ListKey, type ThreadId } from './
 
 /** How often a conversation is looked at that does not come up, before that is left at that. A change Gmail was told of and never answered is given up then, and the user told so: that has to be right. */
 export const LOOKS = 4;
+/** Of a change to more mail than this that Gmail never answered none is looked at on a trip: each is a visit of its own, with the picture of the email on show. */
+export const SETTLES = 3;
 
 export class Runner {
   /** A request is with Gmail. */
@@ -152,6 +171,9 @@ export class Runner {
   private look: ThreadId[] = [];
   /** The one being looked at. */
   private looking: ThreadId | null = null;
+  /** What was done on a trip to settle a change (`unsettled`): the change and how. And which of them the look that is with Gmail is for. */
+  private settled = new Set<string>();
+  private settling: string | null = null;
   /** Those looked at since the inbox was last read, and how often the others did not come up. */
   private looked = new Set<ThreadId>();
   private missed = new Map<ThreadId, number>();
@@ -329,6 +351,8 @@ export class Runner {
       const first = this.reading?.first;
       this.reading = null;
       if (first && !cut) this.core.bundleCame(first);
+      if (cut && this.settling !== null) this.settled.delete(this.settling);
+      this.settling = null;
       if (cut) {
         if (all) this.core.allGoes(all, true);
         // (That for a bundle is due as it was, as long as that is on screen.)
@@ -432,9 +456,9 @@ export class Runner {
           this.byId.add(c.id);
           return this.core.update(() => cs.unstart(c));
         }
-        // (No trip either, before the user has done something there.)
-        if (ev.held) this.calm = false;
-        if (ev.held) this.trip = null;
+        // (No trip either, before the user has done something there. But a star that has to rest for some seconds is no matter of the email that is up: the trip goes on with the others, and one more sets out once it can go.)
+        if (ev.held && !ev.rests) this.calm = false;
+        if (ev.held && !ev.rests) this.trip = null;
         // The email that is up could not be left for it: it waits for that as it did before, however often this happens. (Or it is never told, where z came meanwhile.)
         if (ev.held && was?.hurried) this.aside.add(c.id);
         if (ev.held) return this.core.update(() => void (cs.callOff(c) || cs.unstart(c)));
@@ -573,7 +597,9 @@ export class Runner {
     if (!this.calm || this.core.passing || this.core.view.open !== up) return;
     const alone = this.long || this.unseen;
     const due = this.core.commands.next((c, ids) => (this.keptBack(c) || (c.unseen && !alone) ? null : ids.includes(up) ? [] : ids));
-    if ((!due && !this.left().length) || !this.leaves()) return;
+    // (One for a change Gmail never answered can wait until this email has been told what is for it: that takes a moment, and would be left behind.)
+    const waits = () => this.core.commands.awaits((c) => !this.keeps(c), (c) => this.slow.has(c.id));
+    if ((!due && !this.left().length && (waits() || !this.unsettled(up))) || !this.leaves()) return;
     this.trip = up;
     this.again = true;
   }
@@ -586,8 +612,37 @@ export class Runner {
       this.look = this.look.filter((x) => x !== id);
       return this.lookAt(id);
     }
+    const silent = this.unsettled(this.trip!);
+    if (silent) return this.settle(silent.c, silent.at);
     this.trip = null;
     this.again = true;
+  }
+
+  /** A change Gmail never answered that a trip is to settle, and how: at Gmail's list, by a look at this mail, or (null) told once more. Not where the email that is up is among them. */
+  private unsettled(up: ThreadId): { c: Command; at: ThreadId | 'list' | null } | null {
+    const { commands, mail } = this.core;
+    for (const { c, ids, look } of commands.unanswered()) {
+      if (ids.includes(up) || (c.unseen && !this.long && !this.unseen)) continue;
+      if (!this.settled.has(`${c.id} list`)) return { c, at: 'list' };
+      if (ids.length > SETTLES || (c.op.type !== 'read' && ids.some((id) => mail.believed(id)?.unread))) continue;
+      const at = look ? ids.find((id) => !this.settled.has(`${c.id} ${id}`)) : null;
+      if (at !== undefined && !this.settled.has(`${c.id} null`)) return { c, at };
+    }
+    return null;
+  }
+
+  private settle(c: Command, at: ThreadId | 'list' | null): void {
+    const what = `${c.id} ${at}`;
+    this.settled.add(what);
+    if (at === null) return this.core.update(() => this.core.commands.retry(c));
+    if (at === 'list') {
+      // (What it shows goes for all of them. And on a trip that was made for something else it was on show on the way out.)
+      for (const x of this.core.commands.unanswered()) this.settled.add(`${x.c.id} list`);
+      if (this.shows === null) return void (this.again = true);
+      return this.open(null);
+    }
+    this.settling = what;
+    this.lookAt(at);
   }
 
   /** What is to be looked at for an earlier tab. */

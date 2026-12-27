@@ -678,6 +678,7 @@ export function startApp(env: Env, outside: Outside, kept: Kept, byHand = false,
   core.lastMessage = (id) => engine.lastMessage(id);
   core.readsAtOnce = () => stored.prefs().markReadOnOpen;
   engine.noted = (id) => core.noted(id);
+  engine.awaited = (id) => core.view.open === id;
   engine.rowless = () => core.rowDue !== null;
   /** Loaded anew the tab is on the screen it was on (lastView.ts). */
   const last = byHand ? null : notes.view.read();

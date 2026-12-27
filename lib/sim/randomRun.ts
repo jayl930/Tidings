@@ -29,8 +29,10 @@ import type { Then } from '../core/view';
 import { allOf, allView, BY_ID, bundleOf, HOME, INBOX, labelView, NO_LABEL, type Command, type Facts, type ListKey, type Op, type ThreadId, type ViewKey } from '../core/types';
 import { atHand } from './atHand';
 import { BY_MESSAGE, madeBefore } from './madeBefore';
+import { outdone } from './outdone';
 import { rng, type Sched } from './sched';
 import type { Truth } from './truth';
+import { TripLooks } from './tripLooks';
 import { SeenMail, stillUp, takenIn } from './unseen';
 import { mail, type Call } from './world';
 
@@ -293,6 +295,10 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
   const { core, gmail, sched, runner } = w;
   /** The user has touched nothing for so long that Gmail may leave the email that is up for a moment (lib/engine/quiet.ts). */
   let quiet = false;
+  /** What was looked at while it did. */
+  const tripLooks = new TripLooks();
+  const { lookFor } = runner;
+  runner.lookFor = (id, nothing) => (tripLooks.isLeft(id), lookFor.call(runner, id, nothing));
   const hear = gmail.emit;
   gmail.emit = (ev) => {
     const rows = ev.type === 'rows' || ev.type === 'page' || ev.type === 'news';
@@ -318,6 +324,7 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
       if (ev.op.type === 'read' && ev.op.on) for (const id of ev.ids) if (gmail.box.get(id)?.unread === false) gmail.self(id, ev.op);
     }
     if (ev.type === 'silent') mute.add(ev.cmd);
+    if (ev.type === 'rows' && ev.asked) tripLooks.ends(ev.rows.length > 0);
     if (ev.type === 'rows' && ev.asked && isSearch(ev.list)) found = ev.rows.length > 0 || ev.complete;
     if (ev.type === 'rows' && ev.asked) heard ||= core.homeSearch() === null ? ev.list === INBOX && (ev.rows.length > 0 || ev.complete) : ev.list === core.homeSearch();
     if (ev.type === 'refused' && ev.row) notThere.add(ev.cmd);
@@ -414,7 +421,7 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
         for (const t of c.ids) {
           // Mail that was deleted for good meanwhile has no way to be: nothing is left to compare.
           const f = gmail.box.get(t);
-          if (!f || asAsked(c.op, f, gmail.category?.get(t)) || overtaken.has(`${id} ${t}`) || waited.get(`${id} ${t}`)?.some((x) => didTo(x, t))) continue;
+          if (!f || asAsked(c.op, f, gmail.category?.get(t)) || overtaken.has(`${id} ${t}`) || waited.get(`${id} ${t}`)?.some((x) => didTo(x, t)) || outdone(core.commands, c, t, f)) continue;
           if (!misled(t)) throw new Error(`#${id} is called done, but ${t} is not that way in Gmail`);
           lied.add(`${id} ${t}`);
         }
@@ -454,6 +461,8 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
       if (c.state !== 'queued' || c.mends || aside.has(c.id)) continue;
       // (It is about the very email Gmail is sent to: that may be up already, behind our list, and stays. There it is told next.)
       if (call.type === 'open' && c.ids.every((id) => id === call.id)) continue;
+      // (On a trip the user goes on reading the email: its archive is kept back until they leave it, not until Gmail does.)
+      if (call.type === 'close' && runner.away && c.op.type === 'archive' && core.view.open !== null && c.ids.includes(core.view.open)) continue;
       const ids = core.commands.targets(c);
       if (!ids.length || !gmail.near(ids, c.op) || (gmail.opened !== null && notThere.has(c.id))) continue;
       const word = waitsFor.filter((x) => x.state !== 'queued' || core.commands.targets(x).length);
@@ -476,8 +485,10 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
     if (runner.away) {
       trips.times++;
       expect(quiet, 'Gmail leaves an email only while the user touches nothing').toBe(true);
+      if (call.type === 'close') return expect(tripLooks.toList(core.commands), 'and goes to its list alone only for what it never answered').toBeNull();
       expect(call.type === 'act' || call.type === 'undo' || (call.type === 'read' && call.list.startsWith(BY_ID)), 'and only to be told what waits, or to look at one conversation').toBe(true);
       if (call.type === 'act') expect(call.ids, 'the email that is up is never one of those').not.toContain(up);
+      if (call.type === 'read') expect(tripLooks.begins(core.commands, call.list.slice(BY_ID.length)), 'and looked at is only what has to be').toBeNull();
     }
     if (call.type === 'act') {
       const c = core.commands.get(call.cmd);

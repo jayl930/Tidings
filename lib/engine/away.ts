@@ -397,6 +397,11 @@ export class Away {
     return this.way && isOurs(this.way, this.at) && !this.isTheirs() ? this.at : null;
   }
 
+  /** Gmail was sent to an email for us, and is there, or on its way there or back. */
+  get ofEmail(): boolean {
+    return !!this.way?.to.startsWith('all/');
+  }
+
   /** It is there for this request. */
   isFor(job: object | null): boolean {
     return this.way !== null && this.way.whose === job;
