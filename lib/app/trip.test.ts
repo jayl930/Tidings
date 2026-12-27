@@ -428,3 +428,22 @@ describe('what waits because an email is up', () => {
     expect([inbox(w), num(w.gmail.opened), noted(w)]).toEqual([ALL, '4', 0]);
   });
 });
+
+describe('mail archived and brought back at once, before Gmail took its row out', () => {
+  it('owes Gmail nothing after that: a star put on and taken off again is with Gmail though the next email is up', () => {
+    // (Live tool on the stand-in, seed 41, round 24: "star off" was owed for as long as the email was up, and one Escape cleared it.)
+    for (let seed = 1; seed <= 6; seed++) {
+      const w = tab(MAILS.map((f) => ({ ...f, unread: false })), { seed });
+      Object.assign(w.gmail, { noticeMs: [20, 30], rowsMs: [200, 250] });
+      key(w, 'e');
+      w.sched.advance(5);
+      key(w, 'z');
+      w.sched.advance(1_500);
+      for (const k of ['s', 's']) (key(w, k), w.sched.advance(6));
+      w.sched.advance(600);
+      for (const k of ['j', 'Enter']) (key(w, k), w.sched.advance(6));
+      w.sched.advance(8_000);
+      expect([noted(w), num(w.gmail.opened), w.gmail.box.get(t(6))!.starred, inbox(w)], `seed ${seed}`).toEqual([0, '5', false, ALL]);
+    }
+  });
+});
