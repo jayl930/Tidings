@@ -392,20 +392,20 @@ describe('what the user does while it stands there', () => {
     expect([w.gmail.box.get(t(55))!.inbox, w.app.runner.idle()]).toEqual([true, true]);
   });
 
-  it("the browser's Back: Gmail is at its inbox, our list shows the screen of before, and it is not sent anywhere before they do something", () => {
+  it("the browser's Back: our list shows the screen of before, and Gmail goes on to the list of whichever screen is on show, without a step of its own", () => {
     const w = tab();
     const before = w.app.core.view.key;
     goTo(w, labelView('Far'));
     w.sched.advance(3000);
+    goTo(w, NO_LABEL);
+    w.sched.advance(3000);
     const { step } = w.gmail;
-    w.gmail.browserBack();
-    expect(watch(w, 60_000)).toEqual(['inbox']);
-    expect([ours(w), w.gmail.step, w.app.core.view.key]).toEqual([true, step - 1, before]);
-    w.gmail.browserForward();
-    w.sched.advance(100);
-    key(w, 'j');
-    expect(watch(w, 3000)).toEqual(['inbox', FAR]);
-    expect([w.gmail.step, w.gmail.history.length, w.app.core.view.key]).toEqual([step, step + 1, labelView('Far')]);
+    // Nobody touches anything but the browser's two buttons from here on.
+    for (const [press, key, to, by] of [['browserBack', labelView('Far'), FAR, -1], ['browserForward', NO_LABEL, NONE, 0], ['browserBack', labelView('Far'), FAR, -1], ['browserBack', before, 'inbox', -2], ['browserForward', labelView('Far'), FAR, -1]] as const) {
+      w.gmail[press]();
+      expect(watch(w, 20_000).slice(-1), `${press} to ${key}`).toEqual([to]);
+      expect([ours(w), w.app.core.view.key, w.gmail.step, w.gmail.history.length]).toEqual([true, key, step + by, step + 1]);
+    }
   });
 
   it("a click in Gmail's menu: it is their Gmail at once, with nothing of ours in the search box", () => {
