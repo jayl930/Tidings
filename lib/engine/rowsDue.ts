@@ -23,9 +23,9 @@
  *   (0.6 to 1.1s, LOAD_MS at the most). What is not there then is on a further
  *   page, or comes the next time Gmail's list is on show.
  * - With no email up Gmail's list stays on show after that. Where it has no row
- *   for the mail SHOWN_MS later it is loaded afresh (`late`): else the mail was
- *   missing for up to two minutes. Not sooner: Refresh takes Gmail's own Undo
- *   away, and a row that comes by itself is there by then.
+ *   for the mail SHOWN_MS later it is loaded afresh as soon as nothing keeps that
+ *   from being done, as Gmail's own Undo on offer does (`late`): else the mail was
+ *   missing for up to two minutes. A row that comes by itself is there by then.
  */
 import type { ThreadId } from '../core/types';
 import type { Env } from './env';

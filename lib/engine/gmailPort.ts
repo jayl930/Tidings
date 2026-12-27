@@ -1269,14 +1269,12 @@ export class GmailPort implements Port {
     if (this.load || this.scans.pressing()) return;
     // What is new comes first: that is what the user waits for. (Gmail's notice stays up meanwhile, with its Undo.)
     if (!this.answers.pending() && !this.ticks.leaving() && this.glance.start()) return;
-    const late = this.rowsDue.late();
-    if (late) this.want = true;
+    if (this.rowsDue.late()) this.want = true;
     if (!this.want) return this.ahead.go();
     // Refresh takes Gmail's notice away, and its Undo with it (live 2026-12-23): while its Undo for the last change
     // is on offer, the list is left as it is. And while Gmail has yet to answer a change: its notice is on its way.
     // (Pressed before the notice was up, Refresh left it alone the one time that was tried: not built on.)
-    // For mail that was brought back and is missing in the list it is not left: that is what the notice is about.
-    if (this.answers.pending() || (!late && this.answers.offered())) return;
+    if (this.answers.pending() || this.answers.offered()) return;
     this.reload();
   }
 
