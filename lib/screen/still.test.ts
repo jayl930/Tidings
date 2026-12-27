@@ -46,10 +46,14 @@ describe('rows come into our list, and what the user looks at stays', () => {
     expect(by(list('abUVWXYZcdefg', 320), 'abcdefgUVWXYZ', 'e')).toBe(-6);
   });
 
-  it('a list at its top shows new mail, and rows that come in further down push nothing away', () => {
+  it('a list at its top shows new mail, and stays there for a row that comes in further down', () => {
     expect(by(list('abcdefghij', 0), 'Xabcdefghij', 'c')).toBe(0);
-    expect(by(list('abcdefghij', 0), 'abXcdefghij', 'c')).toBe(1);
-    expect(by(list('abcdefghij', 0), 'abXcdefghij', 'a')).toBe(0);
+    for (const cursor of ['a', 'c', 'd', 'j', null]) expect(by(list('abcdefghij', 0), 'abXcdefghij', cursor)).toBe(0);
+  });
+
+  it('but not where the row under the cursor would be out of sight there: that one is held', () => {
+    expect(by(list('abcdefghij', 0), 'abXcdefghij', 'e')).toBe(1);
+    expect(by(list('abcdefghij', 0), 'abXYZcdefghij', 'c')).toBe(3);
   });
 
   it('rows leave and none is seen leaving: the topmost row in sight stays, and with that one gone the list as it is', () => {

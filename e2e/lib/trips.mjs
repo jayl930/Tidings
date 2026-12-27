@@ -24,6 +24,9 @@ export function tripEyes(bear) {
   if (window.top !== window || !window.__eyes) return;
   const E = window.__eyes;
   E.opened = [];
+  E.marks = [];
+  /** Which mail Gmail had as unread a frame ago. */
+  let fresh = null;
   /** The emails the cursor was on, and until when. */
   const been = new Map();
   let up = null;
@@ -35,7 +38,7 @@ export function tripEyes(bear) {
   let home = false;
   /** What was on show last, each with how long: for whoever has to find out where it came from. */
   const trail = [];
-  const lately = (t) => trail.slice(-6).map((x) => `${x.is} ${Math.round((x.to ?? t) - x.from)}`).join(', ');
+  const lately = (E.lately = (t, n = 6) => trail.slice(-n).map((x) => `${x.is} ${Math.round((x.to ?? t) - x.from)}`).join(', '));
   E.each = (t, { stage, email, picture, shows }) => {
     const rows = [...document.querySelectorAll('#tidings-list [data-tidings-row]')];
     const ids = rows.map((r) => r.getAttribute('data-tidings-row'));
@@ -47,6 +50,10 @@ export function tripEyes(bear) {
       if (trail.length) trail.at(-1).to = t;
       trail.push({ is, from: t });
     }
+    // (Read and unread by turns: for whoever has to find out why mail nobody saw is read.)
+    const unread = new Set([...(window.gmail?.box ?? [])].filter(([, f]) => f.unread).map(([id]) => id));
+    for (const id of fresh ? new Set([...unread, ...fresh]) : []) if (unread.has(id) !== fresh.has(id)) E.marks.push({ id, unread: unread.has(id), key: E.log.keys.length, after: Math.round(t - (E.log.keys.at(-1)?.heard ?? t)), up: window.gmail.opened, is });
+    fresh = unread;
     home ||= /^list/.test(stage ?? '');
     if (stage === 'native' && home) E.wrong('Gmail on its own', location.hash, t);
 
@@ -56,6 +63,8 @@ export function tripEyes(bear) {
     const bad = places.findIndex((p, i) => i > 0 && p <= places[i - 1] && p >= 0);
     if (window.gmail && inbox && bad > 0) E.wrong('our list in another order', `${ids[bad - 1]} and then ${ids[bad]}`, t);
 
+    // (The email a tab is opened on was asked for before there is a cursor.)
+    if (!home && window.gmail?.opened && location.hash === `#inbox/${window.inAddress?.(window.gmail.opened)}`) been.set(window.gmail.opened, t);
     if (cursor) been.set(cursor, t);
     if (!reads) return void ((up = empty = still = other = null), (stays = false));
     // Another email than one the user asked for. (The one they went on from may stand there until the next one has come.)
