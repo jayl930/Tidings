@@ -418,8 +418,11 @@ export class Strays {
   private isTheirs(name: string | null): boolean {
     if (this.env.by() !== 'page') return true;
     const now = this.env.now();
-    // (To a list of Gmail's own nothing leads but what leads to lists: not a button, or a click on a subject.)
-    if (name === null) return OWN.test(this.at) ? this.isSure(this.at) || now - this.doorAt <= LIST_MS : now - this.listAt <= LIST_MS;
+    // (To a list of Gmail's own nothing leads but what leads to lists: not a button, or a click on a subject. But from an
+    // email up under '#all' any button over it can: Back, or what takes the email out of there. Our list is there then,
+    // for it is brought home from that: GmailPort.homeward.)
+    const outOf = this.at === 'all' && this.meant.startsWith('all/') ? this.handAt : this.doorAt;
+    if (name === null) return OWN.test(this.at) ? this.isSure(this.at) || now - outOf <= LIST_MS : now - this.listAt <= LIST_MS;
     return now - this.handAt <= GO_MS && this.handAt > (this.gone.get(name)?.since ?? -Infinity);
   }
 
