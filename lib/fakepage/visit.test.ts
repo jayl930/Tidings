@@ -394,10 +394,14 @@ describe("the tab's history", () => {
     expect(tab.atop(), 'on the step itself').toBe(false);
     tab.go('inbox', true, false);
     expect(tab.atop()).toBe(true);
-    // (Below the search is that step now, and below that one of ours again: that one is not the last.)
+    // (What comes next is in place of the search, and with a list of the user's between them it is on top of it: that one is not the last then.)
+    tab.go('search/z', true, true);
+    expect([tab.step, tab.atop()]).toEqual([1, false]);
+    tab.go('sent', true, false);
     tab.go('search/y', true, true);
     tab.back();
-    expect(tab.atop()).toBe(false);
+    tab.go('inbox', false, false);
+    expect([tab.step, tab.atop()]).toEqual([2, false]);
     tab.forward();
     tab.go('inbox', true, false);
     expect([tab.atop(), tab.rewind(), tab.step, tab.atop()]).toEqual([true, true, 2, false]);

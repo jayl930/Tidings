@@ -13,7 +13,9 @@
  *   go through many (the structure in use sends Gmail there after as long).
  * - An email is one step more for as long as it is up, however many are read
  *   one after the other. Closed, its step goes (`spare`, in lib/engine/env.ts), and Back leads to the screen before
- *   the list it was opened from. A bundle clicked with an email up has the step
+ *   the list it was opened from. So it is where Gmail leaves the email by itself, for its list and by a step of its
+ *   own, as it does for what is archived: that step goes as well, or the next email comes in its place (Env.go). (Each
+ *   email read and archived was two steps more, and Back led through all of them again, one after the other.) A bundle clicked with an email up has the step
  *   of that.
  * - "View all" is no step: Back leads to what was on show before the bundle.
  * - Neither is a way the screen went by itself, from a bundle that was emptied to
@@ -36,12 +38,12 @@
  */
 import type { Core } from '../core/core';
 import { bundleOf, type ThreadId, type ViewKey } from '../core/types';
-import { cleanHash, isHome, pageOf } from '../engine/dom';
+import { cleanHash, emailIn, isHome, mainView, pageOf } from '../engine/dom';
 import type { Env } from '../engine/env';
 
 /** A screen that was on show for less than this is not come back to, ms. */
 export const PASS_MS = 200;
-/** So many steps are known, the latest. */
+/** So many steps are known, the latest: as many as a browser keeps (Chromium). At its fullest that is some 4 KB in the tab's storage. */
 export const MAX_STEPS = 50;
 export const STEPS_NOTE = 'tidings-steps';
 /** The address of an email, and of no page of a list. */
@@ -162,8 +164,8 @@ export class Steps {
     // (An email the user came to by its address is a step of their own, until it is closed.)
     if (!env.mine() && !env.held() && open === null && guest === null && pageOf(env.hash()) === 1) this.holds(false);
     this.note({ key, cursor: open ?? guest ?? cursor, holds: env.held() });
-    const below = this.known.get(env.steps.below() ?? '');
-    if (env.held() && below?.holds && same(below.key, key) && pageOf(env.hash()) === 1) {
+    const under = env.held() ? this.known.get(this.under() ?? '') : undefined;
+    if (under?.holds && same(under.key, key) && pageOf(env.hash()) === 1) {
       env.steps.spares();
       this.note({ ...this.now!, holds: false });
     }
@@ -188,6 +190,9 @@ export class Steps {
   private note(is: Held): void {
     const at = this.env.steps.at()!;
     this.known.set(at, is);
+    // (First what the tab has no more: each email that is closed leaves one behind that goes with the next. After fifty of
+    // them the screens below were forgotten, with their steps still there, and Back to one changed nothing.)
+    if (this.known.size > MAX_STEPS) for (const [step] of this.known) if (!this.env.steps.there(step)) this.known.delete(step);
     for (const [step] of this.known) if (this.known.size > MAX_STEPS && step !== at) this.known.delete(step);
   }
 
@@ -205,10 +210,20 @@ export class Steps {
     this.holds(!passing && !env.mine());
   }
 
+  /**
+   * The step below that may hold the list on show already. Below that of an email, too: Gmail has left that one by a step of
+   * its own (it was archived, say), and Back led to it. Not before its list is in: until then the email is on Gmail's page.
+   */
+  private under(): string | null {
+    const { env } = this;
+    const view = mainView(env.doc);
+    return view && emailIn(view) === null ? env.steps.list() : env.steps.below();
+  }
+
   /** The screen went on by itself: no step tells of the one that was emptied. */
   private renames(from: ViewKey, to: ViewKey): void {
     const { env } = this;
-    for (const step of [env.steps.at(), env.mine() ? env.steps.below() : null]) {
+    for (const step of [env.steps.at(), env.mine() ? env.steps.list() : null]) {
       const is = this.known.get(step ?? '');
       if (is && same(is.key, from)) this.known.set(step!, { ...is, key: to, cursor: null });
     }
@@ -217,7 +232,8 @@ export class Steps {
   /**
    * Back leads out of the email that is up, and Gmail will not say so: it has another one, or its list. (One they come
    * to by its address is the next they read. One whose step was added by us is not: Gmail left it by itself, for its list,
-   * by a step of its own, and the email that is up came after it. Closed, the tab goes on from there to the list by itself.)
+   * by a step of its own, and the email that is up came after it. Closed, the tab goes on from there to the list by itself.
+   * Not from a view of Gmail's own, gone to before the email was up: Back leads to that email, and it comes up.)
    */
   private leaves(): boolean {
     return this.reads() && (this.lost || this.place.away());
@@ -227,7 +243,14 @@ export class Steps {
   private reads(): boolean {
     const { env, core } = this;
     const { open, guest } = core.view;
-    return (open ?? guest) !== null && (env.mine() || !AN_EMAIL.test(cleanHash(env.hash())));
+    return (open ?? guest) !== null && ((env.mine() && this.home) || !AN_EMAIL.test(cleanHash(env.hash())));
+  }
+
+  /** That screen is on show again: the bundle, where it was all mail of a label that is not pinned any more. (It has no "View all" then, and nothing led from there to the bundle.) */
+  private comes({ key, cursor }: Held): void {
+    const { core } = this;
+    core.comeBack(key, cursor);
+    if (key !== bundleOf(key) && core.viewsAll === null) core.comeBack(bundleOf(key), cursor);
   }
 
   /** The user came to another step, by the browser's Back or Forward. Nobody has heard of the address yet. */
@@ -240,7 +263,7 @@ export class Steps {
     if (due !== null && due === env.steps.at()) return;
     if (is && !same(is.key, key)) {
       // (Asked for while Gmail was busy with something else, the email has no step yet: Back went over that of its list.)
-      if (by > 0 || !this.bare || !this.reads()) return core.comeBack(is.key, is.cursor);
+      if (by > 0 || !this.bare || !this.reads()) return this.comes(is);
       core.close();
       this.returns = this.list;
       if (!env.steps.on(1)) this.returns = null;

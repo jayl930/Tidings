@@ -1245,7 +1245,7 @@
     "the first page counts as the whole inbox while a row stands there that is about to go, and one of the next page to come": "lib/engine/countFirst.test.ts 5 the whole inbox while a row stands there that is about to go",
     "Gmail has its way with its inbox, and that is taken for a place nobody asked for: the tab looks at the page 20 times a second for ever": "lib/engine/insists.test.ts 1 t is its inbox: nobody is stuck there, and all comes to rest",
     "a panel that lists Home alone passes where the bundles are known": "lib/fakepage/screenRules.test.ts 6 ith nothing in it. From then on every bundle has to be there",
-    "the browser's Back leads from an email to an archived one that Gmail was on its way to behind our list": "lib/engine/backStep.test.ts 6 on its way elsewhere for the second time, taken back there: false",
+    "the browser's Back leads from an email to an archived one that Gmail was on its way to behind our list": "lib/engine/backStep.test.ts 4 s way elsewhere for the second time, taken back there: false",
     "the stand-in: Gmail leaves an email it was told nothing of for a change to the one before": "lib/fakepage/visit.test.ts 4 comes up after that, for what it was told in the one before",
     "the stand-in: an email the user left by our own menu before it was up is one they read when it comes up late": "lib/fakepage/visit.test.ts 2 hat was left by an entry of our own menu before it was there",
     "mail brought back is told to be unread again before Gmail takes that": "lib/engine/pair.test.ts 5 with Gmail sent out once: not before Gmail takes the second",
@@ -2846,8 +2846,8 @@
     "Gmail is sent back over a step it added by itself: Back leads to where it was for us behind our list": "lib/app/steps.test.ts 5 by a step of its own: an email after that",
     "Gmail is taken back past the step the user went to by themselves": "lib/app/steps.test.ts 5 Gmail goes from it to one they had asked for before",
     "Back leads from an email to another one the user had gone on from before it was up": "lib/app/steps.test.ts 5 and the one they opened in our list 20ms later",
-    "Gmail back past the step of a click on \"Inbox\" is not known to be back where an email's step is below that": "lib/app/steps.test.ts 4 of an email: Gmail is back at once, and does what is asked of it next",
-    "the browser's Back to a screen of ours over an email's step goes on past that email": "lib/app/steps.test.ts 4 screen that is over the step of an email, goes no further than that",
+    "Gmail back past the step of a click on \"Inbox\" is not known to be back where an email's step is below that": "lib/app/steps.test.ts 7 il: Gmail is back at once, and does what is asked of it next",
+    "the browser's Back to a screen of ours over an email's step goes on past that email": "lib/app/steps.test.ts 8 that is over the step of an email, goes no further than that",
     "our list and the panel stand for a moment more once Gmail counts as lost": "lib/screen/screen.test.ts 6 in the very moment in which that is known, though nothing else happens",
     "the first read of a tab takes Gmail's notice away with the Undo in it": "lib/app/firstUndo.test.ts 8 three pages > 0 ms after it, and z a second behind: that is Gmail's own Undo",
     "mail changed elsewhere on a further page of the inbox is never asked for": "lib/app/elsewhere.test.ts 11 label's mail has it a few seconds after Gmail's number moved",
@@ -2880,6 +2880,17 @@
     "an email that comes up over a bundle clicked meanwhile stays on the step of the bundle: Back leaves both": "lib/app/steps.test.ts 28 bundle > the bundle keeps its step (Gmail ahead: undefined)",
     "random use takes Back for wrong from an email the user went to by its address, where it leads to the screen they were on": "lib/fakepage/randomBacks.test.ts 4 whole inbox > leads to the list of before, and that is right",
     "random use takes Back for wrong from a view of Gmail's own, where it leads to the screen they were on": "lib/fakepage/randomBacks.test.ts 4 own on show > leads to the list of before, and that is right",
-    "random use takes any screen for right that Back leads to from an email": "lib/fakepage/randomBacks.test.ts 4 n email opened in our list > is wrong where it leads to home"
+    "random use takes any screen for right that Back leads to from an email": "lib/fakepage/randomBacks.test.ts 4 n email opened in our list > is wrong where it leads to home",
+    "the email after one Gmail has left by itself is two steps more, each time": "lib/engine/browser.test.ts 1 y a step of its own, and with none the way home is past both",
+    "the email after one Gmail has left by itself is two steps more, each time (in the tab the tests have)": "lib/app/steps.test.ts 40 ny more, Gmail standing ahead: true > e, in the split layout",
+    "an email opened from a list of the user's comes in place of the email below that list": "lib/engine/browser.test.ts 1 of the user's, or over an email they went to by its address",
+    "an email comes in place of one below it that the user went to by its address": "lib/engine/browser.test.ts 1 of the user's, or over an email they went to by its address",
+    "the browser's Back leads from the list to the email Gmail has just left by itself": "lib/app/steps.test.ts 44 step any more, Gmail standing ahead: true > e, in one column",
+    "the way home from an email Gmail has left by itself ends at that email": "lib/engine/browser.test.ts 1 y a step of its own, and with none the way home is past both",
+    "an email opened right after one Gmail has left by itself is on top of that one, with no list between": "lib/app/steps.test.ts 40 one Gmail has left by itself is gone comes in place of that",
+    "an email opened right after one Gmail has left by itself is on top of that one, with no list between (in the real tab)": "lib/engine/browser.test.ts 1 y a step of its own, and with none the way home is past both",
+    "the browser's Back from a view of Gmail's own does not bring the email they had asked for before that": "lib/engine/strays.test.ts 10 mail by a click of their own, or by the browser: it is theirs, and shows",
+    "the browser's Back leads to all mail of a label that has no such screen any more": "lib/app/steps.test.ts 10 where \"View all\" was on show, and its label is not pinned any more",
+    "fifty emails later the browser's Back to the screen before changes nothing": "lib/app/steps.test.ts 10 emails were read and closed, each with a step that is gone"
   }
 }

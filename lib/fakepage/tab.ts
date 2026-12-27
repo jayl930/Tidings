@@ -79,11 +79,17 @@ export class ModelTab implements Tab {
 
   go(hash: string, push: boolean, ours: boolean, door = ours): void {
     this.who = door ? 'us' : 'page';
+    if (ours && (push || this.mine()) && this.leftOne()) [push, this.step] = [false, this.step - 1];
     if (push) this.add(hash, ours);
     else this.history[this.step] = { hash, ours: ours && this.history[this.step]!.ours };
     if (push && !ours) this.meant[this.step] = hash;
     this.byUs[this.step] = ours && this.meant[this.step] !== hash;
     this.moved();
+  }
+
+  /** Gmail has left an email of ours by a step of its own to its list, and is on that still (as in lib/engine/browser.ts). */
+  private leftOne(): boolean {
+    return !this.held() && INBOX.test(this.address()) && !!this.history[this.step - 1]?.ours;
   }
 
   private add(hash: string, ours: boolean): void {
@@ -143,7 +149,7 @@ export class ModelTab implements Tab {
   }
 
   spare(): boolean {
-    return this.mine() && INBOX.test(this.address()) && this.holds(this.step - 1);
+    return this.mine() && INBOX.test(this.address()) && this.holds(this.past() ?? -1);
   }
 
   parts(): void {
@@ -153,6 +159,12 @@ export class ModelTab implements Tab {
   readonly steps: TabSteps = {
     at: () => this.keys[this.step]!,
     below: () => this.keys[this.step - 1] ?? null,
+    list: () => {
+      let i = this.step - 1;
+      while (this.history[i]?.ours) i--;
+      return this.keys[i] ?? null;
+    },
+    there: (step) => this.keys.includes(step),
     hold: (added) => {
       if (added) this.add(this.address(), false);
       this.history[this.step]!.ours = false;
@@ -184,7 +196,7 @@ export class ModelTab implements Tab {
   private past(): number | null {
     for (let i = this.step; i >= 0 && i >= this.step - 2; i--) {
       if (i < this.step && this.holds(i)) return i;
-      if (!this.history[i]!.ours) continue;
+      if (!this.history[i]!.ours || this.history[i - 1]?.ours) continue;
       return i > 0 && (this.holds(i - 1) || INBOX.test(this.history[i - 1]!.hash)) ? i - 1 : null;
     }
     return null;
