@@ -14,6 +14,7 @@
  *   Gmail keeps does nothing (live 2026-12-24). Rows are ticked, and their
  *   buttons pressed, only in the list that is on show.
  */
+import { isNoop } from '../../core/ops';
 import { readRows, systemNames, type Where } from '../dom';
 import { BACK_MS, START_MS } from '../loop';
 import { byId } from './byId';
@@ -103,7 +104,9 @@ export function acting(job: Act, w: Where, tools: Tools): void {
   }
   if (job.among) return gather(job, w, change, tools);
   // (Its way behind our list is not begun where an email is asked for.)
-  if (!several && !(change.row && readRows(w.view, systemNames(loop.env.doc)).some((r) => r.id === id))) return byId(job, w, change, tools);
+  const row = change.row && readRows(w.view, systemNames(loop.env.doc)).find((r) => r.id === id);
+  // (Nor does a row help that still says the change is made, though the core has asked for it again since: row.ts.)
+  if (!several && (!row || (tools.saidSo.has(job.cmd) && isNoop(job.op, row.facts)))) return byId(job, w, change, tools);
   const way = several ? change.several : change.row;
   return way ? way(job, w.view, change, tools) : refuse();
 }

@@ -1361,6 +1361,10 @@ export class FakePage implements Truth {
         this.show('home');
         if (far) this.toRow();
         if (from === 'reader') this.sched.after(far ? this.between(52, 66) : this.between(300, 500), () => this.local());
+        // (By way of another list, too: an email that came up as Gmail was sent on from it to a search was read by that, and its
+        // row said "unread" for good. Real Gmail's list keeps up with whatever was done in this tab; how soon after such a way
+        // round was not looked up. By the number of the step, not the dice: a run in which it is not so goes its way as before.)
+        else if (this.selfChanged.size) this.sched.after(52 + ((me * 13) % 15), () => this.local());
         // Archived by their ticks just before the list was left, the rows may stand there as before.
         for (const id of this.mayStay) {
           if (!this.actedHome.has(id) || this.box.get(id)?.inbox || !this.chance(this.quirks.staysPut)) continue;

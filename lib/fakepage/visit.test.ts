@@ -290,6 +290,19 @@ describe('a conversation opened by its id behind the inbox', () => {
     }
   });
 
+  it('the same where Gmail went on from there to a search, and only then to its list', () => {
+    const g = gmail([mail(t(2)), mail(t(1), [], { unread: true })], 1);
+    const row = () => [...g.page.doc.querySelectorAll('div[role="main"] tr.zA')].find((tr) => tr.querySelector('[data-thread-id]')!.getAttribute('data-thread-id') === '#' + t(1))!;
+    g.visit(t(1));
+    g.until(() => g.up() !== null);
+    g.page.env.go('search/in%3Ainbox');
+    g.until(() => g.page.onShow === 'other');
+    g.page.env.go('inbox');
+    g.until(() => g.page.onShow === 'home');
+    expect(row().className).toContain('zE');
+    expect(g.until(() => row().className.includes('yO'))).toBeLessThan(70);
+  });
+
   it('Mark as unread does nothing for mail that was unread, in the moment it comes up: Gmail stays, and it ends up read. 41ms later it works, and for mail that was read at once', () => {
     let early = 0;
     for (const seed of SEEDS) {

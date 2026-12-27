@@ -915,8 +915,10 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
   }
 
   function intent(): void {
+    const were = new Map(profile.inFront ? [...gmail.box].map(([id, f]) => [id, f.unread] as const) : []);
     const first = profile.inFront?.(w, handDice);
     if (first !== undefined) {
+      eyes.picked(were, gmail.box);
       handAt = sched.now;
       since = false;
       eyes.touches();
