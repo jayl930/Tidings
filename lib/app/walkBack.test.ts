@@ -7,8 +7,7 @@
  * every place the user went to comes up again.
  *
  * These are walks that found something. WALKS="1 2 3" npx vitest run
- * lib/app/walkBack.test.ts makes others: 3 s each. (45 is still red: a bundle is
- * clicked with an email asked for over Sent, and there is a step too many.)
+ * lib/app/walkBack.test.ts makes others: 3 s each.
  */
 import { afterEach, it } from 'vitest';
 import { bundleOf, HOME, type ThreadId } from '../core/types';
@@ -114,7 +113,7 @@ function walk(seed: number, keys: number): { did: string[]; seen: string[]; plac
 /** The tab's history, for a message. */
 const steps = ({ gmail: { tab, history, step } }: AppWorld): string => history.map((h, i) => `${h.ours ? 'ours ' : ''}${tab.holds(i) ? 'a screen ' : ''}${h.hash}${i === step ? ' <' : ''}`).join(', ');
 
-it.each((process.env.WALKS ?? '4 6 14 39 59').split(' ').map(Number))('walk %s', { timeout: 200_000 }, (seed) => {
+it.each((process.env.WALKS ?? '4 6 14 39 45 59').split(' ').map(Number))('walk %s', { timeout: 200_000 }, (seed) => {
   const { did, seen, places, w } = walk(seed, 80);
   const wrong: string[] = [];
   const backs = [`${sees(w)} (${steps(w)})`];

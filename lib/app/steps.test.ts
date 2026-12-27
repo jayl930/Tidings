@@ -658,6 +658,25 @@ describe.each([undefined, false] as const)("a bundle is clicked before a view of
   });
 });
 
+// (Walk 45. Gmail has our list on show until its own view is in, and Enter opens an email there. While something else waits for
+// Gmail nobody asks it for that email, so nobody says either that it cannot be shown: the core holds it for the one that is up.)
+it.each([
+  ['a bundle', NEWS!],
+  ['the bundle they came from', WORK!],
+  ['Home', HOME],
+])("an email is opened before a view of Gmail's own is in that they went to, and never comes up. It has no step either once they click %s", (_, key) => {
+  const w = up({ split: true });
+  pick(w, WORK!);
+  press(w, 'e', 0);
+  w.gmail.visit('search/from%3Asomeone');
+  w.sched.advance(20);
+  press(w, 'Enter');
+  expect([at(w), w.app.core.view.open], 'asked for, and not to be seen').toEqual(['search/from%3Asomeone', expect.any(String)]);
+  pick(w, key, 0);
+  noEmail(w, key);
+  expect(backAll(w)).toEqual(['search/from%3Asomeone', WORK, HOME]);
+});
+
 // (Random use, "21,backs": a click on a bundle did this too, until that had Gmail turn back. A key that is held down has been heard by then.)
 describe.each([
   ['one of the bundle', 22, NEWS!],
