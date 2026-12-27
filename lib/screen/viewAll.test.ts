@@ -214,6 +214,8 @@ describe('v with a pinned bundle on screen', () => {
     key(w, 'x');
     key(w, 'v');
     expect(w.app.core.view.key).toBe('label:Work');
+    // (Gmail's menu Move to is on its way: a letter now would be for that.)
+    key(w, 'Escape');
     key(w, 'x');
     key(w, 'Enter');
     w.sched.advance(3000);

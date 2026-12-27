@@ -32,6 +32,14 @@
  * before that is for the box. (How long Gmail takes was not looked up.) Enter does
  * nothing where Gmail does not take it from a script: the words stand there.
  *
+ * Gmail's menu Move to, for the rows that are ticked, comes 0.1 to 0.7s after v, or
+ * after its button (live rounds 18 and 23), and has a box for the name of a label.
+ * What is typed before the user sees it is for that box as well: "e" archived the rows
+ * and called the menu off. It is typed there up to the first Enter or Tab, for Enter
+ * takes the first label of those that are left, and which one that is the user has not
+ * seen. The other menus have no box: a key behind those is for our list, as before
+ * (lib/engine/act/called.ts).
+ *
  * Our label picker has the keys from the l on, in the same step. Where it does not
  * open (nobody has seen the row yet: keyTable.ts) the name of the label was typed at
  * our list, and "e" in it archived the mail that had just come there. It does nothing
@@ -85,6 +93,9 @@ const MOVES = /^(Arrow(Up|Down|Left|Right)|Home|End|PageUp|PageDown|Delete|Tab)$
 /** It becomes a sign only with the next one. */
 const isPart = (key: string): boolean => /^(Dead|Process|Unidentified)$/.test(key) || /^[\u1100-\u11ff\u3130-\u318f]$/.test(key);
 
+/** It is typed, or goes about in what is: a key of the box, wherever that is. */
+const isText = (e: KeyboardEvent): boolean => !(isOurs(e) || isAgain(e) || e.ctrlKey || e.metaKey || e.altKey) && (writes(e) || isPart(e.key) || MOVES.test(e.key));
+
 /** What is asked of the screen. */
 interface Up {
   /** The email that is up for the user, whoever's it is, or that is on its way. */
@@ -93,12 +104,16 @@ interface Up {
   there(): boolean;
   /** Gmail's keys are known to be turned off: r asks for nothing. */
   keysOff(): boolean;
+  /** Gmail's menu Move to was asked for, and nobody sees it yet. */
+  menuComes(): boolean;
+  /** Its box, once they do. */
+  menuBox(): HTMLElement | null;
 }
 
-/** What has a box that is still to come: a reply to the email that is up, a new message, or a search, whose box is there and has the caret in a moment. Or nothing: what was asked for does not come. */
-type What = 'reply' | 'message' | 'search' | 'nothing';
-/** The caret is in that box. */
-const IS_IN: Record<What, (at: Element | null) => boolean> = { reply: isWriting, message: inMessage, search: inSearch, nothing: () => false };
+/** What has a box that is still to come: a reply to the email that is up, a new message, or a search, whose box is there and has the caret in a moment. Or Gmail's menu Move to. Or nothing: what was asked for does not come. */
+type What = 'reply' | 'message' | 'search' | 'menu' | 'nothing';
+/** The caret is in that box. (That of a menu has it before anyone sees the menu: `look`.) */
+const IS_IN: Record<What, (at: Element | null) => boolean> = { reply: isWriting, message: inMessage, search: inSearch, menu: () => false, nothing: () => false };
 
 export class ReplyKeys {
   /** What is asked for. Null: nothing is. */
@@ -114,7 +129,7 @@ export class ReplyKeys {
   private first: KeyboardEvent | null = null;
   /** What was typed since. */
   private kept: KeyboardEvent[] = [];
-  /** They pressed Tab: what follows is for another box than the one that has the caret first. */
+  /** They pressed Tab: what follows is for another box than the one that has the caret first. Or Enter, for a menu they have not seen. */
   private further = false;
   /** The keys that were taken going down. */
   private down = new Set<string>();
@@ -175,6 +190,25 @@ export class ReplyKeys {
     this.awaits('nothing', PAUSE_MS);
   }
 
+  /** Gmail's menu Move to was asked for. */
+  menu(): void {
+    this.awaits('menu', PAUSE_MS);
+    this.look();
+  }
+
+  /** This key is typed for that menu, and is kept until it is there: nothing else is meant by it. */
+  keepsForMenu(e: KeyboardEvent): boolean {
+    return this.what === 'menu' && isText(e) && !this.inMenu() && this.waits;
+  }
+
+  /** The user sees that menu, and its box has the caret: what was kept is typed there now, and the next key goes to it as ever. */
+  private inMenu(): boolean {
+    const box = this.what === 'menu' ? this.up.menuBox() : null;
+    if (!box || this.env.doc.activeElement !== box) return false;
+    this.types(box);
+    return true;
+  }
+
   /** From now on what is typed is for this, which has nothing to do with the email that is up. */
   private awaits(what: What, ms: number): void {
     this.over();
@@ -212,7 +246,7 @@ export class ReplyKeys {
     const { what } = this;
     if (what === null) return false;
     const now = this.env.now();
-    if (what === 'reply' && asksInPicture(this.env.doc)) this.until = Math.max(this.until, now + PAUSE_MS);
+    if (what === 'reply' ? asksInPicture(this.env.doc) : what === 'menu' && this.up.menuComes()) this.until = Math.max(this.until, now + PAUSE_MS);
     if (now < this.until && (what !== 'reply' || this.up.id() === this.id)) return true;
     this.over();
     return false;
@@ -224,6 +258,7 @@ export class ReplyKeys {
     if (!this.waits) return;
     const { first } = this;
     const { doc } = this.env;
+    if (this.inMenu()) return;
     if (first && this.up.there() && /^(read|native)/.test(stageOf(doc) ?? '') && !doc.getElementById(STILL_ID)) {
       this.first = null;
       // (Heard once more by the keys of the screen, which find the email up now: `asks`.)
@@ -246,15 +281,15 @@ export class ReplyKeys {
 
   private key(e: KeyboardEvent): void {
     if (isOurs(e) || isAgain(e) || e.ctrlKey || e.metaKey || e.altKey || !this.waits) return;
-    // (The user has the caret somewhere else by now. In the box it is theirs once what they typed before is.)
-    if (!this.due && typing(this.env.doc, e)) return;
+    // (The user has the caret somewhere else by now. In the box it is theirs once what they typed before is, and in that of a menu once they see it.)
+    if (!this.due && this.what !== 'menu' && typing(this.env.doc, e)) return;
     if (this.what !== 'reply' && e.key === 'Escape') return this.over();
-    if (!writes(e) && !isPart(e.key) && !MOVES.test(e.key)) return;
+    if (!isText(e)) return;
     this.down.add(e.code);
     this.take(e);
     this.until = Math.max(this.until, this.env.now() + PAUSE_MS);
     // (The key that asked for it, held down.)
-    if (e.key === 'Tab') this.further = true;
+    if (e.key === 'Tab' || (e.key === 'Enter' && this.what === 'menu')) this.further = true;
     if (!MOVES.test(e.key) && !this.further && !(e.repeat && !this.kept.length)) this.kept.push(e);
   }
 
@@ -279,10 +314,16 @@ export class ReplyKeys {
       const { doc } = this.env;
       const at = doc.activeElement;
       if (!IS_IN[what](at)) return;
-      const { kept } = this;
-      this.over();
-      if (kept.some((k) => isPart(k.key))) return;
-      for (const k of kept) if (doc.activeElement === at) pressInBox(doc, k);
+      this.types(at!);
     });
+  }
+
+  /** What was kept is typed in the box that has the caret. */
+  private types(at: Element): void {
+    const { doc } = this.env;
+    const { kept } = this;
+    this.over();
+    if (kept.some((k) => isPart(k.key))) return;
+    for (const k of kept) if (doc.activeElement === at) pressInBox(doc, k);
   }
 }

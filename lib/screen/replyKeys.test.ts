@@ -1,12 +1,13 @@
 /**
  * What is typed right behind the click on Reply, or r, before the box of the
  * reply is there (replyKeys.ts): it is for the box, and no key of ours. And the
- * same behind c, or a click on Compose, and behind /.
+ * same behind c, or a click on Compose, and behind /, l and v.
  */
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Facts, ThreadId } from '../core/types';
 import { HOST_ID, PANEL_ID } from '../engine/column';
 import { STILL_ID } from '../engine/emailStill';
+import { PLACING } from '../engine/menu';
 import { appWorld, type AppWorld, type AppWorldOptions } from '../fakepage/world';
 import { mail } from '../sim/world';
 import { ROW } from './list';
@@ -38,7 +39,7 @@ function key(w: AppWorld, k: string, code = /^[a-z]$/i.test(k) ? 'Key' + k.toUpp
   const { KeyboardEvent } = doc.defaultView!;
   const at = doc.activeElement ?? doc.body;
   const goes = ['keydown', 'keypress', 'keyup'].map((type) => at.dispatchEvent(new KeyboardEvent(type, { key: k, code, bubbles: true, cancelable: true, ...more }) as unknown as Event));
-  if (goes[0] && [w.gmail.replies.editor, w.gmail.message.to, w.gmail.search.input].includes(at as HTMLInputElement) && k.length === 1) doc.execCommand('insertText', false, k);
+  if (goes[0] && ([w.gmail.replies.editor, w.gmail.message.to, w.gmail.search.input].includes(at as HTMLInputElement) || at.matches('[role="menu"] input')) && k.length === 1) doc.execCommand('insertText', false, k);
 }
 /** So many letters, one every `ms`. */
 function types(w: AppWorld, text: string, ms = 15): void {
@@ -474,5 +475,93 @@ describe('where l does not open the label picker, for nobody has seen the row ye
     types(w, 'ed', 0);
     w.sched.advance(3000);
     expect([inbox(w), picker(w)?.isConnected]).toEqual(['6 4 2', true]);
+  });
+});
+
+describe("before Gmail's menu Move to is there", () => {
+  /** The row of 6 is ticked. */
+  function ticked(): AppWorld {
+    const w = tab();
+    w.gmail.moves = true;
+    key(w, 'x');
+    w.sched.advance(500);
+    expect(w.app.core.view.picked).toEqual([t(6)]);
+    return w;
+  }
+  const box = (w: AppWorld): HTMLInputElement | null => w.gmail.doc.querySelector('body > .aX2[role="menu"] input');
+  /** What stands in its box, whether that has the caret, what was done to mail, and what is ticked. */
+  const now = (w: AppWorld): unknown[] => [box(w)?.value ?? 'no menu', !!box(w) && w.gmail.doc.activeElement === box(w), did(w), w.app.core.view.picked.map(num)];
+
+  it('v, and at once the name of a label: it stands in the box of the menu, in order, whenever each letter was typed', () => {
+    for (const ms of [0, 5, 12, 20, 40, 90]) {
+      const w = ticked();
+      key(w, 'v');
+      types(w, 'wedd', ms);
+      w.sched.advance(300);
+      types(w, 'e');
+      expect(now(w), `${ms}ms`).toEqual(['wedde', true, '', ['6']]);
+      expect([num(w.app.core.view.cursor), w.gmail.doc.documentElement.hasAttribute(PLACING)]).toEqual(['6', false]);
+    }
+  });
+
+  it('while Gmail is still at something else, for longer than a pause between two letters', () => {
+    const w = tab();
+    w.gmail.moves = true;
+    w.gmail.noticeMs = [1500, 1500];
+    key(w, 'e');
+    w.sched.advance(50);
+    key(w, 'x');
+    key(w, 'v');
+    types(w, 'de', 30);
+    w.sched.advance(PAUSE_MS + 100);
+    expect(w.app.engine.gmails.moveComes).toBe(true);
+    w.sched.advance(4000);
+    expect(now(w)).toEqual(['de', true, 'archive 6', ['5']]);
+  });
+
+  it('with the menu there and not yet seen, for it is still too wide: the letters keep their order, and call nothing off', () => {
+    const w = ticked();
+    const el = (w.gmail.doc.defaultView as unknown as { HTMLElement: { prototype: HTMLElement } }).HTMLElement.prototype;
+    const was = el.getBoundingClientRect;
+    el.getBoundingClientRect = function () {
+      return this.matches('.aX2') ? ({ left: 0, top: 0, right: 1130, bottom: 160, width: 1130, height: 160 } as DOMRect) : was.call(this);
+    };
+    try {
+      key(w, 'v');
+      key(w, 'w');
+      w.sched.advance(120);
+      expect([w.gmail.doc.activeElement === box(w), w.gmail.doc.documentElement.hasAttribute(PLACING), box(w)!.value]).toEqual([true, true, '']);
+      types(w, 'ed', 10);
+      w.sched.advance(1000);
+      expect([...now(w), w.gmail.doc.documentElement.hasAttribute(PLACING)]).toEqual(['wed', true, '', ['6'], false]);
+    } finally {
+      el.getBoundingClientRect = was;
+    }
+  });
+
+  it('the letters up to Enter are in the box, and Enter takes no label nobody has seen lit', () => {
+    const w = ticked();
+    key(w, 'v');
+    for (const k of ['w', 'o', 'Enter', 'e']) key(w, k);
+    w.sched.advance(3000);
+    expect(now(w)).toEqual(['wo', true, '', ['6']]);
+  });
+
+  it('Escape calls the menu off, and the keys are ours', () => {
+    const w = ticked();
+    key(w, 'v');
+    types(w, 'wo', 5);
+    key(w, 'Escape');
+    key(w, 'j');
+    w.sched.advance(4000);
+    expect([box(w)?.closest<HTMLElement>('[role="menu"]')?.style.display ?? 'none', num(w.app.core.view.cursor), did(w), w.app.core.view.picked.map(num)]).toEqual(['none', '5', '', ['6']]);
+  });
+
+  it('with nothing ticked v asks for no menu, and every key is what it is', () => {
+    const w = tab();
+    w.gmail.moves = true;
+    key(w, 'v');
+    key(w, 'j');
+    expect(num(w.app.core.view.cursor)).toBe('5');
   });
 });

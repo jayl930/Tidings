@@ -559,7 +559,10 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
     id: () => core.view.open ?? core.view.guest ?? (stage.pictured ? engine.arrivesOn : stageOf(doc) === 'native' && !engine.moving ? engine.showing() : null),
     there: () => !engine.moving && engine.showing() !== null && engine.showing() === (core.view.open ?? core.view.guest),
     keysOff: () => engine.keysOff(),
+    menuComes: () => engine.gmails.moveComes,
+    menuBox: () => engine.gmails.moveBox,
   });
+  engine.gmails.typing = { asked: () => reply.menu(), keeps: (e) => reply.keepsForMenu(e) };
   // (Before the keys: one pressed on the notice's own button is the notice's, not the list's.)
   const removeNotice = installNotice(doc, () => notice.close());
   const stops = [core.watch(redraw), installKeys(doc, keyMode, hands, () => setup.prefs().keysOff, keep), env.onHash(update)];
@@ -620,6 +623,7 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
       stay.end();
       rebuilt.stop();
       reopen.stop();
+      engine.gmails.typing = null;
       reply.stop();
       unseen.stop();
       list.stop();

@@ -337,7 +337,8 @@ await press('x');
 await page.waitForTimeout(300);
 const after = [];
 let down = true;
-for (const [key, waits] of [['v', 0], ['b', 0], ['v', 15], ['b', 15], ['v', 25], ['b', 30], ['.', 10]]) {
+// (Not behind v: a letter there is for the box of its menu, below.)
+for (const [key, waits] of [['.', 0], ['b', 0], ['.', 15], ['b', 15], ['.', 25], ['b', 30], ['.', 10]]) {
   const from = (await sight(page)).cursor[0];
   await watch();
   await press(key);
@@ -358,6 +359,20 @@ const early = after.filter(([, , moved]) => moved);
 console.log(`     (gone on from before it was up: ${early.length} of 7)`);
 check('the next key before the menu is up: no frame shows the menu, and the cursor has moved', [early.length > 2, early.filter(([, , , places]) => places)], [true, []]);
 check('the next key once it is up: it is the menu\'s, and the menu stays', after.filter(([, , moved, places]) => !moved && !places), []);
+// The menu of v has a box for the name of a label, and letters typed before anyone sees it are for that (lib/screen/replyKeys.ts).
+const typed = [];
+for (const waits of [0, 20, 60]) {
+  const from = (await sight(page)).cursor[0];
+  await press('v');
+  if (waits) await page.waitForTimeout(waits);
+  await page.keyboard.type('ple', { delay: waits / 2 });
+  await isUp(true);
+  await page.waitForTimeout(400);
+  typed.push(await page.evaluate(() => { const box = document.querySelector('body > div.aX2[role="menu"] input'); return [box?.value, document.activeElement === box]; }), (await sight(page)).cursor[0] === from);
+  await press('Escape');
+  await isUp(false);
+}
+check('letters right behind v: they are in the box of the menu, and the cursor stays', typed, [0, 20, 60].flatMap(() => [['ple', true], true]));
 await calm();
 check('nothing was done by any of it, and the ticks are as they were', [(await box()).archived, await ticks()], [[], [[idOf(8)], []]]);
 

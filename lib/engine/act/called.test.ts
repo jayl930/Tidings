@@ -76,7 +76,7 @@ describe('the next key, before the menu is up', () => {
     ['b', '', 'Escape', '4', ''],
     ['b', '', 'j', '3', ''],
     ['v', 'x', 'Escape', '4', '4'],
-    ['v', 'x', 'j', '3', '4'],
+    // (Not a letter behind v: that is for the box of the menu, lib/screen/replyKeys.test.ts.)
     ['.', 'x', 'j', '3', '4'],
     ['b', 'x', 'k', '4', '4'],
   ])('%s after "%s", then %s: no menu, no words, and the key does what it does at once', (menu, before, next, at, ticks) => {

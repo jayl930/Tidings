@@ -230,6 +230,8 @@ export class Gmails implements GmailsOwn {
   private peek: (() => void) | null = null;
   /** Hears what the user does next. */
   private later: Later;
+  /** Who keeps what is typed behind the key for Move to, or its button, until that menu has its box (lib/screen/replyKeys.ts). */
+  typing: { asked(): void; keeps(e: KeyboardEvent): boolean } | null = null;
   /** Its menus that were closed a moment ago. */
   private shut: Closed;
   /** The way to rows that are not on the page Gmail has on show. */
@@ -252,7 +254,7 @@ export class Gmails implements GmailsOwn {
     this.look = () => loop.settle();
     this.far = new Far(loop, inbox, behind);
     this.shut = new Closed(env);
-    this.later = new Later(env, { heard: (e) => this.shut.heard(e, !!this.doing?.before && !this.doing.over), next: (closes) => this.next(closes), unseen: () => this.unseen(), focused: () => void (this.doing?.before && !this.isUp(this.doing) && this.soon(0)) });
+    this.later = new Later(env, { heard: (e) => this.shut.heard(e, !!this.doing?.before && !this.doing.over), next: (closes) => this.next(closes), unseen: () => this.unseen(), keeps: (e) => !!this.typing?.keeps(e), focused: () => void (this.doing?.before && !this.isUp(this.doing) && this.soon(0)) });
   }
 
   /** What is known of where the mail stands: set by whoever has the core. */
@@ -282,8 +284,20 @@ export class Gmails implements GmailsOwn {
       const d: Doing = { act, ids: [...new Set(ids)], at, on, stood: null, ticking: false, begun: false, far: false, until: 0, before: null, since: 0, button: null, again: 0, menu: null, seenBy: 0, free: () => {}, over: false, unheard: false, other: null, nextBy: null, dismissed: false, off: null };
       this.where(d);
       this.queue.push(d);
+      if (act === 'move') this.typing?.asked();
     }
     this.look();
+  }
+
+  /** Move to was asked for, and its menu is still to come. */
+  get moveComes(): boolean {
+    return [this.doing, ...this.queue].some((d) => d?.act === 'move' && !d.off && !d.over && !this.isUp(d));
+  }
+
+  /** The box of that menu, where the user sees it. */
+  get moveBox(): HTMLElement | null {
+    const d = this.doing;
+    return d?.act === 'move' && !d.over && this.isUp(d) ? filterBox(d.menu!) : null;
   }
 
   /** The user presses something. In a menu that is up that may close it. */

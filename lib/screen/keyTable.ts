@@ -91,7 +91,8 @@
  *   our button for it, as by a click. With an email up Gmail gets the key
  *   itself. With nothing ticked Gmail has nothing for it to do either (the
  *   mail under the cursor is not chosen by that: "No conversations
- *   selected"), and it does nothing.
+ *   selected"), and it does nothing. Letters typed before the menu is
+ *   there are for its box (replyKeys.ts).
  * - b, !, m, Shift+T and . are Gmail's own too, for the ticked rows: snooze,
  *   report spam, mute, add to Tasks, More. b with nothing ticked is for the
  *   row under the cursor, and Gmail's menu comes up at that row (live
