@@ -2897,6 +2897,16 @@
     "the browser's Back leads to all mail of a label that has no such screen any more": "lib/app/steps.test.ts 10 where \"View all\" was on show, and its label is not pinned any more",
     "fifty emails later the browser's Back to the screen before changes nothing": "lib/app/steps.test.ts 10 emails were read and closed, each with a step that is gone",
     "Gmail is told twice of the next email, and builds it anew right after it came up: its text is gone for two frames": "lib/engine/browser.test.ts 1 step of the one it has left: told twice, it built the email that was up already anew",
-    "Gmail is not told of the next email where the way back to its step changed no address": "lib/engine/browser.test.ts 1  once where the way to that step changes no address, of which nobody would hear"
+    "Gmail is not told of the next email where the way back to its step changed no address": "lib/engine/browser.test.ts 1  once where the way to that step changes no address, of which nobody would hear",
+    "e right behind c archives the mail under the cursor: the window of the new message is still to come": "lib/screen/replyKeys.test.ts 2 to: it stands there, in order, and nothing is done to mail",
+    "e right behind a click on our own Compose button archives the mail under the cursor": "lib/screen/replyKeys.test.ts 2 to: it stands there, in order, and nothing is done to mail",
+    "e right behind a click on Gmail's Compose button archives the mail under the cursor": "lib/screen/replyKeys.test.ts 2 to: it stands there, in order, and nothing is done to mail",
+    "what was typed for a new message goes into the saved draft under the email that has just come up": "lib/screen/replyKeys.test.ts 2 what is typed is for the new message, and not in that",
+    "Escape behind c does not take back what was typed for the message: it is in its window all the same": "lib/screen/replyKeys.test.ts 2 keys are ours, and nothing typed before is in the window",
+    "a click behind c does not end it: the keys do nothing, and what was typed before is in the window": "lib/screen/replyKeys.test.ts 2 keys are ours, and nothing typed before is in the window",
+    "what is typed behind a Tab is written into the box before it": "lib/screen/replyKeys.test.ts 2 at who the message goes to, and does nothing to mail",
+    "e right behind Shift+R archives the email: its reply comes in a window of the browser's own": "lib/screen/replyKeys.test.ts 2 what is typed before it is in front does nothing to mail",
+    "back from the browser's own window with a message in it the keys do nothing for a while": "lib/screen/replyKeys.test.ts 2 what is typed before it is in front does nothing to mail",
+    "e right behind / archives the mail under the cursor: Gmail's search box has not the caret yet": "lib/screen/replyKeys.test.ts 2 they are in the box, and nothing is done to mail"
   }
 }

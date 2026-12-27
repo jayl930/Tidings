@@ -28,6 +28,10 @@
  * mail under the cursor. It has nothing to do with the email that is up, so it is
  * over with Escape, and with the mouse going down anywhere.
  *
+ * / is the same too: Gmail's search box gets the caret by it, and what is typed
+ * before that is for the box. (How long Gmail takes was not looked up.) Enter does
+ * nothing where Gmail does not take it from a script: the words stand there.
+ *
  * With Shift r, a, f and c open a window of the browser's own. What is typed until
  * that is in front goes nowhere, for no box of this page gets the caret, and does
  * nothing to mail. It is over as soon as the browser's window here is no longer the
@@ -47,6 +51,7 @@ import { STILL_ID } from '../engine/emailStill';
 import type { Env } from '../engine/env';
 import { typing } from '../engine/popups';
 import { isAgain, isOurs, pressInBox, pressOnPage, writes } from '../engine/press';
+import { inSearch } from '../engine/searchBox';
 import { asksInPicture } from '../engine/stillHands';
 import type { ThreadId } from '../core/types';
 import { stops, type KeyMode } from './keyTable';
@@ -55,6 +60,8 @@ import { stops, type KeyMode } from './keyTable';
 export const COMES_MS = 2_000;
 /** The same for the window of a new message, which can take Gmail 1s. */
 export const WINDOW_MS = 3_000;
+/** Gmail's search box has the caret by then. */
+export const SEARCH_MS = 1_000;
 /** Gmail has the email up by then on which r was pressed. (A trip takes 1.7s at the most, live round 25.) */
 export const UP_MS = 4_000;
 /** Whoever types on has the next letter pressed by then. */
@@ -83,10 +90,10 @@ interface Up {
   keysOff(): boolean;
 }
 
-/** What has a box that is still to come: a reply to the email that is up, or a new message. */
-type What = 'reply' | 'message';
+/** What has a box that is still to come: a reply to the email that is up, a new message, or a search, whose box is there and has the caret in a moment. */
+type What = 'reply' | 'message' | 'search';
 /** The caret is in that box. */
-const IS_IN: Record<What, (at: Element | null) => boolean> = { reply: isWriting, message: inMessage };
+const IS_IN: Record<What, (at: Element | null) => boolean> = { reply: isWriting, message: inMessage, search: inSearch };
 
 export class ReplyKeys {
   /** What is asked for. Null: nothing is. */
@@ -125,7 +132,7 @@ export class ReplyKeys {
       click: (e) => this.clicked(e),
       focusin: (e) => this.caret(e),
       // (The user goes on to something else. One that is on its way into the box of a reply is seen by the email it is for: `waits`.)
-      mousedown: (e) => void (this.what === 'message' && !isOurs(e) && this.over()),
+      mousedown: (e) => void (this.what !== 'reply' && !isOurs(e) && this.over()),
       blur: (e) => void (this.apart && e.target === win && this.over()),
     };
     for (const [type, fn] of Object.entries(heard)) win.addEventListener(type, fn, true);
@@ -143,6 +150,7 @@ export class ReplyKeys {
   asks(e: KeyboardEvent, key: string, mode: KeyMode): boolean {
     if (this.up.keysOff()) return false;
     if (key === 'c' && !stops(mode, key)) this.newMessage(e.shiftKey);
+    if (key === '/' && !stops(mode, key)) this.awaits('search', SEARCH_MS);
     if (!ASKS.test(key)) return false;
     if (THEIRS.includes(mode)) this.begins(true, COMES_MS, e.shiftKey);
     if (!COMING.includes(mode) || this.up.id() === null) return false;
@@ -153,11 +161,16 @@ export class ReplyKeys {
 
   /** Gmail is asked for a new message right now, and what is typed from here on is for that. `apart`: in a window of the browser's own. */
   newMessage(apart = false): void {
-    this.over();
-    this.what = 'message';
-    this.asked = true;
+    this.awaits('message', WINDOW_MS);
     this.apart = apart;
-    this.until = this.env.now() + WINDOW_MS;
+  }
+
+  /** From now on what is typed is for this, which has nothing to do with the email that is up. */
+  private awaits(what: What, ms: number): void {
+    this.over();
+    this.what = what;
+    this.asked = true;
+    this.until = this.env.now() + ms;
   }
 
   /** From now on what is typed is for a reply to the email the user reads. */
@@ -184,7 +197,7 @@ export class ReplyKeys {
     this.timer = this.due = null;
   }
 
-  /** A reply or a message is asked for, and its box is still to come. */
+  /** Something is asked for, and its box is still to come. */
   private get waits(): boolean {
     const { what } = this;
     if (what === null) return false;
@@ -225,7 +238,7 @@ export class ReplyKeys {
     if (isOurs(e) || isAgain(e) || e.ctrlKey || e.metaKey || e.altKey || !this.waits) return;
     // (The user has the caret somewhere else by now. In the box it is theirs once what they typed before is.)
     if (!this.due && typing(this.env.doc, e)) return;
-    if (this.what === 'message' && e.key === 'Escape') return this.over();
+    if (this.what !== 'reply' && e.key === 'Escape') return this.over();
     if (!writes(e) && !isPart(e.key) && !MOVES.test(e.key)) return;
     this.down.add(e.code);
     this.take(e);

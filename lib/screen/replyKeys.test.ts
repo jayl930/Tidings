@@ -1,7 +1,7 @@
 /**
  * What is typed right behind the click on Reply, or r, before the box of the
  * reply is there (replyKeys.ts): it is for the box, and no key of ours. And the
- * same behind c, or a click on Compose.
+ * same behind c, or a click on Compose, and behind /.
  */
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Facts, ThreadId } from '../core/types';
@@ -10,7 +10,7 @@ import { STILL_ID } from '../engine/emailStill';
 import { appWorld, type AppWorld, type AppWorldOptions } from '../fakepage/world';
 import { mail } from '../sim/world';
 import { ROW } from './list';
-import { COMES_MS, PAUSE_MS, WINDOW_MS } from './replyKeys';
+import { COMES_MS, PAUSE_MS, SEARCH_MS, WINDOW_MS } from './replyKeys';
 
 const t = (n: number): ThreadId => 'thread-f:' + n;
 const num = (id: ThreadId | null): string => id?.slice(9) ?? '-';
@@ -37,7 +37,7 @@ function key(w: AppWorld, k: string, code = /^[a-z]$/i.test(k) ? 'Key' + k.toUpp
   const { KeyboardEvent } = doc.defaultView!;
   const at = doc.activeElement ?? doc.body;
   const goes = ['keydown', 'keypress', 'keyup'].map((type) => at.dispatchEvent(new KeyboardEvent(type, { key: k, code, bubbles: true, cancelable: true, ...more }) as unknown as Event));
-  if (goes[0] && (at === w.gmail.replies.editor || at === w.gmail.message.to) && k.length === 1) doc.execCommand('insertText', false, k);
+  if (goes[0] && [w.gmail.replies.editor, w.gmail.message.to, w.gmail.search.input].includes(at as HTMLInputElement) && k.length === 1) doc.execCommand('insertText', false, k);
 }
 /** So many letters, one every `ms`. */
 function types(w: AppWorld, text: string, ms = 15): void {
@@ -414,5 +414,37 @@ describe("with Shift, which asks for a window of the browser's own", () => {
     key(w, 'e');
     w.sched.advance(3000);
     expect(did(w)).toBe(k === 'c' ? 'archive 6' : 'archive 4');
+  });
+});
+
+describe("before Gmail's search box has the caret", () => {
+  const boxIs = (w: AppWorld): [string, boolean] => [w.gmail.search.input.value, w.gmail.doc.activeElement === w.gmail.search.input];
+
+  it.each([0, 150])('/ and at once a few words, with the caret there %s ms later: they are in the box, and nothing is done to mail', (ms) => {
+    for (const n of [null, 4]) {
+      const w = tab();
+      w.gmail.search.keyMs = ms;
+      if (n) open(w, n);
+      const { cursor, open: up } = w.app.core.view;
+      key(w, '/');
+      types(w, 'ed# x', 40);
+      w.sched.advance(200);
+      types(w, 'e');
+      expect([boxIs(w), did(w), w.app.core.view.cursor, w.app.core.view.open]).toEqual([['ed# xe', true], '', cursor, up]);
+    }
+  });
+
+  it('Escape, or no caret within a second, and the keys are ours', () => {
+    const w = tab();
+    key(w, '/');
+    key(w, 'j');
+    expect(num(w.app.core.view.cursor)).toBe('6');
+    key(w, 'Escape');
+    key(w, 'j');
+    expect(num(w.app.core.view.cursor)).toBe('5');
+    key(w, '/');
+    w.sched.advance(SEARCH_MS);
+    key(w, 'j');
+    expect([num(w.app.core.view.cursor), boxIs(w), did(w)]).toEqual(['4', ['', false], '']);
   });
 });

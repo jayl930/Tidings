@@ -16,6 +16,9 @@
  * caret is in the box, and as the box gets the focus. The button that
  * empties it does no more than that: Gmail's address stays, with the results
  * on show, and the searches made lately open below the box (live 2026-12-25).
+ *
+ * / is Gmail's key for it. How long the caret takes to get there was not looked
+ * up: a scene says so (`keyMs`), and without that nothing comes of the key.
  */
 import { focusOn } from '../engine/press';
 
@@ -29,9 +32,16 @@ export class SearchBox {
   /** Gmail's suggestions are open below it, and how many times they were opened. */
   suggests = false;
   opened = 0;
+  /** The box has the caret so long after / was pressed. */
+  keyMs: number | null = null;
 
   /** `search`: the user sent the box off with these words in it. */
-  constructor(doc: Document, search: (words: string) => void) {
+  constructor(doc: Document, search: (words: string) => void, page: { keys(): boolean; after(ms: number, fn: () => void): void }) {
+    doc.addEventListener('keydown', (e) => {
+      if (this.keyMs === null || e.key !== '/' || !page.keys() || (e.target as Element | null)?.closest?.('input, textarea, [contenteditable="true"]')) return;
+      e.preventDefault();
+      page.after(this.keyMs, () => focusOn(this.input));
+    });
     const form = (this.form = doc.createElement('form'));
     form.setAttribute('role', 'search');
     form.innerHTML = `<button type="button" aria-label="Back to list" style="display: none;"></button><div class="fake-words"><div><input name="q" type="text" placeholder="Search mail" aria-label="Search mail" autocomplete="off" value=""></div></div><button type="button" aria-label="Advanced search options"></button><button type="button" aria-label="Clear search" style="display: none;"></button><button type="submit" aria-label="Search mail"></button>`;
