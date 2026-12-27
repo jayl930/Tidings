@@ -656,18 +656,6 @@ describe.each([undefined, false] as const)("a bundle is clicked before a view of
     expect(at(w)).toBe(NEWS);
     expect(backAll(w)).toEqual(['search/from%3Asomeone', WORK, HOME]);
   });
-
-  it.each([0, 40, 100])('%s ms after, from an email, with a change on its way: it is one step', (ms) => {
-    const w = up({ split: true, ...(ahead === undefined ? {} : { ahead }) });
-    pick(w, WORK!);
-    press(w, 'Enter');
-    w.app.core.actOn([t(3)], { type: 'label', label: 'X', on: true });
-    w.gmail.visit('search/from%3Asomeone');
-    w.sched.advance(ms);
-    pick(w, NEWS!, 0);
-    noEmail(w, NEWS!);
-    expect(backAll(w)).toEqual(['search/from%3Asomeone', `${WORK} ${t(24)}`, WORK, HOME]);
-  });
 });
 
 // (Random use, "21,backs": a click on a bundle did this too, until that had Gmail turn back. A key that is held down has been heard by then.)
@@ -762,11 +750,12 @@ describe.each([true, false])('an email that was left for a view of Gmail\'s own,
     expect(backAll(w)).toEqual(['starred', WORK, HOME]);
   });
 
-  it('so it does where the email was closed a moment before they went on', () => {
+  it('so it does where the email was closed before it was in, and they went on before Gmail was told', () => {
     const w = up({ split });
     pick(w, WORK!);
-    press(w, 'Enter');
+    press(w, 'Enter', 40);
     press(w, 'Escape', 0);
+    expect(w.gmail.address, 'not told yet').toBe('inbox/' + gmailLongId(t(24)));
     w.gmail.visit('starred');
     w.sched.advance(3000);
     pick(w, WORK!);

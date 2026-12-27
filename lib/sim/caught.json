@@ -2958,7 +2958,7 @@
     "the browser's Back from a view of Gmail's own goes over the list of an email that was archived since, too": "lib/app/steps.test.ts 20 > the browser's Back goes on to the list it was opened from",
     "a tab loaded anew does not know which step was that of an email of the inbox": "lib/app/steps.test.ts 20 plit layout: true > so it does in a tab that was loaded anew",
     "a view of Gmail's own comes up over the bundle that was clicked before it was in": "lib/app/steps.test.ts 20 ome up over the bundle (Gmail ahead: undefined) > 0 ms after",
-    "the browser's Back leads to an email that was closed right before its user went on, and archived since": "lib/app/steps.test.ts 20 does where the email was closed a moment before they went on",
-    "a bundle clicked right after an email was left for a view of Gmail's own is two steps": "lib/app/steps.test.ts 20 from an email, with a change on its way: it is one step"
+    "the browser's Back leads to an email that was closed right before its user went on, and archived since": "lib/app/steps.test.ts 5 sed before it was in, and they went on before Gmail was told",
+    "a bundle clicked right after an email was left for a view of Gmail's own is two steps": "lib/app/walkBack.test.ts 10 walk 39"
   }
 }

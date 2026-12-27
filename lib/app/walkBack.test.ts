@@ -7,7 +7,8 @@
  * every place the user went to comes up again.
  *
  * These are walks that found something. WALKS="1 2 3" npx vitest run
- * lib/app/walkBack.test.ts makes others: 3 s each.
+ * lib/app/walkBack.test.ts makes others: 3 s each. (45 is still red: a bundle is
+ * clicked with an email asked for over Sent, and there is a step too many.)
  */
 import { afterEach, it } from 'vitest';
 import { bundleOf, HOME, type ThreadId } from '../core/types';
@@ -55,10 +56,10 @@ interface Place {
   since: number;
   ours: boolean;
 }
-/** Eighty keys and clicks by the dice. (Of Gmail's habits not the one of never showing a view: its Back shows nothing either then.) */
+/** Eighty keys and clicks by the dice. (With every habit Gmail may never show a view it was sent to, once in fifty: Back to that shows nothing either, seed 19.) */
 function walk(seed: number, keys: number): { did: string[]; seen: string[]; places: Place[]; w: AppWorld } {
   const dice = rng(seed);
-  const w = (world = appWorld(MAILS, { home: true, page: 10, seed, split: seed % 2 === 1, ...(seed % 3 ? {} : { ahead: false }), ...(seed % 4 > 1 ? { quirks: { ...ALL_QUIRKS, stalls: 0 } } : {}) }));
+  const w = (world = appWorld(MAILS, { home: true, page: 10, seed, split: seed % 2 === 1, ...(seed % 3 ? {} : { ahead: false }), ...(seed % 4 > 1 ? { quirks: ALL_QUIRKS } : {}) }));
   w.gmail.keys = true;
   w.sched.advance(20_000);
   const seen = [sees(w)];
@@ -113,7 +114,7 @@ function walk(seed: number, keys: number): { did: string[]; seen: string[]; plac
 /** The tab's history, for a message. */
 const steps = ({ gmail: { tab, history, step } }: AppWorld): string => history.map((h, i) => `${h.ours ? 'ours ' : ''}${tab.holds(i) ? 'a screen ' : ''}${h.hash}${i === step ? ' <' : ''}`).join(', ');
 
-it.each((process.env.WALKS ?? '4 6 39 59').split(' ').map(Number))('walk %s', { timeout: 200_000 }, (seed) => {
+it.each((process.env.WALKS ?? '4 6 14 39 59').split(' ').map(Number))('walk %s', { timeout: 200_000 }, (seed) => {
   const { did, seen, places, w } = walk(seed, 80);
   const wrong: string[] = [];
   const backs = [`${sees(w)} (${steps(w)})`];
