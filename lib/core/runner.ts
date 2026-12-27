@@ -8,11 +8,15 @@
  * goes at any time, and before anything that takes Gmail somewhere else.
  * While an email is being read nothing else goes, but in a quiet moment (a
  * trip, below). While
- * one is being opened, rows Gmail kept still go before it (0.1-0.4s), and
- * so does a change by id to that very email: up in Gmail's reader, it could
- * not be made any more. Every other change by id, and every look by id,
- * takes a second or more and waits until the email is closed, or for such a
- * trip. The search for what is on Home goes last of all.
+ * one is being opened, a change by id to that very email goes before it: up in
+ * Gmail's reader, it could not be made any more. Every other change that is not
+ * at hand, and every look by id, waits until the email is closed, or for such a
+ * trip: what the user waits to see goes before what Gmail has to be told.
+ * (Rows Gmail kept went first too, 0.1-0.4s each. With several emails archived
+ * one after the other that was a way back to the list for each of them.) But
+ * for mail that is deleted: that is not written down for the next tab, so it
+ * is told on the way. And but for the email Gmail has at that moment: it is
+ * told right there, or by its row before Gmail goes on. The search for what is on Home goes last of all.
  * Only while Home is on screen with nothing on it, at the start of a tab, it
  * goes before the inbox is read: that takes a second or two for each of its
  * pages, and all of them were waited for. Comes nothing of it, the inbox has
@@ -121,8 +125,13 @@
  *
  * Gone on from an email that is still on its way (0.2-0.5s), the user does
  * not wait for it: Gmail is sent on to the one they are on by now, in the
- * middle of the request (`overtake`). Not where a change waits that is about
- * the one on its way, and is told there, or that goes before any email.
+ * middle of the request (`overtake`). Also where they have archived it, or
+ * changed it in another way (e e): it was waited for to be told so, then
+ * Gmail's own way back to its list, and only then the next one was asked for
+ * (2.4s and up to 3.4 from the second e on the stand-in, live up to 2.9, round
+ * 25). It is told so in the next quiet moment, by its row, and was never up, so
+ * mail nobody has read stays unread. Not where it was deleted, nor where a
+ * change waits that goes before any email.
  *
  * Mail nobody has seen. e brings up the next email, and a second e takes that
  * away while Gmail is still loading it: Gmail has it up all the same, to be
@@ -772,6 +781,15 @@ export class Runner {
     return this.port.near(ids, c.op);
   }
 
+  /**
+   * This one can wait until the email the user has asked for is up: it is written down for the next tab until Gmail
+   * has made it (lib/app/owed.ts). Mail that was deleted is not, and goes first, as it always did. So does what is for
+   * the email Gmail has now, or is about to have (a tab opened on it): it is told right there.
+   */
+  private canWait(c: Command): boolean {
+    return c.op.type !== 'trash' && !(this.shows !== null && c.ids.includes(this.shows));
+  }
+
   /** Gmail does not make this one at this moment, or the email the user has asked for goes first. */
   private standsBack(c: Command): boolean {
     return this.resting.has(c.id) || (this.aside.has(c.id) && this.up !== null && this.up !== this.shows);
@@ -793,7 +811,7 @@ export class Runner {
     const together = this.among(c, ids) !== null;
     if (together && !opening) return ids;
     const kept = together ? [] : this.port.kept(ids);
-    if (kept.length) return kept;
+    if (kept.length && !(opening && this.canWait(c))) return kept;
     if (!opening) return ids.slice(0, 1);
     const open = this.up!;
     return ids.includes(open) ? [open] : [];
@@ -867,7 +885,7 @@ export class Runner {
   /** The email on its way to Gmail's reader is not the one the user is on any more: Gmail is sent on. (Not back to the one that is still up: Gmail would do nothing at that address, and has left it a moment later.) */
   private overtake(up: ThreadId | null): void {
     const { opening, core } = this;
-    if (opening === null || up === null || up === opening || up === this.shows || core.passing || core.commands.open().some((c) => !c.unseen && c.ids.includes(opening)) || this.goesFirst()) return;
+    if (opening === null || up === null || up === opening || up === this.shows || core.passing || core.commands.open().some((c) => c.ids.includes(opening) && !this.canWait(c)) || this.goesFirst()) return;
     if (this.port.instead?.(up)) this.opening = up;
   }
 

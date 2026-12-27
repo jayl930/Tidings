@@ -547,6 +547,10 @@ describe('reading', () => {
     w.sched.advance(100);
     w.core.act(ARCHIVE);
     expect(w.core.view.open).toBe('t4');
+    // The next email comes first: of the two Gmail had not up it is told once the user is quiet.
+    w.sched.drain();
+    expect([w.runner.showing(), w.gmail.did.map((d) => d.ids)]).toEqual(['t4', [['t1']]]);
+    w.runner.quiet(true);
     w.sched.drain();
     expect(w.gmail.did.map((d) => d.ids)).toEqual([['t1'], ['t2'], ['t3']]);
     expect(w.gmail.opened).toBe('t4');
@@ -657,7 +661,7 @@ describe('reading', () => {
       expect(c.state).toBe('sent');
     });
 
-    it('nothing else goes in between: what would take Gmail away from the email waits too', () => {
+    it('nothing else goes in between: what would take Gmail away from the email waits too, and longer than the next email', () => {
       for (let seed = 1; seed <= 25; seed++) {
         const w = reads(seed);
         // Asked for while the email is being read: it waits for the row of t5.
@@ -665,8 +669,10 @@ describe('reading', () => {
         w.core.act(LABEL);
         w.core.act(ARCHIVE);
         until(w, () => w.runner.showing() === 't2');
-        expect(other.told, `seed ${seed}`).toBe(true);
-        if (!w.slow.size) expect(asked(w, w.from), `seed ${seed}`).toEqual(['label', 'archive', 'archive', 'open']);
+        expect(!!other.told, `seed ${seed}`).toBe(false);
+        if (!w.slow.size) expect(asked(w, w.from), `seed ${seed}`).toEqual(['label', 'archive', 'open']);
+        w.runner.quiet(true);
+        until(w, () => !w.core.commands.open().length && w.runner.showing() === 't2');
         const told = w.calls.slice(w.from).flatMap((c) => (c.type === 'act' ? c.ids : []));
         if (!w.slow.size) expect(told, `seed ${seed}`).toEqual(['t1', 't1', 't5']);
       }

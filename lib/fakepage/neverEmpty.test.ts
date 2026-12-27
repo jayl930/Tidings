@@ -214,7 +214,8 @@ describe('the place of the email, with mail that takes 3 seconds', () => {
       const u = user({ view });
       for (const what of 'Enter 700 e 700 e 9000'.split(' ')) u.do(what);
       const on = num(u.w.app.core.view.open);
-      expect([u.empty, u.wrong, u.seen.flatMap((x) => (/^\d+: /.test(x) ? [x.replace(/^\d+: /, '')] : [])).filter((x, i, all) => x !== all[i - 1])]).toEqual([0, [], ['list', on]]);
+      // (With it up for three seconds Gmail leaves it, to be told of the second one, and its picture stands there.)
+      expect([u.empty, u.wrong, u.seen.flatMap((x) => (/^\d+: /.test(x) ? [x.replace(/^\d+: /, '')] : [])).filter((x, i, all) => x !== all[i - 1])]).toEqual([0, [], ['list', on, `${on} (picture)`, on]]);
       u.w.dispose();
       world = null;
     }

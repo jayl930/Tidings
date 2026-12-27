@@ -52,10 +52,11 @@ function tab(one: Partial<Facts> = {}, o: AppWorldOptions = {}) {
   return s;
 }
 
-/** 6 is taken away by e, and `gone` ms later 5 with it: Gmail has it up all the same, to be told. */
-function passed(gone = 300, one: Partial<Facts> = {}, o: AppWorldOptions = {}) {
+/** 6 is taken away by e, and 5 with it `gone` ms after it came up: nobody has seen it, and Gmail has it as read. */
+function passed(gone = 100, one: Partial<Facts> = {}, o: AppWorldOptions = {}) {
   const s = tab(one, o);
   s.key('e');
+  s.until(5);
   s.wait(gone);
   s.key('e');
   return s;
@@ -73,7 +74,7 @@ describe('an email that came up when the user had gone on already', () => {
       if (at !== ups.at(-1)) ups.push(at);
     }
     expect([...shown]).toEqual(['unread']);
-    expect(ups.filter((x) => x !== '-')).toEqual(['6', '5', '4']);
+    expect(ups.filter((x) => x !== '-')).toEqual(['5', '4']);
     // (4 is up, and seen.)
     expect(s.unread()).toEqual(['1 2 3 5', '1 2 3']);
     expect(s.owed()).toMatchObject([{ id: t(5), op: { type: 'read', on: false }, unseen: true }]);
@@ -108,11 +109,11 @@ describe('an email that came up when the user had gone on already', () => {
   });
 
   it('that was read before is left as it is, and so is all of it where the user does not want mail read by its being up', () => {
-    const read = passed(300, { unread: false });
+    const read = passed(100, { unread: false });
     read.wait(20_000);
     expect([read.open(), read.unread()]).toEqual([[], ['1 2 3', '1 2 3']]);
 
-    const off = passed(300, {}, { prefs: { markReadOnOpen: false } });
+    const off = passed(100, {}, { prefs: { markReadOnOpen: false } });
     off.wait(20_000);
     expect([off.open(), off.unread()[1]]).toEqual([[], '1 2 3']);
   });
@@ -214,8 +215,8 @@ describe('an email counts as read', () => {
     const s = tab();
     s.key('e');
     s.wait(300);
-    s.key('e');
-    // (5 is up for Gmail, behind the picture of 6.)
+    s.key('d');
+    // (5 is up for Gmail, to be deleted there, behind the picture of 6.)
     for (let i = 0; i < 3000 && s.w.gmail.opened !== t(5); i++) s.wait(1);
     expect([num(s.w.gmail.opened), !!s.w.gmail.doc.getElementById(STILL_ID)]).toEqual(['5', true]);
     s.key('s');
