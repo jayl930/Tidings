@@ -91,6 +91,7 @@ import type { Env } from './env';
 import { Gmails } from './act/gmails';
 import { Glance } from './glance';
 import { ByHand } from './hands';
+import { HandsOff } from './handsOff';
 import { HeadStar } from './headStar';
 import { HomeAgain } from './homeAgain';
 import { facts, ids, Inbox } from './inbox';
@@ -131,7 +132,7 @@ export { LATE_MS } from './menu';
 export { STRAY_MS } from './away';
 export { BACK_MS, OPEN_MS, START_MS } from './loop';
 export { REFRESH_MS } from './refresh';
-export { MAX_PAGES, MAX_RETRIES, PAGE_MS, RETRY_MS } from './scan';
+export { HANDS_MS, MAX_PAGES, MAX_RETRIES, PAGE_MS, RETRY_MOST_MS, RETRY_MS } from './scan';
 export { SEARCH_MS } from './search';
 export { ALL_HASH, MAX_SWEPT } from './sweep';
 export { COME_MS, FIRST_MS } from './visits';
@@ -195,6 +196,7 @@ export class GmailPort implements Port {
   private saidAgain: SaidAgain;
   /** The same for that of its inbox. */
   private homeAgain: HomeAgain;
+  private handsOff: HandsOff;
   private upBehind = new UpBehind();
   /** The searches made there. */
   private searches: Searches;
@@ -308,6 +310,7 @@ export class GmailPort implements Port {
     this.env = env = this.strays.guard;
     this.saidAgain = new SaidAgain(env, () => showsLoading(loadingNotice(env.doc)?.className ?? null), () => this.settle());
     this.homeAgain = new HomeAgain(env, () => this.settle());
+    this.handsOff = new HandsOff(env);
     // What the parts know of all this.
     const loop: Turn & Reader & Upkeep = {
       env,
@@ -401,7 +404,7 @@ export class GmailPort implements Port {
     this.ownHead = new OwnHead(loop, this.tools, tick, () => this.homeView() !== null, (id) => this.noted(id));
     this.glance = new Glance(loop, this.inbox, this.answers, this.behind, tick);
     this.ahead = new Ahead(loop, this.inbox, this.behind, (fresh) => this.isFree(fresh));
-    this.scans = new Scans(loop, this.inbox, this.ticks, this.answers, new Sweeps(loop, this.inbox, this.answers, this.behind), () => this.searches.came, () => this.rowless());
+    this.scans = new Scans(loop, this.inbox, this.ticks, this.answers, new Sweeps(loop, this.inbox, this.answers, this.behind), () => this.searches.came, () => this.rowless(), (ms) => this.handsOff.left(ms));
     this.searches = new Searches(loop, this.inbox, this.ticks, this.behind);
   }
 
@@ -417,6 +420,7 @@ export class GmailPort implements Port {
     this.menu.start();
     this.gmails.start();
     this.ahead.start();
+    this.handsOff.start();
     this.byHand.start();
     this.draft.start();
     this.caret.start();
@@ -429,6 +433,7 @@ export class GmailPort implements Port {
     this.on = false;
     this.labels.stop();
     this.ahead.stop();
+    this.handsOff.stop();
     this.homeAgain.stop();
     this.gmails.stop();
     this.menu.stop();
@@ -729,6 +734,17 @@ export class GmailPort implements Port {
     if (this.inbox.isKnown()) this.want = true;
     else this.redo = true;
     this.glance.want();
+    if (this.on && !this.settling) this.later();
+  }
+
+  /** The user asks for the inbox, or is back at the tab: a read of it that comes to nothing is made again soon, however often it did before. */
+  anew(): void {
+    this.scans.anew();
+  }
+
+  /** The user looks at mail that may not all be there: where the inbox was to be read again in a while, it is now. */
+  wants(): void {
+    this.scans.now();
     if (this.on && !this.settling) this.later();
   }
 

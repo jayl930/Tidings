@@ -198,7 +198,8 @@ export type PortEvent =
    * these are all the rows of the inbox (only ever said of the inbox; one
    * page of several is not all of it). `asked`: this answers a `read`, and
    * `page` one that named a page, where that came. `short`: the inbox was
-   * not read in full, and is not read again before that is asked for.
+   * not read in full, and the user is to know. (Where it is not too
+   * long for that, it is read again all the same after a while.)
    * `apart`: what each row says of its own mail counts, and not the order
    * they stand in (one part of an inbox that Gmail splits). `of`: how many
    * the inbox has by Gmail's count over them, where it is no more than a page.

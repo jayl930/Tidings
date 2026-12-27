@@ -286,7 +286,10 @@ export class Core {
       return this.count.said(of, rows.length, this.rows(INBOX).filter((id) => !here.has(id)).length);
     }
     const last = page ? rows.findLastIndex((f) => !strange.has(f)) : -1;
-    this.count.came(rows.filter((f, i) => i > last && f.inbox && strange.has(f)).length - none);
+    const came = rows.filter((f, i) => i > last && f.inbox && strange.has(f)).length - none;
+    this.count.came(came);
+    // (An inbox that was not read in full is read again by itself: "8 of 13" was said while the missing five of 8 came in.)
+    if (this.lacks?.rest) this.lacks.rest = Math.max(0, this.lacks.rest - came);
   }
 
   /** An email no list has shown is not looked at any more: it is one of those that are to come again. */

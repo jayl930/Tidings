@@ -28,13 +28,29 @@
  * is gone. One of a single page has nothing more to show until then. (A read of an
  * inbox that is known is made for the user's own Refresh too, and is not held up.)
  *
+ * A read that did not tell the whole inbox is made again, for as long as there is
+ * none that did: the user would miss mail in the bundles, and nothing else has it
+ * read again in a tab that is left alone (a tab stayed at 104 rows of 287 for more
+ * than two minutes, live 2026-12-27, round 26). There used to be three more tries
+ * and no other. The waits are twice as long each time, so that the first ones are
+ * over soon after something only got lost, and an inbox that will not be read has
+ * Gmail go through its address every other minute at the most, as often as a tab
+ * on show asks for it anyway (app.ts). Never while the user has their hand in the
+ * tab (HANDS_MS). Where they ask for it themselves, or come back to the tab, it
+ * is read at once, and the waits begin anew (`anew`). Where they go to a bundle
+ * meanwhile, or to the whole inbox, it is read at once as well (`now`): rows of it
+ * may be missing. After MAX_RETRIES tries our list says that it is not all.
+ *
  * An inbox that Gmail splits (parted.ts) has no pages that could be gone
  * through like that: it is read through the search that has all of it, in
  * one trip behind our list (sweep.ts). Its rows are as Gmail has them, so
  * there is no Refresh before it. Gmail's own list gets one after it.
  *
  * What it goes by (looked up on real Gmail, 2026-12-23):
- * - A further page ('inbox/p2') is loaded anew every time, 1-2s.
+ * - A further page ('inbox/p2') is loaded anew every time, 1-2s. In a slow hour
+ *   it takes longer than PAGE_MS (not measured). While Gmail says that it is
+ *   loading it gets as long again, MORE times: given up each time just before it
+ *   came, such an inbox would never be read.
  */
 import type { Short } from '../core/port';
 import { INBOX, type ThreadId } from '../core/types';
@@ -46,15 +62,22 @@ import { BACK_MS, START_MS, type Reader, type Turn, type Upkeep } from './loop';
 import { saysMore } from './parted';
 import { refresh, type Fresh } from './refresh';
 import type { Sweep, Sweeps } from './sweep';
+import { isLoading } from './unheard';
 
 /** How long Gmail gets to load a further page of the inbox (1-2s). */
 export const PAGE_MS = 8_000;
+/** And so often as long again, while it says that it is loading. */
+export const MORE = 3;
 /** A longer inbox is not gone through to its end: it counts as not read in full. */
 export const MAX_PAGES = 20;
 /** A read that could not tell the whole inbox is made again by itself after this long, and after twice as long each further time. */
 export const RETRY_MS = 5_000;
-/** How many times in a row, before it is left to the next Refresh. */
+/** But never longer than this. */
+export const RETRY_MOST_MS = 120_000;
+/** How many times in a row, before the user is told that it is not all. */
 export const MAX_RETRIES = 3;
+/** The user has not touched the tab for so long, or it waits. */
+export const HANDS_MS = 1_200;
 /** So long after it was first seen the page a tab starts with counts as just loaded. */
 export const YOUNG_MS = 10_000;
 
@@ -66,6 +89,8 @@ export interface Scan {
   fresh: Fresh | null;
   /** The page being loaded (from 2). */
   n: number;
+  /** How often it was given longer. */
+  longer: number;
   /** The number of the last row of the page read before it. */
   to: number;
   /** The first page as it was read when the further pages were begun, and Gmail's count of the inbox then. */
@@ -106,18 +131,32 @@ export class Scans {
     private sought: () => boolean,
     /** The user is back from an email whose row is on a page that was not read yet. */
     private rowless: () => boolean,
+    /** So much longer the user is to keep their hands off until it was so long. */
+    private hands: (ms: number) => number = () => 0,
   ) {}
 
   /** A read is asked for: its rows are as of `stamp`. */
   begin(stamp: number): Scan {
     this.stop();
-    return { type: 'read', stamp, phase: 'home', fresh: null, n: 1, to: 0, first: [], old: false, total: null, more: [], holes: false, capped: false, rounds: 0, expect: null, hurried: false, sweep: null };
+    return { type: 'read', stamp, phase: 'home', fresh: null, n: 1, longer: 0, to: 0, first: [], old: false, total: null, more: [], holes: false, capped: false, rounds: 0, expect: null, hurried: false, sweep: null };
   }
 
   /** None is made again by itself any more. */
   stop(): void {
     this.retry?.();
     this.retry = null;
+  }
+
+  /** Mail that one would show is waited for: it is made now, if it was to be made later. */
+  now(): void {
+    if (!this.retry) return;
+    this.stop();
+    this.loop.again();
+  }
+
+  /** It is asked for by the user: the next one that comes to nothing is made again as soon as the first one was. */
+  anew(): void {
+    this.tries = 0;
   }
 
   /** A press of Refresh of a read that is over is still with Gmail. */
@@ -303,6 +342,7 @@ export class Scans {
   private toPage(job: Scan, n: number, to: number): void {
     job.phase = 'page';
     job.n = n;
+    job.longer = 0;
     job.to = to;
     job.expect = pageHash(n);
     this.loop.limit(PAGE_MS);
@@ -327,6 +367,7 @@ export class Scans {
       }
     }
     if (!this.loop.late()) return;
+    if (job.longer < MORE && isLoading(this.loop.env.doc)) return job.longer++, this.loop.limit(PAGE_MS);
     job.holes = true;
     this.toBack(job);
   }
@@ -373,18 +414,28 @@ export class Scans {
     this.loop.caughtUp();
     if (complete) this.tries = 0;
     else if (!job.capped) this.retryLater();
-    this.answer(job, all, complete, !complete && !this.retry);
+    this.answer(job, all, complete, !complete && this.isLast(job));
   }
 
   /** Not the whole inbox, for now: it is read once more in a while. */
   private retryLater(): void {
-    if (this.tries >= MAX_RETRIES) return;
+    this.retryIn(Math.min(RETRY_MS * 2 ** this.tries++, RETRY_MOST_MS));
+  }
+
+  private retryIn(ms: number): void {
     this.retry?.();
-    this.retry = this.loop.env.after(RETRY_MS << this.tries++, () => {
+    this.retry = this.loop.env.after(ms, () => {
       this.retry = null;
+      const left = this.hands(HANDS_MS);
+      if (left > 0) return this.retryIn(left);
       this.loop.again();
       this.loop.settle();
     });
+  }
+
+  /** It is not read any further than this, or was tried so often that the user is told. */
+  private isLast(job: Scan): boolean {
+    return job.capped || this.tries > MAX_RETRIES;
   }
 
   /**
@@ -393,9 +444,10 @@ export class Scans {
    */
   private cut(job: Scan, redo: boolean): void {
     job.fresh?.stop();
-    const again = redo && this.tries++ < MAX_RETRIES;
-    if (again) this.loop.again();
-    this.answer(job, this.read(job), false, !again && !this.retry);
+    // (Over and over, and it is something that does not end by itself: from then on with a wait.)
+    if (redo && this.tries < MAX_RETRIES) this.tries++, this.loop.again();
+    else if (redo) this.retryLater();
+    this.answer(job, this.read(job), false, this.isLast(job));
   }
 
   /**
@@ -408,7 +460,7 @@ export class Scans {
     this.answer(job, this.read(job), false);
   }
 
-  /** Each conversation as it was last read, wherever that was. `last`: though it is not the whole inbox, it is not read again by itself. */
+  /** Each conversation as it was last read, wherever that was. `last`: it is not the whole inbox, and the user is told so. */
   private answer(job: Scan, all: readonly ThreadId[], complete: boolean, last = false): void {
     if (job.sweep) this.sweeps.end(job.sweep);
     const rows = job.sweep ? facts([...job.sweep.rows.values()]) : this.inbox.facts(all);
