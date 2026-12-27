@@ -122,7 +122,10 @@ export class Rebuilds {
     [...within.querySelectorAll<HTMLElement>('.' + PICTURE)].forEach((el, i) => {
       const { height } = el.dataset;
       el.style.height = '0px';
-      page.after(pictures[Math.min(i, pictures.length - 1)]!, () => (el.style.height = `${height}px`));
+      // (As an <img> says it of itself.)
+      const loaded = (is: boolean): void => void Object.defineProperty(el, 'complete', { value: is, configurable: true });
+      loaded(false);
+      page.after(pictures[Math.min(i, pictures.length - 1)]!, () => (loaded(true), (el.style.height = `${height}px`)));
     });
   }
 

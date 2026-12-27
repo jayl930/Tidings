@@ -15,21 +15,22 @@
     "e e" on two mails under each other, in the list or from email to email; then the third one is up, by Enter or by itself; now and then Space, to be further down in it; then "z z", and in the same call one of: nothing for 3 s, j, k, Escape, or r and Escape twice (a reply box opened and closed, nothing typed in it).
     So of the conversations given two have to stand together, with one below them that may be opened, and better two (for j). What stands under such a pair and is not in `open` is not opened.
     As with "e z": what is asked for goes out in ONE call, at once. After "e e Enter" the third email has to come up, whatever the hurry.
-    What it judges then: the list as before the round; the email that is up is the one under the cursor; no other email in any frame, no place without one, no list of Gmail's; the picture of an email (#tidings-email-still) up for no longer than limits.picture ms, and never for more than limits.blink ms over an email that came up less than limits.fresh ms ago; the email the keys asked for up limits.comes ms after the last of them, or a picture until it is; what Gmail is owed (localStorage, tidings-owed:...) nothing any more limits.owed ms after the last key, though the email stays up; the email as far down as it was, and one that was only just opened at its start. Each has its own clock: Gmail may well be away from the email when another one runs out.
-    limits: { picture: 2000, fresh: 2000, blink: 300, comes: 3000, up: 3000, owed: 10000, empty: 100, opens: 800 } is what it goes by where nothing is said. They are what a user would bear, and not what the code does:
+    What it judges then: the list as before the round; the email that is up is the one under the cursor; no other email in any frame, no place without one, no list of Gmail's; the picture of an email (#tidings-email-still) up for no longer than limits.picture ms, and never over an email that came up less than limits.fresh ms ago with Gmail away from that email for more than limits.blink ms behind it; the email the keys asked for up limits.comes ms after the last of them, or a picture until it is; what Gmail is owed (localStorage, tidings-owed:...) nothing any more limits.owed ms after the last key, though the email stays up; what the user reads in the email where it was in the window, by its first line in sight, and in no frame elsewhere for longer than limits.moves ms (how far the email is scrolled says nothing: with a picture above that line still to come it is scrolled by less, and the user sees nothing of that); one that was only just opened at its start. Each has its own clock: Gmail may well be away from the email when another one runs out.
+    limits: { picture: 2000, fresh: 2000, blink: 300, comes: 3000, up: 3000, owed: 10000, empty: 100, opens: 800, moves: 100 } is what it goes by where nothing is said. They are what a user would bear, and not what the code does:
     - picture: it looks like the email and scrolls like it, but nobody can answer or label by what is in it. Two seconds are what a slow page is forgiven. (Two unread mails brought back take some 3 s in all: picture: 4000 for those.)
     - fresh: an email somebody has just got and is not through with the first lines of.
-    - blink: a picture over such a fresh email that is gone again after so many ms is no trip. Gmail builds the email anew right after its own Undo, and the picture stands there for the frames without a text (lib/engine/rebuilt.ts, some 100 ms): nobody sees it.
+    - blink: a picture over such a fresh email is a trip only where Gmail's reader has another email or none behind it, for longer than so many ms. Gmail also builds the email anew right after its own Undo, and the picture stands there until its text, and the pictures in it, are there again (lib/engine/rebuilt.ts, giveWay.ts: some 100 ms, up to 2 s with pictures that come late). Behind that one the reader has the same email all along: nobody sees anything, and it is held to limits.picture like all others.
     - comes: after that people press the key again.
     - up: the same for an email that is opened, gone on to or left for the next one by e. (After "e e" Gmail may be on its way to the second one already. It is told of that there first, and an email it never loaded takes it up to 1.5 s, each of the two.)
     - owed: nothing is lost by it, not even with the tab closed; it is until the mail is back on the phone somebody turns to, and Gmail by itself takes up to 20 s for that. (The code lets an email be for 3 s after it came up, and for 3 s after a click in it, and then has its trip of 1 to 3 s.) (Not counted is mail that came up and that nobody has seen, which is to be unread again: that waits until the email is left.)
+    - moves: the first line in sight elsewhere than it was for so many ms is a flicker. Longer than that somebody who reads loses their place.
     - empty: a place without an email for so many ms is no fault: six frames, a flicker at most. opens: the same where another email was asked for, and Gmail has to load it (0.5 to 0.6 s for one that is new to it).
     A stop in the middle of a round leaves mail archived: press z by hand until the list is as before, and look in All Mail.
-    report().trips says of each round what came behind the z's, and how long, in ms, pictures were up, places were empty, and until when Gmail was owed something. */
+    report().trips says of each round what came behind the z's, how far the first line in sight was from its place at the most, in px, and for how long (`moved`; null: not looked at, for a picture in the mail was not loaded yet, or something came behind the z's), and how long, in ms, pictures were up, places were empty, and until when Gmail was owed something. */
 (() => {
   const E = window.__eyes;
   E.live = true;
-  const LIMITS = { picture: 2000, fresh: 2000, blink: 300, comes: 3000, up: 3000, owed: 10_000, empty: 100, opens: 800 };
+  const LIMITS = { picture: 2000, fresh: 2000, blink: 300, comes: 3000, up: 3000, owed: 10_000, empty: 100, opens: 800, moves: 100 };
   const state = { on: false, may: new Set(), open: new Set(), given: [], wait: null, plan: [], left: 0, steps: [], stop: null, seen: 0, roll: null, opened: new Set(), pairs: new Set(), trips: 0, sent: 0, inTrips: 0, round: null, rounds: [], places: {}, limits: LIMITS };
   const dice = (seed) => { let a = seed * 2654435761; return () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; };
   /** Everything about the mail in our list that a key could change: which rows, in which order, unread, star, tick. */
@@ -53,6 +54,46 @@
   // ---- mail brought back with an email open ----
   /** How far down the email is, px. */
   const down = () => { for (let el = document.querySelector('div.nH.bkK div[role="main"] h2.hP'); el; el = el.parentElement) if (el.scrollHeight > el.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(el).overflowY)) return Math.round(el.scrollTop); return 0; };
+  /** What stands in the window of the email now: the picture over it, or Gmail's reader. */
+  const seenIn = () => document.getElementById('tidings-email-still') ?? document.querySelector('div.nH.bkK div[role="main"] h2.hP')?.closest('div.nH.bkK > div.nH') ?? null;
+  const saysOf = (n) => (n.nodeType === 3 ? n.data.trim() : n.tagName === 'IMG' ? `<${n.getAttribute('src')}>` : '');
+  const boxOf = (n) => { if (n.nodeType !== 3) return n.getBoundingClientRect(); const range = document.createRange(); range.selectNodeContents(n); return range.getBoundingClientRect(); };
+  /** The pieces of an email that can be read, in their order: text, and pictures. */
+  function* pieces(of) { for (const text of of?.querySelectorAll('div.a3s') ?? []) { const all = document.createTreeWalker(text, 5); for (let n = all.nextNode(); n; n = all.nextNode()) if (saysOf(n) && !/^(STYLE|SCRIPT|TITLE)$/.test(n.parentElement.tagName)) yield n; } }
+  /** The first line in sight and those behind it, down to the first text: what each says, the how manyth it is that says so, where it stands in the window and how high it is. */
+  const linesNow = () => {
+    const of = seenIn();
+    let el = of?.querySelector('div.a3s');
+    while (el && el !== of && !(el.scrollHeight > el.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(el).overflowY))) el = el.parentElement;
+    const { top: edge, bottom: end } = (el ?? of)?.getBoundingClientRect() ?? { top: 0, bottom: 0 };
+    const count = new Map();
+    const lines = [];
+    for (const n of pieces(of)) {
+      const says = saysOf(n);
+      const nth = count.get(says) ?? 0;
+      count.set(says, nth + 1);
+      const box = boxOf(n);
+      if (!box.height || box.bottom <= edge + 1) continue;
+      if (lines.length && box.top >= end) break;
+      lines.push({ says, nth, top: box.top, high: box.height, at: n });
+      if (n.nodeType === 3) break;
+    }
+    return lines;
+  };
+  /** A picture in what is in sight, or above it, is not loaded yet: in an email that has only just been opened the text goes down as each of them comes, as it does in any mail. */
+  const comes = () => { const of = seenIn(); const end = of?.getBoundingClientRect().bottom ?? 0; return [...(of?.querySelectorAll('div.a3s img') ?? [])].some((img) => !img.complete && img.getClientRects().length && img.getBoundingClientRect().top < end); };
+  /** So far from where it was the first of those lines stands that is there, px. (A picture that is not as high as it was is still to come, and says nothing.) Null: none of them is there. */
+  const movedBy = (lines) => {
+    const of = seenIn();
+    if (!lines.length) return 0;
+    for (const line of lines) {
+      // (Looked for anew only where it is not on show any more: this is asked in every frame.)
+      if (!line.at?.isConnected || !of?.contains(line.at)) { let left = line.nth; line.at = null; for (const n of pieces(of)) if (saysOf(n) === line.says && left-- === 0) { line.at = n; break; } }
+      const box = line.at && boxOf(line.at);
+      if (box?.height && (line.at.nodeType === 3 || box.height >= line.high - 1)) return Math.round(box.top - line.top);
+    }
+    return null;
+  };
   /** An email that was only just opened stands at its start. (Gmail goes to the first unread message of a longer conversation by itself: of those nothing is said.) */
   const begins = () => (down() > 2 && document.querySelectorAll('div.nH.bkK div[role="main"] div[role="listitem"]').length < 2 ? `the email was only just opened, and stands ${down()} px down` : null);
   /** How many changes stand written down that Gmail was not told of. */
@@ -65,14 +106,27 @@
     if (!r?.back) return;
     const wrong = (what) => { if (!r.wrong.includes(what)) r.wrong.push(what); };
     if (owed()) r.owed = Math.round(t - r.back);
+    if (r.then === 'nothing' && (f.picture || f.email === r.up)) {
+      const by = movedBy(r.lines);
+      if (by === null || Math.abs(by) <= 2) r.off = null;
+      else {
+        r.off ??= t;
+        const ms = Math.round(t - r.off);
+        if (Math.abs(by) > Math.abs(r.moved[0])) r.moved[0] = by;
+        r.moved[1] = Math.max(r.moved[1], ms);
+        if (ms > state.limits.moves) wrong(`what is read in the email stood ${by} px from its place for more than ${state.limits.moves} ms`);
+      }
+    }
     if (f.picture) {
       if (!r.picture) {
-        r.picture = { from: t, of: E.up?.id, over: E.up?.id && t - E.up.since < state.limits.fresh ? `the picture came over ${E.up.id}, which was up for ${Math.round(t - E.up.since)} ms` : null };
+        r.picture = { from: t, of: E.up?.id, away: null, over: E.up?.id && t - E.up.since < state.limits.fresh ? `the picture came over ${E.up.id}, which was up for ${Math.round(t - E.up.since)} ms` : null };
       }
       r.picture.to = t;
       // (The email the user has gone on from by j or k stays there as a picture, pale, until the next one is up: that is no trip away from one they have only just got. How long it stays is looked at all the same.)
       if (r.picture.over && E.now().cursor !== r.picture.of) r.picture.over = null;
-      if (r.picture.over && t - r.picture.from > state.limits.blink) wrong(r.picture.over);
+      // (Gmail builds the same email anew behind it: it is away from nothing, and there is nothing to be seen of that.)
+      r.picture.away = f.email === r.picture.of ? null : (r.picture.away ?? t);
+      if (r.picture.over && r.picture.away !== null && t - r.picture.away > state.limits.blink) wrong(r.picture.over);
       if (t - r.picture.from > state.limits.picture) wrong(`the picture is up for more than ${state.limits.picture} ms`);
       return;
     }
@@ -91,7 +145,7 @@
     const [a, b, c, d] = s.rows.slice(at(s));
     const then = some(['nothing', 'nothing', ...(state.open.has(d) ? ['j', 'j'] : []), 'k', 'Escape', 'r']);
     const how = some(['the list', 'the list, at once', 'email to email']);
-    state.round = { was: s, out: [a, b], up: c, then, how, due: then === 'j' ? [c, d] : then === 'k' ? [c, b] : [c], at: 0, back: null, wrong: [], pictures: [], picture: null, owed: 0, down: 0, panes: E.log.panes.length };
+    state.round = { was: s, out: [a, b], up: c, then, how, due: then === 'j' ? [c, d] : then === 'k' ? [c, b] : [c], at: 0, back: null, wrong: [], pictures: [], picture: null, owed: 0, down: 0, lines: [], moved: [0, 0], off: null, panes: E.log.panes.length };
     for (const id of [a, b, c, d]) state.opened.add(id);
     const keys = { nothing: [], j: ['j'], k: ['k'], Escape: ['Escape'], r: ['r', 'Escape', 'Escape'] }[then];
     return [
@@ -120,7 +174,9 @@
   /** What is wrong once it has settled, and is not waited for. */
   const settled = () => {
     const r = state.round;
-    if (r.then === 'nothing' && Math.abs(down() - r.down) > 2) return `the email was ${r.down} px down and is ${down()} px down`;
+    const by = r.then === 'nothing' ? movedBy(r.lines) : 0;
+    if (by === null) return `what was read in the email is not there any more: ${r.lines.map((x) => x.says.slice(0, 40)).join(', ')}`;
+    if (Math.abs(by) > 2) return `what is read in the email stands ${by} px from its place (it was ${r.down} px down and is ${down()} px down)`;
     // (An email that comes in beside the list is there from the first frame, and out of sight for the first 60 ms of its motion, as in the structure in use: 81 to 108 ms in all, by the frames.)
     const comes = (p) => p.before === 'list' && p.holds.length === 1 && r.due.some((id) => p.holds[0][0].startsWith(id)) && p.ms <= 200;
     const panes = E.log.panes.slice(r.panes).filter((p) => !comes(p)).map((p) => p.ms).filter((ms) => ms > (r.due.length > 1 ? state.limits.opens : state.limits.empty));
@@ -187,7 +243,7 @@
         const faults = E.log.faults.slice(state.seen);
         if (faults.length) return halt('the eyes saw something', faults);
         const r = state.round;
-        if (r?.wrong.length) return halt('a frame of a round was not as it should be', { wrong: r.wrong, round: { ...r, was: undefined } });
+        if (r?.wrong.length) return halt('a frame of a round was not as it should be', { wrong: r.wrong, round: { ...r, was: undefined, lines: undefined } });
         if (r?.back && r.then === 'nothing' && since < 3000) return { wait: 300 };
         const wrong = JUDGE[w.what](w.was, s, w.keys) ?? (r || same(w.was, s) ? null : 'mail in our list changed that no key was about (new mail coming in counts too)');
         if (wrong) {
@@ -197,8 +253,8 @@
         }
         if (w.what === 'back') {
           const bad = settled();
-          if (bad) return halt(bad, { round: { ...r, was: undefined } });
-          state.rounds.push({ how: r.how, then: r.then, pictures: r.pictures, empty: E.log.panes.slice(r.panes).map((p) => p.ms), owed: r.owed, down: r.down });
+          if (bad) return halt(bad, { round: { ...r, was: undefined, lines: undefined } });
+          state.rounds.push({ how: r.how, then: r.then, pictures: r.pictures, empty: E.log.panes.slice(r.panes).map((p) => p.ms), owed: r.owed, down: r.down, moved: r.then === 'nothing' && r.lines.length ? r.moved : null });
           state.round = null;
         }
         state.steps.push({ what: w.what, keys: w.keys.join(' '), on: w.was.cursor, ms: E.log.keys.slice(w.from).map((k) => k.took), settled: Math.round(since) });
@@ -214,10 +270,13 @@
       }
       if (s.menus || s.picker || s.panel || s.picked.length || !(idle(s) || s.email !== null)) return halt('something is open or ticked that nobody asked for', { ...s, all: undefined, rows: undefined });
       if (s.focus !== 'BODY' && /INPUT|TEXTAREA/.test(s.focus)) return halt('the focus is in a field', s.focus);
+      // (Every other time the pictures in the mail are waited for, so that it can be said where the text is to stay.)
+      const round = state.round;
+      if (state.plan[0]?.[0] === 'back' && round.then === 'nothing' && state.rounds.filter((r) => r.then === 'nothing').length % 2 === 0 && comes() && performance.now() - (round.waits ??= performance.now()) < 3000) return { wait: 200 };
       const [what, keys] = choose(s);
       state.sent += keys.length;
       if (state.round) state.inTrips += keys.length;
-      if (what === 'back') Object.assign(state.round, { back: performance.now(), down: down(), panes: E.log.panes.length });
+      if (what === 'back') Object.assign(state.round, { back: performance.now(), down: down(), lines: comes() ? [] : linesNow(), panes: E.log.panes.length });
       state.wait = { what, keys, was: s, t: performance.now(), from: E.log.keys.length };
       E.due.push(...keys);
       return { send: keys.join(' '), then: 'hammer.next()' };
