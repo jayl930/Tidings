@@ -1524,6 +1524,8 @@ export class FakePage implements Truth {
   headAfter: number | null = null;
   /** The text of an email comes this long after its head, ms (what stands above it is late from then on). 0: with it. */
   textAfter = 0;
+  /** The text of these emails, as it is written: "Text" for all others. (With pictures in it: rebuilt.ts, `pictures`.) */
+  readonly texts = new Map<ThreadId, string>();
   /** Gmail builds the email it has up anew (rebuilt.ts). */
   readonly rebuilds = new Rebuilds({
     up: () => (this.shown === 'reader' && !this.replies.writing ? this.reader : null),
@@ -1856,6 +1858,7 @@ export class FakePage implements Truth {
     if (this.sched.now < this.chipsAt) this.chipsLate(el, id);
     if (this.textAfter) this.textLate(el, this.textAfter);
     if (this.headAfter !== null) this.headLate(el, this.textAfter + this.headAfter);
+    this.rebuilds.picturesLate(el);
     this.show('reader');
     this.entitle(f.subject);
     this.afar = afar;
@@ -1968,7 +1971,7 @@ export class FakePage implements Truth {
    */
   private emailHtml(f: Facts, head: Facts = f): string {
     const chips = this.headChips(head);
-    return `<div class="nH g id"><div class="nH a98 iY"><div class="nH"><div class="V8djrc byY"><div class="fake-top"><div class="ha"><h2 class="hP" data-thread-perm-id="${esc(f.id)}" data-legacy-thread-id="${legacyOf(f.id)}">${esc(f.subject)}</h2><div class="J-J5-Ji">${chips}</div></div><div class="fake-icons"><div role="button" aria-label="Print all"></div><div role="button" aria-label="In new window"></div></div></div></div><div class="bh" role="list"><div class="h7">${this.starsOf(f).map((on, i, all) => `<div class="adn" data-message-id="m" data-legacy-message-id="${i < all.length - 1 ? `${legacyOf(f.id)}-${i}` : this.lastOf(f.id)}"><span data-star class="${this.headClass(on, f)}" role="button"></span><div class="a3s">Text</div></div>`).join('')}</div></div></div></div></div>`;
+    return `<div class="nH g id"><div class="nH a98 iY"><div class="nH"><div class="V8djrc byY"><div class="fake-top"><div class="ha"><h2 class="hP" data-thread-perm-id="${esc(f.id)}" data-legacy-thread-id="${legacyOf(f.id)}">${esc(f.subject)}</h2><div class="J-J5-Ji">${chips}</div></div><div class="fake-icons"><div role="button" aria-label="Print all"></div><div role="button" aria-label="In new window"></div></div></div></div><div class="bh" role="list"><div class="h7">${this.starsOf(f).map((on, i, all) => `<div class="adn" data-message-id="m" data-legacy-message-id="${i < all.length - 1 ? `${legacyOf(f.id)}-${i}` : this.lastOf(f.id)}"><span data-star class="${this.headClass(on, f)}" role="button"></span><div class="a3s">${this.texts.get(f.id) ?? 'Text'}</div></div>`).join('')}</div></div></div></div></div>`;
   }
 
   private headChips(f: Facts): string {

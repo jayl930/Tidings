@@ -15,6 +15,9 @@
  * - Three things tell of it in time for the frame, each of what the others do
  *   not (tried in Chromium, see emailPlace.ts): a change to the page, another
  *   size of a text, a scroll.
+ * - Built anew is also a message that stands where it was, with a line in it that
+ *   does not: Gmail wrote what is in it anew, and the pictures above that line
+ *   have no height yet (live round 26: 42px at the top of an email).
  * - What the user scrolls is theirs: the picture is as far down as that. A Space takes
  *   the browser a third of a second and more, and z may be pressed in the middle of it, or
  *   right before it: so their hands are heard all along, and ahead of our keys, and the
@@ -32,6 +35,7 @@ import { undoLink } from './dom';
 import { byHand, HANDS, isDown } from './emailPlace';
 import { EmailStill, type Taken } from './emailStill';
 import type { Env } from './env';
+import { boxOf, lineAt } from './line';
 import { isOurs } from './press';
 import { CARD, scrollerOf } from './reader';
 
@@ -39,8 +43,8 @@ import { CARD, scrollerOf } from './reader';
 export const DUE_MS = 1_000;
 /** So long nothing has changed in the email before it is seen again, ms. */
 export const STANDS_MS = 50;
-/** So long the picture stands there at most, ms. */
-export const GONE_MS = 2_000;
+/** So long the picture stands there at most, ms: longer than it waits for the line the user reads (LATE_MS and SCROLL_MS in giveWay.ts), which is then seen to. */
+export const GONE_MS = 3_000;
 /** So long after the user's hand it is them who scroll, ms. */
 const HAND_MS = 500;
 const LOOK_MS = 15;
@@ -65,8 +69,9 @@ export class Rebuilt {
   /** The email that may be built anew, and its picture as long as that is not on show. */
   private id: ThreadId | null = null;
   private taken: Taken | null = null;
-  /** Its texts, and where the first of them stood. */
+  /** Its texts, the line the user reads, and where that stood (the first of the texts where there is no line). */
   private texts: Element[] = [];
+  private line: Node | null = null;
   private top = 0;
   /** When something in it was last seen to be built anew, and since when the picture stands there. */
   private last = 0;
@@ -139,12 +144,16 @@ export class Rebuilt {
   /** The email is as far down as this, and its text stands there. */
   private reads(el: HTMLElement): void {
     this.texts = [...el.querySelectorAll(TEXT)];
+    const edge = el.getBoundingClientRect().top;
+    const its = this.texts.find((text) => text.getBoundingClientRect().bottom > edge);
+    this.line = its ? lineAt(its, edge) : null;
     this.top = this.first();
     if (this.taken) this.taken.down = el.scrollTop;
   }
 
   private first(): number {
-    return this.texts[0]?.getBoundingClientRect().top ?? 0;
+    const at = this.line ?? this.texts[0];
+    return at ? (boxOf(at)?.top ?? NaN) : 0;
   }
 
   /** The texts are the ones that were there, and laid out. */
@@ -158,7 +167,14 @@ export class Rebuilt {
     // (One that is on show is handed on in this very step, or goes at the next look.)
     if (this.on) return;
     if (this.at.open() !== this.id) return this.drop();
-    if (!this.whole()) this.apart();
+    if (!this.whole() || this.moved()) this.apart();
+  }
+
+  /** The line is gone from its text, or stands elsewhere, and nobody has scrolled or had a hand in it. */
+  private moved(): boolean {
+    const el = scrollerOf(this.doc);
+    if (!this.line || !el || !this.taken || this.env.now() - this.handed < HAND_MS || Math.abs(el.scrollTop - this.taken.down) > NEAR) return false;
+    return !(Math.abs(this.first() - this.top) <= NEAR);
   }
 
   private apart(): void {
@@ -191,6 +207,7 @@ export class Rebuilt {
     this.wait?.();
     this.wait = this.id = this.taken = null;
     this.texts = [];
+    this.line = null;
     this.picture.drop();
   }
 

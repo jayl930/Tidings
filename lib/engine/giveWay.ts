@@ -19,14 +19,29 @@
  *   is still scrolling it stays.
  *   After that the place is kept by emailPlace.ts: Gmail builds the email anew
  *   once more 50 to 75ms after it came up.
- * - Not for long: a text that comes to another place (a picture in the mail
- *   that is not loaded any more) is no reason to keep the user from the email.
+ * - "Where the picture has it" is asked of the line the user reads, and of the
+ *   last one in sight (line.ts). Where the message begins was not enough: the
+ *   pictures in it get their height later, one by one, and the text the user read
+ *   stood 304px, then 262px too high for 0.4 to 0.5s after the picture was
+ *   gone (live round 26).
+ * - Not for long: a text that comes to another place is no reason to keep the
+ *   user from the email. GIVE_MS where the whole message has moved (a line more
+ *   of label chips); LATE_MS where it is the line within its message, for that
+ *   comes to its place as a rule: only a picture that is not loaded any more
+ *   never does. The email is put then so that the line stands where the picture has
+ *   it, and stays there as the rest comes (emailPlace.ts). Not in the middle
+ *   of a scroll of the user's, which would be broken off.
  */
 import type { Env } from './env';
+import { boxOf, found, known, lineAt } from './line';
 import { scrollerOf, scrollsIn, shownOff } from './reader';
 
 /** So long the text of an email gets to come to its place, ms, looked at this often. */
 export const GIVE_MS = 300;
+/** So long the line the user reads gets, where the message it is in stands in its place already, ms. */
+export const LATE_MS = 2_000;
+/** So much longer the picture stays for a scroll of the user's that is still on its way, ms. */
+const SCROLL_MS = 600;
 const LOOK_MS = 15;
 /** This much further up or down is the same place, px. */
 const NEAR = 1;
@@ -35,17 +50,25 @@ const TEXT = 'div.a3s';
 
 const topOf = (el: Element): number => el.getBoundingClientRect().top;
 
-/** The text the user sees first in `from` stands in the same place in `to`. */
-function same(from: HTMLElement, to: HTMLElement): boolean {
+/** So much further down in `to` than in `from` stands the text that is there at `edge`, and the line of it that is. Null: there is no text there. */
+function offAt(from: HTMLElement, to: HTMLElement, edge: number): { text: number; line: number } | null {
+  const texts = [...from.querySelectorAll(TEXT)];
+  const at = texts.findIndex((el) => el.getBoundingClientRect().bottom > edge);
+  if (at < 0) return null;
+  const its = to.querySelectorAll(TEXT)[at];
+  if (!its) return { text: Infinity, line: Infinity };
+  const text = topOf(its) - topOf(texts[at]!);
+  const line = lineAt(texts[at]!, edge);
+  const same = line && found(its, known(texts[at]!, line));
+  return { text, line: same ? boxOf(same)!.top - boxOf(line)!.top : text };
+}
+
+/** Nothing the user sees in `from` would move if `to` was there. */
+function same(from: HTMLElement, to: HTMLElement, offs: ReturnType<typeof offAt>[]): boolean {
   if (Math.abs(to.scrollTop - from.scrollTop) > NEAR) return false;
   const { aside, down } = shownOff(from);
   if (aside || down) return false;
-  const texts = [...from.querySelectorAll(TEXT)];
-  const edge = topOf(from);
-  const at = texts.findIndex((el) => el.getBoundingClientRect().bottom > edge);
-  if (at < 0) return true;
-  const its = to.querySelectorAll(TEXT)[at];
-  return !!its && Math.abs(topOf(its) - topOf(texts[at]!)) <= NEAR;
+  return offs.every((off) => !off || (Math.abs(off.text) <= NEAR && Math.abs(off.line) <= NEAR));
 }
 
 export class GiveWay {
@@ -75,12 +98,23 @@ export class GiveWay {
     const scrolls = !!from && this.at !== null && this.at !== from.scrollTop;
     this.at = from?.scrollTop ?? null;
     if (from && to && Math.abs(to.scrollTop - from.scrollTop) > NEAR) to.scrollTop = from.scrollTop;
-    if ((!scrolls && from && to && same(from, to)) || now - this.since >= GIVE_MS) return true;
+    if (from && to) {
+      const edge = topOf(from);
+      const offs = [offAt(from, to, edge), offAt(from, to, edge + from.clientHeight - NEAR)];
+      if (!scrolls && same(from, to, offs)) return true;
+      const late = offs.some((off) => off && Math.abs(off.line - off.text) > NEAR);
+      if (now - this.since >= (late ? LATE_MS : GIVE_MS) + (scrolls ? SCROLL_MS : 0)) return this.puts(from, to, offs[0]!), true;
+    } else if (now - this.since >= GIVE_MS) return true;
     this.wait ??= this.env.after(LOOK_MS, () => {
       this.wait = null;
       this.again();
     });
     return false;
+  }
+
+  /** The email is seen as it is from now on: with the line the user reads where they read it. (At its top it is at its top.) */
+  private puts(from: HTMLElement, to: HTMLElement, off: ReturnType<typeof offAt>): void {
+    if (from.scrollTop > 0 && off && Number.isFinite(off.line) && Math.abs(off.line) > NEAR) to.scrollTop += off.line;
   }
 
   /** The picture went, or the email did. */
