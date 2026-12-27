@@ -95,14 +95,22 @@ function walk(seed: number, keys: number): { did: string[]; seen: string[]; plac
     [1, 'r', () => (press(w, 'r'), wait(600), press(w, 'Escape'))],
   ];
   const all = moves.reduce((n, [often]) => n + often, 0);
+  /**
+   * Escape is pressed with an email up in Gmail's reader still that they have gone on from to a view of Gmail's own. The key is
+   * about what they see: Gmail's Back button is pressed, and it is their last word. They have left that view by a step back
+   * then, as by the browser's Back, and what they go to next is written over it (walk 131).
+   */
+  const turnsBack = (): boolean => !places.at(-1)!.ours && w.gmail.onShow === 'reader' && w.gmail.address === places.at(-1)!.at;
   for (let n = 0; n < keys; n++) {
     let roll = dice() * all;
     const [, name, does] = moves.find(([often]) => (roll -= often) < 0)!;
     did.push(name);
     const since = w.sched.now;
+    const [turns, { step }] = [name === 'Escape' && turnsBack(), w.gmail];
     does();
     if (/bundle|Home/.test(name)) comesTo(bundleOf(w.app.core.view.key), since);
     note();
+    if (turns && w.gmail.step < step && w.gmail.address === 'inbox') places.pop();
     wait([40, 300, 1200, 4000][Math.floor(dice() * 4)]!);
     did[did.length - 1] += ` -> ${sees(w)} [${w.gmail.step}]`;
   }
@@ -113,7 +121,7 @@ function walk(seed: number, keys: number): { did: string[]; seen: string[]; plac
 /** The tab's history, for a message. */
 const steps = ({ gmail: { tab, history, step } }: AppWorld): string => history.map((h, i) => `${h.ours ? 'ours ' : ''}${tab.holds(i) ? 'a screen ' : ''}${h.hash}${i === step ? ' <' : ''}`).join(', ');
 
-it.each((process.env.WALKS ?? '4 6 14 19 39 45 59 109').split(' ').map(Number))('walk %s', { timeout: 200_000 }, (seed) => {
+it.each((process.env.WALKS ?? '4 6 14 19 39 45 59 109 131').split(' ').map(Number))('walk %s', { timeout: 200_000 }, (seed) => {
   const { did, seen, places, w } = walk(seed, 80);
   // (On the way here Gmail may not show a view it was sent to, and they went there all the same. Where it does so again as Back
   // comes to that view, nobody can tell that press from a dead one: it shows them all now. Walks 19, 74 and 75.)
