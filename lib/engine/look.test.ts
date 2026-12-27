@@ -70,6 +70,13 @@ describe('the look of our rows', () => {
     expect(of(`${L} tr.zA td.PF::before`)).toBe('visibility: hidden !important;');
   });
 
+  it('a row that glides apart has the card behind its tint, and the tint under that: at rest it has nothing else, and does not come to it by a way through white', () => {
+    const rule = of(`${L} .tidings-grows table.F tr.zA`);
+    const layers = /background: (.*) !important/.exec(rule)![1]!.split(/, (?=linear|var\(--tidings-row-own, transparent\)$)/);
+    expect(layers).toEqual(['linear-gradient(var(--tidings-row-own, transparent) 0 0)', 'linear-gradient(var(--tidings-row-under, transparent) 0 0)', 'linear-gradient(var(--tidings-card, #fff) 0 0)', 'var(--tidings-row-own, transparent)']);
+    expect(rule).toContain('transition: none');
+  });
+
   it('tints the row under the mouse, the cursor and the ticks, the cursor on a ticked row a shade deeper', () => {
     expect(of(`${L} tr.zA:hover`)).toBe('background: var(--tidings-row-hover) !important;');
     expect(of(`${L} tr.zA.btb`)).toBe('background: var(--tidings-row-cursor) !important;');

@@ -62,8 +62,9 @@ ${L} tr.zA.x7 { background: var(--tidings-row-picked) !important; }
 ${L} tr.zA.x7 + tr.zA.x7 { border-top-left-radius: 0; border-top-right-radius: 0; }
 ${L} tr.zA.x7:has(+ tr.zA.x7) { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
 ${L} tr.zA.x7.btb { background: var(--tidings-row-both) !important; }
-/* Rows that glide apart lie over each other: the card's colour stands behind each, its own tint over that. (will-change: one that stays put is drawn in the order of the rows too, not under the one above it.) */
-${L} .${GROWS} table.F tr.zA { background: linear-gradient(var(--tidings-row-own, transparent) 0 0), linear-gradient(var(--tidings-row-under, transparent) 0 0), var(--tidings-card, #fff) !important; transition: none; }
+/* Rows that glide apart lie over each other: the card's colour stands behind each, its own tint over that. (will-change: one that stays put is drawn in the order of the rows too, not under the one above it.)
+   The tint is the colour under all of it as well, though nothing of that is seen: a row at rest has nothing but it, and it comes over 100ms. With the card's colour there the mark of the cursor went out as the rows came to rest, and came back. */
+${L} .${GROWS} table.F tr.zA { background: linear-gradient(var(--tidings-row-own, transparent) 0 0), linear-gradient(var(--tidings-row-under, transparent) 0 0), linear-gradient(var(--tidings-card, #fff) 0 0), var(--tidings-row-own, transparent) !important; transition: none; }
 ${L} .${GROWS} tr.zA[${NEAR}] { will-change: transform; }
 ${L} .${GROWS} tr.zA:hover { --tidings-row-own: var(--tidings-row-hover); }
 ${L} .${GROWS} tr.zA.btb { --tidings-row-own: var(--tidings-row-cursor); }

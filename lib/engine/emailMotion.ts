@@ -31,6 +31,9 @@ export const BACK = { ms: 150, by: 0, curve: 'ease-out' };
 /** So much is seen of an email that left the list, until the next one is there. */
 export const PALE = 0.4;
 
+/** From this long after the next one began to come in, ms, more is seen of it than of the pale one it takes the place of. */
+export const SEEN_MS = 36;
+
 /** To the email below, or to the one above. */
 export type Way = 1 | -1;
 
@@ -74,6 +77,14 @@ export class EmailMotion {
   /** The email that left is to be seen again after all. */
   back(): void {
     if (this.out) this.play([{ seen: 0, down: 0 }, { seen: 1, down: 0 }], BACK);
+  }
+
+  /** What moves there goes on, and is not this one's any more: whoever has what it moves ends it, by the call this returns. */
+  letGo(): () => void {
+    const { runs } = this;
+    this.out = false;
+    this.runs = [];
+    return () => runs.forEach((run) => run.cancel());
   }
 
   /** The email shows as it is, in its place. */
