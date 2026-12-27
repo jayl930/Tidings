@@ -357,13 +357,17 @@ export function unmount(doc: Document): void {
  * for our own. None when it cannot be told.
  */
 export function cardColor(view: HTMLElement): string | null {
-  const win = view.ownerDocument.defaultView;
-  if (!win) return null;
   for (let el: HTMLElement | null = view; el && !el.matches(COLUMN); el = el.parentElement) {
-    const color = win.getComputedStyle(el).backgroundColor;
-    if (color && color !== 'transparent' && !/^rgba\(\s*0,\s*0,\s*0,\s*0\s*\)$/.test(color)) return color;
+    const color = colorOf(el);
+    if (color) return color;
   }
   return null;
+}
+
+/** The colour an element of the page is painted in. Null: none, what is behind it is seen. */
+export function colorOf(el: Element): string | null {
+  const color = el.ownerDocument.defaultView?.getComputedStyle(el).backgroundColor;
+  return color && color !== 'transparent' && !/^rgba\(\s*0,\s*0,\s*0,\s*0\s*\)$/.test(color) ? color : null;
 }
 
 /**

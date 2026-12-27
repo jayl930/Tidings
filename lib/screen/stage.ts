@@ -88,7 +88,7 @@
  */
 import type { Core } from '../core/core';
 import { allOf, HOME, INBOX, type ThreadId } from '../core/types';
-import { firstOf, GLIDE_MS, installStage, leaveRow, mount, PANEL_W, panelOf, RAIL_W, setGlide, setPanel, setStage, splitOf, stageOf, THEME, unclaimed, unmount, type Places, type Stage as Mode } from '../engine/column';
+import { cardColor, firstOf, GLIDE_MS, installStage, leaveRow, mount, PANEL_W, panelOf, RAIL_W, setGlide, setPanel, setStage, splitOf, stageOf, THEME, unclaimed, unmount, type Places, type Stage as Mode } from '../engine/column';
 import { copyFrame, drawNear, holdPlace, isNarrow, isSplit, narrowFrame, placeOf, reveal, sizeRows, standing, type Frame } from '../engine/copy';
 import { cleanHash, mainView } from '../engine/dom';
 import type { Env } from '../engine/env';
@@ -98,7 +98,7 @@ import { installLook, removeLook } from '../engine/look';
 import type { AppNow } from '../engine/otherApp';
 import { resized } from '../engine/press';
 import { installReader, ReaderFit, removeReader } from '../engine/reader';
-import { wearTheme } from '../engine/theme';
+import { darkAlready, wearDark, wearTheme } from '../engine/theme';
 import { columnLeft, comeOut, measured } from '../engine/turn';
 import type { Folded } from './fold';
 
@@ -392,8 +392,12 @@ export class Stage {
    */
   private wear(again: boolean): void {
     const view = this.gmail.homeView() ?? mainView(this.doc);
+    // (None yet. What we drew by the note of the last tab may be white, and Gmail dark.)
+    const card = view || !this.where || this.night ? null : darkAlready(this.doc);
+    if (card) wearDark(this.doc, card), (this.night = true);
     if (!this.where || !view || (!again && view === this.worn)) return;
-    this.worn = view;
+    // (One that does not say yet is looked at again: its style sheets may still be on their way.)
+    this.worn = cardColor(view) ? view : null;
     this.night = wearTheme(this.doc, view, this.where.host);
   }
 
