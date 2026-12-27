@@ -344,10 +344,11 @@ export class GmailPort implements Port {
         if (this.inbox.isKnown()) this.whole.done();
       },
       sound: () => {
-        this.broken = this.blocked = false;
+        this.blocked = false;
+        this.lost(false);
       },
       broken: (blocked) => {
-        this.broken = true;
+        this.lost(true);
         if (blocked) this.blocked = true;
       },
     };
@@ -395,7 +396,7 @@ export class GmailPort implements Port {
     this.ownHead = new OwnHead(loop, this.tools, tick, () => this.homeView() !== null, (id) => this.noted(id));
     this.glance = new Glance(loop, this.inbox, this.answers, this.behind, tick);
     this.ahead = new Ahead(loop, this.inbox, this.behind, (fresh) => this.isFree(fresh));
-    this.scans = new Scans(loop, this.inbox, this.ticks, new Sweeps(loop, this.inbox, this.answers, this.behind), () => this.searches.came, () => this.rowless());
+    this.scans = new Scans(loop, this.inbox, this.ticks, this.answers, new Sweeps(loop, this.inbox, this.answers, this.behind), () => this.searches.came, () => this.rowless());
     this.searches = new Searches(loop, this.inbox, this.ticks, this.behind);
   }
 
@@ -857,7 +858,7 @@ export class GmailPort implements Port {
       // when whoever listens failed on something said: the rest is still said, and Gmail is still looked at.)
       // (Gmail's notice is not among its views: nothing tells when it comes or goes. And a Refresh held back for an
       // Undo on offer is pressed once that is gone.)
-      const waits = (this.job && !this.asleep) || this.load || !this.watched || this.out.length || this.answers.pending() || this.answers.isParting() || (this.want && this.answers.offered()) || this.ticks.going() || this.menu.busy || this.labels.busy || (this.behind.on && !this.ahead.rests) || this.byHand.busy || this.gmails.busy || this.going || this.stays.on;
+      const waits = (this.job && !this.asleep) || this.load || !this.watched || this.out.length || this.answers.pending() || this.answers.isParting() || ((this.want || this.redo) && this.answers.offered()) || this.ticks.going() || this.menu.busy || this.labels.busy || (this.behind.on && !this.ahead.rests) || this.byHand.busy || this.gmails.busy || this.going || this.stays.on;
       if (this.on && !this.poll && (waits || this.ownNotice)) {
         this.poll = this.env.after(LOOK_MS, () => {
           this.poll = null;
@@ -878,6 +879,12 @@ export class GmailPort implements Port {
 
   beforeUndo(): void {
     if (this.on && !this.settling && this.byHand.admit()) this.settle();
+  }
+
+  /** Gmail's page is as this code knows it, or is not. The screen goes by that, and hears of it in this very look, also when nothing else is said in it: ours stood for 86ms more. */
+  private lost(is: boolean): void {
+    this.looked ||= is !== this.broken;
+    this.broken = is;
   }
 
   private limit(ms: number): void {
@@ -1064,7 +1071,7 @@ export class GmailPort implements Port {
     if (this.owes()) return false;
     const offer = answers.offered();
     if (offer && !(past && (!changeOf(offer.op)?.gone || !ids(this.inbox.home?.rows ?? []).some((id) => offer.ids.includes(id))))) return false;
-    if (this.job || this.going || (this.want && !offer) || this.redo || this.load || this.blocked || this.broken || this.glance.wants || this.arrival.now || this.inbox.wonders) return false;
+    if (this.job || this.going || ((this.want || this.redo) && !offer) || this.load || this.blocked || this.broken || this.glance.wants || this.arrival.now || this.inbox.wonders) return false;
     return !this.labels.busy && !this.gmails.busy && !this.byHand.busy && !this.scans.pressing() && !this.ticks.leaving() && !this.stays.on && !answers.pending() && !answers.isParting();
   }
 
@@ -1311,7 +1318,8 @@ export class GmailPort implements Port {
       this.blocked = false;
       this.redo = true;
     }
-    if (this.redo) {
+    // (That begins with a Refresh, and waits for what every Refresh does, below.)
+    if (this.redo && !this.answers.pending() && !this.answers.offered()) {
       this.redo = false;
       this.want = false;
       return this.inbox.outdated();
@@ -1352,7 +1360,7 @@ export class GmailPort implements Port {
     if (this.behind.on) this.want = true;
     // Gmail did not come back, or has another view on show by now (an email that was opened meanwhile): nothing to go by.
     if (fresh.late || !home || this.view() !== home.view) return;
-    this.broken = home.rows.length === 0 && saysMore(home.view);
+    this.lost(home.rows.length === 0 && saysMore(home.view));
     this.blocked = false;
     this.inbox.loaded(stamp, fresh.at);
     this.rowsDue.loaded();

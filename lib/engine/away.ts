@@ -154,8 +154,8 @@ interface Way extends Trip {
   stay: { while: () => boolean; since: number; leaves: boolean; still?: true } | null;
   /** Gmail was told to come back, and its address is still the one it had then: it may change a moment after the call. */
   told: string | null;
-  /** The user went to the inbox by a step on top of ours, which Gmail has to go back past first: it is to be told so, or was. */
-  hop: 'due' | 'told' | null;
+  /** The user went to the inbox by a step on top of ours, which Gmail has to go back past first: that step, for as long as Gmail is on it, and whether it was told so. */
+  hop: { from: string | null; told: boolean } | null;
   /** Takes back its time limit. */
   stop(): void;
 }
@@ -472,15 +472,18 @@ export class Away {
       way.left ||= ours && at !== way.to;
       if (way.stay?.still && way.view) way.stop();
       if (ours) return true;
-      if (pageOf(at) === 1 && this.loop.env.atop()) {
+      // (One that holds a screen of ours is the user's own, whatever is below it: they are back at it, and go no further.)
+      if (pageOf(at) === 1 && this.loop.env.atop() && !this.loop.env.held()) {
         way.over = true;
         way.view = null;
-        way.hop = 'due';
+        way.hop = { from: this.loop.env.steps.at(), told: false };
         this.limit(way, BACK_MS);
         return true;
       }
     } else if (pageOf(at) === 1) {
-      if (way.hop && this.loop.env.atop()) return true;
+      // (Told by the step itself, not by what is below it: on the step it comes back to that can look the same. An email
+      // the user had left by Gmail's "Inbox" was below our screen, and Gmail counted as on its way for 5s, and then as lost.)
+      if (way.hop && this.loop.env.steps.at() === way.hop.from) return true;
       if (!view || first === undefined || !isList(view) || pageOf(first) !== 1) return true;
       this.end(way);
       return false;
@@ -510,8 +513,8 @@ export class Away {
       this.end(way);
       this.loop.broken(false);
       this.loop.again();
-    } else if (way.hop === 'due') {
-      way.hop = 'told';
+    } else if (way.hop && !way.hop.told) {
+      way.hop.told = true;
       env.rewind();
     } else if (way.told === null && pageOf(env.hash()) !== 1) this.send(way);
   }
