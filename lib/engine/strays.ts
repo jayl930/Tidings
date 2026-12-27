@@ -203,6 +203,10 @@ export class Strays {
   private sure: { at: number; to: string | null } = { at: -Infinity, to: null };
   /** The same on what can lead to one of Gmail's own lists, and does not say to which. */
   private doorAt = -Infinity;
+  /** The same on anything that leads somewhere, with an email before them that came up under '#all'. */
+  private outAt = -Infinity;
+  /** The address the email that is on show came up under. Null: none is up, or it came up under no address of its own. */
+  private under: string | null = null;
   /** When they last pressed the mouse on Gmail's page. */
   private pressedAt = -Infinity;
   /** When they last pressed g. */
@@ -278,13 +282,13 @@ export class Strays {
 
   /** The user has just told Gmail to go somewhere, by a key or a button that is not heard here (or not heard as theirs). `to`: to this list. */
   led(to?: string): void {
-    this.handAt = this.listAt = this.doorAt = this.touchedAt = this.env.now();
+    this.handAt = this.listAt = this.doorAt = this.outAt = this.touchedAt = this.env.now();
     if (to !== undefined) this.sure = { at: this.listAt, to };
   }
 
   /** The user has just asked us to take Gmail to its inbox: what they did with Gmail before that is over, and leads nowhere any more. */
   over(): void {
-    this.handAt = this.listAt = this.doorAt = this.gAt = -Infinity;
+    this.handAt = this.listAt = this.doorAt = this.outAt = this.gAt = -Infinity;
     this.sure = { at: -Infinity, to: null };
   }
 
@@ -344,6 +348,7 @@ export class Strays {
     }
     if (at !== this.meant && this.named) this.sendOn(emailAt(at)!);
     else if (this.list?.at === at) this.sendBack(this.list);
+    this.stands();
     this.note();
   }
 
@@ -355,6 +360,22 @@ export class Strays {
 
   private note(): void {
     this.was = this.at;
+  }
+
+  /** Which address the email on show came up under. With the next one on its way that is Gmail's address no more. */
+  private stands(): void {
+    const view = this.view();
+    const names = view ? namesIn(view) : [];
+    const { at, under } = this;
+    if (names.includes(emailAt(at) ?? '')) this.under = at;
+    else if (under !== null && !names.includes(emailAt(under)!)) this.under = null;
+  }
+
+  /** A hand of theirs, or a key, on what leads somewhere. */
+  private leadsOn(): void {
+    this.stands();
+    this.handAt = this.env.now();
+    if (this.under?.startsWith('all/')) this.outAt = this.handAt;
   }
 
   /** We send Gmail there. */
@@ -436,8 +457,9 @@ export class Strays {
     const now = this.env.now();
     // (To a list of Gmail's own nothing leads but what leads to lists: not a button, or a click on a subject. But from an
     // email up under '#all' any button over it can: Back, or what takes the email out of there. Our list is there then,
-    // for it is brought home from that: GmailPort.homeward.)
-    const outOf = this.at === 'all' && this.meant.startsWith('all/') ? this.handAt : this.doorAt;
+    // for it is brought home from that: GmailPort.homeward. It goes by what they had before them as they pressed: Gmail
+    // can have been sent on to another email by then, that is yet to come up.)
+    const outOf = this.at === 'all' ? Math.max(this.outAt, this.doorAt) : this.doorAt;
     if (name === null) return OWN.test(this.at) ? this.isSure(this.at) || now - outOf <= LIST_MS : now - this.listAt <= LIST_MS;
     return now - this.handAt <= GO_MS && this.handAt > (this.gone.get(name)?.since ?? -Infinity);
   }
@@ -545,7 +567,7 @@ export class Strays {
     if (!browsers && onOurs(e)) return;
     // (Of its menu the whole of a line does, and not the link in it alone.)
     const leads = browsers || !!on?.closest?.(`${LEADS}, ${MENU}`);
-    if (leads) this.handAt = this.env.now();
+    if (leads) this.leadsOn();
     // (Nor does one in a box for words.)
     if (leads || !on?.closest?.(`${TEXT}, ${FIELD}`)) this.listAt = this.env.now();
     this.pressedAt = this.env.now();
@@ -584,7 +606,7 @@ export class Strays {
     // (With its keys turned off Gmail does nothing at a letter, wherever it goes after that.)
     if (!browsers && key !== 'Enter' && this.keysOff()) return;
     if (browsers ? BROWSERS.test(key) : key === 'Enter' || /^\S$/.test(key)) this.listAt = this.env.now();
-    if ((browsers ? BROWSERS : KEYS).test(key)) this.handAt = this.env.now();
+    if ((browsers ? BROWSERS : KEYS).test(key)) this.leadsOn();
     // (Enter is that link's where it is on one, and the browser's own keys go anywhere.)
     if (browsers ? BROWSERS.test(key) : key === 'Enter' && on?.closest?.(DOORS)) this.doorAt = this.env.now();
   };

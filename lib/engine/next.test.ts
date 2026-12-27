@@ -17,7 +17,9 @@ import { rng, Sched } from '../sim/sched';
 import { mail } from '../sim/world';
 import { ANSWER_MS } from './away';
 import { STAGE } from './column';
+import { mainView } from './dom';
 import { COME_MS, GmailPort, HEARD_MS, OPEN_MS } from './gmailPort';
+import { UNKNOWN_MS } from './strays';
 import { longId } from './token';
 
 const t = (n: number): ThreadId => 'thread-f:' + n;
@@ -499,6 +501,32 @@ describe("the user goes to an email by one of Gmail's own ways", () => {
         expect([s.gmail.onShow, s.gmail.address, s.engine.atHome(), s.seen()], `seed ${seed}`).toEqual(['home', 'inbox', true, ['our list']]);
         s.end();
       }
+    }
+  });
+
+  it('a button pressed over an email of the inbox, with one from all mail on its way, and Gmail off to its list of all mail by itself: it is sent back there', () => {
+    for (const seed of SEEDS) {
+      const s = scene(seed);
+      s.open(5);
+      s.hears('answer opened 5');
+      s.sched.advance(4000);
+      s.gmail.quirks.refused = 1;
+      s.open(2);
+      s.sched.advance(UNKNOWN_MS + 100);
+      expect([s.gmail.address, s.gmail.opened], `seed ${seed}`).toEqual([outOf(2), t(5)]);
+      s.more();
+      // (It leads nowhere, as Reply does.)
+      const { MouseEvent } = s.gmail.doc.defaultView as unknown as { MouseEvent: typeof globalThis.MouseEvent };
+      const reply = s.gmail.doc.createElement('button');
+      mainView(s.gmail.doc)!.append(reply);
+      reply.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+      s.sched.advance(100);
+      s.gmail.quirks.refused = 0;
+      s.gmail.tab.go('all', true, false);
+      s.sched.advance(1);
+      expect([s.more(), s.gmail.address], `seed ${seed}`).toEqual([[], outOf(2)]);
+      s.hears('answer opened 2');
+      s.end();
     }
   });
 });
