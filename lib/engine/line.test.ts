@@ -6,7 +6,7 @@
  */
 import { Window } from 'happy-dom';
 import { describe, expect, it } from 'vitest';
-import { boxOf, found, known, lineAt } from './line';
+import { boxOf, found, foundOf, known, lineAt, linesAt } from './line';
 
 function text(html: string): HTMLElement {
   const win = new Window();
@@ -43,7 +43,7 @@ describe('the line the user reads', () => {
   it('is found again by what it says and how many before it say the same, whatever else is there by then', () => {
     const el = text(MAIL);
     const line = known(el, lineAt(el, 130)!);
-    expect(line).toEqual({ says: 'Again.', nth: 1 });
+    expect(line).toEqual({ says: 'Again.', nth: 1, high: 0 });
     const anew = text(MAIL.replace('<br>', '<div at="70 90"><i at="70 90">Download</i></div>').replace('at="120 160"', 'at="20 60"'));
     expect(boxOf(found(anew, line)!)!.top).toBe(20);
     const wide = known(el, lineAt(el, 500)!);
@@ -55,5 +55,31 @@ describe('the line the user reads', () => {
     const line = known(el, lineAt(el, 130)!);
     expect(found(text('<p at="0 40">Again.</p>'), line)).toBe(null);
     expect(found(text(MAIL.replace('at="120 160"', 'at="0 0"')), line)).toBe(null);
+  });
+
+  it('goes on to the first text behind it where it is a picture, but not further than what is in sight', () => {
+    const more = '<img src="a" at="0 300"><p at="300 300"></p><img src="b" at="300 500"><i at="500 520">Words.</i><p at="520 560">More.</p>';
+    expect(linesAt(text(more), 10, 900).map(says)).toEqual(['a', 'b', 'Words.']);
+    expect(linesAt(text(more), 10, 400).map(says)).toEqual(['a', 'b']);
+    // (The line itself, however far down it begins.)
+    expect(linesAt(text(more), 510, 400).map(says)).toEqual(['Words.']);
+    expect(linesAt(text(more), 600, 900)).toEqual([]);
+  });
+
+  it('is a picture once that is as high as it was; until then the next line is gone by', () => {
+    const was = text('<img src="a" at="0 300"><img src="b" at="300 500"><p at="500 540">Words.</p>');
+    const lines = linesAt(was, 10, 900).map((n) => known(was, n));
+    const anew = (a: string, b: string, p = 'at="200 240"') => {
+      const { line, at, late } = foundOf(text(`<img src="a" at="${a}"><img src="b" at="${b}"><p ${p}>Words.</p>`), lines);
+      return [line?.says ?? null, says(at), late];
+    };
+    expect(anew('0 300', '300 500')).toEqual(['<a>', 'a', false]);
+    // (Not loaded: it has no box, or one without a height.)
+    expect(anew('0 0', '0 200')).toEqual(['<b>', 'b', true]);
+    expect(anew('0 0', '0 20')).toEqual(['Words.', 'Words.', true]);
+    // Nothing of what was in sight is there to go by.
+    expect(foundOf(text('<img src="a" at="0 0"><img src="b" at="0 0">'), lines.slice(0, 2))).toEqual({ line: null, at: null, late: true });
+    // One that is not in the email any more is waited for by nobody.
+    expect(foundOf(text('<p at="0 40">Words.</p>'), lines)).toEqual({ line: lines[0], at: null, late: false });
   });
 });

@@ -9,12 +9,12 @@ import { Sched } from '../sim/sched';
 import { EmailStill, STILL_ID } from './emailStill';
 import { GIVE_MS, LATE_MS } from './giveWay';
 
-/** An email with two messages is up, as far down as `down`, and a picture of it is over it. The texts stand 100 and 900px down in what scrolls, those of the email `off` further. A picture in the mail (`img`) stands for the line that is read, 400px down in its text; in the email `line` further. */
+/** An email with two messages is up, as far down as `down`, and a picture of it is over it. The texts stand 100 and 900px down in what scrolls, those of the email `off` further. A picture in the mail (`img`) stands for the line that is read, 400px down in its text; in the email `line` further, and `high`. */
 function page({ down = 0, asRead = true } = {}) {
   const sched = new Sched();
   const doc = new Window().document as unknown as Document;
   doc.body.innerHTML = '<div class="nH bkK"><div class="nH"><div class="Tm"><div class="aeF"><div role="main"><h2 class="hP">Subject</h2><div class="a3s">One<img src="line"></div><div class="a3s">Two</div></div></div></div></div></div>';
-  const state = { off: 0, line: 0, at: 400, rise: 0, asked: 0, longest: 10_000 };
+  const state = { off: 0, line: 0, high: 20, at: 400, rise: 0, asked: 0, longest: 10_000 };
   const tops = new WeakMap<Element, number>();
   const proto = doc.defaultView!.HTMLElement.prototype as unknown as HTMLElement;
   Object.defineProperty(proto, 'scrollTop', { configurable: true, get: function (this: Element) { return tops.get(this) ?? 0; }, set: function (this: Element, v: number) { tops.set(this, Math.min(v, this.closest('#' + STILL_ID) ? v : state.longest)); } });
@@ -22,7 +22,7 @@ function page({ down = 0, asRead = true } = {}) {
     const box = (top: number, height: number): DOMRect => ({ top, bottom: top + height, left: 0, right: 500, width: 500, height }) as DOMRect;
     if (this.matches('img')) {
       const { top } = this.parentElement!.getBoundingClientRect();
-      return box(top + state.at + (this.closest('#' + STILL_ID) ? 0 : state.line), 20);
+      return this.closest('#' + STILL_ID) ? box(top + state.at, 20) : box(top + state.at + state.line, state.high);
     }
     if (!this.matches('.a3s')) return box(64, 800);
     const still = this.closest('#' + STILL_ID);
@@ -115,6 +115,23 @@ describe('the picture of an email gives way to it', () => {
     p.state.line = 0;
     p.sched.advance(20);
     expect([p.still.on, p.email.scrollTop]).toEqual([false, 300]);
+  });
+
+  it('a picture the user sees first is still to come in the email: it has no height, and says nothing about what is below it', () => {
+    const p = page({ down: 480 });
+    p.state.high = 0;
+    expect(p.still.gives()).toBe(false);
+    p.sched.advance(GIVE_MS + 700);
+    expect(p.still.on).toBe(true);
+    p.state.high = 20;
+    p.sched.advance(20);
+    expect([p.still.on, p.email.scrollTop]).toEqual([false, 480]);
+    // Two seconds are the end of it here too.
+    const q = page({ down: 480 });
+    q.state.high = 0;
+    q.still.gives();
+    q.sched.advance(LATE_MS + 30);
+    expect(q.still.on).toBe(false);
   });
 
   it('a picture in the mail that never comes: the email is there after two seconds, with the line where it was', () => {

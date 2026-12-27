@@ -49,7 +49,7 @@
  */
 import type { ThreadId } from '../core/types';
 import type { Env } from './env';
-import { boxOf, found, known, lineAt, type Line } from './line';
+import { boxOf, foundOf, known, linesAt, type Line } from './line';
 import { isOurs } from './press';
 import { CARD, scrollerOf, scrollsIn, STILL_ID } from './reader';
 
@@ -85,8 +85,8 @@ interface Place {
   down: number;
   /** The text the user sees first: the how manyth it is, and its message. Null: there is no text. */
   text: { nth: number; of: string | null; /** So far from the start of the email it stands, px. */ at: number } | null;
-  /** The line in it the user sees first, and so far below the start of the text it stands, px. Null: none was found. */
-  line: (Line & { below: number }) | null;
+  /** The line in it the user sees first, and those behind it where that is a picture; so far below the start of the text each stands, px. */
+  lines: (Line & { below: number })[];
 }
 
 /** (Not from the edge of what scrolls: while an email rises into its place it is drawn elsewhere than it stands.) */
@@ -101,16 +101,16 @@ function placeIn(el: HTMLElement): Place {
   const first = texts.findIndex((t) => t.getBoundingClientRect().bottom - start > down);
   const nth = first < 0 ? texts.length - 1 : first;
   const text = texts[nth];
-  if (!text) return { down, text: null, line: null };
+  if (!text) return { down, text: null, lines: [] };
   const { top } = text.getBoundingClientRect();
-  const at = lineAt(text, start + down);
-  return { down, text: { nth, of: messageOf(text), at: top - start }, line: at && { ...known(text, at), below: boxOf(at)!.top - top } };
+  const lines = linesAt(text, start + down, start + down + el.clientHeight);
+  return { down, text: { nth, of: messageOf(text), at: top - start }, lines: lines.map((at) => ({ ...known(text, at), below: boxOf(at)!.top - top })) };
 }
 
-/** So much further down in its text than it was that line stands now, px. (`room`: the text has so much above it, within itself.) */
-function lineOff(text: Element, { line }: Place, room: number): number {
-  const at = line && found(text, line);
-  return at ? boxOf(at)!.top - text.getBoundingClientRect().top - room - line!.below : 0;
+/** So much further down in its text than it was that line stands now, px, and whether a picture is still to come in what the user sees first. (`room`: the text has so much above it, within itself.) */
+function lineOff(text: Element, { lines }: Place, room: number): { off: number; late: boolean } {
+  const { line, at, late } = foundOf(text, lines);
+  return { off: at ? boxOf(at)!.top - text.getBoundingClientRect().top - room - line!.below : 0, late };
 }
 
 /** The text that place goes by. */
@@ -136,7 +136,7 @@ export class EmailPlace {
   /** The email the place is in, and since when it is up. */
   private id: ThreadId | null = null;
   private came = 0;
-  private place: Place = { down: 0, text: null, line: null };
+  private place: Place = { down: 0, text: null, lines: [] };
   /** The place before Gmail scrolled away from it with nobody's hand on it. */
   private prior: { place: Place; at: number } | null = null;
   /** What shows whether the email was built anew: they are not on the page any more then. */
@@ -315,8 +315,8 @@ export class EmailPlace {
     }
     if (this.gone) this.since = this.env.now();
     this.gone = false;
-    const off = its ? lineOff(its, this.place, this.above?.text === its ? parseFloat(its.style.paddingTop) || 0 : 0) : 0;
-    this.late = Math.abs(off) > NEAR;
+    const { off, late } = its ? lineOff(its, this.place, this.above?.text === its ? parseFloat(its.style.paddingTop) || 0 : 0) : { off: 0, late: false };
+    this.late = late || Math.abs(off) > NEAR;
     const want = text ? down + its!.getBoundingClientRect().top - startOf(el) - text.at + off : down;
     const to = down <= 0 ? 0 : Math.max(0, want);
     if (Math.abs(el.scrollTop - to) > NEAR) el.scrollTop = to;

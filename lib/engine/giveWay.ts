@@ -38,7 +38,7 @@
  *   same once it is back, for what stands above its text.
  */
 import type { Env } from './env';
-import { boxOf, found, known, lineAt } from './line';
+import { boxOf, foundOf, known, linesAt } from './line';
 import { scrollerOf, scrollsIn, shownOff } from './reader';
 
 /** So long the text of an email gets to come to its place, ms, looked at this often. */
@@ -55,17 +55,16 @@ const TEXT = 'div.a3s';
 
 const topOf = (el: Element): number => el.getBoundingClientRect().top;
 
-/** So much further down in `to` than in `from` stands the text that is there at `edge`, and the line of it that is. Null: there is no text there. */
-function offAt(from: HTMLElement, to: HTMLElement, edge: number): { text: number; line: number } | null {
+/** So much further down in `to` than in `from` stands the text that is there at `edge`, and the line of it that is. `late`: a picture there is still to come. Null: there is no text there. */
+function offAt(from: HTMLElement, to: HTMLElement, edge: number, end: number): { text: number; line: number; late: boolean } | null {
   const texts = [...from.querySelectorAll(TEXT)];
   const at = texts.findIndex((el) => el.getBoundingClientRect().bottom > edge);
   if (at < 0) return null;
   const its = to.querySelectorAll(TEXT)[at];
-  if (!its) return { text: Infinity, line: Infinity };
+  if (!its) return { text: Infinity, line: Infinity, late: false };
   const text = topOf(its) - topOf(texts[at]!);
-  const line = lineAt(texts[at]!, edge);
-  const same = line && found(its, known(texts[at]!, line));
-  return { text, line: same ? boxOf(same)!.top - boxOf(line)!.top : text };
+  const { line, at: same, late } = foundOf(its, linesAt(texts[at]!, edge, end).map((n) => ({ ...known(texts[at]!, n), top: boxOf(n)!.top })));
+  return { text, line: same ? boxOf(same)!.top - line!.top : text, late };
 }
 
 /** Nothing the user sees in `from` would move if `to` was there. */
@@ -73,7 +72,7 @@ function same(from: HTMLElement, to: HTMLElement, offs: ReturnType<typeof offAt>
   if (Math.abs(to.scrollTop - from.scrollTop) > NEAR) return false;
   const { aside, down } = shownOff(from);
   if (aside || down) return false;
-  return offs.every((off) => !off || (Math.abs(off.text) <= NEAR && Math.abs(off.line) <= NEAR));
+  return offs.every((off) => !off || (!off.late && Math.abs(off.text) <= NEAR && Math.abs(off.line) <= NEAR));
 }
 
 export class GiveWay {
@@ -105,9 +104,10 @@ export class GiveWay {
     if (from && to && Math.abs(to.scrollTop - from.scrollTop) > NEAR) to.scrollTop = from.scrollTop;
     if (from && to) {
       const edge = topOf(from);
-      const offs = [offAt(from, to, edge), offAt(from, to, edge + from.clientHeight - NEAR)];
+      const end = edge + from.clientHeight;
+      const offs = [offAt(from, to, edge, end), offAt(from, to, end - NEAR, end)];
       if (!scrolls && same(from, to, offs)) return true;
-      const late = offs.some((off) => off && Math.abs(off.line - off.text) > NEAR);
+      const late = offs.some((off) => off && (off.late || Math.abs(off.line - off.text) > NEAR));
       const most = late ? Math.max(GIVE_MS, came + LATE_MS - this.since) : GIVE_MS;
       if (now - this.since >= most + (scrolls ? SCROLL_MS : 0)) return this.puts(from, to, offs[0]!), true;
     } else if (now - this.since >= GIVE_MS) return true;

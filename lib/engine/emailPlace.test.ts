@@ -214,6 +214,20 @@ describe('the place the user reads at', () => {
     expect(e.down()).toBe(60);
   });
 
+  it('is waited for where it is a picture that has no place yet', () => {
+    const e = email();
+    e.state.line = 250;
+    e.read(355);
+    e.state.line = null;
+    e.rebuilt();
+    expect(e.down()).toBe(355);
+    e.sched.advance(SETTLE_MS + 400);
+    // (By then something above it is 50px higher as well.)
+    e.state.line = 300;
+    e.sized();
+    expect(e.down()).toBe(405);
+  });
+
   it('and the wheel wins over that as over all else', () => {
     const e = email();
     e.state.line = 400;
