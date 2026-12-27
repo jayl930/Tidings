@@ -123,9 +123,9 @@ export const takeOff: Way = (job, view, change, tools) => {
   if (!rows || (!at && rows.some((r) => !r.facts.starred))) return refuse();
   const left = rows.filter((r) => r.facts.starred);
   const off = job.ids.filter((id) => !left.some((r) => r.id === id));
-  /** Gmail has made it to these. The others are asked for again. */
-  const tell = (): void => {
-    const told = answers.tell(job.cmd, job.op, off, false, change, left.length > 0);
+  /** Gmail has made it to these. The others are asked for again. `pressed`: it was told of this one too, and has not shown what it made of that. */
+  const tell = (pressed: readonly ThreadId[] = []): void => {
+    const told = answers.tell(job.cmd, job.op, [...off, ...pressed], false, change, left.length > pressed.length);
     for (const id of off) told.seen.add(id);
     for (const id of off) rests.end(id);
     // (Their rows have shown it by now: from here on one that says the opposite for a moment is not gone by.)
@@ -150,10 +150,12 @@ export const takeOff: Way = (job, view, change, tools) => {
     else if (came === 'round' && rests.begin(row.id, now)) return loop.settle();
     else if (came !== 'same') return refuse();
   }
-  // (An email is asked for, and Gmail does not seem to have taken the press: it has shown it by now.)
+  // (An email is asked for, and Gmail has not shown yet what it made of the press. Mostly it has by now, but it took it all
+  // the same where its page was busy: so this is said as it is, as in putOff. Refused, it was one Gmail was never told of,
+  // and stayed owed for as long as an email was up: found by e2e/v2-hammer.mjs, seed 41 of live round 24.)
   const late = now >= t.until - (job.hurried ? OFF_MS - SHOWN_MS : 0);
   const between = t.did === 'tick' || t.did === 'menu';
-  if (job.hurried && late && !between) return refuse();
+  if (job.hurried && late && !between) return tell([row.id]);
   if (t.did === 'click') return late ? refuse() : undefined;
   if (t.did === 'key' && !late) return;
   // An email is asked for. Nothing of this one is on its way to Gmail at this moment, and what is still to be done takes a while.
