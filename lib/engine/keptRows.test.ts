@@ -91,6 +91,16 @@ describe('what changed is read, also before anyone was told of it', () => {
     w.dispose();
   });
 
+  it('its words, where nothing else of it was asked for since', () => {
+    const w = settled(6);
+    const { tr } = at(w);
+    const words = wordsOf(tr);
+    expect(wordsOf(tr)).toBe(words);
+    tr.querySelector('.bog > span')!.textContent = 'Another';
+    expect(wordsOf(tr)).not.toBe(words);
+    w.dispose();
+  });
+
   it('a list that was out of the page, and changed there', () => {
     const w = settled(6);
     const { view, tr, says } = at(w);
