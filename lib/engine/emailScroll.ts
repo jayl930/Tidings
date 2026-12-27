@@ -24,7 +24,7 @@
 import type { ThreadId } from '../core/types';
 import { EmailPlace } from './emailPlace';
 import type { Env } from './env';
-import { scrollerOf } from './reader';
+import { scrollerOf, scrollsIn, STILL_ID } from './reader';
 import { maySlide } from './slides';
 
 /** One press of an arrow, px. */
@@ -61,9 +61,15 @@ export class EmailScroll {
     if (el && e.target === el) this.stood = el.scrollTop;
   };
 
+  /** What scrolls what the user sees: the picture of the email, where one stands there while Gmail is away from it (stay.ts). The email is as far down as that after it (giveWay.ts). */
+  private seen(): HTMLElement | null {
+    const still = this.doc.getElementById(STILL_ID);
+    return still ? scrollsIn(still) : scrollerOf(this.doc);
+  }
+
   /** A page down (1) or up. False: Space is for what it is pressed on, or no email is up. */
   page(way: 1 | -1): boolean {
-    const el = scrollerOf(this.doc);
+    const el = this.seen();
     if (!el || this.doc.activeElement?.closest(PRESSED)) return false;
     this.place.moved(way > 0);
     el.scrollBy({ top: way * Math.max(KEPT, el.clientHeight - KEPT), behavior: this.smooth() });
@@ -72,7 +78,7 @@ export class EmailScroll {
 
   /** One press of an arrow down (1) or up. `again`: it is held down. */
   by(way: 1 | -1, again: boolean): boolean {
-    const el = scrollerOf(this.doc);
+    const el = this.seen();
     if (!el) return false;
     const now = this.env.now();
     const { goal } = this;

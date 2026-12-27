@@ -9,6 +9,7 @@ import type { Port } from '../core/port';
 import type { Facts, ThreadId } from '../core/types';
 import { STAGE } from '../engine/column';
 import { STILL_ID } from '../engine/emailStill';
+import { isOurs } from '../engine/press';
 import { CLICKED_MS, QUIET_MS } from '../engine/quiet';
 import { owedIn, owedNotesIn } from '../fakepage/neighbours';
 import { gmailLongId } from '../fakepage/page';
@@ -267,6 +268,75 @@ describe('what waits because an email is up', () => {
     doc.body.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }) as unknown as Event);
     w.sched.advance(1000);
     expect([still(w), num(w.gmail.opened)]).toEqual([null, '4']);
+  });
+
+  /** The user's mouse on the picture. False: the browser is not to do anything of its own. */
+  const pressStill = (w: AppWorld, at: string): boolean => {
+    const { MouseEvent } = w.gmail.doc.defaultView!;
+    return ['mousedown', 'mouseup', 'click'].map((type) => still(w)!.querySelector(at)!.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true }) as unknown as Event)).at(-1)!;
+  };
+  const toPicture = (w: AppWorld): void => {
+    for (let i = 0; i < 6000 && !(still(w) && w.app.engine.showing() !== t(4)); i += 5) w.sched.advance(5);
+    expect([still(w) !== null, num(w.app.engine.showing()) === '4']).toEqual([true, false]);
+  };
+
+  it('what is pressed meanwhile that only Gmail can answer for is pressed in the email once that is there again: Reply, a button over it, an address', () => {
+    const w = broughtBack();
+    const { doc } = w.gmail;
+    w.gmail.replies.on = true;
+    // (Up once more, with the buttons under it. An address the picture has no answer for.)
+    key(w, 'j');
+    w.sched.advance(2000);
+    key(w, 'k');
+    w.sched.advance(2000);
+    const heard: string[] = [];
+    doc.addEventListener('click', (e) => void heard.push(`${(e.target as Element).textContent} in ${num(w.gmail.opened)}`));
+    toPicture(w);
+    expect(pressStill(w, '.ams.bkH')).toBe(false);
+    expect([w.gmail.replies.editor, heard]).toEqual([null, []]);
+    w.sched.advance(3000);
+    expect([still(w), num(w.gmail.opened), num(w.app.core.view.open), heard, w.gmail.replies.editor !== null]).toEqual([null, '4', '4', ['Reply in 4'], true]);
+    // (What the trip was for waits until they are done with the reply.)
+    expect(w.app.core.failures()).toEqual([]);
+  });
+
+  it('nor does it go to another email: the user has gone on by then', () => {
+    for (const on of [(w: AppWorld) => key(w, 'j'), (w: AppWorld) => key(w, 'e'), (w: AppWorld) => key(w, 'Escape')]) {
+      const w = broughtBack();
+      const { doc } = w.gmail;
+      toPicture(w);
+      const archives = 'div.aeH .T-I[title="Archive"]';
+      pressStill(w, archives);
+      let heard = 0;
+      doc.addEventListener('mousedown', (e) => void ((e.target as Element).closest('[act="7"]') && !isOurs(e) && heard++));
+      on(w);
+      w.sched.advance(9000);
+      expect(heard).toBe(0);
+    }
+  });
+
+  it('Archive over the picture archives that email, and Space reads on in it', () => {
+    const w = broughtBack();
+    toPicture(w);
+    const { HTMLElement: El } = w.gmail.doc.defaultView as unknown as { HTMLElement: typeof HTMLElement };
+    const told: string[] = [];
+    El.prototype.scrollBy = function (this: HTMLElement) {
+      told.push(still(w)?.contains(this) ? 'the picture' : 'something else');
+    } as typeof El.prototype.scrollBy;
+    try {
+      key(w, ' ');
+      expect(told).toEqual(['the picture']);
+      pressStill(w, 'div.aeH .T-I[title="Archive"]');
+      w.sched.advance(20_000);
+      expect([inbox(w), num(w.app.core.view.open), num(w.gmail.opened)]).toEqual(['6 5 3 2 1', '3', '3']);
+      // (Not in one they have gone on from.)
+      key(w, 'j');
+      w.sched.advance(30);
+      key(w, ' ');
+      expect(told).toHaveLength(1);
+    } finally {
+      Reflect.deleteProperty(El.prototype, 'scrollBy');
+    }
   });
 
   it('not while the user has something going on in the email: it goes once that is left', () => {

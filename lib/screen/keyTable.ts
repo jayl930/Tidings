@@ -261,6 +261,8 @@ export interface Hands {
     step(way: 1 | -1, again: boolean): void;
     /** A page on in the email (1), or back. False: the key is for the button or the link it is pressed on. */
     page(way: 1 | -1): boolean;
+    /** The same where Gmail is away from the email for a moment, in the picture of it. */
+    pageStill(way: 1 | -1): void;
     /** An arrow in an email that is up alone. False: none is. */
     arrow(way: 1 | -1, again: boolean): boolean;
     /** The mail under the keys was changed. `was`: the email that was being read before. `way`: where the one that is read now stands from it, below (1) or above. */
@@ -442,7 +444,8 @@ export const KEYS: readonly KeyEntry[] = [
   { keys: [' '], in: ['reading', 'reading-split'], repeat: true, what: 'a page down in the email', does: (h) => h.reading.page(1) },
   { keys: [' '], in: ['reading', 'reading-split'], shift: 'with', repeat: true, what: 'a page up in the email', does: (h) => h.reading.page(-1) },
   // (Left to the browser it would scroll our list, which is still on show, and take the cursor out of sight.)
-  { keys: [' '], in: ['coming'], shift: 'any', what: 'nothing: the email it is meant for is not up yet', does: () => {} },
+  { keys: [' '], in: ['coming'], repeat: true, what: 'a page down in the email, where its picture stands there while Gmail is away from it; nothing where it is not up yet', does: (h) => h.reading.pageStill(1) },
+  { keys: [' '], in: ['coming'], shift: 'with', repeat: true, what: 'a page up, likewise', does: (h) => h.reading.pageStill(-1) },
 
   // ---- beside a view of Gmail's own (Sent, a label, a search, Trash): what is there is done by Gmail's own buttons ----
   { keys: ['ArrowLeft'], in: ['gmail'], repeat: true, what: 'hands the keys to the panel', does: (h) => h.theirs.here() && toPanel(h) },

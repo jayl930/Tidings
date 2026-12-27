@@ -65,7 +65,7 @@ import type { Core } from '../core/core';
 import type { ThreadId } from '../core/types';
 import { EmailMotion, SEEN_MS, type Way } from '../engine/emailMotion';
 import { EmailScroll } from '../engine/emailScroll';
-import { EmailStill } from '../engine/emailStill';
+import { EmailStill, STILL_ID } from '../engine/emailStill';
 import type { Env } from '../engine/env';
 import { maySlide } from '../engine/slides';
 import type { List } from './list';
@@ -303,6 +303,11 @@ export class Reading {
   /** Space, and Shift+Space: a page on in the email, or back. False: the key is for what it was pressed on. */
   page(way: Way): boolean {
     return this.scroll.page(way);
+  }
+
+  /** The same with Gmail away from the email the user reads: its picture is what they read. (Not in one that is on its way out: the key is for the next one, and that is not there yet.) */
+  pageStill(way: Way): void {
+    if (this.pale === null && this.env.doc.getElementById(STILL_ID)) this.scroll.page(way);
   }
 
   /** The arrows in an email that is up alone. */
