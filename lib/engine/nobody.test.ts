@@ -303,7 +303,7 @@ describe('what the user did just before leads to no list of Gmail\'s own', () =>
     ['the Undo in its notice', (s: Tab) => mouseDown(put(s, '<div class="b8"><span id="link_undo" role="link">Undo</span></div>'))],
     // (Clicked 73 ms before Gmail went to its Sent.)
     ['a link to another place', (s: Tab) => mouseDown(put(s, '<a href="#inbox">Inbox</a>'))],
-    ['the line of such a link in its menu', (s: Tab) => mouseDown(put(s, '<div class="TO"><a href="#inbox">Inbox</a><b>3</b></div>').parentElement!)],
+    ['the line of such a link in its menu', (s: Tab) => mouseDown(put(s, '<div class="aeN"><div class="TO"><a href="#inbox">Inbox</a><b>3</b></div></div>').parentElement!)],
   ])('%s: Gmail goes there by itself, and is sent back in the same look', (how, does) => {
     for (const to of ['all', 'sent']) {
       const s = reading(1);
