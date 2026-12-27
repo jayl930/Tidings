@@ -47,7 +47,7 @@ await until(page, (to) => location.hash === to, FAR);
 await rest(5000);
 let all = await seen(page);
 const went = all.find((l) => l.address.startsWith('search'));
-check('Gmail is sent there once the hands are off, and soon', went.at >= 480 && went.at < 1200 ? 'yes' : went.at, 'yes');
+check('Gmail is sent there with the click, a moment after our list is drawn', went.at >= 40 && went.at < 400 ? 'yes' : went.at, 'yes');
 check('and stays', all.slice(all.indexOf(went)).filter((l) => !l.address.startsWith('search')), []);
 check('our list is what is on show in every frame', [...new Set(all.map((l) => l.stage))], ['list']);
 check("with an empty search box, the bundle's name over it", await state().then(({ steps: n, ...s }) => s), { stage: 'list', box: '', name: 'Far' });
