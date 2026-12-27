@@ -32,6 +32,8 @@ const answered = async (words) => {
 
 // ---- our list, Gmail's usual layout ----
 await open({});
+// (The first read of the inbox begins with Gmail's Refresh, and that takes its notice away, with the Undo in it.)
+await begun(page);
 await press('j');
 await press('e');
 let s = await sight(page);
