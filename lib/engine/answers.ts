@@ -222,6 +222,9 @@ export class Answers {
   /** Gmail was told something by the engine. Set there too. */
   ended: () => void = () => {};
 
+  /** Gmail was told of the change with this number, at this very moment. `undone`: by its own Undo. Set by whoever sees to its notice (hush.ts). */
+  onTold: ((cmd: number, undone: boolean) => void) | null = null;
+
   constructor(private loop: Turn & Reader & Pick<Upkeep, 'freshen'>) {}
 
   stop(): void {
@@ -276,6 +279,7 @@ export class Answers {
       silent();
     };
     this.told.push(t);
+    this.onTold?.(cmd, undone);
     for (const id of t.ids) {
       if (!this.last.has(id)) this.last.set(id, new Map());
       this.last.get(id)!.set(aspect(op), t);
