@@ -34,6 +34,15 @@
  * - The address of a step can be written over in the very event that tells
  *   that the tab has come to it (currententrychange): whoever listens for
  *   popstate or hashchange, Gmail among them, finds the new one.
+ * - Written over there by location.replace, the step is told of twice: for the
+ *   way to it, and for what was written, both times with the new address in
+ *   place. Gmail builds an email anew that it is sent to once more (live round
+ *   13): the next one was up, and 0.2 s later its text was gone for two frames
+ *   (e2e/v2-motion-email.mjs, 2026-12-27). By history.replaceState it is told of
+ *   once: nothing tells of that itself. (The event has the old address of the
+ *   step as its `newURL` then, and the tab has the new one.) Where the way to
+ *   the step changes no address, hashchange tells nothing of it, and it takes
+ *   location.replace.
  * - A step back that is asked for here is made 1 to 2 ms later. An address
  *   written in between is lost with it, so it waits for that (`go`).
  *
@@ -94,11 +103,11 @@ export function browserEnv(win: Tab): Env {
   let coming = false;
   let at = index();
 
-  /** `hash` is written over the step the tab is on, or added as a new one. */
-  const write = (to: string, push: boolean, theirs: boolean): void => {
+  /** `hash` is written over the step the tab is on, or added as a new one. `told`: Gmail is about to be told of that step anyway. */
+  const write = (to: string, push: boolean, theirs: boolean, told = false): void => {
     going = true;
     try {
-      if (!push) return win.location.replace('#' + to);
+      if (!push) return told ? win.history.replaceState(null, '', '#' + to) : win.location.replace('#' + to);
       win.location.hash = to;
     } finally {
       going = false;
@@ -106,23 +115,23 @@ export function browserEnv(win: Tab): Env {
     const k = key();
     if (k !== null && !theirs) ours.add(k);
   };
-  /** The step back is made, or does not come: Gmail goes where it was sent meanwhile. */
-  const arrived = (): void => {
+  /** The step back is made (`told`: with another address, which Gmail is told in a moment), or does not come: Gmail goes where it was sent meanwhile. */
+  const arrived = (told: boolean): void => {
     walking?.stop();
     walking = null;
     const due = next;
     next = null;
-    if (due && view(written()) !== due.hash) write(due.to, due.push, due.theirs);
+    if (due && view(written()) !== due.hash) write(due.to, due.push, due.theirs, told);
   };
   const walk = (by: number, theirs: boolean): void => {
     walking?.stop();
-    const timer = win.setTimeout(arrived, WALK_MS);
+    const timer = win.setTimeout(() => arrived(false), WALK_MS);
     walking = { theirs, to: index() + by, stop: () => win.clearTimeout(timer) };
     win.history.go(by);
   };
   win.navigation?.addEventListener?.('navigate', (e) => void (user = !!(e as Event & { userInitiated?: boolean }).userInitiated));
   win.navigation?.addEventListener?.('currententrychange', (e) => {
-    const { navigationType: how } = e as Event & { navigationType?: string };
+    const { navigationType: how, from: last } = e as Event & { navigationType?: string; from?: Step };
     const from = at;
     at = index();
     const ourWay = how === 'traverse' && !!walking && !walking.theirs;
@@ -140,7 +149,7 @@ export function browserEnv(win: Tab): Env {
       coming = false;
     }
     by = whose;
-    if (walking) arrived();
+    if (walking) arrived(!!last?.url && last.url !== win.location.href);
     if (theirs) walked?.(at < from ? -1 : 1);
   });
   /** Gmail has left an email of ours by itself, by a step of its own to its list (archived, say), and is on that still. */

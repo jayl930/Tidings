@@ -77,6 +77,9 @@ function browserTab() {
     say('currententrychange', { navigationType: 'push' });
   };
   const url = (hash: string): string => 'https://mail.google.com/mail/u/0/' + hash;
+  /** What the page is told by hashchange, which comes last of all: how often, and what it finds then. */
+  let told = 0;
+  const moves = (): string[] => Array.from({ length: told }, () => steps[at]!.hash);
   const win = {
     location: {
       get hash() {
@@ -90,11 +93,12 @@ function browserTab() {
       },
       replace(to: string) {
         steps[at]!.hash = to;
+        told++;
         say('currententrychange', { navigationType: 'replace' });
         say('popstate');
       },
     },
-    history: { go: (by: number) => void (due = at + by), pushState: () => add(steps[at]!.hash) },
+    history: { go: (by: number) => void (due = at + by), pushState: () => add(steps[at]!.hash), replaceState: (_: null, __: string, to: string) => ((steps[at]!.hash = to), say('currententrychange', { navigationType: 'replace' })) },
     navigation: {
       get currentEntry() {
         return { key: steps[at]!.key, index: at };
@@ -108,10 +112,12 @@ function browserTab() {
   };
   /** The step that was asked for is made. `user`: they pressed the browser's Back or Forward. */
   const arrive = (user = false): void => {
+    const from = { url: url(steps[at]!.hash) };
     at = due!;
     due = null;
+    if (url(steps[at]!.hash) !== from.url) told++;
     say('navigate', { userInitiated: user });
-    say('currententrychange', { navigationType: 'traverse' });
+    say('currententrychange', { navigationType: 'traverse', from });
     say('popstate');
   };
   const press = (by: number): void => ((due = at + by), arrive(true));
@@ -119,7 +125,7 @@ function browserTab() {
   const itself = (by: number): void => ((due = at + by), arrive());
   /** It goes to this address by a step of its own. */
   const gmails = (to: string): void => add('#' + to);
-  return { env: browserEnv(win as unknown as Parameters<typeof browserEnv>[0]), arrive, press, itself, gmails, all: () => steps.map((s, i) => (i === at ? '>' : '') + s.hash) };
+  return { env: browserEnv(win as unknown as Parameters<typeof browserEnv>[0]), arrive, press, itself, gmails, moves, all: () => steps.map((s, i) => (i === at ? '>' : '') + s.hash) };
 }
 
 describe('the steps that hold screens of ours', () => {
@@ -211,6 +217,31 @@ describe('the steps that hold screens of ours', () => {
     expect(['k0', 'k1'].map((k) => env.steps.there(k))).toEqual([true, true]);
     env.go('inbox/DDD', true);
     expect(['k0', 'k1'].map((k) => env.steps.there(k))).toEqual([true, false]);
+  });
+
+  it('Gmail is told once of the next email on the step of the one it has left: told twice, it built the email that was up already anew', () => {
+    const { env, arrive, gmails, moves, all } = browserTab();
+    env.steps.hold(false);
+    env.go('inbox/AAA', true);
+    gmails('inbox');
+    env.go('inbox/BBB', true);
+    arrive();
+    expect([moves(), all(), env.by()]).toEqual([['#inbox/BBB'], ['#inbox', '>#inbox/BBB', '#inbox'], 'us']);
+  });
+
+  it('and once where the way to that step changes no address, of which nobody would hear', () => {
+    const { env, arrive, gmails, moves, all } = browserTab();
+    env.steps.hold(false);
+    env.go('all/AAA', true);
+    const on = env.steps.at()!;
+    gmails('all');
+    env.takeBack('all/AAA', on);
+    arrive();
+    expect(moves(), 'back at the email').toEqual(['#all/AAA']);
+    gmails('all/AAA');
+    env.takeBack('all/BBB', on);
+    arrive();
+    expect([moves(), all()], 'on to the next').toEqual([['#all/BBB', '#all/BBB'], ['#inbox', '>#all/BBB', '#all/AAA']]);
   });
 
   it('an email has a step of its own over a list of the user\'s, or over an email they went to by its address', () => {

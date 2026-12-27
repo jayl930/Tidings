@@ -127,8 +127,17 @@ await settle();
 await theirs(() => (window.went = []));
 check('the next email after one the page has left is at its address at once', await ours("(env.go('inbox/GGG', true), [env.hash(), env.mine()])"), ['inbox/GGG', true]);
 await settle();
-// (Told twice, of the step and of what is written over it. Whoever looks finds the new address both times, and never that of the one before.)
-check('and on the step of that one', [await index(), await ours('[env.hash(), env.mine(), env.by()]'), await theirs(() => [...new Set(window.went)])], [from + 1, ['inbox/GGG', true, 'us'], ['#inbox/GGG']]);
+// (Told once, and with the new address: Gmail loads an email as often as it is told to go there, and builds it anew under the user's eyes.)
+check('and on the step of that one, by one change of address', [await index(), await ours('[env.hash(), env.mine(), env.by()]'), await theirs(() => window.went)], [from + 1, ['inbox/GGG', true, 'us'], ['#inbox/GGG']]);
+// The way to the step changes no address here, and what is written over it is told all the same.
+await ours('globalThis.on = env.steps.at()');
+await theirs(() => { location.hash = 'inbox/GGG?'; });
+await theirs(() => { history.replaceState(null, '', '#inbox/GGG'); });
+await settle();
+await theirs(() => (window.went = []));
+await ours("(env.takeBack('inbox/HHH', on), 0)");
+await settle();
+check('the same with no change of address on the way to that step', [await index(), await ours('env.hash()'), await theirs(() => window.went)], [from + 1, 'inbox/HHH', ['#inbox/HHH']]);
 await ours("env.go('inbox')");
 await ours('env.rewind()');
 await settle();
