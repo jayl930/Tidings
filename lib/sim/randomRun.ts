@@ -29,6 +29,7 @@ import type { Then } from '../core/view';
 import { allOf, allView, BY_ID, bundleOf, HOME, INBOX, labelView, NO_LABEL, type Command, type Facts, type ListKey, type Op, type ThreadId, type ViewKey } from '../core/types';
 import { atHand } from './atHand';
 import { BY_MESSAGE, madeBefore } from './madeBefore';
+import { outdone } from './outdone';
 import { rng, type Sched } from './sched';
 import type { Truth } from './truth';
 import { SeenMail, stillUp, takenIn } from './unseen';
@@ -414,7 +415,7 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
         for (const t of c.ids) {
           // Mail that was deleted for good meanwhile has no way to be: nothing is left to compare.
           const f = gmail.box.get(t);
-          if (!f || asAsked(c.op, f, gmail.category?.get(t)) || overtaken.has(`${id} ${t}`) || waited.get(`${id} ${t}`)?.some((x) => didTo(x, t))) continue;
+          if (!f || asAsked(c.op, f, gmail.category?.get(t)) || overtaken.has(`${id} ${t}`) || waited.get(`${id} ${t}`)?.some((x) => didTo(x, t)) || outdone(core.commands, c, t, f)) continue;
           if (!misled(t)) throw new Error(`#${id} is called done, but ${t} is not that way in Gmail`);
           lied.add(`${id} ${t}`);
         }
