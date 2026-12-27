@@ -53,16 +53,15 @@ const px = (el: HTMLElement, name: string, none: number): number => parseFloat(e
 export function keepOneLine(bar: HTMLElement, buttons: readonly HTMLElement[], room: number, stand: () => void): void {
   const view = bar.ownerDocument.defaultView!;
   const groups = [...new Set(buttons.map((b) => b.closest<HTMLElement>('.G-Ni')))].filter((g) => g !== null);
-  const margins = (el: HTMLElement): number => {
-    const { marginLeft, marginRight } = view.getComputedStyle(el);
-    return (parseFloat(marginLeft) || 0) + (parseFloat(marginRight) || 0);
-  };
-  // What stands before the first icon and after the last one is Gmail's own, and no part of the line: only the first of
-  // the two takes room. (The space beside an icon that begins or ends the line changes neither.)
-  const last = groups[groups.length - 1];
-  const before = buttons[0]!.getBoundingClientRect().left - bar.getBoundingClientRect().left;
-  const after = last ? last.getBoundingClientRect().right + (parseFloat(view.getComputedStyle(last).marginRight) || 0) - buttons[buttons.length - 1]!.getBoundingClientRect().right : 0;
-  const wide = before + groups.reduce((sum, g) => sum + g.getBoundingClientRect().width + margins(g), 0) - after;
+  const styled = (el: HTMLElement, name: 'marginLeft' | 'marginRight' | 'paddingLeft'): number => parseFloat(view.getComputedStyle(el)[name]) || 0;
+  const [first, last] = [groups[0], groups[groups.length - 1]];
+  const line = first?.parentElement;
+  if (!first || !last || !line) return apartAgain(bar), stand();
+  // From the bar's left edge to where the first group begins. (Not where it stands: on two lines each is put to the
+  // right.) The rest of the last group, after its icon, takes no room.
+  const before = line.getBoundingClientRect().left + styled(line, 'paddingLeft') - bar.getBoundingClientRect().left;
+  const after = last.getBoundingClientRect().right + styled(last, 'marginRight') - buttons[buttons.length - 1]!.getBoundingClientRect().right;
+  const wide = before + groups.reduce((sum, g) => sum + g.getBoundingClientRect().width + styled(g, 'marginLeft') + styled(g, 'marginRight'), 0) - after;
   // What there is of either space. (The last icon's right one lies past the end.)
   const sides = 2 * buttons.length - groups.length - 1;
   const gaps = groups.filter((g) => g.matches('.G-aE')).length;

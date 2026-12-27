@@ -45,14 +45,16 @@ function bar(room: number, { never = false } = {}) {
   doc.defaultView!.getComputedStyle = ((el: HTMLElement) => ({ marginLeft: `${-side()}px`, marginRight: el.matches('.G-aE') ? `${gap()}px` : '0px' })) as unknown as typeof getComputedStyle;
   /** From the bar's left edge to the end of the last icon. */
   const wide = (): number => LEAD + 5 * 20 + (2 * 5 - 2 - 1) * side() + gap() + END;
-  /** Where a group begins. */
-  const from = (g: Element): number => LEAD - side() + (g.previousElementSibling ? 3 * (20 + 2 * side()) + END + gap() - side() : 0);
+  const wraps = (): boolean => never || wide() > state.room;
+  /** Where a group begins. (On two lines each line is put to the right.) */
+  const from = (g: Element): number => (wraps() ? 34 : 0) + LEAD - side() + (g.previousElementSibling ? 3 * (20 + 2 * side()) + END + gap() - side() : 0);
   (doc.defaultView!.HTMLElement.prototype as unknown as HTMLElement).getBoundingClientRect = function (this: HTMLElement): DOMRect {
     if (this === at) return { left: 0 } as DOMRect;
+    if (this.matches('.G-tF')) return { left: LEAD } as DOMRect;
     if (this.matches('.G-Ni')) return { width: count(this) * (20 + 2 * side()) + END, right: from(this) + count(this) * (20 + 2 * side()) + END } as DOMRect;
     const group = this.parentElement!;
     const left = from(group) + side() + [...group.children].indexOf(this) * (20 + 2 * side());
-    return { top: this === buttons.at(-1) && (never || wide() > state.room) ? 24 : 0, left, right: left + 20 } as DOMRect;
+    return { top: this === buttons.at(-1) && wraps() ? 24 : 0, left, right: left + 20 } as DOMRect;
   };
   let stood = 0;
   return { state, wide, fit: () => keepOneLine(at, buttons, state.room, () => void stood++), marks: () => [at.hasAttribute(CLOSE), at.style.cssText], stood: () => stood };
