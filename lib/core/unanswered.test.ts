@@ -75,6 +75,42 @@ describe('a trip for a change Gmail never answered', () => {
     }
   });
 
+  it('is not made for mail brought back and made unread again in one step, where one notice came for the two, before something else the user did to it waits', () => {
+    for (const half of [true, false]) {
+      const core = new Core(() => DEFAULT_PANEL);
+      const calls: string[] = [];
+      const says = (what: string) => (...args: unknown[]): void => void calls.push([what, ...args.filter((x) => typeof x === 'string')].join(' '));
+      const port = { act: (n: number, o: Op) => void calls.push(`act ${n} ${o.type}`), also: (n: number, o: Op) => (calls.push(`also ${n} ${o.type}`), true), undo: says('undo'), read: says('read'), open: says('open'), close: says('close'), hurry: says('hurry'), near: () => false, kept: () => [] } as unknown as Port;
+      const runner = new Runner(core, port);
+      const say = (ev: PortEvent): void => runner.handle(ev);
+      runner.refresh();
+      say({ type: 'rows', list: INBOX, stamp: core.mail.tick(), rows: [row('t1'), mail('t2')], complete: false, asked: true });
+      const gone = core.actOn(['t2'], { type: 'archive' })!;
+      say({ type: 'told', cmd: gone.id });
+      say({ type: 'acked', cmd: gone.id, undo: false });
+      core.open('t1');
+      say({ type: 'opened', id: 't1', asked: true });
+      core.undo();
+      runner.quiet(true);
+      // (Not by Gmail's own Undo: its notice is gone.)
+      say({ type: 'refused', cmd: 2 });
+      expect(calls.splice(0).at(-1)).toBe('act 2 inbox');
+      say({ type: 'opened', id: null, asked: false });
+      say({ type: 'peeked', id: 't2' });
+      expect(calls.splice(0)).toEqual(['also 3 read']);
+      for (const cmd of [2, 3]) say({ type: 'told', cmd });
+      for (const cmd of [2, 3]) say({ type: 'slow', cmd });
+      expect(calls.splice(0)).toEqual(['open t1']);
+      say({ type: 'opened', id: 't1', asked: true });
+      for (const cmd of [2, 3]) say({ type: 'silent', cmd, ...(half ? { half } : {}) });
+      expect(core.commands.open().map((c) => [c.id, c.state])).toEqual([[2, 'checking'], [3, 'checking']]);
+      expect([calls.splice(0), runner.away], `half ${half}`).toEqual(half ? [[], false] : [['close'], true]);
+      if (!half) continue;
+      core.actOn(['t2'], LABEL);
+      expect([calls, runner.away]).toEqual([['close'], true]);
+    }
+  });
+
   it('has a star told once more, for a look at the mail does not tell it', () => {
     const { runner, calls, say } = silent({ type: 'star', on: true }, 1);
     runner.quiet(true);

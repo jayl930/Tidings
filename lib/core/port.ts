@@ -183,7 +183,8 @@ export type PortEvent =
   | { type: 'rested'; cmd: number }
   /** `undo`: Gmail's notice for it is up and carries Gmail's own Undo. (Said for whoever follows what Gmail does: the core does not go by it.) */
   | { type: 'acked'; cmd: number; undo: boolean }
-  | { type: 'silent'; cmd: number }
+  /** `half`: Gmail did say something, once, for this one and the one it was told in the same step (`also`). Which of the two it was for nobody can say. */
+  | { type: 'silent'; cmd: number; half?: true }
   /**
    * Some time (0.4s) has gone by since Gmail was told, and nothing has shown
    * yet that it made the change: whoever waits for that to go on waits no

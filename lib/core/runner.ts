@@ -102,6 +102,11 @@
  *   pressed if it is made already.
  * - But mail that is unread is not opened for this, and neither is each of more
  *   than SETTLES of them. Those wait until the email is closed, as before.
+ * - And of mail brought back and made unread again in one step Gmail says one
+ *   thing for the two, so neither counts as answered. That is no silence: no
+ *   trip is made for it, unless something else the user did to that mail waits
+ *   (`halfSaid`). (Two such emails of a further page, z z: both were as they
+ *   should be, and four more visits had the email under a picture for 2.5s.)
  * A look that was cut short, for the user touched something, does not count.
  *
  * An email the user may only be passing by (a key held down, Core.move) is
@@ -174,6 +179,8 @@ export class Runner {
   /** What was done on a trip to settle a change (`unsettled`): the change and how. And which of them the look that is with Gmail is for. */
   private settled = new Set<string>();
   private settling: string | null = null;
+  /** Those of them that were told in one step with another change, where one notice came for the two (`halfSaid`). */
+  private half = new Set<number>();
   /** Those looked at since the inbox was last read, and how often the others did not come up. */
   private looked = new Set<ThreadId>();
   private missed = new Map<ThreadId, number>();
@@ -491,6 +498,7 @@ export class Runner {
         return this.core.update(() => cs.acked(c));
       case 'silent':
         if (c.state !== 'sent') return;
+        this.half[ev.half ? 'add' : 'delete'](c.id);
         // (Gmail was told, only the proof is owed: no email waits for that.)
         this.fresh = true;
         return this.core.update(() => cs.check(c));
@@ -622,13 +630,18 @@ export class Runner {
   private unsettled(up: ThreadId): { c: Command; at: ThreadId | 'list' | null } | null {
     const { commands, mail } = this.core;
     for (const { c, ids, look } of commands.unanswered()) {
-      if (ids.includes(up) || (c.unseen && !this.long && !this.unseen)) continue;
+      if (ids.includes(up) || (c.unseen && !this.long && !this.unseen) || this.halfSaid(c)) continue;
       if (!this.settled.has(`${c.id} list`)) return { c, at: 'list' };
       if (ids.length > SETTLES || (c.op.type !== 'read' && ids.some((id) => mail.believed(id)?.unread))) continue;
       const at = look ? ids.find((id) => !this.settled.has(`${c.id} ${id}`)) : null;
       if (at !== undefined && !this.settled.has(`${c.id} null`)) return { c, at };
     }
     return null;
+  }
+
+  /** One notice came for this change and the one that was told with it, and nothing the user did to that mail since waits for either. */
+  private halfSaid(of: Command): boolean {
+    return this.half.has(of.id) && !this.core.commands.open().some((c) => c.state === 'queued' && c.ids.some((id) => of.ids.includes(id)));
   }
 
   private settle(c: Command, at: ThreadId | 'list' | null): void {
