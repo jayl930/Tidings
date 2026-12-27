@@ -53,6 +53,8 @@ export class Commands {
    * of it the mail is made unread again.
    */
   private owed = new Map<ThreadId, Command | null>();
+  /** Those of them that came up for the user, who went on before they had seen them. */
+  private passed = new Set<ThreadId>();
   /**
    * A "mark as unread" of the user's that Gmail was told and has not
    * answered, and the mail of it that was opened behind our list since: Gmail
@@ -87,6 +89,7 @@ export class Commands {
     if (!targets.length) return null;
     const c = this.join(op, targets, undoes === undefined ? {} : { undoes });
     if (undoes === undefined) this.undoable.push(c.id);
+    this.unseenAfter(c);
     return c;
   }
 
@@ -184,7 +187,7 @@ export class Commands {
   }
 
   /** A new command, last in the queue, its change on screen. */
-  private join(op: Op, ids: ThreadId[], more: Pick<Command, 'undoes' | 'mends' | 'hand' | 'only' | 'out'>): Command {
+  private join(op: Op, ids: ThreadId[], more: Pick<Command, 'undoes' | 'mends' | 'unseen' | 'hand' | 'only' | 'out'>): Command {
     const c: Command = { id: ++this.seq, op, ids, state: 'queued', given: this.mail.now(), tries: 0, told: false, heard: false, asked: [], later: [], proven: [], ...more };
     this.all.set(c.id, c);
     this.live.push(c);
@@ -774,9 +777,47 @@ export class Commands {
   peeked(id: ThreadId): void {
     const was = this.mail.believed(id);
     this.mail.byGmail(id, READ);
-    if (!was?.unread) return;
+    if (was?.unread) this.goesBack(id);
+  }
+
+  /**
+   * Gmail had these up for the user, and has them as read by now. The user
+   * went on before they had seen them. They were unread as they came up, and
+   * are again: on our screen from now on, in Gmail when it costs nobody
+   * anything (runner.ts).
+   */
+  passedBy(ids: readonly ThreadId[]): void {
+    for (const id of ids) {
+      this.mail.byGmail(id, READ);
+      this.passed.add(id);
+      this.goesBack(id);
+    }
+    this.mend();
+  }
+
+  /** Gmail has it as read, and nobody has read it. */
+  private goesBack(id: ThreadId): void {
     this.owed.set(id, this.decides(id));
     for (const c of this.open()) if (c.op.type === 'read' && !c.op.on && !c.mends && c.told && due(c).includes(id) && !this.spoils(c, id)) this.spoiled.push([c, id]);
+  }
+
+  /**
+   * The user has given `c`, about mail that still waits to be unread again as
+   * nobody has seen it.
+   * - Marked as read by them it is read, and Gmail has it so already. Taken
+   *   back before Gmail was told, that says nothing, and it waits again.
+   * - Brought back to the inbox it is unread again after that, not before: in
+   *   the same step, where Gmail has it up for that by its id (Port.also).
+   */
+  private unseenAfter(c: Command): void {
+    const waits = (x: Command): boolean => !!x.unseen && !!x.mends && x.state === 'queued' && x.ids.some((id) => c.ids.includes(id));
+    if (c.op.type === 'read' && c.op.on) {
+      for (const x of this.open().filter(waits)) {
+        x.state = 'cancelled';
+        this.mail.drop(x.id);
+        for (const id of x.ids) this.owed.set(id, c), this.passed.add(id);
+      }
+    } else if (c.op.type === 'inbox') this.live = [...this.open().filter((x) => !waits(x)), ...this.live.filter(waits)];
   }
 
   private spoils(c: Command, id: ThreadId): boolean {
@@ -825,12 +866,14 @@ export class Commands {
         continue;
       }
       this.owed.delete(id);
+      const unseen = this.passed.delete(id);
       // (That one was the later word, whatever it says. But what was taken back by it nobody has seen made: that is not called done.)
       if (said) this.disown(id);
       if (said) this.spare(id, true);
       if (said || !this.mail.has(id)) continue;
-      const c = this.join(UNREAD, [id], { mends: true });
-      const at = this.live.findIndex((x) => x.state === 'queued' && x.ids.includes(id));
+      const c = this.join(UNREAD, [id], { mends: true, ...(unseen ? { unseen } : {}) });
+      // (Not before it is brought back: `unseenAfter`.)
+      const at = this.live.findIndex((x) => x.state === 'queued' && x.ids.includes(id) && !(unseen && x.op.type === 'inbox'));
       this.live.splice(at, 0, ...this.live.splice(this.live.indexOf(c), 1));
     }
     for (const [, id] of this.spared()) this.spare(id, !!this.mail.believed(id)?.unread);
@@ -859,6 +902,7 @@ export class Commands {
    */
   reads(id: ThreadId): void {
     this.owed.delete(id);
+    this.passed.delete(id);
     this.spoiled = this.spoiled.filter(([, x]) => x !== id);
     for (const c of this.open()) {
       if (c.op.type !== 'read' || c.op.on || !c.ids.includes(id)) continue;

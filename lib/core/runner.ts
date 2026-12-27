@@ -98,6 +98,15 @@
  * middle of the request (`overtake`). Not where a change waits that is about
  * the one on its way, and is told there, or that goes before any email.
  *
+ * Mail nobody has seen. e brings up the next email, and a second e takes that
+ * away while Gmail is still loading it: Gmail has it up all the same, to be
+ * told so, and as read by that. It is unread again (Core.unseen), and nobody
+ * waits for that: no trip is made for it alone. It goes with the next one
+ * that is due anyway, or once Gmail's list is on show, or where nobody looks:
+ * the tab is out of sight, or the user has touched nothing for a long time
+ * (`rested`). Until then it is written down like any other change
+ * (lib/app/owed.ts).
+ *
  * An email the user opened by one of Gmail's own ways ('entered') counts as
  * one that is being read, whether or not it is in the inbox: nothing goes
  * that would take it off the screen, and it is never asked for again once
@@ -176,6 +185,8 @@ export class Runner {
   unsure: (c: Command) => boolean = () => false;
   /** The user touches nothing, and has nothing going on in the email that is up. */
   private calm = false;
+  /** And has not for a long time. */
+  private long = false;
   /** The email Gmail has left for a moment, to be told what waits, and shows again after that. */
   private trip: ThreadId | null = null;
   /** Gmail is about to leave the email that is up for a trip, and still has it. False: it is not to. Whoever draws sets this. */
@@ -256,7 +267,14 @@ export class Runner {
   /** The user touches nothing, or (false) they just did: see "A trip" at the top of this file. */
   quiet(on: boolean): void {
     this.calm = on;
+    this.long &&= on;
     if (!on) this.trip = null;
+    this.pump();
+  }
+
+  /** They have touched nothing for so long that a trip nobody waits for is in nobody's way: see "Mail nobody has seen". */
+  rested(): void {
+    this.long = this.calm;
     this.pump();
   }
 
@@ -280,10 +298,10 @@ export class Runner {
     return !this.busy && !this.core.commands.awaits((c, ids) => this.near(c, ids, false), (c) => this.slow.has(c.id));
   }
 
-  /** Nothing is with Gmail and nothing waits to go. */
+  /** Nothing is with Gmail and nothing waits to go. (But for mail nobody has seen, which waits for the email that is up to be left.) */
   idle(): boolean {
     const { commands } = this.core;
-    if (this.busy || this.away || commands.open().length || this.verify || this.fresh || this.seek || this.look.length || this.core.allDue()) return false;
+    if (this.busy || this.away || commands.open().some((c) => !c.unseen || this.up === null) || this.verify || this.fresh || this.seek || this.look.length || this.core.allDue()) return false;
     return this.shows === this.up;
   }
 
@@ -361,8 +379,7 @@ export class Runner {
     }
     if (ev.type === 'entered') {
       this.shows = ev.id;
-      cs.reads(ev.id);
-      this.core.isUp(ev.id);
+      this.core.cameUp(ev.id);
       return this.core.entered(ev.id);
     }
     if (ev.type === 'opened') {
@@ -378,10 +395,7 @@ export class Runner {
         this.opening = null;
         failed ||= wanted !== null && ev.id !== wanted && this.core.view.open === wanted;
       }
-      if (ev.id !== null) {
-        cs.reads(ev.id);
-        this.core.isUp(ev.id);
-      }
+      if (ev.id !== null) this.core.cameUp(ev.id);
       // Gmail could not show it: the reader closes, it never shows another email in its place.
       return failed ? this.core.close() : this.core.update(() => {});
     }
@@ -496,6 +510,8 @@ export class Runner {
     if (this.trip !== this.core.view.open || this.last) this.trip = null;
     const { up } = this;
     this.hasten();
+    const passed = this.passed();
+    if (passed.length) return this.core.update(() => commands.passedBy(passed));
     // (Also in the middle of a request: until this is in the queue the mail shows as read.)
     if (commands.owes()) return this.core.update(() => commands.mend());
     if (this.busy) return this.pair() ? undefined : this.overtake(up);
@@ -530,6 +546,15 @@ export class Runner {
     this.seekHome();
   }
 
+  /** Emails that came up for the user and are gone again, and that they have not seen: they went on meanwhile. (Not one they are still on: it comes up once more.) */
+  private passed(): ThreadId[] {
+    const { unseen, view } = this.core;
+    if (!unseen?.size) return [];
+    const gone = [...unseen].filter((id) => id !== this.shows && id !== view.open && id !== view.guest);
+    for (const id of gone) unseen.delete(id);
+    return gone;
+  }
+
   /** The search for Home would go now, and the user waits for a row of the inbox. (Once for each: a read that did not come to it is made again by whoever has the clock.) */
   private hunts(): boolean {
     const id = this.core.rowDue;
@@ -546,7 +571,8 @@ export class Runner {
   /** With an email up: a trip begins, where the user is quiet and something waits that Gmail could be told of then. */
   private setOut(up: ThreadId): void {
     if (!this.calm || this.core.passing || this.core.view.open !== up) return;
-    const due = this.core.commands.next((c, ids) => (this.keptBack(c) ? null : ids.includes(up) ? [] : ids));
+    const alone = this.long || this.unseen;
+    const due = this.core.commands.next((c, ids) => (this.keptBack(c) || (c.unseen && !alone) ? null : ids.includes(up) ? [] : ids));
     if ((!due && !this.left().length) || !this.leaves()) return;
     this.trip = up;
     this.again = true;
@@ -680,6 +706,8 @@ export class Runner {
     this.viaUndo = this.gmailUndo(c, ids);
     // What a look showed before this says nothing of it: where Gmail does not answer, these are looked at again.
     for (const id of ids) this.looked.delete(id);
+    // (Closed again before it was seen, and told so while Gmail still has it up: once is enough.)
+    if (c.unseen) for (const id of ids) this.core.unseen?.delete(id);
     this.core.update(() => commands.start(c, ids, later));
     const among = this.viaUndo ? null : this.among(c, ids);
     this.telling = { c, gathers: among !== null, far: ids.length === 1 && !this.port.near(ids, c.op) ? ids[0]! : null, hurried: false, away: this.away };
@@ -731,7 +759,7 @@ export class Runner {
   /** The email on its way to Gmail's reader is not the one the user is on any more: Gmail is sent on. (Not back to the one that is still up: Gmail would do nothing at that address, and has left it a moment later.) */
   private overtake(up: ThreadId | null): void {
     const { opening, core } = this;
-    if (opening === null || up === null || up === opening || up === this.shows || core.passing || core.commands.open().some((c) => c.ids.includes(opening)) || this.goesFirst()) return;
+    if (opening === null || up === null || up === opening || up === this.shows || core.passing || core.commands.open().some((c) => !c.unseen && c.ids.includes(opening)) || this.goesFirst()) return;
     if (this.port.instead?.(up)) this.opening = up;
   }
 

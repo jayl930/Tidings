@@ -56,7 +56,8 @@ function broughtBack(mails: readonly Facts[] = MAILS, o: AppWorldOptions = {}): 
   w.sched.advance(1500);
   for (let i = 0; i < 2; i++) {
     key(w, 'e');
-    w.sched.advance(1000);
+    // (Each of them is seen before it goes.)
+    w.sched.advance(2500);
   }
   w.sched.advance(60_000);
   key(w, 'z');

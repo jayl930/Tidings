@@ -25,6 +25,9 @@ export function tripEyes(bear) {
   const E = window.__eyes;
   E.opened = [];
   E.marks = [];
+  /** Each email that was on show, by itself and with no picture over it: for how long at most without a break, ms, and since when it is. */
+  E.shown = {};
+  let on = null;
   /** Which mail Gmail had as unread a frame ago. */
   let fresh = null;
   /** The emails the cursor was on, and until when. */
@@ -66,9 +69,11 @@ export function tripEyes(bear) {
     // (The email a tab is opened on was asked for before there is a cursor.)
     if (!home && window.gmail?.opened && location.hash === `#inbox/${window.inAddress?.(window.gmail.opened)}`) been.set(window.gmail.opened, t);
     if (cursor) been.set(cursor, t);
-    if (!reads) return void ((up = empty = still = other = null), (stays = false));
+    if (!reads) return void ((up = empty = still = other = on = null), (stays = false));
     // Another email than one the user asked for. (The one they went on from may stand there until the next one has come.)
     const seen = shows && !picture ? email : null;
+    if (on?.id !== seen) on = seen && { id: seen, from: t };
+    if (on) E.shown[seen] = Math.max(E.shown[seen] ?? 0, t - on.from);
     if (seen && seen !== cursor && seen !== up && !(t - (been.get(seen) ?? -Infinity) < bear.asked)) E.wrong('an email nobody asked for', `${seen}, the cursor on ${cursor}: ${lately(t)}`, t);
     if (seen) up = seen;
     stays = seen === cursor ? true : stays && up === cursor;

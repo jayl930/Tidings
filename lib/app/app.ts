@@ -64,6 +64,7 @@ import { ours, Stage } from '../screen/stage';
 import { Reopen } from '../screen/reopen';
 import { Stay } from '../screen/stay';
 import { Toolbar } from '../screen/toolbar';
+import { Unseen } from '../screen/unseen';
 import { notesIn, type Notes } from './atHand';
 import { awaitFirst } from './handOver';
 import { HomeSearch, isBareInbox } from './homeSearch';
@@ -71,6 +72,7 @@ import { InboxNote } from './inboxNote';
 import type { Change } from './item';
 import { LabelLog, type About, type Clock } from './labelLog';
 import { leave } from './leave';
+import { LongRest } from './longRest';
 import { Owed } from './owed';
 import { OwedNotes } from './owedNotes';
 import { DEFAULT_PREFS, Stored, type Kept, type Prefs } from './stored';
@@ -340,6 +342,18 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
   let away = (): boolean => false;
   const stay = new Stay(env, { open: () => core.view.open, showing: () => engine.showing(), away: () => away() || engine.moving, mayLose: () => engine.mayLose }, () => asks.rested?.());
   const reopen = new Reopen(env, core, () => (engine.moving ? null : engine.showing()), () => update());
+  const unseen = new Unseen(env, core, {
+    email: () => {
+      if (stage.pictured) return engine.arrivesOn;
+      if (reopen.on) return core.view.open;
+      // (A picture goes in the moment the user's email is up, so far as was seen. This is for one that would not.)
+      if (steps.pictured || stay.on || !/^(read|native)/.test(stageOf(doc) ?? '')) return null;
+      // (One the user has gone on from as it comes up is kept out of sight: reading.ts.)
+      const up = engine.showing();
+      return up === (core.view.open ?? core.view.guest) ? up : null;
+    },
+    alone: () => stageOf(doc) !== 'read-split',
+  });
   /** A view of Gmail's own on show: whose the keys are beside it, and what they do there. */
   const beside = new Beside(env, core, () => engine.atHome());
   const theirs = new Theirs(env, (go) => engine.leaveFor(go));
@@ -368,6 +382,7 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
     steps.look();
     stay.look();
     reopen.look();
+    unseen.look();
     // (Another app of Gmail's has the page: nothing of ours stands over that either.)
     if (mode === null) close();
     const places = stage.places;
@@ -570,6 +585,7 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
       steps.stop();
       stay.end();
       reopen.stop();
+      unseen.stop();
       list.stop();
       further.stop();
       width.stop();
@@ -771,7 +787,8 @@ export function startApp(env: Env, outside: Outside, kept: Kept, byHand = false,
 
   // The title is not in the page yet when Gmail starts (seen live, 2026-12-24): its place is watched, not the title itself.
   const stops = [outside.onWake(woken), env.watch(doc.head ?? doc.documentElement, retitled), () => title.stop()];
-  const quiet = new Quiet(env, { up: () => core.view.open, beside: () => stageOf(doc) === 'read-split' }, (is) => runner.quiet(is));
+  const rest = new LongRest(env.after, () => runner.rested());
+  const quiet = new Quiet(env, { up: () => core.view.open, beside: () => stageOf(doc) === 'read-split' }, (is) => (runner.quiet(is), rest.quiet(is)));
   runner.leaves = () => {
     if (!screen || quiet.refuses()) return false;
     // (Nobody is kept from an email in a tab that is out of sight.)
@@ -779,7 +796,7 @@ export function startApp(env: Env, outside: Outside, kept: Kept, byHand = false,
     screen.stay(() => runner.away);
     return true;
   };
-  stops.push(outside.onSight((seen) => (runner.seen(seen), quiet.sight(seen))), () => quiet.stop());
+  stops.push(outside.onSight((seen) => (runner.seen(seen), quiet.sight(seen))), () => quiet.stop(), () => rest.stop());
   stops.push(core.watch(() => owed.look()));
   const refresh = (): void => {
     runner.refresh();

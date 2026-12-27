@@ -29,6 +29,7 @@
 import { describe, expect, it } from 'vitest';
 import { HOST_ID, PANEL, PANEL_ID, stageOf } from '../engine/column';
 import { labelMenu, notice } from '../engine/dom';
+import { STILL_ID } from '../engine/emailStill';
 import { VEIL } from '../engine/menu';
 import { PICKER_ID } from '../screen/picker';
 import { cleared, run, theirsTaken, type Profile } from '../sim/randomRun';
@@ -225,6 +226,13 @@ const page = (quirks: Quirks, divided?: Parts, reload = false, clicks = false): 
     const ours = gmail.history.filter((h) => h.ours).length;
     const others = gmail.history.length - ours;
     if (ours > others) throw new Error(`the tab's history has ${ours} steps of ours on ${others} of Gmail's`);
+  },
+  // Gmail's reader is on show with the email they are on, or a still picture stands in its place.
+  sees(w) {
+    const { gmail, core } = w as PageWorld;
+    const on = core.view.open ?? core.view.guest;
+    const perhaps = gmail.doc.getElementById(STILL_ID) !== null;
+    return { id: perhaps || (/^(read|native)/.test(stageOf(gmail.doc) ?? '') && gmail.onShow === 'reader' && gmail.opened === on) ? on : null, perhaps };
   },
   moment(w) {
     screenSight(w as PageWorld);

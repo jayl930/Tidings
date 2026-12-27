@@ -45,8 +45,8 @@
  * - A quick press onto an unread one waits until the keys rest, for the same
  *   150ms. Then the email under the cursor is asked for, and none of those in
  *   between. (An email Gmail has loaded is up 0.07s after it was asked for,
- *   and read by that. In the structure in use it stays unread, for the user
- *   was not on it for 0.3s.)
+ *   and Gmail marks it as read by that. What was on show for less than 0.3s is
+ *   made unread again, unseen.ts: that is work this spares.)
  * - A key held down asks for nothing as long as it is down, at 30 rows a
  *   second. Let go, it is one press like any other. (Where the browser does
  *   not tell that it was let go: once 150ms have gone by without another

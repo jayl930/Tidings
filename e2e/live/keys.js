@@ -20,7 +20,7 @@
     - picture: it looks like the email and scrolls like it, but nobody can answer or label by what is in it. Two seconds are what a slow page is forgiven. (Two unread mails brought back take some 3 s in all: picture: 4000 for those.)
     - fresh: an email somebody has just got and is not through with the first lines of.
     - comes: after that people press the key again.
-    - owed: nothing is lost by it, not even with the tab closed; it is until the mail is back on the phone somebody turns to, and Gmail by itself takes up to 20 s for that. (The code lets an email be for 3 s after it came up, and for 3 s after a click in it, and then has its trip of 1 to 3 s.)
+    - owed: nothing is lost by it, not even with the tab closed; it is until the mail is back on the phone somebody turns to, and Gmail by itself takes up to 20 s for that. (The code lets an email be for 3 s after it came up, and for 3 s after a click in it, and then has its trip of 1 to 3 s.) (Not counted is mail that came up and that nobody has seen, which is to be unread again: that waits until the email is left.)
     - empty: a place without an email for so many ms is no fault: six frames, a flicker at most. opens: the same where another email was asked for, and Gmail has to load it (0.5 to 0.6 s for one that is new to it).
     A stop in the middle of a round leaves mail archived: press z by hand until the list is as before, and look in All Mail.
     report().trips says of each round what came behind the z's, and how long, in ms, pictures were up, places were empty, and until when Gmail was owed something. */
@@ -51,7 +51,7 @@
   /** How far down the email is, px. */
   const down = () => { for (let el = document.querySelector('div.nH.bkK div[role="main"] h2.hP'); el; el = el.parentElement) if (el.scrollHeight > el.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(el).overflowY)) return Math.round(el.scrollTop); return 0; };
   /** How many changes stand written down that Gmail was not told of. */
-  const owed = () => Object.keys(localStorage).filter((k) => /^tidings-owed(:|$)/.test(k)).reduce((n, k) => { try { return n + JSON.parse(localStorage.getItem(k)).length; } catch { return n; } }, 0);
+  const owed = () => Object.keys(localStorage).filter((k) => /^tidings-owed(:|$)/.test(k)).reduce((n, k) => { try { return n + JSON.parse(localStorage.getItem(k)).filter((o) => !o.unseen).length; } catch { return n; } }, 0);
   /** Every frame from the z's on. What is wrong is said once. */
   E.each = (t, f) => {
     // (Since when the email on show is up. Under the picture it is not looked at.)
