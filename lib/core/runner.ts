@@ -107,6 +107,10 @@
  *   trip is made for it, unless something else the user did to that mail waits
  *   (`halfSaid`). (Two such emails of a further page, z z: both were as they
  *   should be, and four more visits had the email under a picture for 2.5s.)
+ *   But they are not owed for as long as the email is read: 200s and more, live
+ *   round 25, and where Gmail had taken only one of the two that mail was wrong
+ *   all that time. Once the user has touched nothing for a long time it is
+ *   settled like any other, once.
  * A look that was cut short, for the user touched something, does not count.
  *
  * An email the user may only be passing by (a key held down, Core.move) is
@@ -630,7 +634,7 @@ export class Runner {
   private unsettled(up: ThreadId): { c: Command; at: ThreadId | 'list' | null } | null {
     const { commands, mail } = this.core;
     for (const { c, ids, look } of commands.unanswered()) {
-      if (ids.includes(up) || (c.unseen && !this.long && !this.unseen) || this.halfSaid(c)) continue;
+      if (ids.includes(up) || (!this.long && !this.unseen && (c.unseen || this.halfSaid(c)))) continue;
       if (!this.settled.has(`${c.id} list`)) return { c, at: 'list' };
       if (ids.length > SETTLES || (c.op.type !== 'read' && ids.some((id) => mail.believed(id)?.unread))) continue;
       const at = look ? ids.find((id) => !this.settled.has(`${c.id} ${id}`)) : null;

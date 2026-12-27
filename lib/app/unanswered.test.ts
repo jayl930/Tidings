@@ -89,3 +89,32 @@ describe('a change Gmail never answered, with an email up', () => {
         expect([is(s.w), s.w.app.engine.showing()]).toEqual([end, t(6)]);
       });
 });
+
+describe('j e e, z z on mail nobody has read, with the email after it up and hands off', () => {
+  // (Live round 25: two changes stayed owed for 200s although Gmail had that mail back and unread. The one notice came for the two that were told in one step.)
+  it('Gmail says one thing for two changes: nothing is owed any more a minute later, both are as they were, and no trip is made after that', async () => {
+    for (const seed of [1, 9, 12]) {
+      const w = appWorld([12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1].map((n) => mail(t(n))), { split: true, page: 5, seed });
+      worlds.push(w);
+      const { core, runner } = w.app;
+      const { doc } = w.gmail;
+      w.sched.advance(10_000);
+      core.open(t(8));
+      w.sched.advance(5000);
+      // (Whether the first was up long enough to be read goes by when Gmail had it there.)
+      const was: { inbox: boolean; unread: boolean }[] = [];
+      for (const key of 'jeezz') {
+        if (key === 'e') was.push({ inbox: true, unread: core.mail.believed(core.view.open!)!.unread });
+        for (const type of ['keydown', 'keyup']) doc.body.dispatchEvent(new (doc.defaultView!.KeyboardEvent)(type, { key, code: `Key${key.toUpperCase()}`, bubbles: true, cancelable: true }) as unknown as Event);
+        w.sched.advance(700);
+      }
+      w.sched.advance(60_000);
+      expect([core.view.open, core.commands.open().map((c) => `${c.op.type} ${c.state}`), is(w, 7), is(w, 6)], `seed ${seed}`).toMatchObject([t(5), [], ...was]);
+      let trips = 0;
+      for (let ms = 0; ms < 60_000; ms += 20) w.sched.advance(20), (trips += Number(runner.away));
+      expect(trips, `seed ${seed}`).toBe(0);
+      worlds.pop()!.dispose();
+      await new Promise((done) => setTimeout(done, 0));
+    }
+  });
+});

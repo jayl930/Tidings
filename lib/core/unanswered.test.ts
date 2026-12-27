@@ -111,6 +111,31 @@ describe('a trip for a change Gmail never answered', () => {
     }
   });
 
+  it('is made for those two after all once the user has touched nothing for a long time, and once only', () => {
+    const { core, runner, calls, say } = silent({ type: 'read', on: false }, 1);
+    // (As it is told of one that went in one step with another.)
+    const c = core.commands.open()[0]!;
+    c.state = 'sent';
+    say({ type: 'silent', cmd: c.id, half: true });
+    calls.length = 0;
+    runner.quiet(true);
+    expect([calls, runner.away]).toEqual([[], false]);
+    runner.rested();
+    expect([calls.splice(0), runner.away]).toEqual([['close'], true]);
+    say({ type: 'opened', id: null, asked: true });
+    expect(calls.splice(0)).toEqual(['act read']);
+    // It is taken, and Gmail says one thing for it once more.
+    say({ type: 'told', cmd: c.id });
+    say({ type: 'slow', cmd: c.id });
+    say({ type: 'opened', id: 't1', asked: true });
+    say({ type: 'silent', cmd: c.id, half: true });
+    calls.length = 0;
+    runner.quiet(false);
+    runner.quiet(true);
+    runner.rested();
+    expect([calls, runner.away]).toEqual([[], false]);
+  });
+
   it('has a star told once more, for a look at the mail does not tell it', () => {
     const { runner, calls, say } = silent({ type: 'star', on: true }, 1);
     runner.quiet(true);
