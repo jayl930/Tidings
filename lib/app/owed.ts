@@ -243,6 +243,11 @@ export class Owed {
     });
   }
 
+  /** An earlier tab took it out of the inbox, and what has become of that is not known yet. */
+  takes(id: ThreadId): boolean {
+    return this.left.some((o) => o.id === id && (o.op.type === 'archive' || o.op.type === 'trash'));
+  }
+
   /** The inbox was read, as it was at `stamp`. `complete`: from end to end. */
   read(stamp: number, complete: boolean): void {
     this.begun = true;

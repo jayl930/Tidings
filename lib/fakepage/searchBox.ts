@@ -78,6 +78,8 @@ export class SearchBox {
   }
 
   private clearer(): void {
-    this.form.querySelector<HTMLElement>('[aria-label="Clear search"]')!.style.display = this.input.value ? '' : 'none';
+    // (The tab was loaded anew while Gmail was on its way to a search: the page is gone.)
+    const x = this.form.querySelector<HTMLElement>('[aria-label="Clear search"]');
+    if (x) x.style.display = this.input.value ? '' : 'none';
   }
 }
