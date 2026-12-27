@@ -1,15 +1,16 @@
 /**
  * What is typed right behind the click on Reply, or r, before the box of the
- * reply is there (replyKeys.ts): it is for the box, and no key of ours.
+ * reply is there (replyKeys.ts): it is for the box, and no key of ours. And the
+ * same behind c, or a click on Compose.
  */
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Facts, ThreadId } from '../core/types';
-import { HOST_ID } from '../engine/column';
+import { HOST_ID, PANEL_ID } from '../engine/column';
 import { STILL_ID } from '../engine/emailStill';
 import { appWorld, type AppWorld, type AppWorldOptions } from '../fakepage/world';
 import { mail } from '../sim/world';
 import { ROW } from './list';
-import { COMES_MS, PAUSE_MS } from './replyKeys';
+import { COMES_MS, PAUSE_MS, WINDOW_MS } from './replyKeys';
 
 const t = (n: number): ThreadId => 'thread-f:' + n;
 const num = (id: ThreadId | null): string => id?.slice(9) ?? '-';
@@ -36,7 +37,7 @@ function key(w: AppWorld, k: string, code = /^[a-z]$/i.test(k) ? 'Key' + k.toUpp
   const { KeyboardEvent } = doc.defaultView!;
   const at = doc.activeElement ?? doc.body;
   const goes = ['keydown', 'keypress', 'keyup'].map((type) => at.dispatchEvent(new KeyboardEvent(type, { key: k, code, bubbles: true, cancelable: true, ...more }) as unknown as Event));
-  if (goes[0] && at === w.gmail.replies.editor && k.length === 1) doc.execCommand('insertText', false, k);
+  if (goes[0] && (at === w.gmail.replies.editor || at === w.gmail.message.to) && k.length === 1) doc.execCommand('insertText', false, k);
 }
 /** So many letters, one every `ms`. */
 function types(w: AppWorld, text: string, ms = 15): void {
@@ -256,5 +257,162 @@ describe('while Gmail is away from the email for what it is owed', () => {
     click(w, still(w)!.querySelector('h2.hP')!);
     key(w, 'e');
     expect(num(w.app.core.view.open)).toBe('3');
+  });
+});
+
+describe('before the window of a new message is there', () => {
+  /** Our list is on show, with the cursor on 6, and a message takes Gmail so long. Its Compose button stands in its menu. */
+  function writer(ms = 400, o: AppWorldOptions = {}, keys = true): AppWorld {
+    const w = tab(o, keys);
+    w.gmail.message.comes = ms;
+    const button = w.gmail.doc.createElement('div');
+    button.className = 'T-I T-I-KE L3';
+    w.gmail.doc.body.append(button);
+    w.sched.advance(500);
+    return w;
+  }
+  const ours = (w: AppWorld): Element => w.gmail.doc.getElementById(PANEL_ID)!.shadowRoot!.querySelector('.compose')!;
+  const ASKS: [string, (w: AppWorld) => void][] = [
+    ['c', (w) => key(w, 'c')],
+    ['our own Compose button', (w) => click(w, ours(w))],
+    ["Gmail's Compose button", (w) => click(w, w.gmail.doc.querySelector('.T-I-KE')!)],
+  ];
+  /** Who the message goes to, where the caret is, and what was done to mail. */
+  const written = (w: AppWorld): (string | boolean)[] => [w.gmail.message.to?.value ?? 'no window', w.gmail.doc.activeElement === w.gmail.message.to, did(w)];
+
+  it.each(ASKS)('%s, and at once who it goes to: it stands there, in order, and nothing is done to mail', (_by, asks) => {
+    const w = writer();
+    asks(w);
+    types(w, 'dexter#', 40);
+    expect(written(w)).toEqual(['no window', false, '']);
+    w.sched.advance(400);
+    types(w, 'e');
+    expect(written(w)).toEqual(['dexter#e', true, '']);
+    w.sched.advance(20_000);
+    expect([did(w), inbox(w), num(w.app.core.view.cursor), num(w.app.core.view.open)]).toEqual(['', '6 5 4 3 2 1', '6', '-']);
+  });
+
+  it.each(ASKS)('%s with an email up beside our list: the email stays, and so does its mail', (_by, asks) => {
+    const w = writer();
+    open(w, 4);
+    asks(w);
+    types(w, 'ed ru', 30);
+    w.sched.advance(2000);
+    expect([...written(w), num(w.app.core.view.open), w.gmail.replies.text]).toEqual(['ed ru', true, '', '4', null]);
+  });
+
+  it('while Gmail is away for what it is owed: the same', () => {
+    const w = onTrip();
+    w.gmail.message.comes = 600;
+    const was = did(w);
+    key(w, 'c');
+    types(w, 'deed', 60);
+    w.sched.advance(4000);
+    expect([written(w).slice(0, 2), num(w.app.core.view.open)]).toEqual([['deed', true], '4']);
+    // (What the trip was for waits until they are done with the message, as with a reply.)
+    w.gmail.message.small(true);
+    w.sched.advance(20_000);
+    expect([w.gmail.message.to!.value, w.gmail.message.lost, inbox(w), w.app.core.failures()]).toEqual(['deed', [], '6 5 4 3 2 1', []]);
+    expect(did(w).startsWith(was)).toBe(true);
+    expect(did(w)).not.toContain('trash');
+  });
+
+  it('the keys were with the panel: d deletes no bundle', () => {
+    const w = writer();
+    key(w, 'ArrowLeft');
+    expect(w.app.core.view.zone).toBe('panel');
+    key(w, 'c');
+    types(w, 'de', 40);
+    w.sched.advance(400);
+    expect(written(w)).toEqual(['de', true, '']);
+  });
+
+  it('the caret goes into the saved draft of an email meanwhile: what is typed is for the new message, and not in that', () => {
+    const w = writer(400);
+    w.gmail.replies.saved.set(t(4), 'half');
+    w.app.core.open(t(4));
+    for (let i = 0; i < 3000 && w.gmail.opened !== t(4); i++) w.sched.advance(1);
+    key(w, 'c');
+    types(w, 'ed', 20);
+    w.gmail.replies.editor?.focus();
+    w.sched.advance(2000);
+    expect([w.gmail.replies.saved.get(t(4)), w.gmail.message.to?.value, did(w)]).toEqual(['half', 'ed', '']);
+  });
+
+  it('Escape is Escape, and a press of the mouse is what it is: from there on the keys are ours, and nothing typed before is in the window', () => {
+    for (const goes of [(w: AppWorld) => key(w, 'Escape'), (w: AppWorld) => click(w, w.gmail.doc.getElementById(HOST_ID)!.querySelector(`[${ROW}="${t(4)}"]`)!)]) {
+      const w = writer(1500);
+      key(w, 'c');
+      types(w, 'dd', 20);
+      goes(w);
+      w.sched.advance(300);
+      key(w, 'j');
+      expect([did(w), w.app.core.view.cursor === t(6)]).toEqual(['', false]);
+      w.sched.advance(3000);
+      expect(w.gmail.message.to!.value).toBe('');
+    }
+  });
+
+  it('no window comes: the keys do nothing for some seconds, nor in the middle of a word, and are ours again after that', () => {
+    const w = writer(Infinity);
+    key(w, 'c');
+    types(w, 'd'.repeat(50), 100);
+    expect(did(w)).toBe('');
+    w.sched.advance(PAUSE_MS);
+    key(w, 'c');
+    w.sched.advance(WINDOW_MS);
+    key(w, 'e');
+    w.sched.advance(3000);
+    expect(did(w)).toBe('archive 6');
+  });
+
+  it("with Gmail's keys turned off c asks for nothing, and our own button does", () => {
+    const w = writer(400, {}, false);
+    expect(w.app.engine.keysOff()).toBe(true);
+    key(w, 'c');
+    key(w, 'j');
+    expect(num(w.app.core.view.cursor)).toBe('5');
+    click(w, ours(w));
+    types(w, 'e');
+    w.sched.advance(400);
+    expect(written(w)).toEqual(['e', true, '']);
+  });
+
+  it('what is typed behind a Tab is for another box: it is not typed at who the message goes to, and does nothing to mail', () => {
+    const w = writer();
+    key(w, 'c');
+    types(w, 'de');
+    key(w, 'Tab');
+    types(w, 'ed');
+    w.sched.advance(400);
+    expect(written(w)).toEqual(['de', true, '']);
+  });
+
+  it('letters that are put together as they are typed (Korean) are not typed for the user, and do nothing either', () => {
+    const w = writer();
+    key(w, 'c');
+    key(w, 'ㅇ', 'KeyD');
+    key(w, 'ㄷ', 'KeyE');
+    w.sched.advance(400);
+    expect(written(w)).toEqual(['', true, '']);
+  });
+});
+
+describe("with Shift, which asks for a window of the browser's own", () => {
+  const shift = (w: AppWorld, k: string): void => key(w, k.toUpperCase(), 'Key' + k.toUpperCase(), { shiftKey: true });
+  it.each([['c'], ['r'], ['a'], ['f']])('%s: what is typed before it is in front does nothing to mail', (k) => {
+    const w = tab();
+    w.gmail.message.comes = 100;
+    if (k !== 'c') open(w, 4);
+    const { cursor, open: up } = w.app.core.view;
+    shift(w, k);
+    types(w, 'edj', 60);
+    expect([did(w), w.app.core.view.cursor, w.app.core.view.open, w.gmail.message.to]).toEqual(['', cursor, up, null]);
+    // The window is there, and has the keys. Back here they are ours at once.
+    const win = w.gmail.doc.defaultView!;
+    win.dispatchEvent(new win.Event('blur'));
+    key(w, 'e');
+    w.sched.advance(3000);
+    expect(did(w)).toBe(k === 'c' ? 'archive 6' : 'archive 4');
   });
 });

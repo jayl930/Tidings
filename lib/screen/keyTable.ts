@@ -135,7 +135,8 @@
  * - An email asked for and not up yet: only our own keys do anything.
  *   What Gmail would do with a key, it would do to whatever it has up.
  *   (r, a and f are pressed once it is up, and what is typed behind them
- *   is for the box of the reply: replyKeys.ts.)
+ *   is for the box of the reply: replyKeys.ts. That goes for what is
+ *   typed behind c as well, wherever that is pressed.)
  *   So too on the way from one email to the next, while the one before
  *   is still on show (alone on show, the arrows do nothing then: our list
  *   is not there to move in), and for as long as Gmail is on its way.

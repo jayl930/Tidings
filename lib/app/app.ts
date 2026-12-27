@@ -280,7 +280,7 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
     goHome: () => engine.goHome(true),
     fold: toggle,
     drag: (by) => width.drag(by),
-    compose: () => openCompose(env),
+    compose: () => (openCompose(env), reply.newMessage()),
     pin: (label, on) => setup.setSettings((now) => ({ pinned: pinnedWith(now, label, on) })),
     // (The second click of a double click comes when the header names the next bundle already: nobody has seen that one yet.)
     clear: (op) => void (list.unseen || core.goesOnward || core.clear(op)),

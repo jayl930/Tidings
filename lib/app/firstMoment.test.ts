@@ -481,8 +481,14 @@ describe('a key pressed before there is a row', () => {
     });
 
     it('is Gmail\'s where it is Gmail\'s in our list too, and where something is typed', () => {
+      // (Each by itself: what is typed right behind c or / is for the box that is to come, replyKeys.ts.)
+      for (const key of ['c', '/']) {
+        const { w, end } = tab();
+        expect(press(w, key), key).toBe(ALL);
+        end();
+      }
       const { w, end } = tab();
-      for (const key of ['c', '/', '?', ' ']) expect(press(w, key), key).toBe(ALL);
+      for (const key of ['?', ' ']) expect(press(w, key), key).toBe(ALL);
       expect([press(w, 'g'), press(w, 's')]).toEqual([ALL, ALL]);
       const field = doc(w).createElement('input');
       doc(w).body.append(field);

@@ -15,6 +15,7 @@ import { ACCOUNT, appWorld, type AppWorld, type AppWorldOptions } from '../fakep
 import { mail } from '../sim/world';
 import { ROW } from './list';
 import { PICKER_ID } from './picker';
+import { WINDOW_MS } from './replyKeys';
 
 const t = (n: number): ThreadId => 'thread-f:' + n;
 const m = (n: number, more: Partial<Facts> = {}): Facts => mail(t(n), [], more);
@@ -1265,7 +1266,8 @@ describe('the panel of bundles', () => {
     for (const k of ['e', 'x', '#', 'o', 'ArrowLeft', 'Delete', 's']) expect(key(w, k), k).toBe(false);
     expect(panel(w)).toBe('Home: - Work:3 News:2 None:1');
     expect(panelHasKeys(w)).toBe(true);
-    for (const k of ['/', 'c']) expect(key(w, k), k).toBe(true);
+    // (Each by itself: what is typed right behind c or / is for the box that is to come, replyKeys.ts.)
+    for (const k of ['/', 'c']) expect(key(w, k), k).toBe(true), w.sched.advance(WINDOW_MS);
     // Keys held with Ctrl are the browser's, as in the list.
     expect(key(w, 'j', { ctrlKey: true })).toBe(true);
     expect(panel(w)).toBe('Home: - Work:3 News:2 None:1');
@@ -1611,7 +1613,8 @@ describe('the panel of bundles', () => {
     for (const type of ['mousedown', 'mouseup', 'click']) button.addEventListener(type, () => heard.push(type));
     click(w, panelRoot(w).querySelector('.compose')!);
     expect([heard, stage(w)]).toEqual([['mousedown', 'mouseup', 'click'], 'list']);
-    // The key for it is Gmail's own, and gets to it.
+    // The key for it is Gmail's own, and gets to it. (Right behind the click it would be typed for that window.)
+    w.sched.advance(WINDOW_MS);
     expect(key(w, 'c')).toBe(true);
     w.dispose();
   });
@@ -2170,7 +2173,8 @@ describe('the keys', () => {
 
   it('that have nothing to do with a list go on to Gmail', () => {
     const w = up(box(3));
-    for (const k of ['c', '/', '?', ' ', 'Tab', 'F5', 'Shift', 'PageDown', 'g']) expect(key(w, k), k).toBe(true);
+    // (Each by itself: what is typed right behind c or / is for the box that is to come, replyKeys.ts.)
+    for (const k of ['c', '/', '?', ' ', 'Tab', 'F5', 'Shift', 'PageDown', 'g']) expect(key(w, k), k).toBe(true), w.sched.advance(WINDOW_MS);
     expect(key(w, 'j', { ctrlKey: true })).toBe(true);
     expect(cursorAt(w)).toBe('3');
     w.dispose();

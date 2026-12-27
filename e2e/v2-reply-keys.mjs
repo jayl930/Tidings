@@ -1,4 +1,5 @@
-// What is typed right behind r, or behind a click on Reply, before the box of the reply is there, in the new structure
+// What is typed right behind r, or behind a click on Reply, before the box of the reply is there, and right behind c, or
+// a click on Compose, before the window of the new message is, in the new structure
 // (lib/screen/replyKeys.ts), in a real browser with real keys: the browser itself writes it into the box.
 // - Gmail has the email up: its box takes a tenth of a second.
 // - Gmail is away from the email for what it is owed (a trip), and a picture of it stands there: the box opens once the
@@ -18,11 +19,11 @@ div.M9 { margin: 16px 46px; border: 1px solid #ccc; }
 div.M9 div.Am { min-height: 80px; }
 div.M9 div.oh { width: 20px; height: 20px; }`;
 
-async function open() {
+async function open(more = {}) {
   b.serve('<!doctype html><title>Gmail</title>');
   await page.goto(ELSEWHERE);
   await switchTab(page, '1');
-  b.serve(await fakeGmail({ mails: MAILS, quirks: { bySelf: 0 }, replies: true, split: true }, CSS));
+  b.serve(await fakeGmail({ mails: MAILS, quirks: { bySelf: 0 }, replies: true, split: true, ...more }, CSS));
   await page.goto(GMAIL + '#inbox');
   await toInbox(page);
   await rest(1000);
@@ -86,6 +87,22 @@ for (const by of ['r', 'a click on Reply']) {
   await stageIs(page, 'list');
   await until(page, (n) => window.gmail.query('inbox').length === n, MAILS.length, 15_000);
   check('and all mail is where it was', [await page.evaluate(() => window.gmail.query('inbox').length), await saved(6), await boxes()], [MAILS.length, 'dear #ed', FINE]);
+}
+
+// ---- a new message, over our list ----
+const listIs = () => page.evaluate(() => [window.gmail.query('inbox').length, document.querySelector('#tidings-list .btb [data-thread-id], #tidings-list [data-tidings-row].btb')?.getAttribute('data-tidings-row') ?? null]);
+const message = () => page.evaluate(() => { const { to, text } = window.gmail.message; return [to?.value ?? null, !!to && document.activeElement === to, text?.textContent ?? null]; });
+for (const by of ['c', 'a click on our Compose button']) {
+  await open({ message: 600 });
+  const was = await listIs();
+  if (by === 'c') await press('c');
+  else await page.locator('#tidings-panel .compose').click();
+  await type('ed#d');
+  const early = await message();
+  await page.keyboard.type('x@y', { delay: 100 });
+  await until(page, () => window.gmail.message.to?.value.length === 7);
+  await press('e');
+  check(`${by}, and who it goes to at once: it stands there, in order, and nothing is done to mail`, [early, await message(), await listIs(), await did()], [[null, false, null], ['ed#dx@ye', true, ''], was, []]);
 }
 
 report(b.errs);

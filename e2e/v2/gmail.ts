@@ -63,6 +63,8 @@ export interface Setup {
   /** Replies can be written (lib/fakepage/replyBox.ts), and the drafts that are there already, by the email they answer. */
   replies?: boolean;
   drafts?: Record<string, string>;
+  /** A new message can be written: its window is there this long after it was asked for, ms (lib/fakepage/message.ts). */
+  message?: number;
   /** Gmail splits the inbox, into tabs or into sections (lib/fakepage/parts.ts), and the category of a conversation by its name in Gmail's menu ('Social'). */
   divided?: Parts;
   categories?: Record<string, string>;
@@ -143,6 +145,7 @@ window.setTimeout(() => {
   gmail.marksFirst = true;
   gmail.settings.filters.push(...(setup.filters ?? []));
   gmail.replies.on = !!setup.replies;
+  gmail.message.comes = setup.message ?? null;
   for (const [id, text] of Object.entries(setup.drafts ?? {})) gmail.replies.saved.set(id, text);
   for (const f of setup.mails) {
     gmail.box.set(f.id, f);
