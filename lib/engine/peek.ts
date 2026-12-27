@@ -64,7 +64,7 @@ export interface Peeking {
   loop: Turn & Reader & Pick<Upkeep, 'freshen'>;
   inbox: Pick<Inbox, 'row' | 'has' | 'knownSince'>;
   answers: Pick<Answers, 'since'>;
-  behind: Pick<Away, 'go' | 'back' | 'backAfter'>;
+  behind: Pick<Away, 'go' | 'back' | 'backAfter' | 'box'>;
 }
 
 /** The number of the last message of the conversation in this view, in the form a row has it. Null: it does not say. (That its messages carry it is not looked up on real Gmail yet: nothing is done by it but to leave mail alone that got another message.) */
@@ -161,6 +161,8 @@ export function bringUp(job: ById, id: ThreadId, { loop, inbox, behind }: Peekin
   if (!trip) {
     const to = sentTo(id, inbox);
     if (!to) return false;
+    // (Not while the user is in Gmail's search box: searchBox.ts.)
+    if (behind.box.isBusy()) return loop.limit(START_MS), null;
     loop.unlimit();
     job.trip = behind.go(to.at, job, to);
     return null;
