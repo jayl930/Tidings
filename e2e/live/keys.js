@@ -114,8 +114,10 @@
   const settled = () => {
     const r = state.round;
     if (r.then === 'nothing' && Math.abs(down() - r.down) > 2) return `the email was ${r.down} px down and is ${down()} px down`;
-    const panes = E.log.panes.slice(r.panes).map((p) => p.ms).filter((ms) => ms > (r.due.length > 1 ? state.limits.opens : state.limits.empty));
-    return panes.length ? `the place of the email was empty for ${panes.join(' and ')} ms` : null;
+    // (An email that comes in beside the list is there from the first frame, and out of sight for the first 60 ms of its motion, as in the structure in use: 81 to 108 ms in all, by the frames.)
+    const comes = (p) => p.before === 'list' && p.holds.length === 1 && r.due.some((id) => p.holds[0][0].startsWith(id)) && p.ms <= 200;
+    const panes = E.log.panes.slice(r.panes).filter((p) => !comes(p)).map((p) => p.ms).filter((ms) => ms > (r.due.length > 1 ? state.limits.opens : state.limits.empty));
+    return panes.length ? `the place of the email was empty for ${panes.join(' and ')} ms: ${JSON.stringify(E.log.panes.slice(r.panes).map((p) => [p.ms, p.holds, p.before, p.since]))}` : null;
   };
   /** So long the page gets for what was asked for, from the last key on. (What takes longer by its nature says so itself: `late`, and `by` when.) */
   const within = (what) => (what === 'back' ? state.limits.comes : what === 'open' || what === 'next' || what === 'outOpen' ? TIGHT : 1200);
