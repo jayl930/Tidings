@@ -597,7 +597,9 @@ export class Runner {
     if (!this.calm || this.core.passing || this.core.view.open !== up) return;
     const alone = this.long || this.unseen;
     const due = this.core.commands.next((c, ids) => (this.keptBack(c) || (c.unseen && !alone) ? null : ids.includes(up) ? [] : ids));
-    if ((!due && !this.left().length && !this.unsettled(up)) || !this.leaves()) return;
+    // (One for a change Gmail never answered can wait until this email has been told what is for it: that takes a moment, and would be left behind.)
+    const waits = () => this.core.commands.awaits((c) => !this.keeps(c), (c) => this.slow.has(c.id));
+    if ((!due && !this.left().length && (waits() || !this.unsettled(up))) || !this.leaves()) return;
     this.trip = up;
     this.again = true;
   }

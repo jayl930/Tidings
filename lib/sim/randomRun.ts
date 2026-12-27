@@ -461,6 +461,8 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
       if (c.state !== 'queued' || c.mends || aside.has(c.id)) continue;
       // (It is about the very email Gmail is sent to: that may be up already, behind our list, and stays. There it is told next.)
       if (call.type === 'open' && c.ids.every((id) => id === call.id)) continue;
+      // (On a trip the user goes on reading the email: its archive is kept back until they leave it, not until Gmail does.)
+      if (call.type === 'close' && runner.away && c.op.type === 'archive' && core.view.open !== null && c.ids.includes(core.view.open)) continue;
       const ids = core.commands.targets(c);
       if (!ids.length || !gmail.near(ids, c.op) || (gmail.opened !== null && notThere.has(c.id))) continue;
       const word = waitsFor.filter((x) => x.state !== 'queued' || core.commands.targets(x).length);

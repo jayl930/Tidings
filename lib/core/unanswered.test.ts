@@ -5,7 +5,7 @@ import { Core } from './core';
 import { DEFAULT_PANEL } from './panel';
 import type { Port, PortEvent } from './port';
 import { Runner, SETTLES } from './runner';
-import { byId, INBOX, type Op, type ThreadId } from './types';
+import { byId, HOME, INBOX, type Op, type ThreadId } from './types';
 
 const LABEL: Op = { type: 'label', label: 'X', on: true };
 const row = (id: ThreadId) => mail(id, [], { unread: false });
@@ -16,7 +16,7 @@ function silent(op: Op, n: number, told = true, unread = false) {
   const calls: string[] = [];
   let near = told;
   const says = (what: string) => (...args: unknown[]): void => void calls.push([what, ...args.filter((x) => typeof x === 'string')].join(' '));
-  const port = { act: (_: number, o: Op) => void calls.push(`act ${o.type}`), undo: says('undo'), read: says('read'), open: says('open'), close: says('close'), hurry: says('hurry'), near: () => near, kept: () => [] } as unknown as Port;
+  const port = { act: (_: number, o: Op) => void calls.push(`act ${o.type}`), undo: says('undo'), read: says('read'), open: says('open'), close: says('close'), hurry: says('hurry'), near: (ids: ThreadId[]) => near || ids.every((id) => id === 't1'), kept: () => [] } as unknown as Port;
   const runner = new Runner(core, port);
   const say = (ev: PortEvent): void => runner.handle(ev);
   const ids = Array.from({ length: 6 }, (_, i) => `t${i + 1}`);
@@ -80,6 +80,27 @@ describe('a trip for a change Gmail never answered', () => {
     runner.quiet(true);
     say({ type: 'opened', id: null, asked: true });
     expect(calls).toEqual(['close', 'act star']);
+  });
+
+  it('sets out once the email that is up has been told all that is for it, but for its archive: that is kept back as long as it is read', () => {
+    const { core, runner, calls, say } = silent(LABEL, 1);
+    core.actOn(['t1'], { type: 'star', on: true });
+    const star = core.commands.open().at(-1)!;
+    core.close();
+    core.show(HOME, 'list');
+    core.open('t1');
+    say({ type: 'told', cmd: star.id });
+    const label = core.actOn(['t1'], LABEL)!;
+    const archive = core.actOn(['t1'], { type: 'archive' })!;
+    expect(core.view.open).toBe('t1');
+    calls.length = 0;
+    runner.quiet(true);
+    expect([calls.splice(0), runner.away]).toEqual([[], false]);
+    say({ type: 'acked', cmd: star.id, undo: false });
+    expect([calls.splice(0), runner.away]).toEqual([['act label'], false]);
+    say({ type: 'told', cmd: label.id });
+    say({ type: 'acked', cmd: label.id, undo: false });
+    expect([calls.splice(0), runner.away, archive.state]).toEqual([['close'], true, 'queued']);
   });
 });
 
