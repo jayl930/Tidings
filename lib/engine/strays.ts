@@ -205,9 +205,8 @@ export class Strays {
 
   start(): void {
     this.meant = this.at;
-    // (The one the tab was opened on can be left before it is up like any other.)
-    this.awaits(emailAt(this.at));
     this.note();
+    // (The one the tab was opened on can be left before it is up like any other.)
     this.first = emailAt(this.at);
     this.awaits(this.first);
     const win = this.env.doc.defaultView;

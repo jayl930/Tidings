@@ -265,6 +265,26 @@ describe('an email Gmail was sent on from before it was up', () => {
     expect(late).toBeGreaterThan(0);
   });
 
+  it('one given up before it was up, asked for again, read and left: it comes up a second time, and nobody sees it', () => {
+    for (const seed of SEEDS) {
+      const s = tab(seed, 0);
+      s.to(4);
+      s.sentTo(4);
+      s.key('j');
+      s.until(() => s.at(3));
+      s.pass(20);
+      s.key('k');
+      s.until(() => num(s.w.app.engine.showing()) === '4');
+      s.pass(4000);
+      s.key('Escape');
+      s.pass(1500);
+      s.seen();
+      s.gmail.tab.go('inbox/' + gmailLongId(t(4)), true, false);
+      s.pass(3000);
+      expect([s.seen(), s.gmail.address], `seed ${seed}`).toEqual([{ saw: '', had: '', native: false }, 'inbox']);
+    }
+  });
+
   it('long after nobody holds that against it, and where Gmail insists on it, it is let have its way', () => {
     const s = tab(1, 0, { page: 9 });
     s.sentTo(9);
