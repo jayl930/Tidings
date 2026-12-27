@@ -7,8 +7,9 @@
  * the user did something to mail it says that this one stays as it is.
  */
 import { afterEach, describe, expect, it } from 'vitest';
-import type { ThreadId } from '../core/types';
+import type { Op, ThreadId } from '../core/types';
 import { menuItem, readersButton } from '../fakepage/hands';
+import { GONE_MS } from '../fakepage/replyBox';
 import { appWorld, type AppWorld } from '../fakepage/world';
 import { mail } from '../sim/world';
 
@@ -64,6 +65,18 @@ const MAIL: [string, (w: AppWorld) => void][] = [
   ['Move to', (w) => (mouse(w, readersButton(w.gmail, 'Move to')), w.sched.advance(300), mouse(w, menuItem(w.gmail, 'A')))],
 ];
 
+/** The user throws away the draft that is there under the fifth, with this. */
+const DISCARDS: [string, (w: AppWorld) => void][] = [
+  ['its button', (w) => mouse(w, doc(w).querySelector('.M9 .oh.J-Z-I'))],
+  ['Ctrl Shift D', (w) => {
+    const win = doc(w).defaultView!;
+    const box = doc(w).querySelector('.M9')!;
+    // (The stand-in's box knows its button alone.)
+    w.gmail.byUser(() => box.querySelector('[contenteditable="true"]')!.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'D', code: 'KeyD', ctrlKey: true, shiftKey: true, bubbles: true, cancelable: true }) as unknown as Event));
+    w.sched.after(GONE_MS, () => (w.gmail.replies as unknown as { discard(box: unknown): void }).discard((w.gmail.replies as unknown as { box: unknown }).box));
+  }],
+];
+
 /** An inbox of six, of which the user archived these with our key, one after the other, and then opened the fifth. */
 function up(split: boolean, before: number[]): AppWorld {
   undone = [];
@@ -103,6 +116,74 @@ function told(w: AppWorld): void {
 }
 
 describe.each([false, true])('beside our list: %s', (split) => {
+  it.each(DISCARDS)("a draft is discarded by %s while Gmail has given no notice for our change: its Undo is for the draft, and the next z brings the mail back", (_how, discards) => {
+    for (const ms of [200, 3000]) {
+      const w = up(split, []);
+      key(w, 'u');
+      w.sched.advance(3000);
+      w.gmail.replies.saved.set(t(5), 'h');
+      Object.assign(w.gmail.quirks, { noNotice: 1 });
+      w.app.core.view.cursor = t(1);
+      key(w, 'e');
+      w.sched.advance(100);
+      w.app.core.open(t(5));
+      w.sched.advance(1500);
+      discards(w);
+      (doc(w).activeElement as HTMLElement).blur();
+      w.sched.advance(ms);
+      expect([out(w), drafts(w)], `${ms}`).toEqual(['1', 'no draft']);
+      z(w, '1');
+      expect([out(w), drafts(w)], `${ms}`).toEqual(['1', 'the draft is there']);
+      z(w, '');
+      told(w);
+      expect([out(w), ours(w), words(w)], `${ms}`).toEqual(['', '', '']);
+    }
+  });
+
+  it('a draft is discarded within a moment of our change, whose notice is still on its way: none of the two is taken for the other, and z z takes ours back', () => {
+    const labels = (w: AppWorld): string[] => [w.gmail.box.get(t(5))!, w.app.core.facts(t(5))!].map((f) => [...f.labels].join());
+    const w = up(split, []);
+    key(w, 'u');
+    w.sched.advance(3000);
+    w.gmail.replies.saved.set(t(5), 'h');
+    w.gmail.replies.says = 150;
+    w.app.core.open(t(5));
+    w.sched.advance(4000);
+    // (Gmail's notice for it comes when the scene says so.)
+    Object.assign(w.gmail.quirks, { noNotice: 1 });
+    const op: Op = { type: 'label', label: 'A', on: false };
+    w.app.core.actOn([t(5)], op);
+    for (let ms = 0; ms < 3000 && labels(w)[0]; ms++) w.sched.advance(1);
+    DISCARDS[0]![1](w);
+    (doc(w).activeElement as HTMLElement).blur();
+    w.sched.advance(50);
+    (w.gmail as unknown as { note(words: string, undo: unknown): void }).note('Conversation removed from "A".', { op, ids: [t(5)], ticked: false });
+    w.sched.advance(1500);
+    expect([labels(w), drafts(w)]).toEqual([['', ''], 'no draft']);
+    z(w, '');
+    expect([labels(w), drafts(w)]).toEqual([['', ''], 'the draft is there']);
+    z(w, '');
+    told(w);
+    expect([labels(w), words(w)]).toEqual([['A', 'A'], '']);
+  });
+
+  it.each(DISCARDS)('a draft is discarded by %s, and z is pressed before Gmail says so: z is for the draft', (_how, discards) => {
+    const w = up(split, [1]);
+    key(w, 'u');
+    w.sched.advance(3000);
+    w.gmail.replies.saved.set(t(5), 'h');
+    w.app.core.open(t(5));
+    w.sched.advance(4000);
+    discards(w);
+    (doc(w).activeElement as HTMLElement).blur();
+    w.sched.advance(10);
+    z(w, '1');
+    expect([drafts(w), words(w)]).toEqual(['the draft is there', '']);
+    z(w, '');
+    told(w);
+    expect([out(w), ours(w), words(w)]).toEqual(['', '', '']);
+  });
+
   describe.each([[[1]], [[2, 1]]])('after %j were archived', (before) => {
     it.each(NO_MAIL)('%s: z is for that while its notice stands', (_what, does, seen, back) => {
       for (const ms of [200, 3000, 7000]) {
