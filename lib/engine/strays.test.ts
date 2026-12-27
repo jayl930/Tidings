@@ -91,7 +91,15 @@ describe('an email Gmail was sent on from before it was up', () => {
       s.pass(6000);
       const { saw, had, native } = s.seen();
       if (/[87]/.test(had)) late++;
-      expect([saw.replace('9 ', ''), native, num(s.core.view.open), s.at(6)], `seed ${seed}`).toEqual(['6', false, '6', true]);
+      expect([saw.replace('9 ', ''), native, num(s.core.view.open)], `seed ${seed}`).toEqual(['6', false, '6']);
+      // Gmail had one of the others up, and is told that it is unread again: 3s after the one they stay on came up, which
+      // can be this very moment (seed 5). By the row it does not work there yet, for that still says "unread", so Gmail
+      // goes to that email by its id: a second in all, with a picture in the place of the one being read. Nowhere else is
+      // Gmail away from that one, and it is back by itself.
+      const away = s.w.app.runner.away;
+      expect([s.at(6), !!s.doc.getElementById(STILL_ID)], `seed ${seed}`).toEqual([!away, away]);
+      expect(s.until(() => !s.w.app.runner.away && num(s.w.app.engine.showing()) === '6'), `seed ${seed}`).toBeLessThan(1500);
+      expect([s.at(6), s.seen().native, s.unread(8), s.unread(7)], `seed ${seed}`).toEqual([true, false, [true, true], [true, true]]);
       s.key('Escape');
       s.pass(6000);
       expect([s.unread(8), s.unread(7), s.unread(6)], `seed ${seed}`).toEqual([[true, true], [true, true], [false, false]]);
