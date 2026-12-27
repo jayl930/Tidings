@@ -35,6 +35,7 @@
  * - headStar.ts: the star in the head of the email that is up, steady while
  *   Gmail draws the head again;
  * - ahead.ts: Gmail stands on the list the user looks at, with nothing else to do;
+ * - homeAgain.ts: Gmail was told to go to its inbox, and nothing came of it;
  * - visits.ts: emails the user goes to by one of Gmail's own ways;
  * - arrival.ts: a tab opened straight on an email, and the list for it;
  * - ownHead.ts: an email that is up and that no list has shown: what it says
@@ -91,6 +92,7 @@ import { Gmails } from './act/gmails';
 import { Glance } from './glance';
 import { ByHand } from './hands';
 import { HeadStar } from './headStar';
+import { HomeAgain } from './homeAgain';
 import { facts, ids, Inbox } from './inbox';
 import { KeptRows } from './keptRows';
 import { Labels } from './labels';
@@ -191,6 +193,8 @@ export class GmailPort implements Port {
   private strays: Strays;
   /** The address of an email that Gmail may have let go by. */
   private saidAgain: SaidAgain;
+  /** The same for that of its inbox. */
+  private homeAgain: HomeAgain;
   private upBehind = new UpBehind();
   /** The searches made there. */
   private searches: Searches;
@@ -303,6 +307,7 @@ export class GmailPort implements Port {
     this.strays = new Strays(env, () => this.view(), (id) => this.say({ type: 'peeked', id }), () => this.settle(), expects, () => this.behind.beware(), () => this.keysOff());
     this.env = env = this.strays.guard;
     this.saidAgain = new SaidAgain(env, () => showsLoading(loadingNotice(env.doc)?.className ?? null), () => this.settle());
+    this.homeAgain = new HomeAgain(env, () => this.settle());
     // What the parts know of all this.
     const loop: Turn & Reader & Upkeep = {
       env,
@@ -424,6 +429,7 @@ export class GmailPort implements Port {
     this.on = false;
     this.labels.stop();
     this.ahead.stop();
+    this.homeAgain.stop();
     this.gmails.stop();
     this.menu.stop();
     this.byHand.stop();
@@ -1035,6 +1041,7 @@ export class GmailPort implements Port {
     this.visits.seen(w, this.shown);
     this.attach();
     this.look();
+    if (this.homeAgain.look(this.notHome())) return;
     this.headStar.look(w);
     this.ownHead.look(w);
     if (this.arrival.step(w, this.job?.type === 'open' || this.job?.type === 'close')) return;
@@ -1078,6 +1085,13 @@ export class GmailPort implements Port {
     else if (job.type === 'undo') undoing(job, w, this.tools);
     else if (job.type === 'look') looking(job, w, this.tools);
     else this.over(job.ev);
+  }
+
+  /** What Gmail has on show in the place of the inbox's list. (Not an email with something written under it: that stays, whatever the address says. Nor where one is asked for: Gmail is told where to go by that.) */
+  private notHome(): HTMLElement | null {
+    const view = this.view();
+    if (!view || view === this.inbox.home?.view || this.job?.type === 'open' || this.stays.on || this.draft.writing) return null;
+    return isList(view) && pageOf(this.born.get(view) ?? '') === 1 ? null : view;
   }
 
   /** The change that is asked for next has Gmail go right on from where it is behind our list, now or in a moment. (What the user has asked Gmail's list for comes before that.) */
