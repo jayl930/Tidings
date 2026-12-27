@@ -56,8 +56,11 @@ function next(w: AppWorld, meanwhile: (box: Map<ThreadId, Facts>) => void = () =
 /** e e, and z z behind it, an email up all the time: Gmail has archived one or both by then. */
 function broughtBack(): AppWorld {
   const w = reads();
-  // (Each of them is seen before it goes.)
-  for (let i = 0; i < 2; i++) (key(w, 'e'), w.sched.advance(2500));
+  key(w, 'e');
+  // (The next one is seen before it goes.)
+  w.sched.advance(2500);
+  key(w, 'e');
+  w.sched.advance(1000);
   expect(inbox(w)).toBe('4 3 2 1');
   key(w, 'z');
   w.sched.advance(100);

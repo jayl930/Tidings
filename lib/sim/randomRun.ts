@@ -314,6 +314,8 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
       went = true;
       // (Of a command that went in parts it is for one of them: what Gmail did of it then is undone, whatever becomes of the rest.)
       for (const id of ev.ids) undoneByHand.add(`${core.commands.get(ev.takes)?.id ?? ev.takes} ${id}`);
+      // (A "mark as unread" of ours taken back where Gmail had opened that mail behind our list again since: it was read by then, and they want it so. Seed "18,paged" of lib/fakepage.)
+      if (ev.op.type === 'read' && ev.op.on) for (const id of ev.ids) if (gmail.box.get(id)?.unread === false) gmail.self(id, ev.op);
     }
     if (ev.type === 'silent') mute.add(ev.cmd);
     if (ev.type === 'rows' && ev.asked && isSearch(ev.list)) found = ev.rows.length > 0 || ev.complete;
@@ -633,7 +635,8 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
   function act(op: Op): void {
     const v = core.view;
     const under = underKeys();
-    const expected = under.filter((id) => !isNoop(op, core.facts(id)!));
+    // (One that nobody has seen yet shows as unread, and Gmail has it as read: "mark as unread" is a change to it.)
+    const expected = under.filter((id) => !isNoop(op, core.facts(id)!) || (op.type === 'read' && !op.on && !!core.unseen?.has(id)));
     // What is to follow when the change takes the email being read out of the list: the next email, or the list.
     // (Not by the dice: a run is the same keys as before, whichever of the two it is.)
     const then: Then = trace.length % 2 ? 'list' : 'next';

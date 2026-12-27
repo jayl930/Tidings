@@ -111,6 +111,18 @@ describe('what the user does with mail that waits to be unread again', () => {
     expect([shows(w), has(w), told(w).endsWith('read off a')]).toEqual(['unread', 'unread', true]);
   });
 
+  it('marked as read, and that taken back before Gmail was told, it waits to be unread again as before', () => {
+    const w = passed();
+    w.core.actOn(['a'], READ);
+    expect(waits(w)).toBe('read a');
+    w.core.undo();
+    w.sched.advance(100);
+    expect([shows(w), waits(w), w.core.commands.open().map((c) => [c.op, c.unseen])]).toEqual(['unread', 'read a', [[{ type: 'read', on: false }, true]]]);
+    w.core.close();
+    w.sched.drain();
+    expect([shows(w), has(w), told(w)]).toEqual(['unread', 'unread', 'read off a']);
+  });
+
   it('opened once more and gone on from again, it is told once', () => {
     const w = passed();
     up(w, 'a');
@@ -118,6 +130,13 @@ describe('what the user does with mail that waits to be unread again', () => {
     w.core.close();
     w.sched.drain();
     expect([shows(w), has(w), told(w)]).toEqual(['unread', 'unread', 'read off a']);
+  });
+
+  it('gone on from once more, to another email, it waits as before, and not twice', () => {
+    const w = passed();
+    up(w, 'a');
+    up(w, 'c');
+    expect([shows(w), waits(w)]).toEqual(['unread', 'read a']);
   });
 
   it('opened once more and seen, it is read', () => {

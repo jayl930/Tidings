@@ -787,8 +787,6 @@ export class Commands {
   passedBy(ids: readonly ThreadId[]): void {
     for (const id of ids) {
       this.mail.byGmail(id, READ);
-      // (Opened once more while that was still to be told, and gone on from again.)
-      if (this.open().some((c) => c.unseen && c.state === 'queued' && c.ids.includes(id))) continue;
       this.passed.add(id);
       this.goesBack(id);
     }
@@ -804,7 +802,8 @@ export class Commands {
   /**
    * The user has given `c`, about mail that still waits to be unread again as
    * nobody has seen it.
-   * - Marked as read by them it is read, and Gmail has it so already.
+   * - Marked as read by them it is read, and Gmail has it so already. Taken
+   *   back before Gmail was told, that says nothing, and it waits again.
    * - Brought back to the inbox it is unread again after that, not before: in
    *   the same step, where Gmail has it up for that by its id (Port.also).
    */
@@ -814,6 +813,7 @@ export class Commands {
       for (const x of this.open().filter(waits)) {
         x.state = 'cancelled';
         this.mail.drop(x.id);
+        for (const id of x.ids) this.owed.set(id, c), this.passed.add(id);
       }
     } else if (c.op.type === 'inbox') this.live = [...this.open().filter((x) => !waits(x)), ...this.live.filter(waits)];
   }
