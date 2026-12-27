@@ -58,6 +58,7 @@ import { installKeys, type Hands, type KeyMode } from '../screen/keys';
 import { entryOf } from '../screen/keyTable';
 import { List } from '../screen/list';
 import { MorePlace } from '../screen/more';
+import { changesMail, NOT_DONE } from '../screen/nobodys';
 import { Notice } from '../screen/notice';
 import { Picker } from '../screen/picker';
 import { Reading } from '../screen/reading';
@@ -369,8 +370,14 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
   /** The key's work, as things stand once the email it was pressed on is known. */
   const workOf = ({ key, shift }: ShownKey) => entryOf(core.view.open !== null ? (stage.sideBySide ? 'coming' : 'changing') : core.view.guest !== null ? 'guest' : 'list', key, shift, setup.prefs().keysOff);
   const shown = new ShownKeys({ pictured: () => (stage.pictured ? engine.arrivesOn : null), up: () => core.view.open ?? core.view.guest, act: (k) => void workOf(k)?.does(hands, false) });
+  /** Gmail went somewhere by itself, and the key may be meant for what was there before: it is nobody's. (In the panel the keys are about our bundles.) */
+  const nobodys = (k: ShownKey): boolean => {
+    if (core.view.zone === 'panel' || !changesMail(k) || !engine.withholds()) return false;
+    engine.onWords?.(NOT_DONE);
+    return true;
+  };
   /** An email is seen and not known yet: a key that is about one is kept for it, and what is pressed after that with it. */
-  const keep = (k: ShownKey): boolean => (k.key === 'Escape' && engine.comeHome()) || !!(entryOf('changing', k.key, k.shift, setup.prefs().keysOff) ?? (shown.some && entryOf('list', k.key, k.shift, setup.prefs().keysOff))) && shown.keep(k);
+  const keep = (k: ShownKey): boolean => (k.key === 'Escape' && engine.comeHome()) || nobodys(k) || !!(entryOf('changing', k.key, k.shift, setup.prefs().keysOff) ?? (shown.some && entryOf('list', k.key, k.shift, setup.prefs().keysOff))) && shown.keep(k);
   const update = (): void => {
     if (!on) return;
     if (held) {

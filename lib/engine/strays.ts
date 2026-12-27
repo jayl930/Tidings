@@ -82,11 +82,23 @@
  * that it goes to from a place of ours, however that was taken above, unless
  * the user is known to have asked for it (`isSure`): by the browser, by a door
  * of ours, by its place in Gmail's menu, by a link to it or a key for it. A hand
- * of theirs on anything else of Gmail's may have led there, so it is not sent
- * back. But where whoever expected it does not see to it, or it was no hand of
- * theirs, they are not left there. (The hurried user of the browser tests:
- * Escape in a reply, or an email gone on from that Gmail was to leave, and its
- * All Mail stood there for good.)
+ * of theirs on a link that does not say where it leads (the word in Gmail's
+ * notice) may have led there, so it is not sent back (`doorAt`). But where whoever
+ * expected it does not see to it, or it was no hand of theirs, they are not left
+ * there. (The hurried user of the browser tests: Escape in a reply, or an email
+ * gone on from that Gmail was to leave, and its All Mail stood there for good.)
+ * Nothing else leads to a list of Gmail's own from a place of ours, and none of it
+ * counts: no button, no letter, no Enter in the text of an email, and no link to
+ * another place. (Each of them did, for five seconds. Enter pressed with an email
+ * up, Escape 2.6s later, Gmail off to its All Mail by itself: that was on show for
+ * 4 to 9s, and e, z and s went to whatever Gmail had there. So did Gmail's own
+ * "Inbox", clicked 73ms before Gmail went to its Sent.)
+ *
+ * WHOSE KEYS THEN. At what nobody is known to have asked for, a key that changes
+ * mail may be meant for our list, which was there a moment ago, and Gmail would
+ * do it to a row of its own. So it is nobody's (`unsure`), and the user is told
+ * (lib/screen/nobodys.ts). A press of the mouse on that list tells that they see
+ * it: from then on the keys are Gmail's there.
  *
  * Should Gmail insist on such an email, it is let go there in the end (TRIES):
  * sent to and fro for ever, the tab would be of no use at all. It is an email
@@ -133,6 +145,8 @@ const LISTS = /^(inbox(\/p\d+)?|all|starred|snoozed|sent|drafts|imp|scheduled|ch
 const OWN = /^(all|starred|snoozed|sent|drafts|imp|scheduled|chats|spam|trash)(\/p\d+)?$/;
 /** That menu. */
 const MENU = '.aeN';
+/** What leads somewhere and does not say where: a word in Gmail's notice ("View"), and a link with no address. (A "Reply" under an email is called a link too, and leads nowhere.) */
+const DOORS = 'a:not([href]), .b8 [role="link"]:not(#link_undo)';
 /** The text of an email: a press there leads nowhere, but on a link in it. */
 const TEXT = '.a3s';
 
@@ -175,6 +189,10 @@ export class Strays {
   private touchedAt = -Infinity;
   /** The same on what is known to lead to a list, and to which where that is known. */
   private sure: { at: number; to: string | null } = { at: -Infinity, to: null };
+  /** The same on what can lead to one of Gmail's own lists, and does not say to which. */
+  private doorAt = -Infinity;
+  /** When they last pressed the mouse on Gmail's page. */
+  private pressedAt = -Infinity;
   /** When they last pressed g. */
   private gAt = -Infinity;
   /** Where Gmail is to be is where the engine sent it. */
@@ -246,19 +264,24 @@ export class Strays {
 
   /** The user has just told Gmail to go somewhere, by a key or a button that is not heard here (or not heard as theirs). `to`: to this list. */
   led(to?: string): void {
-    this.handAt = this.listAt = this.touchedAt = this.env.now();
+    this.handAt = this.listAt = this.doorAt = this.touchedAt = this.env.now();
     if (to !== undefined) this.sure = { at: this.listAt, to };
   }
 
   /** The user has just asked us to take Gmail to its inbox: what they did with Gmail before that is over, and leads nowhere any more. */
   over(): void {
-    this.handAt = this.listAt = this.gAt = -Infinity;
+    this.handAt = this.listAt = this.doorAt = this.gAt = -Infinity;
     this.sure = { at: -Infinity, to: null };
   }
 
   /** What Gmail is at is nobody's doing, and it was not sent back from it. */
   get unasked(): boolean {
     return this.idle !== null && this.idle.at === this.at;
+  }
+
+  /** So is it, and the user has not shown that they see it: a key may be meant for what was there before. */
+  get unsure(): boolean {
+    return this.unasked && this.pressedAt <= this.idle!.since;
   }
 
   /** One that was given up can still come up: Gmail may put it in the place of the email it has up now. */
@@ -395,8 +418,8 @@ export class Strays {
   private isTheirs(name: string | null): boolean {
     if (this.env.by() !== 'page') return true;
     const now = this.env.now();
-    // (To a list of Gmail's own nothing leads but what leads somewhere: not a click on a subject, or beside a button.)
-    if (name === null) return now - this.listAt <= LIST_MS && (!OWN.test(this.at) || now - Math.max(this.handAt, this.sure.at) <= LIST_MS);
+    // (To a list of Gmail's own nothing leads but what leads to lists: not a button, or a click on a subject.)
+    if (name === null) return OWN.test(this.at) ? this.isSure(this.at) || now - this.doorAt <= LIST_MS : now - this.listAt <= LIST_MS;
     return now - this.handAt <= GO_MS && this.handAt > (this.gone.get(name)?.since ?? -Infinity);
   }
 
@@ -498,8 +521,12 @@ export class Strays {
     if (leads) this.handAt = this.env.now();
     // (Nor does one in a box for words.)
     if (leads || !on?.closest?.(`${TEXT}, ${FIELD}`)) this.listAt = this.env.now();
-    const to = /#(.+)$/.exec(on?.closest?.('a[href]')?.getAttribute('href') ?? '')?.[1];
+    this.pressedAt = this.env.now();
+    // (Of its menu a line leads where the link in it does.)
+    const link = on?.closest?.('a[href]') ?? on?.closest?.('.TO')?.querySelector('a[href]');
+    const to = /#(.+)$/.exec(link?.getAttribute('href') ?? '')?.[1];
     if (browsers || to || on?.closest?.(MENU)) this.sure = { at: this.env.now(), to: to ? cleanHash(to) : null };
+    else if (on?.closest?.(DOORS)) this.doorAt = this.env.now();
   };
 
   /** Anything the user does on Gmail's part of the page. (A key typed into a box of Gmail's can lead to a list: a search. Whether Gmail lets go of it is not known, so it is heard before Gmail is.) */
@@ -531,6 +558,8 @@ export class Strays {
     if (!browsers && key !== 'Enter' && this.keysOff()) return;
     if (browsers ? BROWSERS.test(key) : key === 'Enter' || /^\S$/.test(key)) this.listAt = this.env.now();
     if ((browsers ? BROWSERS : KEYS).test(key)) this.handAt = this.env.now();
+    // (Enter is that link's where it is on one, and the browser's own keys go anywhere.)
+    if (browsers ? BROWSERS.test(key) : key === 'Enter' && on?.closest?.(DOORS)) this.doorAt = this.env.now();
   };
 }
 

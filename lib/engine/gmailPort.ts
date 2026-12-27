@@ -647,6 +647,16 @@ export class GmailPort implements Port {
     return true;
   }
 
+  /**
+   * The same for a key that changes mail, which Gmail is not to get then: it
+   * may be meant for our list, which was there a moment ago. True: it is
+   * nobody's. False also where the user has shown that they see what is there
+   * (strays.ts).
+   */
+  withholds(): boolean {
+    return this.strays.unsure && this.comeHome();
+  }
+
   /** The email the tab was opened on is still to come up in its place (arrival.ts). */
   get arriving(): 'due' | 'now' | null {
     return this.arrival.now;
