@@ -447,6 +447,11 @@ export class GmailPort implements Port {
     return rev && rev + this.mark.rev(id) * 2 ** 32;
   }
 
+  /** Another word whenever something of what our list is made of here may be another: a row, its number (`rev`), what Gmail says over a search that found nothing. */
+  get turn(): string {
+    return `${this.inbox.turn}|${this.mark.all}|${this.searches.says}`;
+  }
+
   /** The last message of a conversation, as Gmail's row of it says, or, without one, as Gmail showed it when it was last looked at by its id. Null: nothing tells. */
   lastMessage(id: ThreadId): string | null {
     return this.row(id)?.querySelector('[data-legacy-last-message-id]')?.getAttribute('data-legacy-last-message-id') ?? this.lasts.get(id) ?? null;

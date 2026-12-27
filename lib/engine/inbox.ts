@@ -320,6 +320,15 @@ export class Inbox implements Pages, Parts, Found, Asked {
     return this.outside(id)?.row ?? this.store.get(id);
   }
 
+  /**
+   * Another word whenever `row` or `rev` may answer otherwise than before, for
+   * any conversation: a row was read anew or let go, a search found one, or
+   * one that a search found is in the inbox by now or no longer.
+   */
+  get turn(): string {
+    return `${this.drawn}|${this.store.size}|${[...this.sought.keys()].map((id) => (this.holds(id) ? '' : id)).join()}`;
+  }
+
   /** A number that is another one whenever Gmail drew that row anew or made it say something else. 0: no such row. */
   rev(id: ThreadId): number {
     return this.outside(id)?.rev ?? this.revs.get(id) ?? 0;

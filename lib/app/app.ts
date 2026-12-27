@@ -216,6 +216,14 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
   let owed = false;
   /** Something our list is drawn from changed since it was last drawn: the core, or what the engine read of Gmail's rows. */
   let stale = true;
+  /**
+   * Gmail was looked at since. That is for every small thing on its page, and
+   * mostly nothing our list is made of is another then: only where it is, the
+   * list is drawn, which goes through all of its rows.
+   */
+  let seen = false;
+  /** What the list was last drawn for, apart from the core: what is on show, and the engine's rows. */
+  let made = '';
   const list = new List(core, engine, env);
   const fold = new Fold(() => setup.prefs(), (collapsed) => setup.setPrefs({ collapsed }));
   /** The user folds the panel, or unfolds it. */
@@ -366,15 +374,18 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
     note(mode);
     const look = `${mode}|${stage.empty}|${stage.rail}|${stage.dark}|${asks.shortcuts?.says}`;
     // (What our list has is not said around it before its rows are seen.)
-    if (fresh || (!stage.waiting && (stale || look !== drawn))) {
+    if (fresh || (!stage.waiting && (stale || seen || look !== drawn))) {
       drawn = look;
       if (!core.resorting) reading = false;
       around.render(mode ?? 'native', stage.rail, stage.dark, reading, stage.empty);
     }
-    if (stale) {
+    const from = `${mode}|${engine.turn}`;
+    if (stale || (seen && (from !== made || !!stage.reshaped || !list.stands))) {
       stale = false;
+      made = from;
       list.render(stage.reshaped);
-    }
+    } else if (seen) list.looked();
+    seen = false;
     if (early && setup.prefsKnown()) {
       early = false;
       for (const { key, shift } of heldKeys(doc)) entryOf(core.view.zone === 'panel' ? 'panel' : 'starting', key, shift, setup.prefs().keysOff)?.does(hands, false);
@@ -516,7 +527,10 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
       update();
     }),
   );
-  engine.onLook = redraw;
+  engine.onLook = () => {
+    seen = true;
+    update();
+  };
   engine.keysOff = () => asks.shortcuts?.says === 'off';
   stops.push(awaitFirst(doc, redraw));
   const screen: Screen = {
