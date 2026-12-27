@@ -20,6 +20,7 @@
 import { BEHIND } from './column';
 import { inboxName, pageOf } from './dom';
 import type { Env } from './env';
+import { inboxSays } from './numbers';
 
 /** While Gmail is behind our list it is looked at this often: for the number in its menu, and whether it is back. */
 export const COUNT_MS = 250;
@@ -35,12 +36,6 @@ export const COUNT_MS = 250;
 export function unreadIn(title: string, inbox: string): string | null {
   const rest = title.startsWith(inbox) ? /^(?:\s*\(([\d.,\s]+)\))?(?:\s*-|$)/.exec(title.slice(inbox.length)) : null;
   return rest && (rest[1]?.replace(/\D/g, '') ?? '');
-}
-
-/** The number beside the inbox in Gmail's menu, as it is written there. Empty when nothing is unread, null when the menu does not say. */
-function counted(doc: Document): string | null {
-  const line = doc.querySelector('a.J-Ke[href$="#inbox"]')?.closest('.TO');
-  return line ? (line.querySelector('.bsU')?.textContent?.trim() ?? '') : null;
 }
 
 export class Title {
@@ -68,7 +63,7 @@ export class Title {
     }
     this.again = this.env.after(COUNT_MS, () => this.look());
     if (this.inbox === null) return;
-    const n = counted(doc);
+    const n = inboxSays(doc);
     const ours = n === null ? this.inbox : name + (n && ` (${n})`) + this.inbox.slice(name.length).replace(/^\s*\([\d.,\s]+\)/, '');
     if (ours !== gmails) this.over = { gmails, ours };
     this.write(ours);

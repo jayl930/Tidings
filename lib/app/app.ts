@@ -12,6 +12,8 @@
  * - every two minutes while the tab is on show.
  * Never more often than once in ten seconds, and the engine only presses
  * when Gmail's list is on show and nothing else is asked of Gmail.
+ * That is its first page. What was changed elsewhere on a further one the numbers
+ * in Gmail's menu tell, after each of these: elsewhere.ts.
  *
  * A tab opened on Gmail's bare inbox starts on Home, as in the structure in
  * use. Opened on anything else it is where the user asked to be. (When Home
@@ -69,6 +71,7 @@ import { Stay } from '../screen/stay';
 import { Toolbar } from '../screen/toolbar';
 import { Unseen } from '../screen/unseen';
 import { notesIn, type Notes } from './atHand';
+import { Elsewhere } from './elsewhere';
 import { noteErrand } from './errand';
 import { standsAhead } from './flag';
 import { awaitFirst } from './handOver';
@@ -686,6 +689,7 @@ export function startApp(env: Env, outside: Outside, kept: Kept, byHand = false,
       screen.during(() => {
         runner.handle(ev);
         if (ev.type === 'rows' && ev.list === INBOX) owed.read(ev.stamp, ev.complete);
+        elsewhere.heard(ev);
         screen!.update();
       });
       title.look();
@@ -713,6 +717,7 @@ export function startApp(env: Env, outside: Outside, kept: Kept, byHand = false,
     if (core.rows().length || open || guest || key !== last?.key) notes.view.keep({ key, cursor: open ?? guest ?? cursor, bundle: shownBundle(core) });
   });
   const home = new HomeSearch(env, core, runner, () => stored.settingsKnown());
+  const elsewhere = new Elsewhere(env, core, runner, () => engine.numbers, () => stored.settings().hidden);
   const { now } = outside.clock;
   const owing = new OwedNotes(() => doc.defaultView?.localStorage, accountSlot(doc.location?.pathname ?? ''), outside.joins(), now);
   const owed = new Owed(core, runner, (id) => engine.lastMessage(id), owing, { now, after: env.after }, () => engine.arrivesOn);
@@ -855,6 +860,7 @@ export function startApp(env: Env, outside: Outside, kept: Kept, byHand = false,
     waiting?.();
     early?.();
     home.stop();
+    elsewhere.stop();
     shortcuts.stop();
     note.stop();
     stored.stop();

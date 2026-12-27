@@ -1344,3 +1344,55 @@ describe('nothing is asked of Gmail twice at once', () => {
     expect(w.runner.idle()).toBe(true);
   });
 });
+
+describe('a search for what may have been changed elsewhere', () => {
+  const WORK = 'search:in:inbox label:a';
+  const searched = (w: World, from = 0) => made(w, 'read', from).filter((r) => r.list === WORK).length;
+  const checking = (w: World, sure = (_: string) => true) => {
+    const over: { ids: string[] | null; cut: boolean }[] = [];
+    w.runner.check(WORK, sure, (came, cut) => over.push({ ids: came && came.rows.map((f) => f.id), cut }));
+    return over;
+  };
+
+  it('is made when there is nothing else, and what it says is known then; until it is over the runner is not idle', () => {
+    const w = started(five());
+    w.gmail.elsewhere('t4', { type: 'read', on: true });
+    const over = checking(w);
+    expect([searched(w), w.runner.idle()]).toEqual([1, false]);
+    w.sched.drain();
+    expect([over, w.runner.idle()]).toEqual([[{ ids: ['t1', 't2', 't4'], cut: false }], true]);
+    expect(w.core.facts('t4')!.unread).toBe(false);
+  });
+
+  it('what it says of mail it cannot know of is not gone by', () => {
+    const w = started([...['t1', 't2', 't3'].map((id) => mail(id)), mail('t4', ['A']), mail('t5', ['A'])], { page: 3 });
+    for (const id of ['t4', 't5']) w.gmail.elsewhere(id, { type: 'read', on: true });
+    checking(w, (id) => id !== 't4');
+    w.sched.drain();
+    expect(['t4', 't5'].map((id) => w.core.facts(id)!.unread)).toEqual([true, false]);
+  });
+
+  it('waits for everything that is still to be done', () => {
+    const w = started(five());
+    w.core.actOn(['t3'], ARCHIVE);
+    w.runner.refresh();
+    const from = w.calls.length;
+    checking(w);
+    expect(searched(w)).toBe(0);
+    w.sched.drain();
+    expect(w.calls.slice(from).at(-1)).toMatchObject({ type: 'read', list: WORK });
+    expect(searched(w)).toBe(1);
+  });
+
+  it('is cut short for a change, for the inbox and for an email, which is told, and it is not made again by itself', () => {
+    for (const wants of [(w: World) => void w.core.actOn(['t3'], ARCHIVE), (w: World) => w.runner.refresh(), (w: World) => w.core.open('t3')]) {
+      const w = started(five());
+      const over = checking(w);
+      w.sched.advance(100);
+      expect(over).toEqual([]);
+      wants(w);
+      w.sched.drain();
+      expect([over, w.hurried, searched(w)]).toEqual([[{ ids: null, cut: true }], 1, 1]);
+    }
+  });
+});

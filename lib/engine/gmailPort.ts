@@ -64,6 +64,7 @@
  * Read are the inbox, and one conversation by its id. Any other list is
  * answered with no rows.
  */
+import type { Said } from '../core/numbers';
 import type { Port, PortEvent } from '../core/port';
 import { BY_ID, INBOX, SEARCH, type Facts, type ListKey, type Op, type ThreadId } from '../core/types';
 import { acting, grace } from './act/act';
@@ -95,6 +96,7 @@ import { KeptRows } from './keptRows';
 import { Labels } from './labels';
 import { BACK_MS, OPEN_MS, START_MS, type Reader, type Turn, type Upkeep } from './loop';
 import { LabelMenu } from './menu';
+import { numbersIn } from './numbers';
 import { OwnHead } from './ownHead';
 import { Hush } from './hush';
 import { hideNotice, isNewNotice, noticeUp, showNotice, type NoticeUp } from './notice';
@@ -694,6 +696,12 @@ export class GmailPort implements Port {
     if (this.on && !this.settling) this.later();
   }
 
+  /** The numbers in Gmail's menu. (Of an inbox that it splits the one beside "Inbox" is about a part of it.) */
+  get numbers(): Said {
+    const said = numbersIn(this.env.doc);
+    return this.inbox.parted ? { ...said, inbox: null } : said;
+  }
+
   /** Our own notice says `words`, where Gmail's own stands. What Gmail has up at this moment came before it. */
   showNotice(words: string): void {
     showNotice(this.env.doc, words);
@@ -1048,14 +1056,15 @@ export class GmailPort implements Port {
   /**
    * Nothing is asked of Gmail, and nothing waits for its inbox's list to be on show. (While its Undo is on offer the
    * list stays as it is.) `past`: nor does that count, or the Refresh that waits for it, once what it is for is seen to
-   * be made: mail that was to leave the list has left it.
+   * be made: mail that was to leave the list has left it. (Nor while Gmail's count of the inbox is another than ours:
+   * mail archived elsewhere is asked for when that has stood for a moment, and gone from there nobody would see it.)
    */
   private isFree(past = false): boolean {
     const { answers } = this;
     if (this.owes()) return false;
     const offer = answers.offered();
     if (offer && !(past && (!changeOf(offer.op)?.gone || !ids(this.inbox.home?.rows ?? []).some((id) => offer.ids.includes(id))))) return false;
-    if (this.job || this.going || (this.want && !offer) || this.redo || this.load || this.blocked || this.broken || this.glance.wants || this.arrival.now) return false;
+    if (this.job || this.going || (this.want && !offer) || this.redo || this.load || this.blocked || this.broken || this.glance.wants || this.arrival.now || this.inbox.wonders) return false;
     return !this.labels.busy && !this.gmails.busy && !this.byHand.busy && !this.scans.pressing() && !this.ticks.leaving() && !this.stays.on && !answers.pending() && !answers.isParting();
   }
 

@@ -4,6 +4,7 @@
  * page and a clock the test moves.
  */
 import { startApp, startScreen, type App, type Screen } from '../app/app';
+import { Elsewhere } from '../app/elsewhere';
 import { ERRAND_NOTE } from '../app/errand';
 import type { Clock } from '../app/labelLog';
 import { browserClock } from '../app/outside';
@@ -152,6 +153,8 @@ export interface PageWorldOptions {
   gathers?: boolean;
   /** Gmail stands on the list the user looks at when nothing else is asked of it (lib/engine/ahead.ts), and loads the mail of that ahead. */
   standsAhead?: boolean;
+  /** Gmail's menu has its numbers, and what they tell of mail changed elsewhere is searched for (lib/app/elsewhere.ts). */
+  numbers?: boolean;
 }
 
 /** Gmail is set as the test wants it: how its inbox is split, and whether its rows have markers. */
@@ -238,9 +241,11 @@ export function pageWorld(mails: readonly Facts[], o: PageWorldOptions = {}): Pa
   const now = (): number => DAY + day * 86_400_000 + sched.now;
   const owed = o.owes ? new Owed(core, runner, (id) => engine.lastMessage(id), new OwedNotes(() => store, 'u0', new Neighbours(sched).join(), now), { now, after: gmail.env.after }, () => engine.arrivesOn) : null;
   if (owed) core.watch(() => owed.look());
+  const elsewhere = o.numbers ? new Elsewhere(gmail.env, core, runner, () => engine.numbers, () => settings.hidden) : null;
   gmail.emit = (ev) => {
     runner.handle(ev);
     if (ev.type === 'rows' && ev.list === INBOX) owed?.read(ev.stamp, ev.complete);
+    elsewhere?.heard(ev);
   };
   const kept = o.notes ? new TestKept(sched, o.notes) : null;
   const noted = kept && new InboxNote(gmail.env, core, kept, () => sched.now);
@@ -259,12 +264,15 @@ export function pageWorld(mails: readonly Facts[], o: PageWorldOptions = {}): Pa
     set: (change) => setSettings(() => change),
     dispose: () => {
       engine.stop();
+      elsewhere?.stop();
       noted?.stop();
       w.screen?.stop();
       gmail.dispose();
     },
   };
   gmail.start();
+  // (A run is over before real Gmail's would say anything.)
+  if (elsewhere) gmail.numbers.start(5_000);
   engine.start();
   // (The page says whose mail it is a moment after it is there: lib/app/outside.ts.)
   if (noted) sched.after(20, () => noted.use(ACCOUNT));
