@@ -1351,7 +1351,10 @@
     "the stand-in does nothing at a row's own \"Mark as read\" in one of Gmail's own lists": "lib/engine/hands.test.ts 42 d, our list shows it so at once, and z makes it unread again",
     "random use presses an Undo nobody can see": "lib/fakepage/randomHands.test.ts 4 not for what was done behind our list, which they do not see",
     "random use never presses the Undo in Gmail's notice": "lib/fakepage/randomHands.test.ts 2 not for what was done behind our list, which they do not see",
-    "a change is refused for as long as the row says that it is made": "lib/engine/act/row.test.ts 4 y be old, and then the change is made by the id (read: true)"
+    "a change is refused for as long as the row says that it is made": "lib/engine/act/row.test.ts 4 y be old, and then the change is made by the id (read: true)",
+    "an email the user went back to from Gmail's Sent, before that was there, comes up again after they have closed it": "lib/fakepage/upAgain.test.ts 4 ail's Sent and back before that is there, and on to the list",
+    "an email we send Gmail back to while it is still on show comes up again after the user has closed it": "lib/fakepage/random.test.ts 7 one 49,backs",
+    "the hand that led to a label of Gmail's has led to the email that comes up over it, too": "lib/fakepage/upAgain.test.ts 4 late > back to it, to the list, and on to a label of Gmail's"
   },
   "screen": {
     "Gmail's column comes on show the moment an email is asked for, with whatever Gmail has in it": "lib/screen/screen.test.ts 15 ch it comes up there, and left as Gmail has it anywhere else",

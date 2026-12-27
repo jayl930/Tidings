@@ -34,7 +34,8 @@
  * email to Gmail's Sent, and by the browser's Back to the email again. Where Sent
  * was not there yet, the email is up all that while, and was taken for one that
  * is there and does not have to come: closed by the next Back, it was up again
- * 0.4s later (random use, "20,paged,backs").
+ * 0.4s later (random use, "20,paged,backs"). The same where it is up behind our
+ * list for a change, and the user opens it as Gmail is about to leave ("49,backs").
  *
  * So is the email Gmail had up as its own Undo was pressed, once it is sent on
  * from that (`anew`): Gmail builds it anew some moments later, and is back at it
@@ -47,7 +48,10 @@
  * The user can go to that very email by themselves a moment later, and then it
  * is theirs. Two things tell: a hand of theirs on something of Gmail's that
  * leads somewhere, just before its address changed (GO_MS), and the browser,
- * which says itself what was done by its own means (Env.by).
+ * which says itself what was done by its own means (Env.by). A hand leads to one
+ * place: once Gmail is at the list it led to, it tells of no email any more. (An
+ * email closed, and a label of Gmail's clicked at once: the email came up over the
+ * label as if they had gone to it.)
  *
  * A LIST nobody asked for is the same thing. Told to change an email it has up
  * under '#all/X', Gmail leaves that by itself for its list of all mail (away.ts
@@ -389,10 +393,10 @@ export class Strays {
   private sends(to: string): void {
     const name = emailAt(to);
     this.awaits(this.due);
+    const again = name !== null && this.isAgain(name);
     this.leaves(name);
     this.first = null;
-    // (Asked for once more, one that was given up can come up twice.)
-    if (name !== null && this.isGone(name)) this.twice = name;
+    if (again) this.twice = name;
     if (name !== null) this.gone.delete(name);
     this.let = null;
     this.meant = to;
@@ -428,11 +432,12 @@ export class Strays {
     const { due, twice, anew } = this;
     const since = this.env.now();
     const view = this.view();
+    const up = (name: string): boolean => this.isUp(name);
     for (const name of [due, twice]) {
       if (name === null || name === to) continue;
-      this.gone.set(name, { since, until: since + LATE_MS, tries: 0, next: 0, still: this.isUp(name) ? view : null });
+      this.gone.set(name, { since, until: since + LATE_MS, tries: 0, next: 0, still: up(name) ? view : null });
     }
-    if (anew && anew.name !== to && since <= anew.until && this.isUp(anew.name) && !this.isGone(anew.name)) this.gone.set(anew.name, { since, until: anew.until, tries: 0, next: 0, still: view });
+    if (anew && anew.name !== to && since <= anew.until && up(anew.name) && !this.isGone(anew.name)) this.gone.set(anew.name, { since, until: anew.until, tries: 0, next: 0, still: view });
     if (due !== to) this.due = null;
     if (twice !== to) this.twice = null;
   }
@@ -447,6 +452,8 @@ export class Strays {
       this.gone.delete(name);
     }
     if (name === null && !theirs && this.isNobodys(at)) return;
+    // (The hand that led to a list has led there: an email that comes up over it after that does so by itself.)
+    if (name === null) this.handAt = -Infinity;
     const starts = !theirs && this.first !== null && this.due === this.first;
     if (!starts) this.leaves(name);
     if (again) this.twice = name;

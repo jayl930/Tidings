@@ -108,15 +108,16 @@ const SCENES: [string, (Way | number)[]][] = [
   ["to Gmail's Sent and back before that is there, and on to the list", ['Sent', 80, 'Back', 60, 'Back']],
   ['to it and away again, twice, and to the list before it is up', ['Starred', 400, 'Back', 90, 'Starred', 90, 'Back', 250, 'Back']],
   ['to it and away again, twice, and to the list once it is up', ['Starred', 400, 'Back', 90, 'Starred', 90, 'Back', 700, 'Back']],
+  ["back to it, to the list, and on to a label of Gmail's", ['Starred', 400, 'Back', 60, 'Back', 60, 'a label']],
 ];
 
 describe('an email the user has closed stays closed, also where Gmail has it up late', () => {
   it.each(SCENES)('%s', (_, ways) => {
-    for (let seed = 1; seed <= 4; seed++) {
+    for (let seed = 1; seed <= 8; seed++) {
       const u = reads({ seed, far: true });
       for (const what of ways) typeof what === 'number' ? u.pass(what) : u.does(what);
       u.rests();
-      expect([u.up(), w.gmail.address], `seed ${seed}`).toEqual([null, 'inbox']);
+      expect([u.up(), w.gmail.address], `seed ${seed}`).toEqual([null, PLACES[ways.at(-1) as Way] ?? 'inbox']);
       w.dispose();
     }
   });
