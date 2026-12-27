@@ -680,7 +680,9 @@ export class FakeGmail implements Port, Truth {
     const goes = op.type === 'archive' || op.type === 'trash' || (op.type === 'read' && !op.on);
     const leaves = goes && this.opened !== null && ids.includes(this.opened);
     const silent = quiet && !leaves && !(byId && (goes || op.type === 'star'));
-    this.heard = this.sched.now + (silent ? PATIENCE : notice);
+    // (Told two things in one step, `also`, it is heard of both before anything else is asked of it: else the notice for
+    // one part of a change came as the next part was told, and was taken for that one's.)
+    this.heard = Math.max(this.heard, this.sched.now + (silent ? PATIENCE : notice));
     // Undo sends the opposite change for the conversations the action named, whether or not it changed them.
     this.last = undo && !quiet ? { cmd, op, ids: [...ids], at: this.sched.now, from: this.sched.now + notice } : null;
     for (const id of changed) if (this.chance(this.habits.keptRow)) this.home?.kept.add(id);
