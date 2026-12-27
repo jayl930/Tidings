@@ -14,7 +14,9 @@
  *   under that address. It is made anew every time, and thrown away once
  *   it is left.
  * - Its rows are right as soon as it is there, as of that moment. Its count
- *   can come a moment later, and be behind.
+ *   can come a moment later, and be behind. (But for the star of a row, which
+ *   Gmail may just then have taken off for a moment: blink.ts. Asked for as a
+ *   star is put on, the list of a search comes in that very moment.)
  * - That it found nothing it says in a cell of its own (td.TC). Under rows the
  *   same cell says that Trash or Spam has more that matches (2026-12-08).
  * - Gmail writes the words into its search box: the trip sees to that.
@@ -94,7 +96,7 @@ export class Searches {
     if (trip.late || trip.left || trip.over) return this.answer(job, [], false);
     const { view } = trip;
     if (!view || !isList(view)) return;
-    const rows = readFound(view, onlyInbox(job.list.slice(SEARCH.length)));
+    const rows = this.inbox.steady(readFound(view, onlyInbox(job.list.slice(SEARCH.length))));
     const count = pagerOf(view);
     const nothing = !rows.length && [...view.querySelectorAll('td.TC')].some((td) => !!td.textContent?.trim());
     if (!nothing && (!rows.length || !count)) return;
