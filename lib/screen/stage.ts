@@ -308,9 +308,10 @@ export class Stage {
       return this.byHand || this.slow ? 'native' : 'boot';
     }
     // An inbox without a single conversation is Gmail's own empty list, with what Gmail says there. (Home can have
-    // rows all the same, of mail that is not in the inbox, and shows that there are none yet while it waits for them.)
+    // rows all the same, of mail that is not in the inbox, and shows that there are none yet while it waits for them. So
+    // does a bundle the user went to before Gmail had its list there: a moment after that list no row is known yet.)
     const { core } = this;
-    const some = core.rows(INBOX).length || (core.view.key === HOME && (core.waiting || core.rows().length)) || (allOf(core.view.key) !== null && core.rows().length);
+    const some = core.rows(INBOX).length || (core.view.key === HOME && (core.waiting || core.rows().length)) || core.bundleComes || (allOf(core.view.key) !== null && core.rows().length);
     // (An email that is being read is on show whatever our list has.)
     const reading = up !== null && this.trail.has(up);
     if (!this.frame || (!some && !reading && !this.outlasts(stood))) {

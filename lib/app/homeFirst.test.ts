@@ -255,8 +255,9 @@ describe('what is asked for first', () => {
     // (What the first page of the inbox has of it.)
     expect(home(w)).toHaveLength(10);
     w.gmail.quirks.stalls = 0;
+    // (It is said once more, in other words, before it is given up: lib/engine/unheard.ts.)
     until(w, () => !w.app.core.resorting && w.app.runner.idle(), 120_000);
-    expect([home(w).length, went().slice(0, 4), went().at(-2)]).toEqual([12, ['inbox', 'the search', 'inbox', 'inbox/p2'], 'the search']);
+    expect([home(w).length, went().slice(0, 4), went().at(-2)]).toEqual([12, ['inbox', 'the search', 'the search', 'inbox'], 'the search']);
     w.dispose();
   });
 });

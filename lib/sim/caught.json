@@ -2681,6 +2681,13 @@
     "a tab that was told to leave Gmail at its inbox has it stand on the list all the same": "lib/app/flag.test.ts 1 the user looks at > in every tab that was not told otherwise",
     "a list that never says what it stands on is looked at again at every key": "lib/screen/theme.test.ts 8 ery key for good where the list never says what it stands on",
     "copies of mail that the structure in use made stay in a browser that has gone over to the new one": "lib/app/leftovers.test.ts 6 tab of the user, and nothing is written where there are none",
-    "a tab switched to the new structure takes from the others what they start with": "lib/app/leftovers.test.ts 6 the one in use, though this tab was switched to the new one"
+    "a tab switched to the new structure takes from the others what they start with": "lib/app/leftovers.test.ts 6 the one in use, though this tab was switched to the new one",
+    "an address that Gmail let go by is not said again: a bundle has its rows ten seconds later": "lib/app/bundleEarly.test.ts 4 also where Gmail goes to no address for a moment after its list is there",
+    "a search that Gmail is still loading is asked for once more, and once more": "lib/app/bundleEarly.test.ts 5 also where every search takes it 8 s",
+    "a search that Gmail is still loading is given up after 8s": "lib/app/bundleEarly.test.ts 5 also where every search takes it 8 s",
+    "rows without a count over them are waited for until the time is up": "lib/app/bundleEarly.test.ts 4 also where it has no count over what it found",
+    "a bundle whose search came to nothing is not asked for again": "lib/core/bundleFirst.test.ts 2 is not read to its end either: it is made again after that",
+    "a key pressed in a bundle before its rows are there is lost": "lib/app/bundleEarly.test.ts 3 second one, and nothing else is opened or changed",
+    "it is lost where that was before Gmail had its list there": "lib/app/bundleEarly.test.ts 3 second one, and nothing else is opened or changed"
   }
 }

@@ -123,6 +123,22 @@ describe('a bundle the user goes to before the inbox was read', () => {
     expect([w.core.rows(), w.core.readThrough]).toEqual([['f1', 'f2'], true]);
   });
 
+  it('that search came to nothing, and the inbox is not read to its end either: it is made again after that', () => {
+    const w = tab();
+    w.sched.advance(100);
+    Object.assign(w.gmail.habits, { refused: 1, cutRead: 1 });
+    w.core.show('label:Far');
+    const searches = (): number => asked(w).filter((x) => x === 'in:inbox label:far').length;
+    while (searches() < 1 || asked(w).at(-1) !== 'the inbox') w.sched.advance(10);
+    w.gmail.habits.refused = 0;
+    while (searches() < 2 || w.core.rows().length < 2) w.sched.advance(10);
+    // (Not all of the inbox is known by then. What was cut short is read again later.)
+    expect([asked(w), w.core.rows(), w.core.readThrough]).toEqual([['the inbox', 'in:inbox label:far', 'the inbox', 'in:inbox label:far'], ['f1', 'f2'], false]);
+    w.gmail.habits.cutRead = 0;
+    w.sched.drain();
+    expect([searches(), w.core.readThrough]).toEqual([2, true]);
+  });
+
   it('what left the first page before that search was made is back in its place on z', () => {
     const w = tab();
     w.sched.advance(100);
