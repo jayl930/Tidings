@@ -33,7 +33,7 @@ function sight(w: AppWorld): string {
 }
 /** The app in a tab opened on `hash`, with everything the user gets to see, each thing as it comes on show. */
 function tab(hash: string, o: AppWorldOptions = {}, mails = MAILS): { w: AppWorld; seen: string[] } {
-  const w = appWorld(mails, { page: 3, ahead: false, ...o, at: hash, quirks: { bySelf: 0, ...o.quirks } });
+  const w = appWorld(mails, { page: 3, ...o, at: hash, quirks: { bySelf: 0, ...o.quirks } });
   const seen: string[] = [];
   let last = '';
   w.sched.onMoment = () => {
@@ -97,7 +97,8 @@ describe.each([
     since(seen);
     expect([key(w, by), sight(w), rows(w)]).toEqual([false, 'our list', '8 7 6']);
     w.sched.advance(30_000);
-    expect([since(seen), rows(w), view(w), w.gmail.address]).toEqual([['our list'], '8 7 6 5 4* 3 2 1', 'reads none, guest none, cursor 4', 'inbox']);
+    // (Gmail stands on the page of the next mail by then, behind our list: lib/engine/ahead.ts.)
+    expect([since(seen), rows(w), view(w), w.gmail.address]).toEqual([['our list'], '8 7 6 5 4* 3 2 1', 'reads none, guest none, cursor 4', 'inbox/p2']);
     expect([w.app.runner.idle(), w.app.core.facts(t(4))!.labels]).toEqual([true, ['Work']]);
     w.dispose();
   });

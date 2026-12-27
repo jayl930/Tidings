@@ -7,7 +7,7 @@
 // - Gmail goes there with nothing asked of it: our list, or the email beside it, stands still in every frame;
 // - a click of the user's on Gmail's own menu, and the browser's Back, lead where they lead;
 // - Gmail insists on its list: it is on show, and Escape leads to ours. So does a while with nothing touched.
-import { begun, check, ELSEWHERE, fakeGmail, GMAIL, idOf, launch, mail, report, stageIs, switchTab, toInbox, until } from './lib/v2.mjs';
+import { begun, check, ELSEWHERE, fakeGmail, GMAIL, idOf, launch, mail, report, resting, stageIs, switchTab, toInbox, until } from './lib/v2.mjs';
 import { eyes } from './lib/eyes.mjs';
 
 const b = await launch(process.argv[2]);
@@ -28,7 +28,7 @@ for (const [seed, gap, enter] of [[4, 246, 340], [5, 332, 130]]) {
     await late.keyboard.press('j');
     await late.waitForTimeout(200);
   }
-  await until(late, () => location.hash === '#inbox');
+  await resting(late);
   await late.evaluate(() => {
     window.__shown = [];
     window.__lists = [];

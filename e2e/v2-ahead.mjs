@@ -8,6 +8,8 @@
 // - The tab is loaded again there: it begins at Gmail's inbox and not at that search, and our list is on show, that of the
 //   same bundle. Gmail goes to the search from there.
 // - A click on Starred in Gmail's menu shows that, with nothing of ours in the search box.
+// - A message is being written in a window at the corner: Gmail stays as long as the caret is in it, and goes there and
+//   back once it is made small. The window stays, with its words.
 // node e2e/v2-ahead.mjs <extension dir>
 import { asReal, film, seen } from './lib/pane.mjs';
 import { begun, check, ELSEWHERE, fakeGmail, GMAIL, launch, mail, report, switchTab, toInbox, until } from './lib/v2.mjs';
@@ -97,6 +99,34 @@ await page.evaluate(() => window.gmail.visit('starred'));
 await until(page, () => document.documentElement.getAttribute('data-tidings-stage') === 'native');
 await rest(3000);
 check("a list of Gmail's own: it is there and stays, with nothing of ours in the search box", [await at(), (await state()).box], ['#starred', '']);
+
+// A message is being written in a window at the corner (lib/fakepage/message.ts: it closes if its part of the address is lost).
+await page.evaluate(() => window.gmail.visit('inbox'));
+await toInbox(page);
+await begun(page);
+await page.evaluate(() => window.gmail.message.open());
+await page.keyboard.type('half a mess');
+const written = () => page.evaluate(() => { const { text, lost } = window.gmail.message; return [text?.textContent ?? null, document.activeElement === text, lost.length]; });
+await pick('label:Far');
+await page.evaluate(() => window.gmail.message.text.focus());
+await rest(2000);
+await page.keyboard.press('End'); // (Given the focus by a script the caret is at the start.)
+await page.keyboard.type('age');
+await rest(3000);
+check('the caret is in a message at the corner: Gmail is not sent anywhere', [await at(), await written()], ['#inbox?compose=new', ['half a message', true, 0]]);
+await page.evaluate(() => window.gmail.message.small(true));
+await until(page, (to) => location.hash === to, FAR + '?compose=new');
+await rest(1500);
+check('made small: Gmail stands at the search, and the message is as it was', [await written(), (await state()).stage], [['half a message', false, 0], 'list']);
+await page.keyboard.press('Enter');
+await until(page, () => window.gmail.opened === 'thread-f:1025');
+await rest(1000);
+await page.keyboard.press('Escape');
+await until(page, (to) => location.hash === to, FAR + '?compose=new');
+await page.evaluate(() => window.gmail.message.small(false));
+await page.keyboard.type('!');
+await rest(1500);
+check('an email from there and back, and it is in front again: the next letter goes into it', [await at(), (await written()).slice(1)], [FAR + '?compose=new', [true, 0]]);
 
 report(b.errs);
 await b.close();

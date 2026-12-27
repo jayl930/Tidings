@@ -14,7 +14,7 @@
 // - The option that turns the key off.
 // node e2e/v2-view-all.mjs <extension dir> <the old stand-in page> <out dir>
 import { COLORS, insight } from './lib/insight.mjs';
-import { ACCOUNT, begun, check, clickBundle, ELSEWHERE, fakeGmail, GMAIL, header, idOf, launch, mail, panel, report, sight, stageIs, switchTab, until } from './lib/v2.mjs';
+import { ACCOUNT, begun, check, clickBundle, ELSEWHERE, fakeGmail, GMAIL, header, idOf, launch, mail, panel, report, resting, sight, stageIs, switchTab, until } from './lib/v2.mjs';
 
 const ext = process.argv[2];
 const b = await launch(ext);
@@ -59,15 +59,15 @@ const icons = (host = '#tidings-list > .tidings-head') => page.evaluate((h) => [
 /** What the panel says of the bundle that is lit. */
 const lit = async () => (await panel(page)).rows.filter((r) => r.on).map((r) => `${r.name} ${r.count}`).join();
 const all = (name = 'View all') => page.locator(`#tidings-list > .tidings-head button[aria-label="${name}"]`);
-/** The searches Gmail was sent to so far, from the moment `asking` was called. */
+/** The searches Gmail was sent to so far to read them, from the moment `asking` was called. (Not the times it was sent there to stand behind our list: that address is noted in the tab, lib/app/errand.ts.) */
 const asking = () =>
   page.evaluate(() => {
     window.__asked = [];
-    window.addEventListener('hashchange', () => location.hash.startsWith('#search/') && window.__asked.push(decodeURIComponent(location.hash.slice(8)).replace(/\+/g, ' ')));
+    window.addEventListener('hashchange', () => location.hash.startsWith('#search/') && location.hash.slice(1) !== sessionStorage.getItem('tidings-errand') && window.__asked.push(decodeURIComponent(location.hash.slice(8)).replace(/\+/g, ' ')));
   });
 const asked = () => page.evaluate(() => window.__asked);
-/** Gmail is on its inbox again behind our list. */
-const home = () => until(page, () => window.gmail.onShow === 'home' && location.hash === '#inbox', null, 30_000);
+/** Gmail is where it is to be again behind our list. */
+const home = () => resting(page, 30_000);
 
 await b.keep(SETTINGS, { pinned: ['Work'] });
 

@@ -10,7 +10,7 @@
 // node e2e/v2-gather.mjs <extension dir>
 import { clearing } from './lib/clearing.mjs';
 import { COLORS, insight } from './lib/insight.mjs';
-import { begun, check, clock, forget, header, idOf, launch, listen, mail, panel, report, sight, stages, times, told, until } from './lib/v2.mjs';
+import { begun, check, clock, forget, header, idOf, launch, listen, mail, panel, report, resting, sight, stages, times, told, until } from './lib/v2.mjs';
 
 const b = await launch(process.argv[2]);
 const page = await b.ctx.newPage();
@@ -32,13 +32,13 @@ async function stand() {
 }
 /** The clear, from the key to what Gmail says of the last of it. */
 const gone = () => until(page, (ids) => ids.every((id) => !window.gmail.box.get(id).inbox), WORK.map(idOf), 30_000);
-/** Gmail is back on its inbox, with no list of a search on show, and nothing is ticked. */
+/** Gmail is back where it is to be with nothing asked of it (at its inbox, or on the list of the bundle on screen: lib/engine/ahead.ts), and nothing is ticked. */
 const home = async () => {
-  await until(page, () => location.hash === '#inbox' && window.gmail.onShow === 'home', null, 15_000);
+  await resting(page);
   await wait(300);
-  return page.evaluate(() => [location.hash, window.gmail.onShow, window.gmail.ticks()]);
+  return page.evaluate(() => window.gmail.ticks());
 };
-const HOME = ['#inbox', 'home', []];
+const HOME = [];
 /** What Gmail was told, in how many goes, and what it was told of altogether. */
 const goes = async () => (await did()).map((d) => [d.split(' ')[0], d.split(' ').length - 1]);
 const outOfInbox = () => page.evaluate(() => [...window.gmail.box.values()].filter((f) => !f.inbox).map((f) => f.id));

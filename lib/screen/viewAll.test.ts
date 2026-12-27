@@ -58,6 +58,8 @@ const header = (w: AppWorld): string =>
   [headRoot(w).querySelector('h1')!.textContent, headRoot(w).querySelector('.bh-new')?.textContent ?? '', [...headRoot(w).querySelectorAll('button')].map((b) => b.getAttribute('aria-label')).join(', ')].join(' | ');
 /** What our list says for want of rows. */
 const says = (w: AppWorld): string | null => host(w).querySelector('table.TB td.TC')?.textContent ?? null;
+/** What Gmail's inbox says for want of rows. */
+const inboxSays = (w: AppWorld): string | null => w.app.engine.homeView()?.querySelector('td.TC')?.textContent ?? null;
 /** What the toolbar counts. */
 const count = (w: AppWorld): string | null => {
   const place = host(w).querySelector<HTMLElement>('.tidings-band .ar5')!;
@@ -87,9 +89,15 @@ function click(w: AppWorld, el: Element): void {
   const win = doc(w).defaultView!;
   for (const type of ['mousedown', 'mouseup', 'click']) el.dispatchEvent(new win.MouseEvent(type, { bubbles: true, cancelable: true, detail: 1 }) as unknown as Event);
 }
-/** The searches Gmail is sent to from now on, by what the address says after "search/". */
+/** The searches Gmail is sent to from now on to read them, by what the address says after "search/". (It is sent to one that was read once more, to stand on it behind our list: lib/engine/ahead.ts.) */
 function searches(w: AppWorld): string[] {
   const seen: string[] = [];
+  const { ahead } = w.app.engine;
+  const { tells } = ahead;
+  ahead.tells = (to) => {
+    if (to?.startsWith('search/')) seen.pop();
+    tells(to);
+  };
   const { env } = w.gmail;
   const { go } = env;
   env.go = (hash, ...more) => {
@@ -224,16 +232,21 @@ describe('v with a pinned bundle on screen', () => {
   });
 
   it('shows the archived mail of a label with none in the inbox, also with nothing else in the inbox. And a label with no mail at all has an empty list', () => {
-    const w = up([old(2), old(1)], { ahead: false });
+    const w = up([old(2), old(1)]);
     // An empty inbox is Gmail's own view, with the panel beside it.
     expect(stage(w)).not.toBe('list');
     key(w, 'v');
     w.sched.advance(3000);
     // (Gmail has no count over an empty inbox, and ours is made of its words.)
-    expect([stage(w), rows(w), header(w), count(w)]).toEqual(['list', '2* 1', ALL, null]);
+    expect([stage(w), rows(w), header(w), count(w), w.gmail.address]).toEqual(['list', '2* 1', ALL, null, 'search/label%3Awork']);
+    // Back: Gmail was behind it on that search. Until it is on its inbox our list stands, and says what that says.
+    const seen = new Set<string>();
     key(w, 'v');
-    w.sched.advance(100);
-    expect(stage(w)).not.toBe('list');
+    for (let i = 0; i < 300; i++) {
+      seen.add(stage(w) === 'list' ? `ours, ${rows(w) || 'no rows'}: ${says(w)}` : `${stage(w)}: ${w.gmail.onShow}, ${inboxSays(w)}`);
+      w.sched.advance(5);
+    }
+    expect([...seen]).toEqual(['ours, no rows: No new mail!', 'native: home, No new mail!']);
     w.dispose();
     const none = up([mail(t(1))]);
     key(none, 'v');
@@ -286,7 +299,7 @@ describe('v with a pinned bundle on screen', () => {
 
 describe('the further pages of a big label', () => {
   it('come in as the user nears the end of what is there, and none before. The numbers are as Gmail says them', () => {
-    const w = up(many(130), { page: 50, ahead: false });
+    const w = up(many(130), { page: 50 });
     const seen = searches(w);
     key(w, 'v');
     w.sched.advance(4000);
@@ -527,13 +540,16 @@ describe('while all mail of a bundle is on screen', () => {
     w.dispose();
   });
 
-  it('Gmail ends up on its inbox again behind it, whenever the user leaves', () => {
-    const w = up(MAILS, { ahead: false });
+  it('Gmail stands on that search behind it (lib/engine/ahead.ts), and ends up on its inbox again, whenever the user leaves', () => {
+    const w = up(MAILS);
     key(w, 'v');
     w.sched.advance(500);
     key(w, 'v');
     w.sched.advance(6000);
     expect([w.gmail.address, rows(w)]).toEqual(['inbox', '9* 5']);
+    key(w, 'v');
+    w.sched.advance(6000);
+    expect(w.gmail.address).toBe('search/label%3Awork');
     key(w, 'v');
     w.sched.advance(6000);
     expect(w.gmail.address).toBe('inbox');

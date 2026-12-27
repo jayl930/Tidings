@@ -1903,16 +1903,20 @@ describe('the panel of bundles', () => {
   });
 
   it('Home keeps its place when the inbox is empty and something is still on it', () => {
-    const w = up([m(2, { starred: true }), m(1)], { home: true, ahead: false });
+    const w = up([m(2, { starred: true }), m(1)], { home: true });
     expect([stage(w), shown(w), header(w), panel(w)]).toEqual(['list', '2', 'Home, 1 new', '[Home:1] - None:2']);
     key(w, 'e');
     w.gmail.elsewhere(t(1), { type: 'archive' });
     w.wake();
     w.sched.advance(20_000);
     expect([w.app.core.rows('inbox'), stage(w), shown(w), cursorAt(w)]).toEqual([[], 'list', '2', '2']);
-    // The whole inbox is Gmail's own empty list, as it says so itself.
+    // The whole inbox is Gmail's own empty list, as it says so itself: ours says the same until Gmail is back on it.
+    const says = (): string | null => host(w).querySelector('td.TC')?.textContent ?? null;
+    expect([w.gmail.onShow, says()]).toEqual(['other', null]);
     toInbox(w);
-    expect(stage(w)).toBe('native');
+    expect([stage(w), says()]).toEqual(['list', 'No new mail!']);
+    w.sched.advance(300);
+    expect([stage(w), w.gmail.onShow]).toEqual(['native', 'home']);
     w.dispose();
   });
 

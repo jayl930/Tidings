@@ -119,17 +119,18 @@ describe('back on the inbox after something else of Gmail\'s', () => {
 
 describe('ten minutes of ordinary use', () => {
   it('have the whole inbox read once every other minute at the most, however often Gmail showed something else', () => {
-    const w = appWorld(box(15), { page: 3, ahead: false, quirks: { bySelf: 0 } });
-    expect(through(w, 20_000).length).toBe(4);
+    const w = appWorld(box(15), { page: 3, quirks: { bySelf: 0 } });
+    // (The last of these is no read: Gmail stands there for the user, lib/engine/ahead.ts. So a read is told by the page after it.)
+    expect(through(w, 20_000)).toEqual(['inbox/p2', 'inbox/p3', 'inbox/p4', 'inbox/p5', 'inbox/p2']);
     let reads = 0;
     let trips = 0;
     // Every half a minute to another place of Gmail's for some seconds, and an email or a look at the list in between.
     for (const place of Array.from({ length: 20 }, (_, i) => ['starred', 'sent', 'search/lunch', 'drafts'][i % 4]!)) {
       w.gmail.visit(place);
       trips++;
-      reads += through(w, 6000).filter((p) => p === 'inbox/p2').length;
+      reads += through(w, 6000).filter((p) => p === 'inbox/p3').length;
       w.gmail.visit('inbox');
-      reads += through(w, 24_000).filter((p) => p === 'inbox/p2').length;
+      reads += through(w, 24_000).filter((p) => p === 'inbox/p3').length;
     }
     expect(trips).toBe(20);
     expect(reads).toBeLessThanOrEqual(5);

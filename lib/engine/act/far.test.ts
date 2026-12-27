@@ -10,7 +10,7 @@ import { AWAY, isTicked, mainView, menusOf, readRows, rowsOnShow } from '../dom'
 import { PLACING } from '../menu';
 import { menuItem } from '../../fakepage/hands';
 import { shutBy } from '../../fakepage/shut';
-import { appWorld, type AppWorld, type AppWorldOptions } from '../../fakepage/world';
+import { appWorld, gmailRests, type AppWorld, type AppWorldOptions } from '../../fakepage/world';
 import { ROW } from '../../screen/list';
 import { mail } from '../../sim/world';
 import { wordsFor } from './gmails';
@@ -26,17 +26,27 @@ const SEEDS = [1, 2, 3];
 interface Watched extends AppWorld {
   /** What the user was told. */
   said: string[];
-  /** Where Gmail was sent. */
+  /** Where Gmail was sent, but for the list it stands on with nothing asked of it (lib/engine/ahead.ts). */
   went: string[];
 }
 function up(mails: readonly Facts[], o: AppWorldOptions = {}): Watched {
-  const w = Object.assign(appWorld(mails, { page: 3, ahead: false, ...o, quirks: { bySelf: 0, ...o.quirks } }), { said: [] as string[], went: [] as string[] });
+  const w = Object.assign(appWorld(mails, { page: 3, ...o, quirks: { bySelf: 0, ...o.quirks } }), { said: [] as string[], went: [] as string[] });
   w.gmail.keys = w.gmail.moves = true;
   shutBy(doc(w), 'seen');
   w.sched.advance(20_000);
   const tell = w.app.engine.onWords;
   w.app.engine.onWords = (words) => (w.said.push(words), tell?.(words));
-  w.gmail.env.onHash(() => void w.went.push(at(w)));
+  const { ahead } = w.app.engine;
+  const tells = ahead.tells;
+  /** The address of the list it stands on. */
+  let stands: string | null = null;
+  w.gmail.env.onHash(() => void (at(w) !== stands && w.went.push(at(w))));
+  // (The browser says of an address in the very call that writes it, and a moment later once more.)
+  ahead.tells = (to) => {
+    stands = to === null ? null : at(w);
+    if (to !== null) w.went.pop();
+    tells(to);
+  };
   return w;
 }
 const at = (w: AppWorld): string => decodeURIComponent(w.gmail.env.hash().replace(/\+/g, ' '));
@@ -83,9 +93,9 @@ function comes(w: AppWorld, most = 8000): number {
 const ticks = (w: AppWorld): ThreadId[] => readRows(rowsOnShow(mainView(doc(w))!), new Set()).flatMap((r) => (isTicked(r.el) ? [r.id] : []));
 const gone = (w: AppWorld): string => nums(w.gmail.order.filter((id) => !w.gmail.box.get(id)!.inbox));
 const rows = (w: AppWorld): string => nums(w.app.core.rows());
-/** At rest: Gmail on its first page, nothing ticked there, nothing pressed that no user could have pressed. */
-const rest = (w: AppWorld): unknown[] => [at(w), w.gmail.onShow, w.gmail.ticks(), w.gmail.outOfSight, w.app.engine.gmails.busy, menu(w)];
-const REST = ['inbox', 'home', [], [], false, null];
+/** At rest: Gmail on its first page, or on the one the user is on, nothing ticked there, nothing pressed that no user could have pressed. */
+const rest = (w: AppWorld): unknown[] => [gmailRests(w), w.gmail.ticks(), w.gmail.outOfSight, w.app.engine.gmails.busy, menu(w)];
+const REST = [true, [], [], false, null];
 const lists = (w: Watched): string => [...new Set(w.went)].filter((h) => h !== 'inbox').join(', ');
 
 describe('mail on a further page of the inbox', () => {
@@ -261,7 +271,10 @@ describe('its page is not the one it was thought to be', () => {
     w.sched.advance(4000);
     expect(w.said).toEqual([]);
     w.sched.advance(4000);
-    expect([w.said, gone(w), rest(w)]).toEqual([[wordsFor('spam', 1)], '', REST]);
+    expect([w.said, gone(w), w.gmail.ticks()]).toEqual([[wordsFor('spam', 1)], '', []]);
+    // (It does not come for Gmail to stand on it either.)
+    w.sched.advance(12_000);
+    expect([w.said.length, at(w), rest(w)]).toEqual([1, 'inbox', REST]);
     w.dispose();
   });
 });
@@ -383,6 +396,8 @@ describe('the user goes on while Gmail is on its way there', () => {
       w.gmail.tellsAtOnce = true;
       keys(w, 'jjjj');
       key(w, 'b');
+      // (It stood there already, and goes there from its inbox for this.)
+      for (const place of ['inbox', 'inbox/p2']) for (let i = 0; i < 2000 && at(w) !== place; i++) w.sched.advance(1);
       w.sched.advance(ms);
       expect([at(w), menu(w)], `${ms}ms`).toEqual(['inbox/p2', null]);
       key(w, 'Escape');

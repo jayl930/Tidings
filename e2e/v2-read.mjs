@@ -14,7 +14,7 @@
 //   and the arrows go on moving;
 // - an inbox Gmail shows in several pages is in our list whole, and reading its pages leaves the tab's
 //   history as long as it was.
-import { begun, check, ELSEWHERE, fakeGmail, forget, GMAIL, idOf, launch, mail, report, sight, stageIs, stages, stagesWith, switchTab, toInbox, until } from './lib/v2.mjs';
+import { begun, check, ELSEWHERE, fakeGmail, forget, GMAIL, idOf, launch, mail, report, resting, sight, stageIs, stages, stagesWith, switchTab, toInbox, until } from './lib/v2.mjs';
 
 const ext = process.argv[2];
 const b = await launch(ext);
@@ -180,8 +180,8 @@ check('split: Esc closes, and our list has the whole width again', [(await sight
 // ---- an inbox of several pages ----
 steps = await open({ page: 3 });
 await until(page, (n) => document.querySelectorAll('#tidings-list [data-tidings-row]').length === n, ALL.length);
-// Gmail goes through its pages for it, and is back on the first when it is done.
-await until(page, () => location.hash === '#inbox' && document.querySelector('div[role="main"] span.Dj')?.textContent.startsWith('1–3'));
+// Gmail goes through its pages for it, and is back when it is done: on the first, or on the one with the next mail to be opened.
+await resting(page);
 s = await sight(page);
 check('pages: our list has the whole inbox, in order', s.rows, ALL);
 check('pages: our list stood all the while', (await stages(page)).filter((x) => x !== null), ['boot', 'list']);

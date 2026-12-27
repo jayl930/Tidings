@@ -10,8 +10,10 @@
  * hands on Gmail's own controls. What our own code does it only ever sees
  * as the user does: on the page.
  */
+import { ERRAND_NOTE } from '../../lib/app/errand';
 import { DEFAULT_GROUPING } from '../../lib/core/bundles';
 import type { Facts } from '../../lib/core/types';
+import { cleanHash } from '../../lib/engine/dom';
 import { FakePage, gmailLongId, NO_QUIRKS, type Quirks } from '../../lib/fakepage/page';
 import type { Parts } from '../../lib/fakepage/parts';
 import { menusAt, shutBy, type Shuts } from '../../lib/fakepage/shut';
@@ -27,7 +29,7 @@ export interface Setup {
   split?: boolean;
   /** Rows of the inbox on one page of Gmail's. All of them when left out. */
   page?: number;
-  /** Gmail stands on the list the user looks at (lib/engine/ahead.ts). Only where a script asks for it: the others say where Gmail is at rest, and that is its inbox. */
+  /** False: Gmail does not stand on the list the user looks at (lib/engine/ahead.ts), and is at its inbox with nothing asked of it. Only for a script that is about something else and needs it there: with everybody it stands there. (Whether Gmail is where it is to be: `gmailRests` below.) */
   ahead?: boolean;
   /** Gmail's habits (lib/fakepage/page.ts). None but the ones named. */
   quirks?: Partial<Quirks>;
@@ -77,6 +79,8 @@ declare global {
     tidingsSetup: Setup;
     /** There once Gmail has built its page. */
     gmail?: FakePage;
+    /** Gmail is where it is to be with nothing asked of it: at its inbox, or on the list the user looks at behind ours (lib/engine/ahead.ts, which notes the address of that in the tab), and that list is there. */
+    gmailRests: () => boolean;
     /** What an email goes by in Gmail's address. */
     inAddress?: (id: string) => string;
   }
@@ -110,7 +114,14 @@ const clock = {
 };
 
 const setup = window.tidingsSetup;
-window.sessionStorage.setItem('tidings-ahead', setup.ahead ? '1' : '0');
+window.sessionStorage.setItem('tidings-ahead', setup.ahead === false ? '0' : '1');
+window.gmailRests = () => {
+  const { gmail } = window;
+  if (!gmail || gmail.refreshing) return false;
+  const at = cleanHash(location.hash);
+  if (at === 'inbox') return gmail.onShow === 'home';
+  return at === window.sessionStorage.getItem(ERRAND_NOTE) && (gmail.onShow === 'aside' || gmail.onShow === 'other');
+};
 window.setTimeout(() => {
   const gmail = new FakePage(clock, rng(setup.seed ?? 1), { ...NO_QUIRKS, ...setup.quirks }, DEFAULT_GROUPING, setup.page ?? 0, document, tab);
   gmail.split = !!setup.split;

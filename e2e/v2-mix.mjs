@@ -13,7 +13,7 @@
 // own list and ours say the same of every conversation.
 // node e2e/v2-mix.mjs <extension dir>
 import { COLORS, insight } from './lib/insight.mjs';
-import { begun, check, clickBundle, ELSEWHERE, fakeGmail, GMAIL, idOf, launch, mail, report, sight, stageIs, switchTab, toInbox, until } from './lib/v2.mjs';
+import { begun, check, clickBundle, ELSEWHERE, fakeGmail, GMAIL, idOf, launch, mail, report, resting, sight, stageIs, switchTab, toInbox, until } from './lib/v2.mjs';
 
 const b = await launch(process.argv[2]);
 const page = await b.ctx.newPage();
@@ -63,11 +63,11 @@ const emailIs = async (n, split) => {
 };
 /** Long enough for whatever may still come of the keys: Gmail on its way out for a change, or back. */
 const LATER = 1600;
-/** Gmail is on its inbox's own list, and nothing more comes of what was asked of it. */
+/** Gmail is where it is to be, and nothing more comes of what was asked of it. */
 async function home() {
-  await until(page, () => window.gmail.onShow === 'home' && location.hash === '#inbox');
+  await resting(page);
   await page.waitForTimeout(LATER);
-  await until(page, () => window.gmail.onShow === 'home' && location.hash === '#inbox');
+  await resting(page);
 }
 /** What each of our rows says otherwise than Gmail's mailbox, and what each row of Gmail's own list does: unread, starred, its labels; and which conversations are missing from the lists or too many. (`all`: our list has the whole inbox.) */
 const differs = (all = true) =>

@@ -4,6 +4,7 @@
  * page and a clock the test moves.
  */
 import { startApp, startScreen, type App, type Screen } from '../app/app';
+import { ERRAND_NOTE } from '../app/errand';
 import type { Clock } from '../app/labelLog';
 import { browserClock } from '../app/outside';
 import { InboxNote } from '../app/inboxNote';
@@ -18,6 +19,7 @@ import { DEFAULT_PANEL, type PanelSettings } from '../core/panel';
 import type { Port, PortEvent } from '../core/port';
 import { Runner } from '../core/runner';
 import { INBOX, type Facts, type ThreadId } from '../core/types';
+import { cleanHash } from '../engine/dom';
 import { GmailPort } from '../engine/gmailPort';
 import { rng, Sched } from '../sim/sched';
 import type { Call } from '../sim/world';
@@ -336,6 +338,13 @@ export interface AppWorldOptions extends Omit<PageWorldOptions, 'before' | 'scre
   home?: boolean;
   /** False: the scene says where Gmail is once a request is through, so it is to stay at its inbox then, and not go on to the list the user looks at (lib/engine/ahead.ts). */
   ahead?: false;
+}
+
+/** Gmail is where it is to be with nothing asked of it: at its inbox, or on the list the user looks at behind ours (lib/engine/ahead.ts, which notes the address of that in the tab), with that list on show. */
+export function gmailRests({ gmail }: Pick<AppWorld, 'gmail'>): boolean {
+  const at = cleanHash(gmail.address);
+  if (at === 'inbox') return gmail.onShow === 'home';
+  return at === gmail.doc.defaultView!.sessionStorage.getItem(ERRAND_NOTE) && (gmail.onShow === 'aside' || gmail.onShow === 'other');
 }
 
 /** What day it is when a test's clock begins. */

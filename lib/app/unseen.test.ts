@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import type { Facts, ThreadId } from '../core/types';
 import { STILL_ID } from '../engine/emailStill';
 import { QUIET_MS } from '../engine/quiet';
+import { readersButton } from '../fakepage/hands';
 import { owedIn } from '../fakepage/neighbours';
 import { appWorld, type AppWorld, type AppWorldOptions } from '../fakepage/world';
 import { SEEN_MS } from '../screen/unseen';
@@ -196,6 +197,17 @@ describe('an email counts as read', () => {
 
   it('not by a key that goes on from it, or takes it away', () => {
     for (const k of ['j', 'e']) expect(seen(60, (s) => (s.key(k), s.wait(20))).map((x) => x.includes('5')), k).toEqual([true, true]);
+  });
+
+  it("nor by Gmail's own Back button, over an email that has the page to itself", () => {
+    const s = tab({}, { split: false });
+    s.key('j');
+    s.until(5);
+    s.wait(60);
+    const { doc } = s.w.gmail;
+    for (const type of ['mousedown', 'mouseup', 'click']) readersButton(s.w.gmail, '19')!.dispatchEvent(new (doc.defaultView!.MouseEvent)(type, { bubbles: true, cancelable: true }) as unknown as Event);
+    s.wait(6000);
+    expect([num(s.w.gmail.opened), s.unread(), s.open()]).toEqual(['-', ['1 2 3 4 5', '1 2 3 4 5'], []]);
   });
 
   it('nor by a picture that stands over it', () => {

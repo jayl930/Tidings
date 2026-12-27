@@ -1,14 +1,14 @@
 /* A user in a hurry, for the real Gmail: the brother of e2e/v2-hammer.mjs, with the same eyes (e2e/lib/eyes.mjs), for a
  tab that a person or a tool sends the keys to. It only says which keys to send, and judges what came of them.
  `sh e2e/live/make.sh live-keys.js` puts it together with the eyes into one file. HOW TO USE THAT FILE:
- 1. The new structure is on in this tab, Gmail is at its inbox, our list has the keys (press Escape once), nothing is ticked or open.
+ 1. The new structure is on in this tab, our list is on show and has the keys (press Escape once), nothing is ticked or open. The list has all of the inbox: with more than one page of it wait some 20 s after the page load, for rows that come in later count as mail that changed. (Where Gmail is behind our list is no matter: with nothing asked of it, it stands on the list the user looks at, and the tab's address is that of a search or of a further page then.)
  2. Paste this whole file with the JavaScript tool. It answers "ready". (Again in every new page load.)
  3. hammer.start(['thread-f:...', ...], { seed: 1, keys: 200, open: ['thread-f:...', ...] }): the conversations it may archive, star and open, and the ones it may only open on the way through with j and k. All else is walked over in the list and never opened: look first that those of `open` are read, and may be seen.
  4. hammer.next() answers one of: { send: 'j j j' }: send exactly these keys with the key tool, all in ONE call, at once (Space is "Space"); { wait: 300 }: ask again after so many ms; { stop } or { done }: send nothing more.
  5. After every send: hammer.next() again. Touch nothing else in the tab meanwhile: a key nobody asked for stops it.
  6. "e z" is an archive and its undo: both must go out within one second, so never send them one by one. If the z did not go out, press z by hand.
  7. The keys it uses: j k arrows Enter o Escape u, x x, s s, e z, and in the rounds below r and Space. Never d # ! m l v b. It stops by itself at the first surprise and says which.
- 8. hammer.report(): what was done, ms from key to the first changed frame (middle/longest), what the eyes saw, whether the list is as at the start.
+ 8. hammer.report(): what was done, ms from key to the first changed frame (middle/longest), what the eyes saw, whether the list is as at the start, and where Gmail was behind it at each look (`gmailAt`). "elsewhere" there is a look or a change of ours that was under way, or Gmail on a way of its own: a few are nothing, many are worth a look.
  9. hammer.halt() stops it. New mail that comes in stops it too ("mail in our list changed"): start again with another seed.
 10. At the end look yourself: the list as before, nothing ticked, no star too many. It holds nothing back and tells nobody: all of it is in this page.
 11. MAIL BROUGHT BACK WITH AN EMAIL OPEN: start(ids, { ..., trips: 0.5 }) makes about half of the keys rounds of that kind (0, none, where it is left out). One round:
@@ -29,11 +29,13 @@
   E.live = true;
   const TIGHT = 3000;
   const LIMITS = { picture: 2000, fresh: 2000, comes: 3000, owed: 10_000, empty: 100, opens: 800 };
-  const state = { on: false, may: new Set(), open: new Set(), given: [], wait: null, plan: [], left: 0, steps: [], stop: null, seen: 0, roll: null, opened: new Set(), pairs: new Set(), trips: 0, sent: 0, inTrips: 0, round: null, rounds: [], limits: LIMITS };
+  const state = { on: false, may: new Set(), open: new Set(), given: [], wait: null, plan: [], left: 0, steps: [], stop: null, seen: 0, roll: null, opened: new Set(), pairs: new Set(), trips: 0, sent: 0, inTrips: 0, round: null, rounds: [], places: {}, limits: LIMITS };
   const dice = (seed) => { let a = seed * 2654435761; return () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; };
   /** Everything about the mail in our list that a key could change: which rows, in which order, unread, star, tick. */
   const rows = () => [...document.querySelectorAll('#tidings-list [data-tidings-row]')].map((r) => [r.getAttribute('data-tidings-row'), r.classList.contains('zE') ? 'u' : 'r', r.querySelector('.T-KT')?.classList.contains('aXw') ? '-' : '*', r.classList.contains('x7') ? 'x' : ''].join(' '));
-  const is = () => ({ ...E.now(), all: rows(), address: location.hash });
+  /** Where Gmail is: at its inbox, at an email, or on the list it stands on behind ours (lib/engine/ahead.ts, which notes the address of that in the tab). No fault is made of any of them: what the user sees is what counts. */
+  const gmailAt = () => { const to = location.hash.slice(1).replace(/\?.*$/, ''); return to === '' || to === 'inbox' ? 'its inbox' : to === sessionStorage.getItem('tidings-errand') ? "the user's list" : /^(inbox|all|search\/[^/]+)\/(?!p\d+$)[^/]+$/.test(to) ? 'an email' : 'elsewhere'; };
+  const is = () => ({ ...E.now(), all: rows(), address: location.hash, gmailAt: gmailAt() });
   const at = (s) => s.rows.indexOf(s.cursor);
   const idle = (s) => s.stage === 'list' || s.stage === 'list-split';
   const halt = (why, detail) => { state.on = false; state.stop = { why, detail, after: state.steps.length }; return { stop: why, detail }; };
@@ -161,7 +163,7 @@
       if (!idle(s) || s.panel || s.picker || s.menus || s.picked.length || !s.rows.length) return halt('not at rest: our list has to be on show with the keys, nothing ticked, nothing open', s);
       const may = ids.filter((id) => s.rows.includes(id));
       if (!may.length) return halt('none of these conversations is in our list', ids);
-      Object.assign(state, { on: true, may: new Set(may), open: new Set([...may, ...open]), roll: dice(seed), left: keys, stop: null, wait: null, steps: [], seen: E.log.faults.length, first: s, trips, sent: 0, inTrips: 0, plan: [], round: null, rounds: [], limits: { ...LIMITS, ...limits } });
+      Object.assign(state, { on: true, may: new Set(may), open: new Set([...may, ...open]), roll: dice(seed), left: keys, stop: null, wait: null, steps: [], seen: E.log.faults.length, first: s, trips, sent: 0, inTrips: 0, plan: [], round: null, rounds: [], places: {}, limits: { ...LIMITS, ...limits } });
       if (trips && !places(s).length) return halt('no two of these conversations stand together with one below them that may be opened', ids);
       if (trips && owed()) return halt('Gmail is owed something from before: wait, or close other tabs', owed());
       return { ready: true, may: may.length, rows: s.rows.length, next: 'hammer.next()' };
@@ -170,6 +172,7 @@
     next() {
       if (!state.on) return { stop: state.stop ?? 'not begun: hammer.start([ids])' };
       const s = is();
+      state.places[s.gmailAt] = (state.places[s.gmailAt] ?? 0) + 1;
       const w = state.wait;
       if (w) {
         const heard = E.log.keys.length - w.from;
@@ -227,6 +230,7 @@
         middleAndLongest: Object.fromEntries(Object.entries(by).map(([k, xs]) => [k, `${mid(xs)}/${Math.max(...xs)} (${xs.length})`])),
         byTheBrowser: E.log.events.slice(-40).map((e) => `${Math.round(e.ms)} (${e.work})`).join(' '),
         emptyPanes: E.log.panes.map((p) => p.ms).join(' '), faults: E.log.faults,
+        gmailAt: state.places,
         listAsAtTheStart: state.first ? same(state.first, s) : null, pairs: state.steps.filter((x) => x.what === 'pair').length, trips: state.rounds, last: state.steps.slice(-15),
       };
     },

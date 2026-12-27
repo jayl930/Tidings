@@ -20,7 +20,8 @@
  *   no frame: what comes up there is seen once the tab is on show again.
  * - before that, what the user does something in: they answer it, give it a
  *   star or a label, scroll in it, click in it. A key that takes it away, or
- *   goes on from it, is no such thing.
+ *   goes on from it, is no such thing, and neither is Gmail's own Back button,
+ *   which stands over the email where that has the page to itself.
  *
  * The email a tab was opened on is seen as its picture already
  * (lib/engine/firstEmail.ts), and so is one that is opened once more right
@@ -45,6 +46,8 @@ const FRAMES = 240;
 const ABOUT = /^[rafslbvnpi ]$|^Page(Up|Down)$/;
 /** And where it is up alone, with no list beside it to go through. */
 const ALONE = /^Arrow(Up|Down)$/;
+/** Gmail's button that leads back to the list. It is in the same card as the email. */
+const BACK = '[act="19"]';
 const HANDS = ['keydown', 'mousedown', 'wheel', 'touchmove'] as const;
 
 /** What this goes by. */
@@ -117,8 +120,12 @@ export class Unseen {
   private hand = (e: Event): void => {
     const { id } = this;
     if (id === null || this.since === null || !this.core.unseen?.has(id) || isOurs(e) || this.at.email() !== id) return;
-    if (e.type === 'keydown' ? this.isAbout(e as KeyboardEvent) : !!(e.target as Element | null)?.closest?.(CARD)) this.core.saw(id);
+    if (e.type === 'keydown' ? this.isAbout(e as KeyboardEvent) : this.isIn(e.target as Element | null)) this.core.saw(id);
   };
+
+  private isIn(el: Element | null): boolean {
+    return !!el?.closest?.(CARD) && !el.closest(BACK);
+  }
 
   private isAbout(e: KeyboardEvent): boolean {
     if (e.ctrlKey || e.metaKey || e.altKey || typing(this.env.doc, e)) return false;

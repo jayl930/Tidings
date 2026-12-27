@@ -7,7 +7,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { gmailLongId } from '../fakepage/page';
 import { letGo, num, t, watchedTab as tab } from '../fakepage/watchedTab';
-import { appWorld } from '../fakepage/world';
+import { appWorld, gmailRests } from '../fakepage/world';
 import { REST_MS } from '../screen/stay';
 import { rng } from '../sim/sched';
 import { mail } from '../sim/world';
@@ -175,9 +175,8 @@ describe('an email Gmail was sent on from before it was up', () => {
 
   it('a user in a hurry, over two pages: no email is seen but one they asked for, and Gmail is where they are in the end', () => {
     // (70 and 106: a change is given up for the email the user asks for, with Gmail on its way out of another one for it.)
-    // (Gmail at its inbox at rest: on the list the user looks at it would be on the second page here, ahead.ts.)
     for (const seed of [1, 2, 3, 4, 70, 106]) {
-      const s = tab(seed, 0.6, { ahead: false });
+      const s = tab(seed, 0.6);
       const rand = rng(seed);
       const asked = new Set<string>();
       for (let n = 0; n < 40; n++) {
@@ -191,13 +190,13 @@ describe('an email Gmail was sent on from before it was up', () => {
       }
       const { open } = s.core.view;
       // (All that waited is told in one go, behind a picture of the email that is up.)
-      const there = (): boolean => num(s.w.app.engine.showing()) === num(open) && (open === null ? s.gmail.address === 'inbox' : s.at(Number(num(open))) || s.at(Number(num(open)), 'all'));
+      const there = (): boolean => num(s.w.app.engine.showing()) === num(open) && (open === null ? gmailRests(s.w) : s.at(Number(num(open))) || s.at(Number(num(open)), 'all'));
       let rests = 0;
       for (let n = 0; n < 40 && rests < 2; n++) {
         s.pass(2000);
         rests = there() ? rests + 1 : 0;
       }
-      expect([rests, num(s.w.app.engine.showing()), s.gmail.address], `seed ${seed}`).toEqual([2, num(open), open === null ? 'inbox' : expect.stringContaining(gmailLongId(open))]);
+      expect([rests, num(s.w.app.engine.showing()), open === null || s.gmail.address.includes(gmailLongId(open))], `seed ${seed}`).toEqual([2, num(open), true]);
       const { saw, native } = s.seen();
       expect([saw.split(' ').filter((x) => x && !asked.has(x)), native], `seed ${seed}`).toEqual([[], false]);
     }
@@ -268,7 +267,7 @@ describe('an email Gmail was sent on from before it was up', () => {
 
   it('one given up before it was up, asked for again, read and left: it comes up a second time, and nobody sees it', () => {
     for (const seed of SEEDS) {
-      const s = tab(seed, 0, { ahead: false });
+      const s = tab(seed, 0);
       s.to(4);
       s.sentTo(4);
       s.key('j');
@@ -282,7 +281,7 @@ describe('an email Gmail was sent on from before it was up', () => {
       s.seen();
       s.gmail.tab.go('inbox/' + gmailLongId(t(4)), true, false);
       s.pass(3000);
-      expect([s.seen(), s.gmail.address], `seed ${seed}`).toEqual([{ saw: '', had: '', native: false }, 'inbox']);
+      expect([s.seen(), gmailRests(s.w)], `seed ${seed}`).toEqual([{ saw: '', had: '', native: false }, true]);
     }
   });
 
