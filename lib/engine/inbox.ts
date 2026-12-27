@@ -813,6 +813,7 @@ export class Inbox implements Pages, Parts, Found, Asked {
   starredUnseen(id: ThreadId, on: boolean): void {
     const row = this.home?.rows.find((r) => r.id === id);
     if (row) this.starring.set(id, { el: row.el, on });
+    if (!on) this.blinks.off(id);
     this.starredThere(id);
   }
 

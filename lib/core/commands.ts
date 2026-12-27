@@ -532,6 +532,13 @@ export class Commands {
    * back meanwhile. What Gmail has made of it stays made: the command is
    * then done for that part, z takes that part back, and only the rest is
    * said to have failed.
+   *
+   * What makes mail unread again that nobody has read is told once more also
+   * where the user may have taken it back with an Undo of Gmail's, and nobody
+   * can say (`taken`). They never asked for it. Given up, that mail stayed read
+   * and nothing said so: brought back by z and archived again by that Undo it
+   * was mail nobody had seen, and looked like mail they had (seed "1527,paged"
+   * of lib/fakepage).
    */
   retry(c: Command): void {
     // (What that Undo may have been for is known in a moment, and that it is not known at the latest when Gmail has said nothing for so long.)
@@ -539,7 +546,7 @@ export class Commands {
     const rest = this.unmade(c);
     this.mail.drop(c.id, rest);
     this.spoiled = this.spoiled.filter(([x]) => x !== c);
-    const taken = this.taken(c);
+    const taken = this.taken(c) ?? (c.mends ? false : null);
     if (taken) c.takenBack = true;
     if (taken === false) delete c.perhaps;
     // The mail is not as we took it that Gmail would have it. What Gmail did to it is not ours to say, and its Undo is still the way back.
