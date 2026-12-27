@@ -342,7 +342,7 @@ export class GmailPort implements Port {
       },
     };
     this.visits = new Visits(env, this.settle);
-    this.rowsDue = new RowsDue(env, (id) => !!this.inbox.row(id) || !this.inbox.home || isFurther(this.inbox.home.view, this.lastMessage(id)), this.settle);
+    this.rowsDue = new RowsDue(env, (id) => !!this.inbox.row(id) || !this.inbox.home || isFurther(this.inbox.home.view, this.lastMessage(id)), () => this.reload(), this.settle);
     this.arrival = new Arrival({
       leaves: () => this.arrives(),
       env,
@@ -437,7 +437,7 @@ export class GmailPort implements Port {
     this.scans.leave();
     this.visits.stop();
     this.arrival.stop();
-    this.rowsDue.done();
+    this.rowsDue.stop();
     this.whole.done();
     this.headStar.stop();
     this.hush.stop();
@@ -1269,17 +1269,26 @@ export class GmailPort implements Port {
     if (this.load || this.scans.pressing()) return;
     // What is new comes first: that is what the user waits for. (Gmail's notice stays up meanwhile, with its Undo.)
     if (!this.answers.pending() && !this.ticks.leaving() && this.glance.start()) return;
+    if (this.rowsDue.late()) this.want = true;
     if (!this.want) return this.ahead.go();
     // Refresh takes Gmail's notice away, and its Undo with it (live 2026-12-23): while its Undo for the last change
     // is on offer, the list is left as it is. And while Gmail has yet to answer a change: its notice is on its way.
     // (Pressed before the notice was up, Refresh left it alone the one time that was tried: not built on.)
     if (this.answers.pending() || this.answers.offered()) return;
-    const fresh = refresh(this.env, w.view, this.settle);
-    // Not there to be pressed right now: it stays wanted, and is pressed at a later look.
-    if (!fresh) return;
+    this.reload();
+  }
+
+  /** Gmail's Refresh is pressed over its list. False: it is not there to be pressed right now, or its list is not on show. It stays wanted then, and is pressed at a later look. */
+  private reload(): boolean {
+    const view = this.view();
+    if (this.load) return true;
+    if (!view || view !== this.inbox.home?.view || this.scans.pressing()) return false;
+    const fresh = refresh(this.env, view, this.settle);
+    if (!fresh) return false;
     this.want = false;
     // The stamp is taken as Gmail is asked: what it is told from here on, these rows do not show.
     this.load = { stamp: this.tick(), fresh };
+    return true;
   }
 
   /** Our own Refresh came back: the first page is fresh, as of the stamp taken when it was pressed. */
@@ -1294,6 +1303,7 @@ export class GmailPort implements Port {
     this.broken = home.rows.length === 0 && saysMore(home.view);
     this.blocked = false;
     this.inbox.loaded(stamp, fresh.at);
+    this.rowsDue.loaded();
     if (this.broken) return;
     // Of an inbox in parts these rows are only some, and say nothing of where they stand in it. But each says how its
     // mail is, also where Gmail drew nothing anew: an email it left unread, say, is not taken for read any longer.

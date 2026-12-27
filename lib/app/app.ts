@@ -29,9 +29,9 @@ import { lookedAt } from '../core/ahead';
 import { whereabouts } from '../core/gather';
 import { pinnedWith, type PanelSettings } from '../core/panel';
 import { Runner } from '../core/runner';
-import { HOME, INBOX, type ThreadId, type ViewKey } from '../core/types';
+import { bundleOf, HOME, INBOX, type ThreadId, type ViewKey } from '../core/types';
 import { cardOf, middleOf, panelOf, stageOf, type Stage as Mode } from '../engine/column';
-import { accountOf, accountSlot, inboxName, senderIn, shortIn } from '../engine/dom';
+import { accountOf, accountSlot, inboxName, isHome, pageOf, senderIn, shortIn } from '../engine/dom';
 import { openCompose } from '../engine/compose';
 import { onSearchCleared } from '../engine/cross';
 import type { Env } from '../engine/env';
@@ -48,7 +48,7 @@ import { onTheme } from '../engine/theme';
 import { Title, unreadIn } from '../engine/title';
 import { Theirs } from '../engine/theirs';
 import { shortId } from '../engine/token';
-import { Around, countedIn } from '../screen/around';
+import { Around, countedIn, shownBundle } from '../screen/around';
 import { Beside } from '../screen/beside';
 import { heldKeys, soon } from '../screen/earlyKeys';
 import { Fold } from '../screen/fold';
@@ -178,7 +178,7 @@ export const SLOW_MS = 12_500;
 export const ROW_MS = 12_000;
 
 /** The notes in the storage of the page's own site. */
-const notesAt = (env: Env): Notes => notesIn(() => env.doc.defaultView?.localStorage);
+const notesAt = (env: Env): Notes => notesIn(() => env.doc.defaultView?.localStorage, () => env.doc.defaultView?.sessionStorage);
 
 /** After the inbox was brought up to date, the next time is this much later at the earliest. */
 export const FRESHEN_GAP_MS = 10_000;
@@ -679,10 +679,20 @@ export function startApp(env: Env, outside: Outside, kept: Kept, byHand = false,
   core.readsAtOnce = () => stored.prefs().markReadOnOpen;
   engine.noted = (id) => core.noted(id);
   engine.rowless = () => core.rowDue !== null;
+  /** Loaded anew the tab is on the screen it was on (lastView.ts). */
+  const last = byHand ? null : notes.view.read();
   if (isBareInbox(env.hash())) {
-    core.show(HOME);
-    core.await(true);
+    core.comeBack(last?.key ?? HOME, last?.cursor ?? null);
+    if (core.view.key === HOME) core.await(true);
+  } else if (last && last.key !== HOME && isHome(env.hash(), false) && pageOf(env.hash()) === null) {
+    // (An email: beside it the mail of "View all" is not there yet. The bundle is.)
+    core.comeBack(bundleOf(last.key), null);
   }
+  core.watch(() => {
+    const { key, cursor, open, guest } = core.view;
+    // (Before there are any rows the cursor is nowhere, and what was noted of it stands.)
+    if (core.rows().length || open || guest || key !== last?.key) notes.view.keep({ key, cursor: open ?? guest ?? cursor, bundle: shownBundle(core) });
+  });
   const home = new HomeSearch(env, core, runner, () => stored.settingsKnown());
   const { now } = outside.clock;
   const owing = new OwedNotes(() => doc.defaultView?.localStorage, accountSlot(doc.location?.pathname ?? ''), outside.joins(), now);

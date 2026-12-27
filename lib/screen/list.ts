@@ -33,11 +33,12 @@
  *   further than it takes. On the way to the next email the cursor is shown
  *   gliding to its new row (lib/engine/cursorGlide.ts).
  * - Rows that come in while the inbox is read never move what the user looks
- *   at (still.ts). Neither does the row of the email they have just closed,
- *   where that comes only then: a tab loaded anew on an email of a further page.
- *   (Our list jumped by 5827 px to it, 3s after Escape, live 2026-12-26.) The
- *   cursor is on it from then on, further down, and our list goes there with
- *   the next key that moves the cursor. Only in the first moment it goes at once.
+ *   at (still.ts). The row of the email they have just closed is brought into
+ *   sight as it comes, seconds later where the tab was loaded anew on an email of
+ *   a further page: the cursor is on it, and it was 6700 px below, out of sight
+ *   for good (live round 24, C3). Not where they have scrolled our list since:
+ *   what they look at stays, and our list goes there with the next key that
+ *   moves the cursor.
  * - The mail that was last in a list scrolled to its end is back: the list
  *   stands at its end again, as before that mail left it. (Said by us: once
  *   its last row had left it the browser went back there by itself one time,
@@ -82,9 +83,6 @@ export const ROW = 'data-tidings-row';
 /** The mouse went so far with its button down, px: that is a drag. */
 const DRAG = 5;
 
-/** Our list is seen for so long without the row the cursor is on, ms: from then on it does not go there by itself as that row comes in. */
-export const MOMENT_MS = 300;
-
 interface Entry {
   el: HTMLElement;
   /** The number Gmail's row had when it was copied. */
@@ -99,7 +97,7 @@ export class List {
   private body: HTMLElement | null = null;
   private cursor: ThreadId | null = null;
   /** The cursor is on this one, of which no list has shown a row yet, and since when our list has been in sight without it. */
-  private rowless: { id: ThreadId; since: number } | null = null;
+  private rowless: { id: ThreadId; top: number; scrolled: boolean } | null = null;
   /** The row the mouse is on. */
   private under: ThreadId | null = null;
   /** The row whose box was clicked last. */
@@ -429,6 +427,7 @@ export class List {
     // leave or come back make room as they do when they are seen doing so, also for whoever wants no motion.)
     // (While it scrolls after the cursor, where it is on its way to.)
     const place = there && !same && !few ? standing(frame) : null;
+    const top = this.rowless && frame.scroller.scrollTop;
     const by = place && heldBy({ ...place, scroll: this.scroll?.goal ?? place.scroll, ids: this.ids, cut: this.cut }, ids, cut, v.cursor);
     const keeps = !!few?.back.length && v.cursor !== null && v.cursor === this.cursor && this.sees(v.cursor, frame);
     const full = there && inPlace && this.lastBack(ids) ? (was ?? standing(frame)) : null;
@@ -521,7 +520,7 @@ export class List {
     } else if (from) this.still();
     const { cursor } = this;
     // The cursor's row is brought into sight when the cursor moved.
-    if (v.cursor !== this.cursor && this.cameLate(v.cursor, frame)) this.cursor = v.cursor;
+    if (v.cursor !== this.cursor && this.cameLate(v.cursor, frame, top)) this.cursor = v.cursor;
     if (v.cursor !== this.cursor) {
       const [from, row] = [this.cursor, v.cursor].map((id) => (id === null ? undefined : this.entries.get(id)?.el));
       // (Its row may still be to come: it is brought into sight then.)
@@ -546,15 +545,16 @@ export class List {
     this.say();
   }
 
-  /** The row the cursor is on has come in only now, after the user has had our list in sight without it. */
-  private cameLate(cursor: ThreadId | null, frame: Frame): boolean {
+  /** The row the cursor is on has come in only now, and the user has scrolled our list while it was not there. `top`: how far that was scrolled before this change. */
+  private cameLate(cursor: ThreadId | null, frame: Frame, top: number | null): boolean {
     const was = this.rowless?.id === cursor ? this.rowless : null;
+    const scrolled = !!was && (was.scrolled || was.top !== top);
     if (cursor !== null && !this.entries.has(cursor) && this.core.mail.isAdrift(cursor)) {
-      this.rowless = was ?? (standing(frame) && { id: cursor, since: this.clock.now() });
+      this.rowless = was || standing(frame) ? { id: cursor, top: frame.scroller.scrollTop, scrolled } : null;
       return false;
     }
     this.rowless = null;
-    return !!was && this.clock.now() - was.since > MOMENT_MS;
+    return scrolled;
   }
 
   /** A bundle with no mail says so, once its last row has left. (Home has its cards, and an empty inbox Gmail's own page.) */

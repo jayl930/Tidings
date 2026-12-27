@@ -449,6 +449,14 @@ export class Core {
     this.change(() => this.come(key, zone));
   }
 
+  /** A tab that was loaded anew is on the screen it was on (lib/app/lastView.ts), and the cursor is on the same mail once there are rows, if that is among them. */
+  comeBack(key: ViewKey, cursor: ThreadId | null): void {
+    this.change(() => {
+      this.come(key);
+      this.from = cursor;
+    });
+  }
+
   /** The user goes to another screen: z does not lead back from there any more. */
   private come(key: ViewKey, zone: Zone = this.view.zone): void {
     this.ahead = [];

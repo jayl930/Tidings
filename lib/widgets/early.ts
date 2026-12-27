@@ -19,6 +19,8 @@ import { Skeleton, type SkeletonCard } from './skeleton';
 export interface EarlyState {
   /** What will be on screen: Home, the whole inbox, or (null) a view of Gmail's own. */
   on: 'home' | 'inbox' | null;
+  /** The list on screen will be that of this bundle: the tab was on it as it was loaded anew. `all`: with all of its mail. */
+  bundle?: { is: Pick<BundleInfo, 'key' | 'kind' | 'name' | 'color'>; all: boolean } | null;
   /** The panel is folded to its rail. */
   rail: boolean;
   /** Gmail is in a dark theme. */
@@ -48,6 +50,6 @@ export function drawEarly({ panel, head, band }: { panel: HTMLElement; head: HTM
   drawBundle(home, { ...HOME_ENTRY, ...s.home }, s.on === 'home', false, s.rail);
   list.append(home, ...greyRows(doc, s.grey ?? [0, 0], s.rail));
   root.append(aside);
-  new Header(head, { clear: () => {}, viewAll: () => {} }).render({ bundle: s.on === 'home' ? { ...HOME_ENTRY, total: 0, unread: 0 } : s.on && INBOX_ENTRY, dark: s.dark });
+  new Header(head, { clear: () => {}, viewAll: () => {} }).render({ bundle: s.on === 'home' ? { ...HOME_ENTRY, total: 0, unread: 0 } : s.on && { ...INBOX_ENTRY, ...s.bundle?.is }, all: !!s.on && !!s.bundle?.all, dark: s.dark });
   new Skeleton(band).render({ cards: s.cards, bar: true, fades: false, narrow: s.narrow, dark: s.dark });
 }

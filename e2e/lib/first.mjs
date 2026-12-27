@@ -58,6 +58,8 @@ await b.ctx.addInitScript(() => {
       picture: !!document.getElementById('tidings-email-still'),
       // And where its text starts.
       text: box(document.querySelector('#tidings-email-still .a3s') ?? (main?.checkVisibility({ visibilityProperty: true }) ? main.querySelector('.a3s') : null))?.slice(0, 2) ?? null,
+      // The card the email stands on.
+      card: box(document.querySelector('#tidings-email-still') ?? (main?.checkVisibility({ visibilityProperty: true }) && main.querySelector('h2.hP') ? main.closest('div.nH.bkK > div.nH') : null)),
       hint: document.querySelector('input[name="q"]')?.placeholder ?? null,
     };
     const said = JSON.stringify(now);

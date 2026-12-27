@@ -24,6 +24,8 @@ export interface SwitchWorld {
   kept: TestKept;
   /** The storage of Gmail's own site, which answers at once. */
   site: Map<string, string>;
+  /** The tab's own storage: it is there again when the tab is loaded anew. */
+  own: Map<string, string>;
   tab: Switched;
   /** What there is while bundles are on. */
   readonly app: App;
@@ -43,6 +45,8 @@ export interface SwitchOptions extends Omit<AppWorldOptions, 'home' | 'keptDelay
   noted?: boolean | null;
   /** A tab of the same browser. */
   beside?: SwitchWorld;
+  /** This very tab, loaded anew: it is over by now. */
+  anew?: SwitchWorld;
   /** When Gmail's list comes for the first time, ms. Null: never. */
   firstList?: number | null;
   /** Gmail's row is on the page this long after the first script has run, ms. Left out: it is there before that. */
@@ -60,7 +64,8 @@ export const SECOND_MS = 100;
 
 /** The first script has run, and Gmail is loading. The second runs SECOND_MS later. */
 export function switchWorld(mails: readonly Facts[], o: SwitchOptions = {}): SwitchWorld {
-  const sched = o.beside?.sched ?? new Sched();
+  const other = o.anew ?? o.beside;
+  const sched = other?.sched ?? new Sched();
   const gmail = new TestPage(sched, rng(o.seed ?? 1), { ...NO_QUIRKS, bySelf: 0, ...o.quirks }, DEFAULT_GROUPING, o.page, o.at);
   gmail.split = !!o.split;
   gmail.account = ACCOUNT;
@@ -70,16 +75,18 @@ export function switchWorld(mails: readonly Facts[], o: SwitchOptions = {}): Swi
     gmail.order.push(f.id);
   }
   const kept =
-    o.beside?.kept ??
+    other?.kept ??
     new TestKept(sched, {
       ...(o.off === undefined ? {} : { [ON_KEY]: !o.off }),
       ...(o.prefs ? { [PREFS_KEY]: o.prefs } : {}),
       ...(o.settings ? { [settingsKey(ACCOUNT)]: o.settings } : {}),
     });
-  const site = o.beside?.site ?? new Map(Object.entries(o.site ?? {}));
+  const site = other?.site ?? new Map(Object.entries(o.site ?? {}));
+  const own = o.anew?.own ?? new Map<string, string>();
   const noted = o.noted === undefined ? o.off : o.noted;
-  if (!o.beside && noted !== undefined && noted !== null) site.set(OFF_NOTE, noted ? '1' : '0');
-  const notes = notesIn(() => ({ getItem: (key) => site.get(key) ?? null, setItem: (key, value) => void site.set(key, value) }));
+  if (!other && noted !== undefined && noted !== null) site.set(OFF_NOTE, noted ? '1' : '0');
+  const storeOf = (of: Map<string, string>) => ({ getItem: (key: string) => of.get(key) ?? null, setItem: (key: string, value: string) => void of.set(key, value), removeItem: (key: string) => void of.delete(key) });
+  const notes = notesIn(() => storeOf(site), () => storeOf(own));
   const wakers = new Set<() => void>();
   let tab: Switched | null = null;
   const w: SwitchWorld = {
@@ -87,6 +94,7 @@ export function switchWorld(mails: readonly Facts[], o: SwitchOptions = {}): Swi
     gmail,
     kept,
     site,
+    own,
     get tab() {
       return tab!;
     },

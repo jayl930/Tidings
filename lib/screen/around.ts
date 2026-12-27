@@ -92,7 +92,8 @@ export function shownBundle(core: Core): BundleInfo {
   if (key === INBOX) return core.inboxSoFar() ? { ...core.inbox(), unread: 0 } : as(core.inbox());
   const rows = core.rows(key);
   const unread = rows.filter((id) => core.facts(id)?.unread).length;
-  const base = { key, total: rows.length, unread, color: '', pinned: false, done: !rows.length };
+  // (That nothing is left in it is said once the inbox was read: a tab may start on it, lib/app/lastView.ts.)
+  const base = { key, total: rows.length, unread, color: '', pinned: false, done: !rows.length && !core.resorting };
   if (key === NO_LABEL) return { ...base, kind: 'nolabel', name: 'No label' };
   const label = key.slice(key.indexOf(':') + 1);
   const cut = label.lastIndexOf('/');

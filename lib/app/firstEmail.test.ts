@@ -7,9 +7,9 @@
  */
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Facts, ThreadId } from '../core/types';
-import { STAGE } from '../engine/column';
-import { LATE_MS } from '../engine/emailPlace';
+import { HOST_ID, STAGE } from '../engine/column';
 import { STILL_ID } from '../engine/emailStill';
+import { TEXT_MS } from '../engine/textStands';
 import { legacyOf } from '../fakepage/page';
 import { SECOND_MS, switchWorld, type SwitchWorld } from '../fakepage/switchWorld';
 import { ACCOUNT } from '../fakepage/world';
@@ -70,7 +70,7 @@ describe.each([
       const now = sight();
       if (now === seen.at(-1)) continue;
       // (There is no layout here: nothing tells that its text has come to its place.)
-      if (now.startsWith('picture')) expect(ms - up).toBeLessThan(LATE_MS + 30);
+      if (now.startsWith('picture')) expect(ms - up).toBeLessThan(TEXT_MS + 30);
       seen.push(now);
     }
     expect(seen).toEqual(['nothing', title(3), 'email 3']);
@@ -92,6 +92,39 @@ describe.each([
       top = 200;
       w.sched.advance(16);
       expect(sight()).toBe(title(3));
+    } finally {
+      proto.getBoundingClientRect = own;
+    }
+  });
+
+  it('has its text where the email has it, also where what stands above that is nothing a copy can have (lib/engine/firstEmail.ts)', () => {
+    tab(3, split);
+    const proto = w.gmail.doc.defaultView!.HTMLElement.prototype as unknown as HTMLElement;
+    const own = proto.getBoundingClientRect;
+    proto.getBoundingClientRect = function (this: HTMLElement): DOMRect {
+      const top = this.closest('#' + STILL_ID) ? 112 + parseFloat((this.previousElementSibling as HTMLElement | null)?.style.height || '0') : 200;
+      return this.matches('div.a3s') ? ({ top, bottom: top + 800 } as DOMRect) : own.call(this);
+    };
+    try {
+      pictured();
+      expect(still()!.querySelector('div.a3s')!.getBoundingClientRect().top).toBe(200);
+    } finally {
+      proto.getBoundingClientRect = own;
+    }
+  });
+
+  it('ends where our list beside it ends, though Gmail has the email 48px less high until it knows that no toolbar stands over it', () => {
+    tab(3, split);
+    const proto = w.gmail.doc.defaultView!.HTMLElement.prototype as unknown as HTMLElement;
+    const own = proto.getBoundingClientRect;
+    proto.getBoundingClientRect = function (this: HTMLElement): DOMRect {
+      const high = this.id === HOST_ID ? 800 : this.id === STILL_ID ? parseFloat(this.style.height) : this.matches('div.nH.bkK > div.nH') ? 752 : 0;
+      return high ? ({ top: 64, bottom: 64 + high, left: 0, right: 500, width: 500, height: high } as DOMRect) : own.call(this);
+    };
+    w.sched.after(SECOND_MS, () => (w.gmail.doc.querySelector<HTMLElement>('div.Tm')!.style.height = '740px'));
+    try {
+      pictured();
+      expect([still()!.style.height, still()!.querySelector<HTMLElement>('div.Tm')!.style.height]).toEqual(split ? ['800px', '788px'] : ['752px', '740px']);
     } finally {
       proto.getBoundingClientRect = own;
     }

@@ -5,6 +5,9 @@
  * is on (owed.ts). An email of a further page has no row for as long as it is
  * up: nothing went then, and the mail stayed archived until it was closed (live
  * round 23).
+ *
+ * Gmail's own list gets no row for such mail in a tab that never had one of it
+ * (live round 24): its Refresh is pressed for that, behind the same picture.
  */
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Facts, ThreadId } from '../core/types';
@@ -40,7 +43,7 @@ function key(w: AppWorld, k: string): void {
   for (const type of ['keydown', 'keyup']) doc.body.dispatchEvent(new (doc.defaultView!.KeyboardEvent)(type, { key: k, code: k, bubbles: true, cancelable: true }) as unknown as Event);
 }
 /** The mails `from` and the one after it are archived and brought back, with the one after those up. The tab is loaded anew on it. */
-function anew(from: number): AppWorld {
+function anew(from: number, on: 'the email' | 'the list' = 'the email'): AppWorld {
   const a = tab();
   a.sched.advance(15_000);
   a.app.core.open(t(from));
@@ -51,7 +54,7 @@ function anew(from: number): AppWorld {
   a.sched.advance(60_000);
   for (let i = 0; i < 2; i++) (key(a, 'z'), a.sched.advance(100));
   expect([num(a.app.core.view.open), noted(a), a.gmail.query('inbox').length]).toEqual([String(from - 2), 2, 10]);
-  return tab(a.gmail.order.map((id) => ({ ...a.gmail.box.get(id)! })), { stored: owedNotesIn(a.gmail.doc.defaultView!.localStorage), home: false, at: `inbox/${gmailLongId(t(from - 2))}` });
+  return tab(a.gmail.order.map((id) => ({ ...a.gmail.box.get(id)! })), { stored: owedNotesIn(a.gmail.doc.defaultView!.localStorage), home: false, ...(on === 'the email' ? { at: `inbox/${gmailLongId(t(from - 2))}` } : { page: 50 }) });
 }
 
 describe('the tab is loaded anew on an email, with mail to be brought back', () => {
@@ -74,7 +77,7 @@ describe('the tab is loaded anew on an email, with mail to be brought back', () 
 
   it.each([
     ['both of the first page', 12, '12 11 10 9 8 7 6', 1],
-    ['one of them of the second: that one has none before the email is closed, and nobody asks for it', 8, '12 11 10 9 8 6', 0],
+    ['one of them of the second: that one has none before the email is closed, and nobody asks for it', 8, '12 11 10 9 8 6', 1],
     ['both of the second: Gmail has no row for them, and its list is not asked for any', 6, '12 11 10 9 8', 0],
   ])('and in our list beside the email from then on, with the email still up: %s', (_, from, first, more) => {
     const w = anew(from);
@@ -88,5 +91,28 @@ describe('the tab is loaded anew on an email, with mail to be brought back', () 
     expect([rows(w), num(w.app.core.view.open), num(w.gmail.opened)]).toEqual([first, String(from - 2), String(from - 2)]);
     // (Where no row is missing Gmail's list comes on show four times all in all.)
     expect(lists).toBe(4 + more);
+  });
+
+  it('after Escape they are in our list from its first frame on, on their places', () => {
+    const w = anew(12);
+    while (w.app.core.view.open === null) w.sched.advance(10);
+    w.sched.advance(REST_MS + 6000);
+    key(w, 'Escape');
+    for (let ms = 0; ms < 3000; ms += 5) {
+      w.sched.advance(5);
+      expect(rows(w).split(' ').slice(0, 5).join(' '), `at ${ms}`).toBe('12 11 10 9 8');
+    }
+    expect(w.app.core.view.open).toBeNull();
+  });
+
+  it('with our list on show and no email up they are in it soon after Gmail was told', () => {
+    const w = anew(12, 'the list');
+    let told = 0;
+    for (let ms = 0; ms < 40_000 && !rows(w).startsWith('12 11 '); ms += 5) {
+      w.sched.advance(5);
+      if (did(w).split(', ').length === 2) told ||= ms;
+      if (told) expect(ms - told, 'since Gmail was told').toBeLessThan(15_000);
+    }
+    expect([rows(w).split(' ').slice(0, 5).join(' '), inbox(w), noted(w)]).toEqual(['12 11 10 9 8', ALL, 0]);
   });
 });
