@@ -164,6 +164,8 @@ const WAYS: Record<string, string> = {
   'e, z once the next one is up': 'e 7000 z',
   'e e, z z, and j': 'e 700 e 700 z 200 z 200 j',
   'Escape and Enter': 'Escape 300 Enter',
+  'Escape and Enter, and j': 'Escape 200 Enter 60 j',
+  'Escape and Enter, and e': 'Escape 200 Enter 60 e',
   'on to page 2': 'Escape 500 j j j j j Enter 7000 j 7000 j',
   'a click on page 2': 'click 5 7000 click 3',
   'j in the middle of a trip': `${BACK} TRIP j`,

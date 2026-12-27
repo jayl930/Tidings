@@ -321,7 +321,7 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
         return engine.arriving;
       },
       get pictured() {
-        return steps.pictured || stay.on || rebuilt.on;
+        return steps.pictured || stay.on || rebuilt.on || reopen.stands;
       },
       get reopened() {
         return reopen.on;
@@ -344,7 +344,7 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
     beside: () => stageOf(doc) === 'read-split',
     // (Whoever knows of a reply that Gmail has not saved yet answers here.)
     mayLeave: () => true,
-    stands: () => stay.hand() ?? rebuilt.hand(),
+    stands: () => stay.hand() ?? rebuilt.hand() ?? reopen.hand(),
   });
   /** Whether Gmail is on a trip: the email is up by itself again after it. */
   let away = (): boolean => false;

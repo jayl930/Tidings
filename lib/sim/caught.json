@@ -2746,6 +2746,8 @@
     "an email the user has gone on from before it was up comes up beside the list, and leaves an empty place behind": "lib/fakepage/neverEmpty.test.ts 5 here, twice: our list stands until the one they are on is up",
     "the user is back at an email, and a press on its picture does nothing": "lib/screen/reading.test.ts 5 one: it is there at once, and stays until Gmail has it again",
     "back at the email that went pale, its picture goes back to pale once it has come to its place": "lib/screen/reading.test.ts 5 one: it is there at once, and stays until Gmail has it again",
-    "a click on another row has the email of before go its way like a step": "lib/screen/reading.test.ts 5  pale where it is until the next one is up, which just shows"
+    "a click on another row has the email of before go its way like a step": "lib/screen/reading.test.ts 5  pale where it is until the next one is up, which just shows",
+    "gone on from an email that was closed and opened again, before Gmail has it: its place is empty": "lib/fakepage/neverEmpty.test.ts 5 y and never has the wrong one in it: Escape and Enter, and j",
+    "the picture of an email that was opened again goes before anybody can take it over": "lib/fakepage/neverEmpty.test.ts 5 y and never has the wrong one in it: Escape and Enter, and e"
   }
 }
