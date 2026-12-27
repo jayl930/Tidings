@@ -2891,6 +2891,8 @@
     "an email opened right after one Gmail has left by itself is on top of that one, with no list between (in the real tab)": "lib/engine/browser.test.ts 1 y a step of its own, and with none the way home is past both",
     "the browser's Back from a view of Gmail's own does not bring the email they had asked for before that": "lib/engine/strays.test.ts 10 mail by a click of their own, or by the browser: it is theirs, and shows",
     "the browser's Back leads to all mail of a label that has no such screen any more": "lib/app/steps.test.ts 10 where \"View all\" was on show, and its label is not pinned any more",
-    "fifty emails later the browser's Back to the screen before changes nothing": "lib/app/steps.test.ts 10 emails were read and closed, each with a step that is gone"
+    "fifty emails later the browser's Back to the screen before changes nothing": "lib/app/steps.test.ts 10 emails were read and closed, each with a step that is gone",
+    "Gmail is told twice of the next email, and builds it anew right after it came up: its text is gone for two frames": "lib/engine/browser.test.ts 1 step of the one it has left: told twice, it built the email that was up already anew",
+    "Gmail is not told of the next email where the way back to its step changed no address": "lib/engine/browser.test.ts 1  once where the way to that step changes no address, of which nobody would hear"
   }
 }
