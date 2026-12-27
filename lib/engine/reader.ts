@@ -40,12 +40,13 @@
  * take less: the text never goes up either.
  *
  * One thing differs from the structure in use: in a column too narrow for
- * all the buttons they go on a second line, where that one puts them over
- * the list.
+ * all the buttons they stand closer (oneLine.ts), and where that is not
+ * enough go on a second line, where that one puts them over the list.
  */
 import { STAGE, THEME } from './column';
 import { STILL_ID } from './dom';
 import type { Env } from './env';
+import { apartAgain, keepOneLine, oneLineCss } from './oneLine';
 
 const STYLE_ID = 'tidings-reader';
 /** The still picture of an email over that card (emailStill.ts). */
@@ -104,6 +105,7 @@ ${R} ${SUBJECT} > h2.hP + * .ahR > :has(.hN) { min-width: 0; }
 ${R} ${SUBJECT} > h2.hP + * .ahR > :has(.hO) { flex-shrink: 0; }
 ${R} ${SUBJECT} > h2.hP + * .hN { max-width: 100%; box-sizing: border-box; overflow: hidden; text-overflow: ellipsis; }
 ${R} .btDi4d { z-index: 2; }
+${oneLineCss(`${R} ${BAR}`)}
 `;
 
 /** The style sheet for the reader is on the page (once). */
@@ -258,8 +260,10 @@ export class ReaderFit {
       .filter(([r]) => r.width > 0 && r.top + st() < cr.top + 80 && r.right > cr.right - 120 && r.right <= cr.right + 1)
       .map(([, right]) => right);
     const end = ends.length ? Math.max(...ends) : cr.right - END;
-    const tail = bar.getBoundingClientRect().right - buttons[buttons.length - 1]!.getBoundingClientRect().right;
-    setVar(bar, ACTS_VARS[1]!, cr.right - end - tail);
+    keepOneLine(bar, buttons, end - cr.left - PAD, () => {
+      const tail = bar.getBoundingClientRect().right - buttons[buttons.length - 1]!.getBoundingClientRect().right;
+      setVar(bar, ACTS_VARS[1]!, cr.right - end - tail);
+    });
 
     // Read again: they stand where they end now.
     const ar = stands(lead);
@@ -323,6 +327,7 @@ export class ReaderFit {
     this.doc.querySelector<HTMLElement>(CARD)?.style.removeProperty(INSET_VAR);
     const bar = this.doc.querySelector<HTMLElement>(`${CARD} ${BAR}`);
     for (const name of ACTS_VARS) bar?.style.removeProperty(name);
+    if (bar) apartAgain(bar);
     for (const name of [...CHIPS_VARS, ROOM_VAR]) this.subject?.style.removeProperty(name);
     this.subject = this.roomy = null;
   }
