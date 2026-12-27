@@ -54,7 +54,7 @@ function anew(from: number, on: 'the email' | 'the list' = 'the email'): AppWorl
   a.sched.advance(60_000);
   for (let i = 0; i < 2; i++) (key(a, 'z'), a.sched.advance(100));
   expect([num(a.app.core.view.open), noted(a), a.gmail.query('inbox').length]).toEqual([String(from - 2), 2, 10]);
-  return tab(a.gmail.order.map((id) => ({ ...a.gmail.box.get(id)! })), { stored: owedNotesIn(a.gmail.doc.defaultView!.localStorage), home: false, ...(on === 'the email' && { at: `inbox/${gmailLongId(t(from - 2))}` }) });
+  return tab(a.gmail.order.map((id) => ({ ...a.gmail.box.get(id)! })), { stored: owedNotesIn(a.gmail.doc.defaultView!.localStorage), home: false, ...(on === 'the email' ? { at: `inbox/${gmailLongId(t(from - 2))}` } : { page: 50 }) });
 }
 
 describe('the tab is loaded anew on an email, with mail to be brought back', () => {
@@ -106,6 +106,7 @@ describe('the tab is loaded anew on an email, with mail to be brought back', () 
   });
 
   it("with our list on show and no email up they are in it a moment after Gmail was told: its Undo for that is nobody's, and is not waited for", () => {
+    // (On one page. Where there are more Gmail goes to the next ones a moment later, and its notice is gone with that.)
     const w = anew(12, 'the list');
     let told = 0;
     for (let ms = 0; ms < 40_000 && !rows(w).startsWith('12 11 '); ms += 5) {
