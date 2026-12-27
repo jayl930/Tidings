@@ -580,8 +580,10 @@ describe.each([undefined, false] as const)('an email the user went to is still o
   it("a bundle is clicked after the browser's Back: it has the step of the email, as with one that is up", () => {
     const w = world();
     byBack(w);
+    const { step } = w.gmail;
     pick(w, NEWS!, 0);
     noEmail(w, NEWS!);
+    expect(w.gmail.step, 'the step of the email').toBe(step);
     expect(backAll(w)).toEqual([WORK, HOME]);
   });
 
