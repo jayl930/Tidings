@@ -452,7 +452,18 @@
     "a search for a hundred labels is made": "lib/core/numbers.test.ts 3 new in the menu, and an inbox it does not say are left alone",
     "a search nobody waits for holds up a change, or the inbox": "lib/core/runner.test.ts 5 an email, which is told, and it is not made again by itself",
     "what a search says of mail it cannot know of is believed": "lib/core/runner.test.ts 4 here > what it says of mail it cannot know of is not gone by",
-    "a search nobody waits for goes before the inbox is read": "lib/core/runner.test.ts 5 ed elsewhere > waits for everything that is still to be done"
+    "a search nobody waits for goes before the inbox is read": "lib/core/runner.test.ts 5 ed elsewhere > waits for everything that is still to be done",
+    "a star Gmail may have put on is given up after a read that did not show its mail": "lib/core/commands.test.ts 2 does not show its mail: once a row shows the star it is done",
+    "a star that no read of the inbox shows is waited for without end": "lib/core/commands.test.ts 2 nce more > comes to an end where no read ever shows its mail",
+    "a star is waited for though all of the inbox was read without its mail": "lib/core/commands.test.ts 2 f once more > and where all of the inbox was read without it",
+    "the inbox is not read once more for a star it did not show": "lib/core/hidden.test.ts 12 ad did not show the mail, and the star is done once one does",
+    "Gmail as it is played changes the first of several and calls all of them changed, where one has no row any more": "lib/sim/pushedOff.test.ts 2 n, as the engine has it: it could not find all of their rows",
+    "mail the user marked as read in a menu of Gmail's is to be unread all the same": "lib/sim/unseen.test.ts 1 s read there, and is as before where they did something else",
+    "whatever is picked in a menu of Gmail's, all mail counts as read by the user": "lib/sim/unseen.test.ts 1 s read there, and is as before where they did something else",
+    "e e with mail that has yet to load: the second email is waited for to be archived, and only then the third is asked for": "lib/core/passing.test.ts 2 o see goes first, and Gmail is told in the next quiet moment",
+    "before the email the user asks for Gmail goes back to its list for each row it is to change": "lib/core/passing.test.ts 2 mail that is still up, and the next one is asked for at once",
+    "mail that was deleted waits for a quiet moment, though no other tab would do it": "lib/core/passing.test.ts 2 s written down for no other tab, so Gmail is told on the way",
+    "what is for the email Gmail has right now waits for a quiet moment too": "lib/core/runner.test.ts 3 or it, and nothing asked of Gmail while the email is read on"
   },
   "engine": {
     "a list Gmail still has on show from somewhere else is taken for the inbox as soon as the address says inbox": "lib/engine/gmailPort.test.ts 9 for what it is though the user left it the moment it came up",
@@ -1333,7 +1344,12 @@
     "a label with a space in its name is another one in Gmail's menu": "lib/engine/numbers.test.ts 2 n Gmail's menu > the inbox, and each label by its whole path",
     "a label's number of a thousand and more is none": "lib/engine/numbers.test.ts 1 n Gmail's menu > the inbox, and each label by its whole path",
     "a label's address that cannot be read ends the engine's look": "lib/engine/numbers.test.ts 2 in Gmail's menu > an address that cannot be read is left out",
-    "what the user pressed on the picture of an email counts as a press of ours": "lib/engine/press.test.ts 2 ail opens by it keeps the focus. Any other made here is ours"
+    "what the user pressed on the picture of an email counts as a press of ours": "lib/engine/press.test.ts 2 ail opens by it keeps the focus. Any other made here is ours",
+    "a row's own \"Mark as read\" counts as the user's \"Mark as unread\"": "lib/engine/hands.test.ts 49 d, our list shows it so at once, and z makes it unread again",
+    "the stand-in does nothing at a row's own \"Mark as read\" in one of Gmail's own lists": "lib/engine/hands.test.ts 42 d, our list shows it so at once, and z makes it unread again",
+    "random use presses an Undo nobody can see": "lib/fakepage/randomHands.test.ts 4 not for what was done behind our list, which they do not see",
+    "random use never presses the Undo in Gmail's notice": "lib/fakepage/randomHands.test.ts 2 not for what was done behind our list, which they do not see",
+    "a change is refused for as long as the row says that it is made": "lib/engine/act/row.test.ts 4 y be old, and then the change is made by the id (read: true)"
   },
   "screen": {
     "Gmail's column comes on show the moment an email is asked for, with whatever Gmail has in it": "lib/screen/screen.test.ts 15 ch it comes up there, and left as Gmail has it anywhere else",
@@ -2849,6 +2865,15 @@
     "r held down writes r into the reply": "lib/screen/replyKeys.test.ts 11 the box, the arrows do nothing, and r held down is no letter",
     "the arrow down behind r leaves the email for the next one": "lib/screen/replyKeys.test.ts 6 the box, the arrows do nothing, and r held down is no letter",
     "r on the picture of the email a tab was opened on is lost, and what is typed behind it changes that mail": "lib/app/firstEmail.test.ts 16 reply, and nothing is done to mail (lib/screen/replyKeys.ts)",
-    "a box opened right after a trip, and left with nothing in it, leaves an empty window behind": "lib/screen/replyKeys.test.ts 14 is a new one like any other, and goes with the first Escape"
+    "a box opened right after a trip, and left with nothing in it, leaves an empty window behind": "lib/screen/replyKeys.test.ts 14 is a new one like any other, and goes with the first Escape",
+    "the browser's Back during a trip is lost: the email stays up": "lib/app/steps.test.ts 18 the email, for good, and leads to its list: on its way there",
+    "the browser's Back during a trip closes the email and leaves its list as well": "lib/app/steps.test.ts 7 that a bundle was clicked from, and from that to our screen",
+    "the browser's Back from the way back to the email is left to Gmail, which has not set out yet": "lib/app/steps.test.ts 19 the email, for good, and leads to its list: on its way back",
+    "the browser's Back right after Enter, with Gmail busy, leaves the list of the email as well": "lib/app/steps.test.ts 27 il is at something else, and has no step yet: its list stays",
+    "the browser's Back to the step of an email Gmail has left by itself is lost: the one after it stays up": "lib/app/steps.test.ts 29 lf, and leads to its list, not to the step of the one before",
+    "an email that comes up over a bundle clicked meanwhile stays on the step of the bundle: Back leaves both": "lib/app/steps.test.ts 28 bundle > the bundle keeps its step (Gmail ahead: undefined)",
+    "random use takes Back for wrong from an email the user went to by its address, where it leads to the screen they were on": "lib/fakepage/randomBacks.test.ts 4 whole inbox > leads to the list of before, and that is right",
+    "random use takes Back for wrong from a view of Gmail's own, where it leads to the screen they were on": "lib/fakepage/randomBacks.test.ts 4 own on show > leads to the list of before, and that is right",
+    "random use takes any screen for right that Back leads to from an email": "lib/fakepage/randomBacks.test.ts 4 n email opened in our list > is wrong where it leads to home"
   }
 }
