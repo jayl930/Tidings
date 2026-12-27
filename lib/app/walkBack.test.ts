@@ -55,7 +55,7 @@ interface Place {
   since: number;
   ours: boolean;
 }
-/** Eighty keys and clicks by the dice. (With every habit Gmail may never show a view it was sent to, once in fifty: Back to that shows nothing either, seed 19.) */
+/** Eighty keys and clicks by the dice. */
 function walk(seed: number, keys: number): { did: string[]; seen: string[]; places: Place[]; w: AppWorld } {
   const dice = rng(seed);
   const w = (world = appWorld(MAILS, { home: true, page: 10, seed, split: seed % 2 === 1, ...(seed % 3 ? {} : { ahead: false }), ...(seed % 4 > 1 ? { quirks: ALL_QUIRKS } : {}) }));
@@ -113,8 +113,11 @@ function walk(seed: number, keys: number): { did: string[]; seen: string[]; plac
 /** The tab's history, for a message. */
 const steps = ({ gmail: { tab, history, step } }: AppWorld): string => history.map((h, i) => `${h.ours ? 'ours ' : ''}${tab.holds(i) ? 'a screen ' : ''}${h.hash}${i === step ? ' <' : ''}`).join(', ');
 
-it.each((process.env.WALKS ?? '4 6 14 39 45 59').split(' ').map(Number))('walk %s', { timeout: 200_000 }, (seed) => {
+it.each((process.env.WALKS ?? '4 6 14 19 39 45 59 109').split(' ').map(Number))('walk %s', { timeout: 200_000 }, (seed) => {
   const { did, seen, places, w } = walk(seed, 80);
+  // (On the way here Gmail may not show a view it was sent to, and they went there all the same. Where it does so again as Back
+  // comes to that view, nobody can tell that press from a dead one: it shows them all now. Walks 19, 74 and 75.)
+  w.gmail.quirks = { ...w.gmail.quirks, stalls: 0 };
   const wrong: string[] = [];
   const backs = [`${sees(w)} (${steps(w)})`];
   let was = sees(w);
