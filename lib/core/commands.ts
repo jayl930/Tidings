@@ -638,11 +638,14 @@ export class Commands {
    * tried again like any other. Null: there is no telling. It is not made
    * once more then, for the user may have taken it back, and they are told
    * that it is not made, for they may not have.
+   * A command that goes in parts can be both: what Gmail had made of it is off,
+   * so the Undo was for that part, and the one on its way is tried again.
    */
   private taken(c: Command): boolean | null {
     const p = c.perhaps;
     if (!p) return false;
     if (p.open) return null;
+    if (c.proven.some((id) => this.mail.lookedAt(id, c.op) > p.at && !this.has(id, c))) return false;
     const how = p.others.map((n) => this.stands(n, p.at));
     if (how.every((s) => s === true)) return true;
     return p.others.some((n, i) => how[i] === false && p.made.includes(n)) ? false : null;

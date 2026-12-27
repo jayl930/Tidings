@@ -660,6 +660,22 @@ describe("the user presses Gmail's own Undo", () => {
     });
   });
 
+  it('for one part of a command or for another change, with the next part on its way, and that part comes to nothing: it is told once more where the Undo was for the part before', () => {
+    for (const [off, then] of [[true, 'running'], [false, 'done']] as const) {
+      const b = bench();
+      const other = b.core.actOn(['t3'], { type: 'star', on: true })!;
+      b.say({ type: 'told', cmd: other.id }, { type: 'acked', cmd: other.id, undo: false });
+      const c = b.core.actOn(['t1', 't2'], { type: 'label', label: 'B', on: true })!;
+      b.say({ type: 'told', cmd: c.id, ids: ['t1'] }, { type: 'acked', cmd: c.id, undo: true }, { type: 'told', cmd: c.id });
+      expect([c.asked, c.proven]).toEqual([['t2'], ['t1']]);
+      b.say({ type: 'perhaps', cmds: [c.id, other.id] }, { type: 'silent', cmd: c.id });
+      b.asked.length = 0;
+      const rows = b.rows.map((r) => ({ ...r, starred: r.id === 't3', labels: r.id === 't1' && !off ? [...r.labels, 'B'] : r.labels }));
+      b.say({ type: 'rows', list: INBOX, stamp: b.core.mail.tick(), rows, complete: true, asked: true });
+      expect([b.asked, c.state, b.failed()], `off: ${off}`).toEqual([off ? [`act ${c.id} label t2`] : [], then, []]);
+    }
+  });
+
   it('for one part of a command, with the next part on its way: back is what the Undo was for', () => {
     const b = bench();
     const c = b.core.actOn(['t1', 't2'], ARCHIVE)!;
