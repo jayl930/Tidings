@@ -38,7 +38,11 @@
  *   same, then or a moment later, it is not taken for the inbox's: Gmail
  *   keeps that one (`nameOf`).
  *
- * The tab's history: Gmail is sent out the way an email is opened, by a step
+ * The tab's history: where the step Gmail is on holds a screen of ours, as it
+ * does while our list is on show, it is sent out over that one, and back the
+ * same way: no step comes of it, and should the user leave in between, that
+ * step is the inbox's again as they come back to it (Env.held). Elsewhere it is
+ * sent out the way an email is opened, by a step
  * of our own, or over the one that is there since the last time. The way
  * back is written over that step. Where Gmail has put a step of its own on
  * top, it goes back past both (Env.rewind). So the browser's Back does not
@@ -212,7 +216,9 @@ export class Away {
     setBehind(env.doc, true);
     if (!to.startsWith('all/')) this.known(to);
     // (The step Gmail is on is ours already when an email was read before, or something was looked up like this.)
-    env.go(to, !env.mine());
+    // (The step of an email that was closed, before that is gone: it holds the screen for as long as Gmail is away over it.)
+    if (env.spare()) env.steps.hold(false);
+    env.go(to, !this.isOurStep());
     return way;
   }
 
@@ -238,7 +244,12 @@ export class Away {
 
   /** What Gmail was sent there for is over, and it is still on the step of ours. */
   private isOver(way: Way): boolean {
-    return this.isDue(way, true) && isOurs(way, this.at) && this.loop.env.mine();
+    return this.isDue(way, true) && isOurs(way, this.at) && this.isOurStep();
+  }
+
+  /** The step Gmail is on can be written over: one added for an email or a trip, or one that holds a screen of ours. */
+  private isOurStep(): boolean {
+    return this.loop.env.mine() || this.loop.env.held();
   }
 
   private isLater({ stay }: Way): boolean {
@@ -259,7 +270,7 @@ export class Away {
    * opened like that comes up as any other, and is the user's.)
    */
   isLeft(): boolean {
-    return !this.way && this.lists.has(this.at) && this.loop.env.mine();
+    return !this.way && this.lists.has(this.at) && this.isOurStep();
   }
 
   /**
@@ -536,7 +547,7 @@ export class Away {
   private send(way: Way): void {
     const { env } = this.loop;
     way.told = this.at;
-    if (env.mine() || !env.rewind()) env.go('inbox');
+    if (this.isOurStep() || !env.rewind()) env.go('inbox');
   }
 
   private end(way: Way): void {

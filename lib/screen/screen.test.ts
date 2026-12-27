@@ -739,9 +739,10 @@ describe('what is on show', () => {
       expect(stages(w, 10_000)).toEqual(['boot', 'list']);
       expect(shown(w)).toBe('3 2 1');
       // Gmail writes no address by itself, and nothing here writes one for it. (What is on Home may take a search of
-      // Gmail's: it was sent there behind our list, in a step of ours, and its way back is written over that step. So its
-      // address is the inbox's from then on, and the browser's Back leads to the address the tab was opened on.)
-      expect([w.gmail.address, w.gmail.history.map((h) => h.hash)]).toEqual(home ? ['', ['']] : ['inbox', ['', 'inbox']]);
+      // Gmail's: it was sent there behind our list over the step the tab was opened on, and back the same way. So its
+      // address is the inbox's from then on, and the browser's Back leads out of the page, as it did before.)
+      const first = home ? '' : 'inbox';
+      expect([w.gmail.address, w.gmail.history.map((h) => h.hash)]).toEqual([first, [first]]);
       key(w, 'Enter');
       w.sched.advance(3000);
       expect(stage(w)).toBe('read');
@@ -751,7 +752,8 @@ describe('what is on show', () => {
       key(w, 'u');
       w.sched.advance(3000);
       expect(stage(w)).toBe('list');
-      expect(w.gmail.history.map((h) => h.hash)).toEqual(['', 'inbox']);
+      // (The email's step is behind it: the browser's Forward brings it up again.)
+      expect([w.gmail.step, w.gmail.history.map((h) => h.hash)]).toEqual([0, [first, 'inbox']]);
       w.dispose();
     }
   });
@@ -1071,7 +1073,7 @@ describe('what is on show', () => {
   it('leaves nothing of ours on the page when it is stopped', () => {
     const w = up(box(3));
     // (At rest: Gmail is back from its search for what is on Home.)
-    expect([...w.gmail.history].pop()).toEqual({ hash: 'inbox', ours: true });
+    expect(w.gmail.history).toEqual([{ hash: 'inbox', ours: false }]);
     w.app.stop();
     expect(stage(w)).toBeNull();
     expect(doc(w).getElementById(HOST_ID)).toBeNull();
@@ -1267,10 +1269,10 @@ describe('the panel of bundles', () => {
   });
 
   it('closes the email that is up when a bundle is clicked, as the keys would: the tab gets no step more for it', () => {
-    // (Where Gmail was at a search for Home before, the step of ours is there already, and the email goes over it.)
+    // (No step comes of it where Gmail was at a search for Home before.)
     for (const home of [NO_SEARCH, undefined]) {
       const w = up(MAILS, home && { settings: { home } });
-      expect([w.gmail.step, w.gmail.history.map((h) => h.hash)]).toEqual(home ? [0, ['inbox']] : [1, ['inbox', 'inbox']]);
+      expect([w.gmail.step, w.gmail.history.map((h) => h.hash)]).toEqual([0, ['inbox']]);
       key(w, 'Enter');
       w.sched.advance(3000);
       expect([stage(w), w.gmail.step, w.gmail.history.length]).toEqual(['read', 1, 2]);
@@ -1280,7 +1282,7 @@ describe('the panel of bundles', () => {
       expect(panel(w)).toBe('Home: - Work:3 [News:2] None:1');
       expect(shown(w)).toBe('5 2');
       w.sched.advance(5000);
-      // Gmail was taken back to its list the way it is when an email is closed: the email's step is the list's now.
+      // Gmail was taken back to its list the way it is when an email is closed: the email's step is the bundle's now.
       expect([w.gmail.opened, w.gmail.address, w.gmail.step, w.gmail.history.map((h) => h.hash)]).toEqual([null, 'inbox', 1, ['inbox', 'inbox']]);
       expect(stage(w)).toBe('list');
       expect(shown(w)).toBe('5 2');
@@ -1762,10 +1764,10 @@ describe('the panel of bundles', () => {
     expect(w.gmail.onShow).toBe('home');
     expect(stage(w)).toBe('list');
     expect(shown(w)).toBe('5 2');
-    // On the inbox already: a click sends Gmail nowhere.
+    // On the inbox already: a click sends Gmail nowhere, and is a step of the tab's history all the same.
     const steps = w.gmail.history.length;
     click(w, bundleRow(w, WORK));
-    expect(w.gmail.history.length).toBe(steps);
+    expect([w.gmail.address, w.gmail.onShow, w.gmail.history.length]).toEqual(['inbox', 'home', steps + 1]);
     expect(shown(w)).toBe('6 4 1');
     w.dispose();
   });
@@ -1783,7 +1785,8 @@ describe('the panel of bundles', () => {
     expect(paged).toBe(true);
     const [at, step, steps] = [w.gmail.address, w.gmail.step, w.gmail.history.length];
     click(w, bundleRow(w, WORK));
-    expect([w.gmail.address, w.gmail.step, w.gmail.history.length]).toEqual([at, step, steps]);
+    // (A step of the tab's history all the same, at the address Gmail is at: it hears of none.)
+    expect([w.gmail.address, w.gmail.step, w.gmail.history.length]).toEqual([at, step + 1, steps + 1]);
     expect(shown(w)).toBe('6 4 1');
     w.sched.advance(20_000);
     // The reading went on undisturbed: the inbox is whole, the bundle on screen.

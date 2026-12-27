@@ -1,0 +1,282 @@
+/**
+ * The browser's Back and Forward with our screens (steps.ts): each Back shows
+ * what was on show before the last thing the user went to, and none changes
+ * nothing. On the whole of the new structure, with Gmail standing on the list
+ * the user looks at (lib/engine/ahead.ts) and with it at its inbox.
+ */
+import { afterEach, describe, expect, it } from 'vitest';
+import { HOME, INBOX, type ThreadId } from '../core/types';
+import { PANEL_ID, stageOf } from '../engine/column';
+import { gmailLongId } from '../fakepage/page';
+import { appWorld, type AppWorld, type AppWorldOptions } from '../fakepage/world';
+import { mail } from '../sim/world';
+import { KEY } from '../widgets/panel';
+import { MAX_STEPS, PASS_MS, STEPS_NOTE, stepNotes } from './steps';
+
+const t = (n: number): ThreadId => 'thread-f:' + n;
+const [WORK, NEWS, BILLS] = ['label:Work', 'label:News', 'label:Bills'];
+const MAILS = Array.from({ length: 24 }, (_, i) => 24 - i).map((n) => mail(t(n), [['Work', 'News', 'Bills'][n % 3]!]));
+
+const worlds: AppWorld[] = [];
+afterEach(() => worlds.splice(0).forEach((w) => w.dispose()));
+
+function up(o: AppWorldOptions = {}): AppWorld {
+  const w = appWorld(MAILS, { home: true, page: 10, ...o });
+  worlds.push(w);
+  w.sched.advance(20_000);
+  return w;
+}
+
+const pick = (w: AppWorld, key: string, ms = 3000): void => {
+  const row = [...w.gmail.doc.getElementById(PANEL_ID)!.shadowRoot!.querySelectorAll(`[${KEY}]`)].find((r) => r.getAttribute(KEY) === key)!;
+  row.dispatchEvent(new w.gmail.doc.defaultView!.MouseEvent('click', { bubbles: true, cancelable: true }) as unknown as Event);
+  w.sched.advance(ms);
+};
+const press = (w: AppWorld, key: string, ms = 3000): void => {
+  const { doc } = w.gmail;
+  for (const type of ['keydown', 'keyup']) (doc.activeElement ?? doc.body).dispatchEvent(new doc.defaultView!.KeyboardEvent(type, { key, code: key, bubbles: true, cancelable: true }) as unknown as Event);
+  w.sched.advance(ms);
+};
+const back = (w: AppWorld, ms = 3000): void => (w.gmail.browserBack(), w.sched.advance(ms));
+const forward = (w: AppWorld, ms = 3000): void => (w.gmail.browserForward(), w.sched.advance(ms));
+/** Back as far as this page goes, and what each press shows. (Never more than ten: where a step comes for each that is gone back over, there is no end to it.) */
+const backAll = (w: AppWorld): string[] => {
+  const seen: string[] = [];
+  while (w.gmail.step > 0 && seen.length < 10) (back(w), seen.push(at(w)));
+  return seen;
+};
+/** What is on show: the screen, the email that is up in Gmail and for us, or the view of Gmail's own. */
+const at = (w: AppWorld): string => {
+  const { key, open, guest } = w.app.core.view;
+  if (!w.app.engine.atHome()) return w.gmail.address;
+  const email = open ?? guest;
+  expect(w.gmail.opened, 'the email that is up').toBe(email);
+  expect(stageOf(w.gmail.doc)).toMatch(email ? /^read/ : /^list/);
+  return key + (email ? ` ${email}` : '');
+};
+
+describe.each([
+  ['Gmail stands on the list ahead', undefined],
+  ['Gmail stays at its inbox', false],
+] as const)("the browser's Back, %s", (_, ahead) => {
+  describe.each([[true], [false]])('split layout: %s', (split) => {
+    const world = (): AppWorld => up({ split, ...(ahead === undefined ? {} : { ahead }) });
+
+    it('leads back through the bundles that were clicked, one a time, and Forward through them again', () => {
+      const w = world();
+      expect([at(w), w.gmail.step], 'nothing done yet: Back leaves the page').toEqual([HOME, 0]);
+      for (const key of [WORK, NEWS, BILLS]) pick(w, key!);
+      expect(backAll(w)).toEqual([NEWS, WORK, HOME]);
+      const again: string[] = [];
+      while (w.gmail.step < w.gmail.history.length - 1 && again.length < 10) (forward(w), again.push(at(w)));
+      expect(again).toEqual([WORK, NEWS, BILLS]);
+    });
+
+    it('has the cursor on the mail it was on', () => {
+      const w = world();
+      pick(w, WORK!);
+      press(w, 'j');
+      press(w, 'j');
+      const was = w.app.core.view.cursor;
+      pick(w, NEWS!);
+      back(w);
+      expect([at(w), w.app.core.view.cursor]).toEqual([WORK, was]);
+    });
+
+    it('leads from an email to the list it was opened from, however many were read, and from there to the screen before', () => {
+      const w = world();
+      pick(w, WORK!);
+      press(w, 'Enter');
+      const first = at(w);
+      expect(first).toMatch(/^label:Work thread/);
+      press(w, 'j');
+      press(w, 'j');
+      const third = at(w);
+      expect(third).not.toBe(first);
+      back(w);
+      expect(at(w)).toBe(WORK);
+      expect(`${WORK} ${w.app.core.view.cursor}`).toBe(third);
+      forward(w);
+      expect(at(w), 'Forward brings it up again').toBe(third);
+      back(w);
+      back(w);
+      expect([at(w), w.gmail.step]).toEqual([HOME, 0]);
+    });
+
+    it('has nothing left of an email that was closed', () => {
+      const w = world();
+      pick(w, WORK!);
+      for (let n = 0; n < 2; n++) {
+        press(w, 'Enter');
+        press(w, 'Escape');
+      }
+      expect(at(w)).toBe(WORK);
+      back(w);
+      expect([at(w), w.gmail.step]).toEqual([HOME, 0]);
+    });
+
+    it('leads on where it is pressed before the step of a closed email is gone', () => {
+      const w = world();
+      pick(w, WORK!);
+      press(w, 'Enter');
+      press(w, 'Escape', 0);
+      back(w);
+      expect([at(w), w.gmail.step]).toEqual([HOME, 0]);
+    });
+
+    it('leads from a bundle that was clicked with an email up to the list the email was opened from', () => {
+      const w = world();
+      pick(w, WORK!);
+      press(w, 'Enter');
+      pick(w, NEWS!);
+      expect(at(w)).toBe(NEWS);
+      back(w);
+      expect(at(w)).toBe(WORK);
+    });
+
+    it("leads to a view of Gmail's own that a bundle was clicked from, and from that to our screen", () => {
+      const w = world();
+      pick(w, WORK!);
+      w.gmail.visit('starred');
+      w.sched.advance(3000);
+      expect(at(w)).toBe('starred');
+      pick(w, NEWS!);
+      expect(backAll(w)).toEqual(['starred', WORK, HOME]);
+    });
+
+    it('takes no notice of "View all"', () => {
+      const w = up({ split, settings: { pinned: ['Work'] }, ...(ahead === undefined ? {} : { ahead }) });
+      pick(w, WORK!);
+      press(w, 'v');
+      expect(at(w)).toBe('all:Work');
+      pick(w, NEWS!);
+      back(w);
+      expect(at(w), 'as it was left').toBe('all:Work');
+      back(w);
+      expect([at(w), w.gmail.step]).toEqual([HOME, 0]);
+    });
+
+    it('does not lead to a bundle that was emptied, and the screen went on from', () => {
+      const w = world();
+      pick(w, WORK!);
+      press(w, 'ArrowLeft');
+      press(w, 'e');
+      const next = at(w);
+      expect(next).not.toBe(WORK);
+      back(w);
+      expect([at(w), w.gmail.step]).toEqual([HOME, 0]);
+    });
+  });
+});
+
+describe("the tab's history", () => {
+  it('has no step of a bundle that was only passed by with the arrow keys', () => {
+    const w = up();
+    press(w, 'ArrowLeft', 300);
+    for (let n = 0; n < 3; n++) press(w, 'ArrowDown', PASS_MS / 2);
+    w.sched.advance(3000);
+    expect(at(w)).not.toBe(HOME);
+    expect(w.gmail.step).toBe(1);
+    back(w);
+    expect(at(w)).toBe(HOME);
+  });
+
+  it('is known again when the tab is loaded anew', () => {
+    const w = up();
+    pick(w, WORK!);
+    pick(w, NEWS!);
+    const kept = w.gmail.doc.defaultView!.sessionStorage.getItem(STEPS_NOTE)!;
+    const known = stepNotes(() => ({ getItem: () => kept, setItem: () => {} })).read();
+    expect(known.map(([, is]) => [is.key, is.holds])).toEqual([[HOME, true], [WORK, true], [NEWS, true]]);
+  });
+
+  it('leads to an email the user went to by its address', () => {
+    const w = up({ split: true });
+    pick(w, WORK!);
+    w.gmail.visit('inbox/' + gmailLongId(t(23)));
+    w.sched.advance(3000);
+    const email = at(w);
+    pick(w, BILLS!);
+    back(w);
+    expect(at(w)).toBe(email);
+    back(w);
+    expect(at(w)).toBe(WORK);
+  });
+
+  it('forgets the oldest of very many steps', () => {
+    const w = up();
+    for (let n = 0; n < MAX_STEPS + 5; n++) pick(w, n % 2 ? WORK! : NEWS!, 300);
+    expect(JSON.parse(w.gmail.doc.defaultView!.sessionStorage.getItem(STEPS_NOTE)!)).toHaveLength(MAX_STEPS);
+  });
+});
+
+describe('Gmail sent behind our list', () => {
+  const until = (w: AppWorld, is: () => boolean): void => {
+    for (let ms = 0; !is(); ms++) {
+      if (ms > 20_000) throw new Error('it never came to that');
+      w.sched.advance(1);
+    }
+  };
+
+  it('an email that the user opens as Gmail is at it for us has a step of its own', () => {
+    const w = up({ ahead: false });
+    pick(w, WORK!);
+    w.app.core.actOn([t(3)], { type: 'label', label: 'X', on: true });
+    until(w, () => w.gmail.address.startsWith('all/'));
+    w.app.core.open(t(3));
+    w.sched.advance(4000);
+    expect(at(w)).toBe(`${WORK} ${t(3)}`);
+    back(w);
+    expect(at(w)).toBe(WORK);
+    back(w);
+    expect([at(w), w.gmail.step]).toEqual([HOME, 0]);
+  });
+
+  it('so has one that stays where Gmail is at it, without being asked for again', () => {
+    const w = up({ ahead: false });
+    pick(w, WORK!);
+    w.app.core.actOn([t(3)], { type: 'star', on: true });
+    until(w, () => w.gmail.address.startsWith('all/'));
+    w.app.core.open(t(3));
+    w.sched.advance(4000);
+    expect([w.app.core.view.open, stageOf(w.gmail.doc), w.gmail.step]).toEqual([t(3), 'read', 2]);
+    expect(backAll(w)).toEqual([WORK, HOME]);
+  });
+
+  it('from the step of an email that was just closed: whoever comes back to it finds our list there', () => {
+    const w = up({ ahead: false });
+    pick(w, WORK!);
+    press(w, 'Enter');
+    w.app.core.actOn([t(3)], { type: 'label', label: 'X', on: true });
+    w.app.core.close();
+    until(w, () => w.gmail.address.startsWith('all/'));
+    w.gmail.visit('starred');
+    w.sched.advance(3000);
+    expect(at(w)).toBe('starred');
+    back(w);
+    expect(at(w)).toBe(WORK);
+    back(w);
+    expect([at(w), w.gmail.step]).toEqual([HOME, 0]);
+  });
+
+  it('an email opened in a bundle that was clicked with another one up, before Gmail is back from that', () => {
+    const w = up({ split: true });
+    pick(w, WORK!);
+    press(w, 'Enter');
+    pick(w, NEWS!, 1);
+    press(w, 'Enter', 4000);
+    expect(at(w)).toMatch(/^label:News thread/);
+    expect(backAll(w)).toEqual([NEWS, WORK, HOME]);
+  });
+});
+
+describe('what is written down of the steps', () => {
+  it('is not gone by where it is none of ours, and storage may be blocked', () => {
+    for (const words of ['', '{}', '[1,["a"],["a",2],["a",""]]', 'x']) expect(stepNotes(() => ({ getItem: () => words, setItem: () => {} })).read()).toEqual([]);
+    const blocked = stepNotes(() => {
+      throw new Error('blocked');
+    });
+    expect(blocked.read()).toEqual([]);
+    expect(() => blocked.keep([['a', { key: INBOX, cursor: null, holds: true }]])).not.toThrow();
+  });
+});

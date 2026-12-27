@@ -817,6 +817,10 @@ export class FakePage implements Truth {
       mine: () => this.tab.mine(),
       rewind: () => this.tab.rewind(),
       atop: () => this.tab.atop(),
+      held: () => this.tab.held(),
+      spare: () => this.tab.spare(),
+      parts: () => this.tab.parts(),
+      steps: this.tab.steps,
       by: () => this.tab.by(),
       after: (ms, fn) => {
         let on = true;
@@ -893,10 +897,12 @@ export class FakePage implements Truth {
    * Back leads to the list: the step below is the inbox. (Or a further page
    * of it: a read of the inbox stood there as the browser's Forward took
    * Gmail off it. Our list stands in front of that one too, and the engine
-   * has Gmail back on the first page.)
+   * has Gmail back on the first page. Or a step that holds a screen of ours,
+   * whatever Gmail was sent to over it.)
    */
   backLeadsToList(): boolean {
     if (this.shown !== 'reader' || !this.tab.mine()) return true;
+    if (this.tab.holdsBelow()) return true;
     const below = this.tab.below();
     return below !== null && /^inbox(\/p\d+)?$/.test(cleanHash(below));
   }
@@ -986,7 +992,7 @@ export class FakePage implements Truth {
     else this.hand();
     if (this.from !== null) return this.go(this.from, true, false);
     const below = this.tab.below();
-    if (below !== null && cleanHash(below) === 'inbox' && this.rand() < 0.5) this.browserBack();
+    if (below !== null && cleanHash(below) === 'inbox' && this.rand() < 0.5) this.browserBack(byItself);
     else this.go('inbox', true, false);
   }
 
@@ -1110,11 +1116,11 @@ export class FakePage implements Truth {
     });
   }
 
-  /** The browser's Back. */
-  browserBack(): void {
+  /** The browser's Back. (`own`: Gmail's own code goes that way.) */
+  browserBack(own = false): void {
     this.turnedAway();
     this.went = this.sched.now;
-    this.tab.back();
+    this.tab.back(own);
   }
 
   /**

@@ -243,11 +243,9 @@ const page = (quirks: Quirks, { divided, reload = false, clicks = false, ahead =
     const gmail = w.gmail as TestPage;
     if ((w as PageWorld).engine.ahead.rests) stood++;
     screenRules(w as PageWorld);
-    // The browser's Back, pressed on an email this code opened, comes back to the list, or to the address of an email
-    // that the user had just sent the tab to.
-    const below = gmail.history[gmail.step - 1];
-    const theirs = !!below && !below.ours && /^inbox\/[^p]/.test(below.hash);
-    if (!theirs && !gmail.backLeadsToList()) throw new Error(`the browser's Back would not come back to the list, but to ${below?.hash ?? 'nothing'}: ${gmail.history.map((h, i) => `${h.ours ? 'ours ' : ''}${h.hash}${i === gmail.step ? ' <' : ''}`).join(', ')}`);
+    // The browser's Back shows something of the user's (lib/app/steps.ts): a screen of ours, an email they had up, or
+    // whatever they or Gmail itself had the tab at. Never where Gmail was sent behind our list.
+    backs(w as PageWorld);
     // However many emails were read, the tab's history is one step longer for it at most.
     const ours = gmail.history.filter((h) => h.ours).length;
     const others = gmail.history.length - ours;
@@ -266,6 +264,8 @@ const page = (quirks: Quirks, { divided, reload = false, clicks = false, ahead =
   },
   atRest(w) {
     screenAtRest(w as PageWorld);
+    // Nor would Back change nothing: a step an email left behind goes once it is closed.
+    if ((w.gmail as TestPage).tab.spare()) throw new Error(`the browser's Back would change nothing: ${steps(w.gmail as TestPage)}`);
     const { doc } = w.gmail as TestPage;
     if (labelMenu(doc) || doc.documentElement.hasAttribute(VEIL)) throw new Error("the engine is not done with Gmail's label menu");
     const ticks = (w.gmail as TestPage).ticks();
@@ -304,6 +304,13 @@ const page = (quirks: Quirks, { divided, reload = false, clicks = false, ahead =
     }
     if (roll < 0.7) {
       if (dice() < 0.25) {
+        // The browser's Back, from our list. (From an email it is in `back` above. Which of the two the clock says, not
+        // the dice: a seed goes its way as before in all the rest.)
+        if (w.sched.now % 2 && gmail.step > 0 && w.core.view.open === null && w.core.view.guest === null) {
+          gmail.browserBack();
+          w.sched.advance(0);
+          return `the browser's Back, to ${pw.engine.atHome() ? w.core.view.key : gmail.address}`;
+        }
         gmail.browserForward();
         w.sched.advance(0);
         return "the browser's Forward";
@@ -338,6 +345,21 @@ const page = (quirks: Quirks, { divided, reload = false, clicks = false, ahead =
     noMenu(w as PageWorld, { mouse, key });
   },
 });
+
+/** What the browser's Back would show in a run, and what the step below is where it is none of the user's. */
+const had = new WeakMap<TestPage, Set<string>>();
+function backs({ gmail, core, runner }: PageWorld): void {
+  if (!had.has(gmail)) had.set(gmail, new Set());
+  const theirs = had.get(gmail)!;
+  // (Up, or asked for: the user can go on before it is there.)
+  for (const id of [runner.showing(), core.view.open, core.view.guest]) if (id !== null) theirs.add(gmailLongId(id));
+  const { tab, history, step } = gmail;
+  const to = tab.sentTo(step - 1);
+  const wrong = to !== null && !theirs.has(to.replace(/^.*\//, ''));
+  if (wrong || !gmail.backLeadsToList()) throw new Error(`the browser's Back would lead to ${history[step - 1]?.hash ?? 'nothing'}, which is not the user's: ${steps(gmail)}`);
+}
+/** The tab's history, for a message. */
+const steps = ({ tab, history, step }: TestPage): string => history.map((h, i) => `${h.ours ? 'ours ' : ''}${tab.holds(i) ? 'a screen ' : ''}${h.hash}${i === step ? ' <' : ''}`).join(', ');
 
 describe.runIf(ONE)('one run', () => {
   for (const one of ONE ?? []) {

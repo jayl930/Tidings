@@ -4,7 +4,8 @@
 // - Half a second after the click on it Gmail is at the search for it, and stays there. Our list is in front in every frame,
 //   Gmail's search box is empty, the tab's name is that of the inbox, and the tab's history is one step longer at most.
 // - Enter goes from there to the email, which Gmail has by then, and not by way of the inbox. j goes on from it.
-// - The browser's Back from there: Gmail is at its inbox, and our list stays.
+// - The browser's Back from there: the screen of before is there, with Gmail at its inbox. Forward: the bundle again, and
+//   Gmail goes back to standing on it with the next key.
 // - The tab is loaded again there: it begins at Gmail's inbox and not at that search, and our list is on show, that of the
 //   same bundle. Gmail goes to the search from there.
 // - A click on Starred in Gmail's menu shows that, with nothing of ours in the search box.
@@ -40,7 +41,7 @@ await begun(page);
 await rest(2000);
 check('at the top of the whole inbox Gmail is at its inbox', await at(), '#inbox');
 
-const { steps } = await state();
+const { steps, name: before } = await state();
 await film(page);
 await pick('label:Far');
 await until(page, (to) => location.hash === to, FAR);
@@ -70,7 +71,10 @@ await rest(1000);
 
 await page.goBack({ waitUntil: 'commit' });
 await rest(3000);
-check("the browser's Back: Gmail is at its inbox, and our list stays", [await at(), (await state()).stage, (await state()).name], ['#inbox', 'list', 'Far']);
+check("the browser's Back: the screen the bundle was clicked from, and Gmail is at its inbox", [await at(), (await state()).stage, (await state()).name], ['#inbox', 'list', before]);
+await page.goForward({ waitUntil: 'commit' });
+await rest(300);
+check('Forward: the bundle', [(await state()).stage, (await state()).name], ['list', 'Far']);
 await page.keyboard.press('j');
 await until(page, (to) => location.hash === to, FAR);
 await rest(500);

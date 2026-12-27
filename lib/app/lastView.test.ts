@@ -11,6 +11,7 @@ import { ACCOUNT } from '../fakepage/world';
 import { ROW } from '../screen/list';
 import { mail } from '../sim/world';
 import { lastView, sameTab, VIEW_NOTE } from './lastView';
+import { STEPS_NOTE } from './steps';
 
 const t = (n: number): ThreadId => 'thread-f:' + n;
 const num = (id: string | null | undefined): string => id?.slice(9) ?? '-';
@@ -121,7 +122,7 @@ describe('a tab that is loaded anew', () => {
 
   it("a label's name is in the tab's own storage alone, and what is there from elsewhere is no note", () => {
     const was = on(WORK, 5);
-    expect([...was.own].filter(([, v]) => v.includes('Work')).map(([k]) => k)).toEqual([VIEW_NOTE]);
+    expect([...was.own].filter(([, v]) => v.includes('Work')).map(([k]) => k)).toEqual([VIEW_NOTE, STEPS_NOTE]);
     expect([...was.site].filter(([, v]) => v.includes('Work'))).toEqual([]);
     const read = (value: string | null) => lastView(() => ({ getItem: () => value, setItem: () => {}, removeItem: () => {} })).read();
     for (const bad of [null, '', '{', '[]', '{"key":3}', '{"key":"home","kind":"other","name":"x"}', '{"key":"","kind":"home","name":"x"}']) expect(read(bad), String(bad)).toBeNull();
