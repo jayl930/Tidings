@@ -15,6 +15,7 @@ import { appWorld, type AppWorld, type AppWorldOptions } from '../fakepage/world
 import { mail } from '../sim/world';
 import { KEY } from '../widgets/panel';
 import { ROW } from './list';
+import { COMES_MS } from './replyKeys';
 import { EMAIL_MS } from './stage';
 
 const t = (n: number): ThreadId => 'thread-f:' + n;
@@ -337,8 +338,9 @@ describe('the moment after such an email was closed, until the list is there', (
   it('no key gets to the email that is still up in Gmail', () => {
     const { w, seen } = tab(at(2), { byHand: true });
     w.sched.advance(5_000);
-    // (Gmail's own keys are about the email while it is on show.)
-    expect([key(w, 'e'), key(w, 'a'), key(w, 'j')]).toEqual([true, true, true]);
+    // (Gmail's own keys are about the email while it is on show. "a" last: what is typed behind it is for the reply, for a moment, replyKeys.ts.)
+    expect([key(w, 'e'), key(w, 'j'), key(w, 'a')]).toEqual([true, true, true]);
+    w.sched.advance(COMES_MS);
     since(seen);
     key(w, 'Escape');
     w.sched.advance(100);
