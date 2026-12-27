@@ -117,4 +117,32 @@ describe('j e e, z z on mail nobody has read, with the email after it up and han
       await new Promise((done) => setTimeout(done, 0));
     }
   });
+
+  it('where Gmail lets a press go by now and then and often gives no notice: once nothing is owed any more, our list has both as Gmail has them', async () => {
+    // (Seed 3 of the stand-in ended with mail that was read here and unread there. Its Gmail marks mail as read up to three
+    // seconds after it came up: the e was 0.4s after it. The real one does so at once where it is sent to an email by its
+    // address, 18 of 18, live 2026-12-25: with its times there was no such end in 80 seeds.)
+    for (const seed of [1, 3, 6, 9, 27, 48]) {
+      const w = appWorld([12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1].map((n) => mail(t(n))), { split: true, page: 5, seed, quirks: { dropped: 0.3, noNotice: 0.5 } });
+      worlds.push(w);
+      Object.assign(w.gmail, { newAfter: [500, 600], allAfter: [220, 270], onAfter: [300, 500], againAfter: 125, noticeMs: [60, 180] });
+      const { core } = w.app;
+      const { doc } = w.gmail;
+      const differs = (): string[] => [7, 6].filter((n) => core.mail.shown(t(n))!.unread !== is(w, n).unread || core.mail.shown(t(n))!.inbox !== is(w, n).inbox).map(t);
+      w.sched.advance(10_000);
+      core.open(t(8));
+      w.sched.advance(5000);
+      for (const key of 'jeezz') {
+        for (const type of ['keydown', 'keyup']) doc.body.dispatchEvent(new (doc.defaultView!.KeyboardEvent)(type, { key, code: `Key${key.toUpperCase()}`, bubbles: true, cancelable: true }) as unknown as Event);
+        w.sched.advance(700);
+      }
+      w.sched.advance(60_000);
+      if (!core.commands.open().length) expect(differs(), `seed ${seed}, hands off`).toEqual([]);
+      core.close();
+      w.sched.advance(60_000);
+      expect([core.commands.open(), differs()], `seed ${seed}`).toEqual([[], []]);
+      worlds.pop()!.dispose();
+      await new Promise((done) => setTimeout(done, 0));
+    }
+  });
 });
