@@ -849,7 +849,7 @@ export function startApp(env: Env, outside: Outside, kept: Kept, byHand = false,
   };
 
   // The title is not in the page yet when Gmail starts (seen live, 2026-12-24): its place is watched, not the title itself.
-  const stops = [outside.onWake(woken), env.watch(doc.head ?? doc.documentElement, retitled), () => title.stop()];
+  const stops = [outside.onWake(() => (engine.anew(), woken())), env.watch(doc.head ?? doc.documentElement, retitled), () => title.stop()];
   const rest = new LongRest(env.after, () => runner.rested());
   const quiet = new Quiet(env, { up: () => core.view.open, beside: () => stageOf(doc) === 'read-split' }, (is) => (runner.quiet(is), rest.quiet(is)));
   runner.leaves = () => {
@@ -869,7 +869,14 @@ export function startApp(env: Env, outside: Outside, kept: Kept, byHand = false,
   const lookAhead = (): void => engine.ahead.look(onScreen(core));
   lookAhead();
   stops.push(core.watch(lookAhead), outside.onSight((seen) => engine.ahead.sight(seen)));
+  let at = core.view.key;
+  stops.push(core.watch(() => {
+    if (core.view.key === at) return;
+    at = core.view.key;
+    if (at !== HOME) engine.wants();
+  }));
   const refresh = (): void => {
+    engine.anew();
     runner.refresh();
     home.ask();
   };

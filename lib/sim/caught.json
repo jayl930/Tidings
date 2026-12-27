@@ -471,7 +471,8 @@
     "random use takes keys for lost that the label picker gives back to the panel as it goes by itself": "lib/sim/lentKeys.test.ts 2 d from the panel: once it is gone they have to be back there",
     "random use takes the keys for well placed in the panel while the label picker is up": "lib/sim/lentKeys.test.ts 1 d from the panel: once it is gone they have to be back there",
     "a trip goes on with one mail after the other, however long it takes": "lib/core/homeward.test.ts 17 es with the next one, which nobody has to touch anything for",
-    "in their long rest, and where nobody looks, a trip is as short as with the user there": "lib/core/homeward.test.ts 10 taken a while > takes as long as it takes in their long rest"
+    "in their long rest, and where nobody looks, a trip is as short as with the user there": "lib/core/homeward.test.ts 10 taken a while > takes as long as it takes in their long rest",
+    "the missing mail of an inbox that is read again comes in, and as much is said to be missing as before": "lib/core/short.test.ts 3 as the missing ones come in, for it is read again by itself"
   },
   "engine": {
     "a list Gmail still has on show from somewhere else is taken for the inbox as soon as the address says inbox": "lib/engine/gmailPort.test.ts 9 for what it is though the user left it the moment it came up",
@@ -1385,7 +1386,9 @@
     "an empty piece of an email is taken for the line": "lib/engine/line.test.ts 3 he first piece of text, or the picture, that ends below the edge",
     "a box with nothing to read below the edge ends the search for the line": "lib/engine/line.test.ts 3 ge below the last paragraph of a box, what is not laid out",
     "the pictures in the mail get two seconds more after Gmail was away from it for as long": "lib/engine/giveWay.test.ts 2 e email: but what stands above its text always gets its time",
-    "an email Gmail was away from for long is seen before what stands above its text is there": "lib/engine/giveWay.test.ts 1 e email: but what stands above its text always gets its time"
+    "an email Gmail was away from for long is seen before what stands above its text is there": "lib/engine/giveWay.test.ts 1 e email: but what stands above its text always gets its time",
+    "a read that cannot come out whole is made again every few seconds for ever": "lib/engine/gmailPort.test.ts 12 again for as long as it takes, after a longer wait each time",
+    "a read that is made again in a moment is said to be all there is": "lib/engine/gmailPort.test.ts 12 again for as long as it takes, after a longer wait each time"
   },
   "screen": {
     "Gmail's column comes on show the moment an email is asked for, with whatever Gmail has in it": "lib/screen/screen.test.ts 15 ch it comes up there, and left as Gmail has it anywhere else",
@@ -2959,6 +2962,15 @@
     "the first key in the menu Move to is lost: Enter takes nothing": "lib/engine/act/far.test.ts 2 hears what is picked by that, and our list shows it all the same",
     "nobody says that Gmail was away from the email for long enough": "lib/app/trip.test.ts 34 il, and of the other once the user had the email for a while",
     "Gmail is back from a trip, and leaves the email for the rest at once": "lib/app/trip.test.ts 29 il, and of the other once the user had the email for a while",
-    "a mail an earlier tab left is looked at, and waits for a trip of its own to be told": "lib/app/trip.test.ts 38 anew on that very email, the next tab does it while it is up"
+    "a mail an earlier tab left is looked at, and waits for a trip of its own to be told": "lib/app/trip.test.ts 38 anew on that very email, the next tab does it while it is up",
+    "Gmail stays at what it has on show where it let the address of its inbox go by": "lib/app/homeAgain.test.ts 6 e: it is told once more, and the read is over a moment later",
+    "Gmail is told to go to its inbox over and over where it has something on show that nobody knows": "lib/app/homeAgain.test.ts 6 s not know that is on show, it is left at that after a while",
+    "a read of the inbox that came to nothing four times is not made again by itself": "lib/app/stoodStill.test.ts 6 onger waits each time, and the panel says that it is not all",
+    "the wait for the next read of an inbox that does not come gets longer without end": "lib/app/stoodStill.test.ts 6 onger waits each time, and the panel says that it is not all",
+    "a read that nobody waits for is made again under the user's hand": "lib/app/stoodStill.test.ts 6 s their hand in the tab, and are as soon as they have let go",
+    "cut short by the user a few times, the inbox is not read again": "lib/app/stoodStill.test.ts 6 user is out of the search box, however long they were in it",
+    "a page of the inbox that Gmail is still loading is given up, and asked for again from the beginning": "lib/app/stoodStill.test.ts 6 any did, with Gmail saying that it is loading, is waited for",
+    "the bundle the user goes to waits for its missing rows as long as a tab nobody looks at": "lib/app/stoodStill.test.ts 6 t once when the user goes to a bundle, or to the whole inbox",
+    "asked for by the user, a read that comes to nothing is made again only after the long wait it had come to": "lib/app/stoodStill.test.ts 6 and soon again where they do not come then either"
   }
 }

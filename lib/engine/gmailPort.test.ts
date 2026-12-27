@@ -21,7 +21,7 @@ import { rng, Sched } from '../sim/sched';
 import { mail } from '../sim/world';
 import { CURSOR_MS, HEAD_MS, HOLDS_MS, KEY_MS, OFF_MS } from './act/star';
 import { OUR_NOTICE, showsLoading } from './dom';
-import { COME_MS, DOUBT_MS, GmailPort, HEARD_MS, KEPT_LEFT, LOOK_MS, MAX_PAGES, MAX_RETRIES, OPEN_MS, PAGE_MS, PART_MS, REFRESH_MS, RETRY_MS, SLOW_MS, START_MS, TICK_MS } from './gmailPort';
+import { COME_MS, DOUBT_MS, GmailPort, HEARD_MS, KEPT_LEFT, LOOK_MS, MAX_PAGES, MAX_RETRIES, OPEN_MS, PAGE_MS, PART_MS, REFRESH_MS, RETRY_MOST_MS, RETRY_MS, SLOW_MS, START_MS, TICK_MS } from './gmailPort';
 import { pressKey } from './press';
 import { longId } from './token';
 import { LOST_MS } from './visits';
@@ -407,27 +407,30 @@ describe('an inbox of several pages', () => {
     b.end();
   });
 
-  it('whose further pages do not come is told as not read in full, tried again three times, and then left until asked', () => {
+  it('whose further pages do not come is told as not read in full, and tried again for as long as it takes, after a longer wait each time', () => {
     const b = bare(box(8), { page: 3, quirks: { stalls: 1 } });
     b.read();
     b.sched.advance(PAGE_MS + 5000);
     expect(b.log()).toEqual(['page: 8 7 6', 'rows: 8 7 6', 'answer: 8 7 6']);
     expect(b.engine.broken).toBe(false);
-    for (let i = 0; i < MAX_RETRIES; i++) {
-      b.until(() => b.more().includes('stale'), RETRY_MS << (i + 1));
+    for (let i = 0; i < MAX_RETRIES + 4; i++) {
+      const wait = Math.min(RETRY_MS * 2 ** i, RETRY_MOST_MS);
+      // (The first of them was heard of up to 5s after it was given.)
+      b.sched.advance(wait - 5_100);
+      expect(b.more(), String(i)).not.toContain('stale');
+      b.until(() => b.more().includes('stale'), 5_200);
       b.read();
       b.hears('answer: 8 7 6');
     }
-    b.sched.advance(600_000);
-    expect(b.log().filter((x) => x === 'stale').length).toBe(MAX_RETRIES);
-    // Gmail's pages come again, and the tab is looked at again.
+    // From the fourth answer on the user is told that this is not all.
+    expect(b.said.flatMap((ev) => (ev.type === 'rows' && ev.asked ? [!!ev.short] : []))).toEqual([false, false, false, true, true, true, true, true]);
+    // Gmail's pages come again.
     b.gmail.quirks.stalls = 0;
-    b.more();
-    b.engine.freshen();
-    b.sched.advance(100);
-    expect(b.more()).toEqual(['stale']);
+    b.until(() => b.more().includes('stale'), RETRY_MOST_MS + 100);
     b.readAll();
     expect(b.more().at(-1)).toBe('answer whole: 8 7 6 5 4 3 2 1');
+    b.sched.advance(600_000);
+    expect(b.more()).not.toContain('stale');
     b.end();
   });
 

@@ -210,7 +210,7 @@ describe('an inbox that Gmail splits', () => {
     expect(said).not.toContain('stale');
   });
 
-  it('whose search does not come is told as not read in full, tried again a few times, and then left until asked', () => {
+  it('whose search does not come is told as not read in full, and tried again for as long as it takes', () => {
     const s = scene(box(3), { social: [2], quirks: { stalls: 1 } });
     s.read();
     s.sched.advance(1_500 + SEARCH_MS + 2_500);
@@ -221,11 +221,13 @@ describe('an inbox that Gmail splits', () => {
       s.read();
       s.sched.advance(SEARCH_MS + 2_500);
     }
-    s.more();
-    s.sched.advance(RETRY_MS * 20);
-    expect(s.more()).toEqual([]);
-    // Only the last answer says that this was all.
+    // Only the last answer says that this is not all.
     expect(s.said.flatMap((ev) => (ev.type === 'rows' && ev.asked ? [!!ev.short] : []))).toEqual([false, false, false, true]);
+    s.gmail.quirks.stalls = 0;
+    s.until(() => s.more().includes('stale'));
+    s.read();
+    s.sched.advance(SEARCH_MS);
+    expect(s.more().at(-1)).toBe('answer whole: 3 2 1');
   });
 
   it('gives way at once when something else is waited for, and Gmail is back on its list', () => {

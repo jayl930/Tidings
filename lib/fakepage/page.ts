@@ -1387,9 +1387,10 @@ export class FakePage implements Truth {
     const page = /^inbox\/p(\d+)$/.exec(h);
     if (page) {
       // Now and then the page does not come: Gmail stays as it is.
-      if (this.chance(this.quirks.stalls)) return;
+      const said = this.pageAfter?.(Number(page[1]));
+      if (said === Infinity || this.chance(this.quirks.stalls)) return;
       const up = this.loading(this.between(100, 400));
-      return this.sched.after(this.between(1000, 1900), () => {
+      return this.sched.after(said ?? this.between(1000, 1900), () => {
         if (this.chance(this.quirks.lingers)) this.sched.after(this.between(10, 150), up);
         else up();
         if (me !== this.nav) return;
@@ -1497,6 +1498,8 @@ export class FakePage implements Truth {
   /** How long this search takes, ms, by its number in this tab (from 1). Infinity: nothing comes of it, and nothing says so. Undefined, or left out: as measured. */
   searchAfter: ((n: number) => number | undefined) | null = null;
   private searches = 0;
+  /** The same for a further page of the inbox, by the number of the page. */
+  pageAfter: ((n: number) => number | undefined) | null = null;
   /**
    * The list of a search comes on show also where Gmail was sent on to another search before it was in, under the address
    * of that one, and until that one is in. (In the browser that is so for the few ms until Gmail hears that its address

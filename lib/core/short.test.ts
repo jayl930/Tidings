@@ -23,8 +23,20 @@ describe('an inbox that is known in part', () => {
     c.show(INBOX);
     c.actOn(['m2'], { type: 'archive' });
     expect(c.inboxShort()).toEqual({ seen: 3, total: 9, size: 2 });
-    c.news(INBOX, [mail('n1'), mail('n2')]);
+    // (New mail stands on top of Gmail's first page, and that is said before it is news.)
+    const page = [mail('n1'), mail('n2'), ROWS[0]!];
+    c.observed(INBOX, 0, page, false);
+    c.news(INBOX, page.slice(0, 2));
     expect(c.inboxShort()).toEqual({ seen: 5, total: 11, size: 2 });
+  });
+
+  it('and gets to be more of the same number as the missing ones come in, for it is read again by itself', () => {
+    const { c, read } = core();
+    read(ROWS, false, { total: 10, size: 2 });
+    c.news(INBOX, [mail('o1'), mail('o2')]);
+    expect(c.inboxShort()).toEqual({ seen: 6, total: 10, size: 2 });
+    c.news(INBOX, [3, 4, 5, 6].map((n) => mail('o' + n)));
+    expect(c.inboxShort()).toBeNull();
   });
 
   it('is of nobody knows how many where Gmail does not count', () => {
