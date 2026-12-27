@@ -334,12 +334,14 @@ describe('what Gmail does while it stands there', () => {
   });
 
   it('an inbox that Gmail splits has no further pages: Gmail stays there for the whole inbox, and goes to the search for a bundle', () => {
-    const w = tab({ divided: 'important' });
+    const w = tab({ divided: 'tabs' });
     goTo(w, INBOX);
     w.app.core.open(t(5));
     w.sched.advance(2000);
     key(w, 'Escape');
-    expect(watch(w, 20_000).slice(-1)).toEqual(['inbox']);
+    // (The whole of it is read by a search now and then.)
+    const at = watch(w, 20_000);
+    expect([at.filter((a) => a.startsWith('inbox/p')), at.slice(-1)]).toEqual([[], ['inbox']]);
     goTo(w, labelView('Far'));
     expect(watch(w, 10_000).slice(-1)).toEqual([FAR]);
   });
