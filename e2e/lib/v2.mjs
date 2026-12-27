@@ -39,6 +39,9 @@ async function script(file) {
 // Gmail's notice is a dark box at the bottom left of the window, 24px right of where the menu ends and 24px from
 // the bottom, as wide as what it says; no motion. (Out of sight, without bAp, its element is moved off the window by
 // a style of its own. Its box is empty then: the stand-in may leave its words in it, and they take no room on the page.)
+// That element is a line of the page all the same, 18px high and above the row, with a notice in it or without: the row
+// starts 64px down with it, and 46px down whenever something takes it out of the layout (live round 26: our
+// whole list went up by 18px for just as long as a notice was kept out of sight with display:none).
 // Gmail's label menu lies over the page (z-index 7) where Gmail puts it; its look here is made up, but one that is seen.
 // (All of the rest as measured live; what the chips add to a row of the narrow list was not, here nothing.)
 // Gmail's search box: a form in its top bar, 48px high, with the input absolute in a positioned element that has no
@@ -67,8 +70,10 @@ div.meet { flex: 1 1 auto; padding: 24px; }
 span.il { background: #ffe082; font-weight: 700; }
 div.vY { position: fixed; top: 0; left: 50%; z-index: 9; }
 div.b8 div.UD, div.b8 div.UB { display: none; }
-/* (Gmail writes "position: relative" into it as it goes, and nothing of its page moves for that: here everything went down by the 36px of its Undo.) */
-div.b8:not(.bAp) { position: absolute !important; top: -10000px; }
+/* (Whatever its box may still hold as it goes, nothing of the page moves for that.) */
+div.b8 { line-height: 18px; }
+div.b8 > div.J-J5-Ji { display: inline-block; }
+div.b8:not(.bAp) div.vh { position: absolute; }
 div.b8.bAp div.vh { position: fixed; left: 0; bottom: 0; margin: 24px 24px 24px 92px; display: flex; align-items: center; box-sizing: border-box; height: 52px; padding: 8px 52px 8px 24px; background: rgb(32, 33, 36); color: #fff; font: 400 14px/16px "Google Sans", Roboto, RobotoDraft, Helvetica, Arial, sans-serif; border-radius: 4px; max-width: 640px; min-width: 0; box-shadow: rgba(60, 64, 67, 0.3) 0 1px 3px 0, rgba(60, 64, 67, 0.15) 0 4px 8px 3px; z-index: 990; }
 span.aT { display: flex; position: relative; }
 span.bAq { display: block; margin: 10px 24px 10px 0; }
@@ -79,7 +84,7 @@ div.bBe::before { content: ""; position: absolute; top: -10px; left: -10px; widt
 div.bBe:hover::before { background: rgba(255, 255, 255, 0.08); }
 div.bBe:focus::before { background: rgba(255, 255, 255, 0.1); box-shadow: inset 0 0 0 1px #fff; }
 div.bBf { width: 20px; height: 20px; opacity: 0.7; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M5 5l10 10M15 5L5 15' stroke='white' stroke-width='2'/%3E%3C/svg%3E"); }
-div.aqk { display: flex; margin-top: 64px; }
+div.aqk { display: flex; margin-top: 46px; }
 div.aeN { flex: 0 0 68px; height: calc(100vh - 64px); overflow: hidden; }
 div.aqn { flex: 0 0 0px; }
 div.aqn + div.bkK { margin-left: 16px; }

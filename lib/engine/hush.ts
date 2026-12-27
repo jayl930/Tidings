@@ -17,7 +17,8 @@
  *   anything else is told, are for it. (Two of our changes can go in one step,
  *   act/pair.ts: Gmail may have one notice for them, or two.)
  * - It is put out of sight before it was painted, and stays so for as long as it
- *   is up. The next notice shows. Gmail's own element is left as it is: whoever
+ *   is up, with the room it has on the page (notice.ts: nothing moves for it).
+ *   The next notice shows. Gmail's own element is left as it is: whoever
  *   reads the notice (answers.ts) finds it as ever.
  * - What stood there before is gone all the same: Gmail has one notice, and
  *   its Undo is for the last thing it was told. z still takes back what the

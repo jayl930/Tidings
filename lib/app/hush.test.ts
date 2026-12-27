@@ -134,7 +134,7 @@ describe("Gmail's notice", () => {
   });
 
   it('is out of sight by a rule that leaves ours alone, and nothing of that stays when our screen goes', () => {
-    expect(noticeCss()).toContain(`html[${HUSHED}] div.b8.UC:not([${OUR_NOTICE}]) { display: none !important; }`);
+    expect(noticeCss()).toContain(`html[${HUSHED}] div.b8.UC:not([${OUR_NOTICE}]), html[${HUSHED}] div.b8.UC:not([${OUR_NOTICE}]) * { visibility: hidden !important; }`);
     const w = tab();
     w.app.core.move(4);
     key(w, 'e');
