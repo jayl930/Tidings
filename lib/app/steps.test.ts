@@ -259,6 +259,46 @@ describe('Gmail sent behind our list', () => {
     expect([at(w), w.gmail.step]).toEqual([HOME, 0]);
   });
 
+  /** An email of Work was left by Gmail's own "Inbox": its step is below that of our list, and stays there. */
+  const leftByInbox = (): AppWorld => {
+    const w = up({ ahead: false });
+    pick(w, WORK!);
+    press(w, 'Enter');
+    w.gmail.visit('inbox');
+    w.sched.advance(3000);
+    expect([at(w), w.gmail.step]).toEqual([WORK, 3]);
+    return w;
+  };
+  const errand = (w: AppWorld, n: number): void => {
+    w.app.core.actOn([t(n)], { type: 'label', label: 'X', on: true });
+    until(w, () => w.gmail.address.startsWith('all/'));
+  };
+
+  it('a click on Gmail\'s "Inbox" meanwhile, over the step of an email: Gmail is back at once, and does what is asked of it next', () => {
+    const w = leftByInbox();
+    errand(w, 3);
+    const { presses } = w.gmail;
+    w.gmail.visit('inbox');
+    w.sched.advance(1000);
+    expect(w.gmail.presses, 'it goes on with its inbox').toBeGreaterThan(presses);
+    w.app.core.actOn([t(24)], { type: 'archive' });
+    for (let ms = 0; ms < 8000; ms += 20) {
+      w.sched.advance(20);
+      expect(w.app.engine.broken, `${ms} ms after that`).toBe(false);
+    }
+    expect([at(w), w.gmail.step, w.gmail.box.get(t(24))!.inbox]).toEqual([WORK, 3, false]);
+  });
+
+  it("the browser's Back meanwhile, to a screen that is over the step of an email, goes no further than that", () => {
+    const w = leftByInbox();
+    pick(w, NEWS!);
+    errand(w, 3);
+    back(w);
+    expect([at(w), w.gmail.step]).toEqual([WORK, 3]);
+    back(w);
+    expect(at(w)).toMatch(/^label:Work thread/);
+  });
+
   it('an email opened in a bundle that was clicked with another one up, before Gmail is back from that', () => {
     const w = up({ split: true });
     pick(w, WORK!);
