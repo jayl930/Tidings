@@ -490,8 +490,10 @@ export class Commands {
     if (c.perhaps?.off) c.perhaps = { ...c.perhaps, others: [], open: false };
     if (c.perhaps?.off) return this.retry(c);
     if (c.state !== 'sent' && c.state !== 'checking') return;
-    if (due(c).some((id) => this.spoils(c, id))) c.proven.push(...due(c).filter((id) => !this.spoils(c, id)));
-    else this.through(c);
+    if (!due(c).some((id) => this.spoils(c, id))) return this.through(c);
+    c.proven.push(...due(c).filter((id) => !this.spoils(c, id)));
+    // (That was Gmail's last word on it. What makes the mail unread again does not wait for one more.)
+    this.check(c);
   }
 
   /** Gmail has made what it was told: the command is done, or back in the queue for what was left for later. That is no further try. */
