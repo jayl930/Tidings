@@ -69,4 +69,13 @@ describe('a change that was to say whether mail opened behind our list is read',
     cs.overtaken(READ, ['t2']);
     expect([c.ids, cs.owes()]).toEqual([['t1'], false]);
   });
+
+  it('also where they marked it as unread there: it is as they want it, and Gmail is not sent out to be told that once more', () => {
+    const { cs, c } = parted();
+    cs.told(c);
+    cs.overtaken({ type: 'read', on: false }, ['t2']);
+    expect([c.ids, cs.owes()]).toEqual([['t1'], false]);
+    cs.mend();
+    expect(mends(cs)).toEqual([]);
+  });
 });
