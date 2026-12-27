@@ -497,6 +497,10 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
         expect([call.op, call.ids.length], 'all that is ever changed without a key').toEqual([{ type: 'read', on: false }, 1]);
         expect(unreadAsKnown.has(call.ids[0]!), 'mail is only made unread that was unread when it was opened behind our list').toBe(true);
         if (c.unseen) expect(eyes.wasSeen(call.ids[0]!, sched.now), 'mail the user has seen is not made unread again').toBe(false);
+        // (Told of it once more, after that mail had come up for the user and they had gone on before they saw it: Gmail had
+        // it as read by that, and this is the later word. Seed "1442,paged" of lib/fakepage.)
+        const at = eyes.due.includes(call.ids[0]!) ? timeline.findIndex((e) => e.kind === 'cmd' && e.cmd === c.id) : -1;
+        if (at >= 0) timeline.push(...timeline.splice(at, 1));
         if (core.view.open !== null && !runner.away) expect(gmail.near(call.ids) && reading, 'it never stands between a key and its email').toBe(true);
         return;
       }
@@ -881,8 +885,11 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
   /** Gmail's own buttons, menus and keys; and then, often, z, at once or after a while. */
   function hand(): boolean {
     const from = sched.now;
-    const did = profile.hand!(w, handDice, (ms) => (check(), pass(ms), check()));
+    // (A press on what stands over the email is something done in it, from that moment on. Counted only once z was
+    // pressed as well, 1.5s later, the email Gmail had left for "Snooze" by then had been seen by nobody: 1448,paged.)
+    const did = profile.hand!(w, handDice, (ms) => (eyes.touches(), check(), pass(ms), check()));
     if (did === undefined) return false;
+    eyes.touches();
     handAt = sched.now;
     since = false;
     trace.push(`${from}-${sched.now} ${did}`);
@@ -912,7 +919,7 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
       const did = profile.onScreen(w, screenDice, (ms) => (check(), pass(ms), check()), change);
       if (did !== undefined) return void trace.push(`${from}-${sched.now} ${did}`);
     }
-    if (profile.hand && handDice() < 0.12 && hand()) return eyes.touches();
+    if (profile.hand && handDice() < 0.12 && hand()) return;
     const rows = core.rows();
     let k = int(100);
     const say = (s: string) => trace.push(`${sched.now} ${s}`);
