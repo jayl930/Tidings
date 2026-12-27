@@ -371,7 +371,7 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
   const beside = new Beside(env, core, () => engine.atHome());
   const theirs = new Theirs(env, (go) => engine.leaveFor(go));
   /** The screens in the tab's history, for the browser's Back. */
-  const history = new Steps(env, core, { atHome: () => engine.atHome(), arriving: () => engine.arriving !== null }, notes.steps);
+  const history = new Steps(env, core, { atHome: () => engine.atHome(), arriving: () => engine.arriving !== null, away: () => away() || engine.moving, showing: () => engine.showing() }, notes.steps);
   // (With nothing left in the inbox Gmail's own list has its turn once the last row has left ours.)
   list.onRest = () => update();
   engine.arrives = () => stage.picture();

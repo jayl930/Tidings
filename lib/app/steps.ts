@@ -21,6 +21,10 @@
  * - Gmail's own views are its own steps, and stay below the bundle that is clicked
  *   from there.
  * - Where Gmail is sent behind our list never is one (lib/engine/away.ts).
+ * - While Gmail is away from the email that is up (a trip: the head of
+ *   lib/core/runner.ts) it has none on show, so nothing in it tells that the user
+ *   left one. Back closes the email all the same, as Escape does (`leaves`). What
+ *   Gmail is being told meanwhile is told, or goes later, as after any key.
  *
  * HOW. What the steps hold is kept in a list beside the history, by the key
  * the browser gives each step, and in the tab's own storage: the history is
@@ -32,7 +36,7 @@
  */
 import type { Core } from '../core/core';
 import { bundleOf, type ThreadId, type ViewKey } from '../core/types';
-import { isHome, pageOf } from '../engine/dom';
+import { cleanHash, isHome, pageOf } from '../engine/dom';
 import type { Env } from '../engine/env';
 
 /** A screen that was on show for less than this is not come back to, ms. */
@@ -92,6 +96,10 @@ interface Place {
   atHome(): boolean;
   /** The email the tab was opened on is still on its way: Gmail goes to its list and back for it. */
   arriving(): boolean;
+  /** Gmail is on a trip, or on its way to the email that is up for the user. */
+  away(): boolean;
+  /** The email Gmail has on show (GmailPort.showing). */
+  showing(): ThreadId | null;
 }
 
 export class Steps {
@@ -102,6 +110,14 @@ export class Steps {
   private passage: Core['passage'];
   /** Our screen was on show at the last look. */
   private home = false;
+  /** Gmail did not have the email that is up then: it had left it by itself, for a change to it, and was not asked for it again yet. */
+  private lost = false;
+  /** The step that holds the list on show, before an email came up over it. */
+  private list: string | null = null;
+  /** The tab was on it still at the last look, with an email asked for over it. */
+  private bare = false;
+  /** The step it is on its way back to, for that. */
+  private returns: string | null = null;
   private off: () => void;
 
   constructor(
@@ -127,6 +143,9 @@ export class Steps {
     const way = core.passage === this.passage ? null : core.passage;
     this.passage = core.passage;
     this.home = this.place.atHome();
+    this.lost = (open ?? guest) !== this.place.showing();
+    if (open === null && guest === null && env.held()) this.list = env.steps.at();
+    this.bare = (open ?? guest) !== null && this.list === env.steps.at();
     const ours = env.mine() || env.held();
     // (Nor with Gmail on its way to a view of its own, with our screen on show until that is in.)
     if (env.steps.at() === null || !this.home || this.place.arriving() || !(ours || isHome(env.hash(), false))) return;
@@ -181,13 +200,35 @@ export class Steps {
     }
   }
 
+  /** Back leads out of the email that is up, and Gmail will not say so: it has another one, or its list. (One they come to by its address is the next they read.) */
+  private leaves(): boolean {
+    return this.reads() && (this.lost || this.place.away());
+  }
+
+  /** An email was up for the user as they pressed Back, or asked for, and where they are now is none. */
+  private reads(): boolean {
+    const { open, guest } = this.core.view;
+    return (open ?? guest) !== null && !/^(inbox|all)\/(?!p\d+$)/.test(cleanHash(this.env.hash()));
+  }
+
   /** The user came to another step, by the browser's Back or Forward. Nobody has heard of the address yet. */
   private walked(by: -1 | 1): void {
     const { env, core } = this;
     const is = this.now;
-    if (!is) return;
     const { key, open, guest } = core.view;
-    if (!same(is.key, key)) return core.comeBack(is.key, is.cursor);
+    const due = this.returns;
+    this.returns = null;
+    if (due !== null && due === env.steps.at()) return;
+    if (is && !same(is.key, key)) {
+      // (Asked for while Gmail was busy with something else, the email has no step yet: Back went over that of its list.)
+      if (by > 0 || !this.bare || !this.reads()) return core.comeBack(is.key, is.cursor);
+      core.close();
+      this.returns = this.list;
+      if (!env.steps.on(1)) this.returns = null;
+      return;
+    }
+    if (by < 0 && this.leaves()) return core.close();
+    if (!is) return;
     // (Nothing would be any different.)
     if (this.home && open === null && guest === null && pageOf(env.hash()) === 1) env.steps.on(by);
   }
