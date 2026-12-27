@@ -183,18 +183,43 @@ export function pressKey(doc: Document, letter: string): void {
   }
 }
 
+/** The keys of the user's that are pressed here once more. */
+const again = new WeakSet<Event>();
+/** It is a key of theirs, pressed once more here: whoever kept it the first time lets it pass. */
+export const isAgain = (e: Event): boolean => again.has(e);
+
 /**
  * A key the user pressed goes to what has the focus now, or to the page. It is
  * theirs, for whoever hears it: it went to something of Gmail's that they had
- * not seen (act/called.ts). What it types follows where nobody took it.
+ * not seen (act/called.ts), or was pressed before what it is for was there
+ * (lib/screen/replyKeys.ts). What it types follows where nobody took it. False:
+ * somebody did.
  */
-export function pressOnPage(doc: Document, e: KeyboardEvent): void {
+export function pressOnPage(doc: Document, e: KeyboardEvent): boolean {
   const view = doc.defaultView;
-  if (!view) return;
+  if (!view) return false;
   const { key, code, shiftKey, ctrlKey, altKey, metaKey, repeat } = e;
-  const again = (type: string, n: number): boolean =>
-    (doc.activeElement ?? doc.body).dispatchEvent(new view.KeyboardEvent(type, { key, code, keyCode: n, which: n, shiftKey, ctrlKey, altKey, metaKey, repeat, bubbles: true, cancelable: true, composed: true }));
-  if (again('keydown', e.keyCode) && key.length === 1) again('keypress', key.charCodeAt(0));
+  const press = (type: string, n: number): boolean => {
+    const its = new view.KeyboardEvent(type, { key, code, keyCode: n, which: n, shiftKey, ctrlKey, altKey, metaKey, repeat, bubbles: true, cancelable: true, composed: true });
+    again.add(its);
+    return (doc.activeElement ?? doc.body).dispatchEvent(its);
+  };
+  return press('keydown', e.keyCode) && (key.length !== 1 || press('keypress', key.charCodeAt(0)));
+}
+
+/** The keys that write something and have a name, and what the browser calls what they do. */
+const WRITES: Record<string, string> = { Enter: 'insertParagraph', Backspace: 'delete' };
+/** It writes something in a box, all by itself. */
+export const writes = (e: KeyboardEvent): boolean => e.key.length === 1 || e.key in WRITES;
+
+/**
+ * A key the user pressed before the box it is for was there: it is pressed in
+ * the box that has the caret now. A key made by a script writes nothing, so the
+ * browser is asked to, where nobody took the key. That is how Gmail itself writes
+ * into its boxes (lib/keys/replyDraft.ts): the box hears of it as of any typing.
+ */
+export function pressInBox(doc: Document, e: KeyboardEvent): void {
+  if (pressOnPage(doc, e)) doc.execCommand(WRITES[e.key] ?? 'insertText', false, e.key.length === 1 ? e.key : undefined);
 }
 
 /** The letter on a key the user pressed, as Gmail goes by it, whichever language is being typed (the Korean ㅓ is j). A key that is no letter's: its name. */
