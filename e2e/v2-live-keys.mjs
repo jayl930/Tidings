@@ -8,7 +8,9 @@
 //   its place, a change Gmail is never told of.
 // - Something it found by itself (seed 41): an email that was read far down is closed, and the next one opened stands at
 //   its start.
-// More of it: LIVE_KEYS="<seed>,<keys>" node e2e/v2-live-keys.mjs <extension dir>. LIVE_SAY=1 says every round, LIVE_OWN=1
+// - The picture that stands over an email for the frames in which Gmail builds it anew after its own Undo
+//   (lib/engine/rebuilt.ts) is no trip away from an email that has just come up: it goes through with that.
+// More of it: LIVE_KEYS="<seed>,<keys>[,<how much of it with mail brought back>]" node e2e/v2-live-keys.mjs <extension dir>. LIVE_SAY=1 says every round, LIVE_OWN=1
 // goes by the tool's own limits.
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
@@ -24,13 +26,13 @@ execFileSync('sh', [fileURLToPath(new URL('live/make.sh', import.meta.url)), fil
 const TOOL = readFileSync(file, 'utf8');
 rmSync(dir, { recursive: true });
 
-const [SEED, KEYS] = (process.env.LIVE_KEYS ?? '1,55').split(',').map(Number);
+const [SEED, KEYS, TRIPS = 0.8] = (process.env.LIVE_KEYS ?? '1,55').split(',').map(Number);
 const b = await launch(process.argv[2]);
 const page = await b.ctx.newPage();
 const MAILS = Array.from({ length: 24 }, (_, i) => mail(24 - i, { unread: false, labels: i % 3 ? ['Work'] : [] }));
 const ALL = MAILS.map((f) => f.id);
 /** Wide on purpose: this looks at the tool, and not at how quick the screen is. (GitHub's machines are slower than any user's.) */
-const WIDE = { picture: 4000, fresh: 0, comes: 6000, owed: 15_000, empty: 500, opens: 3000 };
+const WIDE = { picture: 4000, fresh: 1000, comes: 6000, owed: 15_000, empty: 500, opens: 3000 };
 /** Emails one can be further down in. */
 const CSS = 'div.a3s { min-height: 1400px; }';
 
@@ -68,7 +70,7 @@ const mailbox = () => page.evaluate(() => [...window.gmail.box].map(([id, f]) =>
 await begin();
 {
   const was = await mailbox();
-  const is = await drive({ seed: SEED, keys: KEYS, trips: 0.8, limits: process.env.LIVE_OWN ? {} : WIDE });
+  const is = await drive({ seed: SEED, keys: KEYS, trips: TRIPS, limits: process.env.LIVE_OWN ? {} : WIDE });
   check('it goes through to its end', why(is), 'done');
   const says = await page.evaluate(() => window.hammer.report());
   if (process.env.LIVE_SAY) for (const r of says.trips) console.log(`     ${JSON.stringify(r)}`);
