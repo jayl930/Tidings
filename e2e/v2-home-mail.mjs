@@ -1,7 +1,7 @@
 // Mail opened from Home, and other ways out of Home and back, in the new structure, on Gmail's page as it was seen live
 // (e2e/lib/v2.mjs), read off the page as in e2e/v2-home.mjs, which has the rest of Home.
 // - Mail that is not in the inbox is opened, by a click and by Enter, and closed, by Esc and by the browser's Back: Home is
-//   as it was, the cursor on the row of that email, Gmail back on its inbox, and the history one step longer at most.
+//   as it was, the cursor on the row of that email, Gmail back where it is to be, and the history one step longer at most.
 //   e on an email that is up alone goes back to Home, and its row stays.
 // - Gmail's own Inbox link shows the whole inbox, and Home in the panel has Home back: as in the structure in use, on the
 //   same mail in the same window.
@@ -12,7 +12,7 @@
 // With SHOW=1 everything that was seen is printed.
 // node e2e/v2-home-mail.mjs <extension dir> <the old stand-in page> <out dir>
 import { bare, homes, NAMES } from './lib/home.mjs';
-import { check, idOf, mail, report, until } from './lib/v2.mjs';
+import { check, idOf, mail, report, resting, until } from './lib/v2.mjs';
 
 const { b, page, see, press, film, cut, calm, open, isIn, both, toHome } = await homes(process.argv[2]);
 const show = (what, of) => process.env.SHOW && console.log(`     ${what}: ${JSON.stringify(of)}`);
@@ -58,7 +58,8 @@ await scene('mail that is not in the inbox', async () => {
     await isBack();
     await calm(1200);
     check(`${what}: Home is as it was, the cursor on the row of that email`, await see(), on14);
-    check(`${what}: Gmail is back on its inbox, and the history is one step longer at most`, [await address(), (await steps()) - from <= 1], [home, true]);
+    // (Which is its inbox, or the search for Home that it stands on behind our list: lib/engine/ahead.ts.)
+    check(`${what}: Gmail is back where it is to be, and the history is one step longer at most`, [await resting(page).then(() => true), (await steps()) - from <= 1], [true, true]);
     check(`${what}: all rows are there from the first frame without the email`, (await film()).filter(([, s]) => s.email === null && s.rows.length !== on14.rows.length).length, 0);
   }
   // e on it while it is up alone: back to Home, where its row stays.
