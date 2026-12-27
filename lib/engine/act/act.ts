@@ -64,7 +64,8 @@ export function acting(job: Act, w: Where, tools: Tools): void {
   // (One the user went to just now, by one of Gmail's own ways: it stays on show, and the change waits.)
   if (other && w.id !== loop.shown() && !job.sent) {
     loop.track(w);
-    return job.among ? wait() : refuse();
+    // (Gmail refused nothing. Taken for that, the second email the user went to in the middle of it was the end of the change.)
+    return wait();
   }
   if (answers.unheard()) return job.hurried ? wait() : loop.track(w);
   if (w.at === 'away') {

@@ -84,6 +84,8 @@ export interface Tools {
   rests: Rests;
   /** The last message of a conversation, as far as Gmail has shown it. */
   last(id: ThreadId): string | null;
+  /** The user has taken Gmail somewhere themselves since then (strays.ts): what was on its way there is broken off, and Gmail refused nothing. */
+  taken(since: number): boolean;
 }
 
 /** The answer that a change cannot be made: Gmail was not told. */

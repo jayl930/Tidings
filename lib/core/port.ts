@@ -169,7 +169,8 @@ export type PortEvent =
    * nothing. The conversation's row in the list has a way of its own, once
    * the reader is left: asked again, the change is made there.
    * `held`: nothing was tried. The email that is up could not be left for
-   * it, as what the user writes there is not saved. Or it was hurried.
+   * it, as what the user writes there is not saved. Or it was hurried. Or the
+   * user took Gmail somewhere else themselves before it was told.
    * `among`: only the way by the search came to nothing. The others are left.
    * `rests`: Gmail does not do it at this moment, and does in a while. It is
    * asked for again when 'rested' says so, and nothing else waits for it.

@@ -223,6 +223,8 @@ export class Strays {
   private gAt = -Infinity;
   /** Where Gmail is to be is where the engine sent it. */
   private ours = false;
+  /** When the user last took it anywhere themselves. */
+  private takenAt = -Infinity;
   /** The list Gmail is at that nobody asked for, until it is sent back: how often it was, one time right after the other, and when last. */
   private list: { at: string; tries: number; last: number } | null = null;
   /** The email Gmail went to its list of all mail instead of: how often since it was asked for, and how often at once. */
@@ -300,6 +302,11 @@ export class Strays {
   over(): void {
     this.handAt = this.listAt = this.doorAt = this.outAt = this.gAt = -Infinity;
     this.sure = { at: -Infinity, to: null };
+  }
+
+  /** The user has taken Gmail somewhere themselves, then or since. */
+  taken(since: number): boolean {
+    return this.takenAt >= since;
   }
 
   /** What Gmail is at is nobody's doing, and it was not sent back from it. */
@@ -446,6 +453,7 @@ export class Strays {
   private moved(at: string): void {
     const name = emailAt(at);
     const theirs = this.isTheirs(name);
+    if (theirs) this.takenAt = this.env.now();
     const again = name !== null && this.isAgain(name);
     if (name !== null && this.isGone(name)) {
       if (!theirs) return;

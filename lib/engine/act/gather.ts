@@ -76,6 +76,8 @@ interface Walk {
   page: number;
   seen: Set<ThreadId>;
   ticking: boolean;
+  /** When Gmail was sent there. */
+  since: number;
 }
 const walks = new WeakMap<Act, Walk>();
 
@@ -96,11 +98,13 @@ export function gather(job: Act, w: Where, change: Change, tools: Tools): void {
     if (loop.freshening() || ticks.leaving()) return loop.late() ? giveUp() : undefined;
     loop.unlimit();
     job.trip = behind.go(searchHash(job.among!.slice(SEARCH.length)), job, { ms: GATHER_MS });
+    walks.set(job, { page: 1, seen: new Set(), ticking: false, since: loop.env.now() });
     return;
   }
   const { trip } = job;
-  // (The user has taken Gmail somewhere else: it is asked for again when that is over. Gmail back on its inbox by itself: not once more.)
-  if (trip.over) return giveUp(pageOf(loop.env.hash()) === null);
+  const walk = walks.get(job)!;
+  // (The user has taken Gmail somewhere else, or to its inbox by Gmail's own "Inbox": it is asked for again when that is over. Gmail back there by itself: not once more.)
+  if (trip.over) return giveUp(pageOf(loop.env.hash()) === null || tools.taken(walk.since));
   if (job.hurried) return giveUp(true);
   if (trip.left || trip.late || loop.late()) return giveUp();
   const { view } = trip;
@@ -113,8 +117,6 @@ export function gather(job: Act, w: Where, change: Change, tools: Tools): void {
   if (!all.length) return;
   const wanted = new Set(job.ids);
   const rows = all.filter((r) => wanted.has(r.id));
-  const walk = walks.get(job) ?? { page: 1, seen: new Set(), ticking: false };
-  walks.set(job, walk);
   if (!rows.length) {
     // (The page before is on show until the next one is in.)
     if (all.every((r) => walk.seen.has(r.id))) return;
