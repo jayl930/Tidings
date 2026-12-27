@@ -1770,6 +1770,11 @@ export class FakePage implements Truth {
     if (this.visited !== id) return;
     this.visited = null;
     this.opened = this.wanted = id;
+    this.readNow(id);
+  }
+
+  /** Gmail opened this one behind the inbox and has it as read since. The user has read it now, or said that it is read: from here on it is so by their doing. */
+  private readNow(id: ThreadId): void {
     if (this.quietly.delete(id) && !this.box.get(id)?.unread) this.self(id, { type: 'read', on: true });
   }
 
@@ -2542,6 +2547,7 @@ export class FakePage implements Truth {
     const binned = new Set(op.type === 'inbox' ? changed.filter((id) => this.box.get(id)!.trash) : []);
     for (const id of changed) this.change(id, op);
     if (op.type === 'read') for (const id of changed) this.quietly.delete(id);
+    if (op.type === 'read' && op.on && this.users) for (const id of ids) this.readNow(id);
     if (changed.includes((this.opened ?? this.visited)!) && (op.type === 'label' || op.type === 'read')) this.rebuilds.after(op.type);
     this.noted(op, changed);
     const cmd = this.users ? 0 : this.cmd;
@@ -3078,6 +3084,7 @@ export class FakePage implements Truth {
     const to = (id: ThreadId): Op => (o.op.type !== 'inbox' ? op : { type: o.binned?.has(id) ? 'trash' : 'archive' });
     for (const id of changed) this.change(id, to(id));
     if (op.type === 'read') for (const id of changed) this.quietly.delete(id);
+    if (op.type === 'read' && op.on && this.users) for (const id of o.ids) this.readNow(id);
     const others = changed.filter((id) => to(id).type !== op.type);
     if (others.length) this.noted(to(others[0]!), others);
     // (Also with nothing to bring back: Gmail says all the same that it did.)
