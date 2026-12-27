@@ -32,6 +32,9 @@
  * whatever the seed, ",home" has it at the inbox. (The dice are the same either
  * way. Seeds named in comments from before 2026-12-27 mean the one with ",home".)
  *
+ * With ",numbers" Gmail's menu has its numbers, and what they tell of mail
+ * changed elsewhere is searched for (lib/app/elsewhere.ts): by name only, too.
+ *
  * With TIDINGS_GATHERS=0 no run clears a bundle by way of a search, with 1 all
  * do (else three of four).
  */
@@ -124,13 +127,14 @@ interface Kind {
   divided?: Parts;
   reload?: boolean;
   clicks?: boolean;
+  numbers?: boolean;
   ahead?: boolean;
 }
 /** One run of random use. */
 const use = (quirks: Quirks, seed: number, paged: boolean, o: Kind = {}): void => run(page(quirks, { ahead: isAhead(seed, paged), ...o }), seed, paged, STEPS);
 
 /** Gmail's page with these habits, the engine reading it. */
-const page = (quirks: Quirks, { divided, reload = false, clicks = false, ahead = false }: Kind): Profile => ({
+const page = (quirks: Quirks, { divided, reload = false, clicks = false, ahead = false, numbers = false }: Kind): Profile => ({
   ...(reload ? { leaves: reloads(quirks, ahead) } : {}),
   // What the engine does to mail so far: one conversation or several at once, with Gmail's own buttons.
   acts: ['archive', 'trash', 'read', 'star', 'label'],
@@ -179,6 +183,7 @@ const page = (quirks: Quirks, { divided, reload = false, clicks = false, ahead =
       at: o.seed % 5 === 0 ? '' : undefined,
       knowsKeys: true,
       standsAhead: ahead,
+      numbers,
       unmarked: o.seed % 5 === 2,
       divided,
       categories: divided && Object.fromEntries(mails.flatMap((f) => (categoryOf(f.id) ? [[f.id, categoryOf(f.id)!]] : []))),
@@ -366,7 +371,7 @@ describe.runIf(ONE)('one run', () => {
     it(`seed ${one}`, { timeout: 60_000 }, async () => {
       await breathe();
       const stands = one.includes('ahead') ? { ahead: true } : one.includes('home') ? { ahead: false } : {};
-      use(one.includes('calm') ? NO_QUIRKS : ALL_QUIRKS, Number(one[0]), one.includes('paged'), { divided: partsOf(one), reload: one.includes('reload'), clicks: one.includes('clicks'), ...stands });
+      use(one.includes('calm') ? NO_QUIRKS : ALL_QUIRKS, Number(one[0]), one.includes('paged'), { divided: partsOf(one), reload: one.includes('reload'), clicks: one.includes('clicks'), numbers: one.includes('numbers'), ...stands });
     });
   }
 });

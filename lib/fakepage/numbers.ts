@@ -42,19 +42,22 @@ export class MenuNumbers {
   /** How each conversation was when it was last counted. */
   private known = new Map<ThreadId, Facts>();
   private says = '';
+  private late = NUMBERS_MS;
   private busy = false;
 
   constructor(private page: NumbersPage) {}
 
-  start(): void {
+  /** `late`: how late a change made elsewhere is in them, where a scene has less time than there is on real Gmail. */
+  start(late = NUMBERS_MS): void {
     this.on = true;
+    this.late = late;
     for (const f of this.page.all()) this.known.set(f.id, f);
     this.write();
   }
 
   /** Something was changed elsewhere. */
   later(): void {
-    if (this.on) this.page.after(NUMBERS_MS, () => this.write());
+    if (this.on) this.page.after(this.late, () => this.write());
   }
 
   /** They are as Gmail has them now. */
@@ -67,7 +70,7 @@ export class MenuNumbers {
     for (const now of page.all()) {
       there.add(now.id);
       const at = page.changedAt(now.id);
-      if (at === undefined || page.now() - at >= NUMBERS_MS) this.known.set(now.id, now);
+      if (at === undefined || page.now() - at >= this.late) this.known.set(now.id, now);
       for (const l of now.labels) if (!counts.has(l)) counts.set(l, 0);
       const f = this.known.get(now.id);
       if (!f?.unread || f.trash) continue;
