@@ -136,8 +136,9 @@
  * - Taken back with Undo while an email was up, a conversation once was
  *   missing from the kept list for more than 9s after the reader closed
  *   (`keptOut`).
- * - With an email up, its own Undo has Gmail build that email anew, and an email
- *   that comes up once more is built twice (rebuilt.ts, live round 23).
+ * - With an email up, its own Undo has Gmail build that email anew, and be back
+ *   at it where it was sent on meanwhile; and an email that comes up once more
+ *   is built twice (rebuilt.ts, live rounds 23 and 25).
  * - Brought back by its id, a conversation that has had no row in this tab does
  *   not get one in the kept list: it is there after the next Refresh. So it is
  *   after a reload, for mail the tab before had brought back (live round 24,
@@ -1483,6 +1484,7 @@ export class FakePage implements Truth {
     after: (ms, fn) => this.sched.after(ms, fn),
     touch: (el) => this.touch(el),
     late: (el, ms) => this.headLate(el, ms),
+    back: (fromList, step) => this.isBack(fromList, step),
   });
   /** The tab was opened on an email, and that has not come up yet. */
   private straight = false;
@@ -1774,6 +1776,18 @@ export class FakePage implements Truth {
   private wrote: string | null = null;
   /** The numbers of the steps that gave way to one that came up late. */
   private givenUp = new Set<number>();
+
+  /** Gmail builds the email it has up anew, and is at that again: what it had been sent on to meanwhile never comes (rebuilt.ts). */
+  private isBack(fromList: boolean, step: boolean): void {
+    const at = cleanHash(this.address);
+    const id = this.opened;
+    if (id === null || !(/^(inbox|all)\/(?!p\d+$)/.test(at) || (fromList && at === 'inbox'))) return;
+    const its = (this.afar ? 'all/' : 'inbox/') + gmailLongId(id);
+    if (at === its) return;
+    this.givenUp.add(this.nav++);
+    this.wrote = its;
+    this.tab.go(its, step, false);
+  }
 
   /** Gmail shows an email, in full view. `afar`: under '#all/<id>', mostly behind the inbox. `late`: it was sent on from there. */
   private read(id: ThreadId, short: boolean, afar = false, late = false): void {

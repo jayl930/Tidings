@@ -1263,7 +1263,9 @@
     "asked for once more, it is taken for left as Gmail is at its inbox in between": "lib/engine/saidAgain.test.ts 12 nce more, and nothing else is asked of Gmail before it is up",
     "an email that was closed meanwhile is asked for once more": "lib/engine/saidAgain.test.ts 14 or gone on by then: it never comes up, and stays unread",
     "an email Gmail is slow over is asked for once more also where it was asked for from a list": "lib/engine/saidAgain.test.ts 6 for from a list is waited for: from there none was ever lost",
-    "an email that is not in the inbox counts as a view of Gmail's own once it was asked for once more": "lib/engine/saidAgain.test.ts 5 where the one Gmail was sent on from has come up in between"
+    "an email that is not in the inbox counts as a view of Gmail's own once it was asked for once more": "lib/engine/saidAgain.test.ts 5 where the one Gmail was sent on from has come up in between",
+    "the email Gmail builds anew after its own Undo counts as one the user went to, and their key is lost": "lib/engine/afterUndo.test.ts 6 however soon Gmail builds the email anew and goes back to it",
+    "that is so only where the user did not press it in the notice themselves": "lib/engine/afterUndo.test.ts 24 Gmail's own Undo pressed by the user, and j behind it"
   },
   "screen": {
     "Gmail's column comes on show the moment an email is asked for, with whatever Gmail has in it": "lib/screen/screen.test.ts 15 ch it comes up there, and left as Gmail has it anywhere else",
