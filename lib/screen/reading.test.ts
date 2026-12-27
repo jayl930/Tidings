@@ -517,7 +517,11 @@ describe('quick steps', () => {
     expect(s.core.passing).toBe(false);
     seen += ' ' + s.ups(6000);
     expect([...new Set(seen.split(' '))].join(' ')).toBe('6 5 2');
-    expect(s.unread()).toEqual(['1 3 4', '1 3 4']);
+    // (The first one came up as the cursor was further down already: nobody has seen it, and it is unread again once the list is there.)
+    expect(s.unread()).toEqual(['1 3 4 5', '1 3 4']);
+    s.key('Escape');
+    s.w.sched.advance(6000);
+    expect(s.unread()).toEqual(['1 3 4 5', '1 3 4 5']);
   });
 
   it('a key held down is one run, however slow the keyboard repeats it, and no pane is ever empty', () => {
@@ -533,7 +537,10 @@ describe('quick steps', () => {
       expect(s.moves().filter((m) => !m.startsWith('cursor') && s.runs.length > 5)).toEqual([]);
     }
     expect(s.ups(4000)).toBe('5 1');
-    expect(s.unread()).toEqual(['2 3 4', '2 3 4']);
+    // (Nobody has seen 5, either.)
+    s.key('Escape');
+    s.w.sched.advance(6000);
+    expect(s.unread()).toEqual(['2 3 4 5', '2 3 4 5']);
   });
 
   it('onto emails that are read already each asks Gmail at once: it is sent on from the one before, and only the last one comes up', () => {

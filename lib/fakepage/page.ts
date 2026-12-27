@@ -1739,7 +1739,9 @@ export class FakePage implements Truth {
     // Gmail marks an email read by itself: at once, after a few seconds, or never. One it was sent to by its id, behind our list: always, and in that very step.
     if (behind) return this.markVisited(id, this.knownUnread(id));
     if (this.chance(this.quirks.staysUnread)) return void (f.unread && this.unshown(id));
-    this.sched.after(this.between(0, 3200), () => came.marks && this.markRead(id));
+    // (With the times of real Gmail at once: it was sent there by the address, 18 of 18, live 2026-12-25.)
+    const marks = this.between(0, 3200);
+    this.sched.after(this.newAfter ? 0 : marks, () => came.marks && this.markRead(id));
   }
 
   /** What stands above the text of this email is not there yet. */

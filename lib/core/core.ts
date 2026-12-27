@@ -24,6 +24,8 @@ import { Trail, type Passage } from './trail';
 import { settle, targetsOf, type Then, type View, type Zone } from './view';
 import { allOf, allView, bundleOf, byId, HOME, INBOX, labelOf, labelView, NO_LABEL, type Command, type Facts, type Labelled, type ListKey, type Op, type ThreadId, type Total, type ViewKey } from './types';
 
+const READ: Op = { type: 'read', on: true };
+
 export class Core {
   readonly mail: Mail;
   readonly commands: Commands;
@@ -93,6 +95,12 @@ export class Core {
    * email opens" off). Set by the app.
    */
   readsAtOnce: () => boolean = () => true;
+  /**
+   * Emails that were unread as they came up for the user, and that the user has
+   * not seen yet: whoever draws says when they have (lib/screen/unseen.ts). Null:
+   * nobody says, and whatever is up counts as seen.
+   */
+  unseen: Set<ThreadId> | null = null;
   /** The email being read, archived already and with no row in the list, while it goes on being read (see `readsOn`). */
   private apart: ThreadId | null = null;
   /** Bundles that were cleared before the inbox was read: what the reading brings of them goes as well. */
@@ -427,7 +435,7 @@ export class Core {
     if (id !== null && (here || inbox.includes(id))) {
       Object.assign(v, { key: here ? v.key : INBOX, cursor: id, picked: [], open: id, guest: null, zone: 'list' });
       // (The row that says whose mail it is may be from before it came up.)
-      this.isUp(id);
+      if (!this.unseen?.has(id)) this.isUp(id);
     }
     if (this.from === null || !inbox.length || (v.key === HOME && this.waiting)) return;
     if (v.open === null && this.rows().includes(this.from)) v.cursor = this.from;
@@ -937,7 +945,34 @@ export class Core {
    * from now on, else as soon as Gmail's list says it.
    */
   isUp(id: ThreadId): void {
-    this.mail.byGmail(id, { type: 'read', on: true }, !this.readsAtOnce());
+    this.mail.byGmail(id, READ, !this.readsAtOnce());
+  }
+
+  /**
+   * And it has come up for the user. They read it: whatever was to make it
+   * unread before is off. But not before they have seen it. Until then its row
+   * shows it as unread, as the structure in use does (lib/gmail-dom/markRead.ts),
+   * though Gmail has it as read. Gone on from by then, it is unread again
+   * (Commands.passedBy). Where the user does not want mail read by its being
+   * up, all of that is Gmail's.
+   */
+  cameUp(id: ThreadId): void {
+    if (this.unseen && this.readsAtOnce() && this.facts(id)?.unread) {
+      this.unseen.add(id);
+      return this.mail.byGmail(id, READ, true);
+    }
+    this.unseen?.delete(id);
+    this.commands.reads(id);
+    this.isUp(id);
+  }
+
+  /** The user has seen the email that is up. */
+  saw(id: ThreadId): void {
+    if (!this.unseen?.delete(id)) return;
+    this.change(() => {
+      this.commands.reads(id);
+      this.isUp(id);
+    });
   }
 
   /**

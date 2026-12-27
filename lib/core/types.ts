@@ -166,6 +166,12 @@ export interface Command {
    */
   mends?: true;
   /**
+   * It is for mail that came up for the user and that they went on from before
+   * they had seen it (Core.unseen). Nobody waits for this: no email that is up is
+   * left for it alone (lib/core/runner.ts, "Mail nobody has seen").
+   */
+  unseen?: true;
+  /**
    * The user made it with Gmail itself (byHand.ts): Gmail has it already, and
    * is never told it from here. The number, below zero, that Gmail's side
    * gave it: Gmail's answers to it come under that, and z asks for Gmail's
