@@ -2845,7 +2845,6 @@
     "the step of an email that was closed stays": "lib/screen/screen.test.ts 5 ws its inbox, with nothing of Gmail's own on show on the way",
     "Gmail sent behind our list adds a step the browser's Back leads over": "lib/app/steps.test.ts 11 hat were clicked, one a time, and Forward through them again",
     "Gmail is sent out over the step of an email that was closed, and Back leads there": "lib/app/steps.test.ts 12 s just closed: whoever comes back to it finds our list there",
-    "an email that Gmail was at for us has the step of its list": "lib/app/steps.test.ts 11 at stays where Gmail is at it, without being asked for again",
     "the browser's Back brings up a list Gmail was at behind ours": "lib/engine/browser.test.ts 2 nbox again before anyone hears that the user came back to it",
     "what Gmail is sent to while a step back is on its way is lost": "lib/engine/browser.test.ts 2 k is on its way waits for that, and counts as done meanwhile",
     "Gmail's own way back in the history is taken for the user's Back": "lib/engine/browser.test.ts 2 he history is not the user's Back, and a way that goes on is",

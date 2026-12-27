@@ -1430,8 +1430,6 @@ export class GmailPort implements Port {
     this.sentTo = to;
     this.outside = true;
     this.underway(job);
-    // (It was sent there over the step of the screen: the email has one of its own from here on.)
-    if (this.env.held()) this.env.parts();
     const at = this.where();
     if (at.at === 'reader' && at.id === job.id) this.answerOpen(at, true);
     return at;
