@@ -59,11 +59,11 @@ const icons = (host = '#tidings-list > .tidings-head') => page.evaluate((h) => [
 /** What the panel says of the bundle that is lit. */
 const lit = async () => (await panel(page)).rows.filter((r) => r.on).map((r) => `${r.name} ${r.count}`).join();
 const all = (name = 'View all') => page.locator(`#tidings-list > .tidings-head button[aria-label="${name}"]`);
-/** The searches Gmail was sent to so far, from the moment `asking` was called. */
+/** The searches Gmail was sent to so far to read them, from the moment `asking` was called. (Not the times it was sent there to stand behind our list: that address is noted in the tab, lib/app/errand.ts.) */
 const asking = () =>
   page.evaluate(() => {
     window.__asked = [];
-    window.addEventListener('hashchange', () => location.hash.startsWith('#search/') && window.__asked.push(decodeURIComponent(location.hash.slice(8)).replace(/\+/g, ' ')));
+    window.addEventListener('hashchange', () => location.hash.startsWith('#search/') && location.hash.slice(1) !== sessionStorage.getItem('tidings-errand') && window.__asked.push(decodeURIComponent(location.hash.slice(8)).replace(/\+/g, ' ')));
   });
 const asked = () => page.evaluate(() => window.__asked);
 /** Gmail is where it is to be again behind our list. */
