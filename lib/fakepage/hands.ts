@@ -215,6 +215,8 @@ export class GmailsOwn {
         down = false;
         if (!pressed) return;
         const act = b.getAttribute('act');
+        // (It says that it cannot be pressed.)
+        if (b.getAttribute('aria-disabled') === 'true') return;
         if (act === '9') this.page.leaves('Conversation reported as spam.', this.page.mail());
         else if (act === '95') this.page.says('Added to Tasks.');
         else if (settled()) (act === '290' ? this.snooze : this.more).press(b);

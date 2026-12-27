@@ -47,6 +47,9 @@ async function script(file) {
 // The words of a search are marked in the rows of its list (span.il, yellow).
 // Right of it, Gmail's buttons for support and for the settings, in a row of their own (made up, but for its names).
 // Meet is a plain block in Gmail's column (made up: what it looks like is not ours to know).
+// An email in the reader is longer than the one child of the part that scrolls: that is no higher than the part itself, and what
+// is in it runs out of it (564 to 7100px of it, live round 24). Which box in there is the first as high as what it holds is
+// not known: here it is the next one.
 const LAYOUT = `
 html, body { margin: 0; height: 100%; overflow: hidden; font: 14px sans-serif; background: #f6f8fc; }
 header { position: fixed; top: 0; left: 0; right: 0; height: 64px; }
@@ -96,7 +99,8 @@ div.aqK div.T-Pm { display: flex; width: 40px; margin-left: 0; }
 div.aqK div.T-Pm > div, span.T-Jo { display: block; width: 20px; height: 20px; }
 div.aqJ, div.ar5, div.ar5 > span.Di { display: flex; }
 div.Tm:has(h2.hP):not(:has(div.S3 h2.hP)) { overflow-y: auto; }
-div.Tm:has(h2.hP):not(:has(div.S3 h2.hP)) > div.aeF { flex: none; }
+div.Tm:has(h2.hP):not(:has(div.S3 h2.hP)) > div.aeF { overflow: visible; }
+div.Tm:has(h2.hP):not(:has(div.S3 h2.hP)) > div.aeF > div.nH { flex: none; }
 div.fake-top { display: flex; padding: 20px 0 8px 46px; }
 div.S3 div.fake-top { padding-left: 72px; }
 div.ha { flex: 1 1 auto; }

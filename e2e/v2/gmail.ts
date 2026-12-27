@@ -12,7 +12,7 @@
  */
 import { DEFAULT_GROUPING } from '../../lib/core/bundles';
 import type { Facts } from '../../lib/core/types';
-import { FakePage, NO_QUIRKS, type Quirks } from '../../lib/fakepage/page';
+import { FakePage, gmailLongId, NO_QUIRKS, type Quirks } from '../../lib/fakepage/page';
 import type { Parts } from '../../lib/fakepage/parts';
 import { menusAt, shutBy, type Shuts } from '../../lib/fakepage/shut';
 import type { Filter } from '../../lib/fakepage/settings';
@@ -73,6 +73,8 @@ declare global {
     tidingsSetup: Setup;
     /** There once Gmail has built its page. */
     gmail?: FakePage;
+    /** What an email goes by in Gmail's address. */
+    inAddress?: (id: string) => string;
   }
 }
 
@@ -134,4 +136,5 @@ window.setTimeout(() => {
   if (setup.title && setup.listMs !== null) clock.after(setup.listMs ?? 1500, () => gmail.retitle(setup.title!));
   if (setup.hint) clock.after(setup.hint[1], () => gmail.hint(setup.hint![0]));
   window.gmail = gmail;
+  window.inAddress = gmailLongId;
 }, setup.lateMs ?? 0);

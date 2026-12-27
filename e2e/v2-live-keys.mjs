@@ -1,0 +1,90 @@
+// The hurried user for the real Gmail (e2e/live/keys.js), on the stand-in: that the tool itself works, before anybody
+// takes it to a real mailbox. It is put together by its own script, pasted into a page that is there already, and asked
+// what to send, as a person or a tool does it there.
+// - A run with rounds of mail brought back with an email open: every kind of what comes behind the z's, nothing wrong is
+//   said, and the mailbox is as before but for what was read.
+// - It does notice: a picture that is up for longer than it is told, an email that is not where it was, another email in
+//   its place, a change Gmail is never told of.
+// More of it: LIVE_KEYS="<seed>,<keys>" node e2e/v2-live-keys.mjs <extension dir>. LIVE_SAY=1 says every round, LIVE_OWN=1
+// goes by the tool's own limits.
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { asReal } from './lib/pane.mjs';
+import { check, ELSEWHERE, fakeGmail, GMAIL, launch, mail, report, switchTab, toInbox } from './lib/v2.mjs';
+
+const dir = mkdtempSync(join(tmpdir(), 'live-keys-'));
+const file = join(dir, 'live-keys.js');
+execFileSync('sh', [fileURLToPath(new URL('live/make.sh', import.meta.url)), file]);
+const TOOL = readFileSync(file, 'utf8');
+rmSync(dir, { recursive: true });
+
+const [SEED, KEYS] = (process.env.LIVE_KEYS ?? '1,55').split(',').map(Number);
+const b = await launch(process.argv[2]);
+const page = await b.ctx.newPage();
+const MAILS = Array.from({ length: 24 }, (_, i) => mail(24 - i, { unread: false, labels: i % 3 ? ['Work'] : [] }));
+const ALL = MAILS.map((f) => f.id);
+/** Wide on purpose: this looks at the tool, and not at how quick the screen is. (GitHub's machines are slower than any user's.) */
+const WIDE = { picture: 4000, fresh: 0, comes: 6000, owed: 15_000, empty: 500, opens: 3000 };
+/** Emails one can be further down in. */
+const CSS = 'div.a3s { min-height: 1400px; }';
+
+/** A mailbox nobody has touched, and the tool pasted into it. */
+async function begin() {
+  b.serve('<!doctype html><title>Gmail</title>');
+  await page.goto(ELSEWHERE);
+  await page.evaluate(() => localStorage.clear());
+  await switchTab(page, '1');
+  b.serve(await fakeGmail({ mails: MAILS, quirks: { bySelf: 0 }, replies: true, split: true, labels: ['Work'] }, CSS));
+  await page.goto(GMAIL + '#inbox');
+  await toInbox(page);
+  await asReal(page);
+  await page.waitForTimeout(1500);
+  check('the tool, pasted into the page, is ready', /^ready/.test(await page.evaluate(TOOL)), true);
+}
+/** What it asks for is sent, until it is done or stops. `breaks`: done to the page right before the first z's are sent. */
+async function drive(options, breaks = '', most = 400) {
+  const said = await page.evaluate(([ids, o]) => window.hammer.start(ids, o), [ALL, options]);
+  if (!said.ready) return said;
+  for (let i = 0; i < most; i++) {
+    const to = await page.evaluate(() => window.hammer.next());
+    if (to.stop || to.done) return to;
+    if (breaks && to.send?.startsWith('z z')) await page.evaluate(`{ ${breaks} }`), (breaks = '');
+    if (to.wait) await page.waitForTimeout(to.wait);
+    else for (const key of to.send.split(' ')) await page.keyboard.press(key, { delay: 5 });
+  }
+  return { stop: 'it goes on for ever' };
+}
+const why = (is) => (is.done ? 'done' : `${is.stop} ${JSON.stringify(is.detail ?? null)?.slice(0, 900)}`);
+const mailbox = () => page.evaluate(() => [...window.gmail.box].map(([id, f]) => [id, f.inbox, f.starred].join(' ')).join());
+
+await begin();
+{
+  const was = await mailbox();
+  const is = await drive({ seed: SEED, keys: KEYS, trips: 0.8, limits: process.env.LIVE_OWN ? {} : WIDE });
+  check('it goes through to its end', why(is), 'done');
+  const says = await page.evaluate(() => window.hammer.report());
+  if (process.env.LIVE_SAY) for (const r of says.trips) console.log(`     ${JSON.stringify(r)}`);
+  const by = (what) => [...new Set(says.trips.map((r) => r[what]))].sort().join(', ');
+  console.log(`     ${says.keys} keys, ${says.trips.length} rounds with mail brought back: from ${by('how')}, and then ${by('then')}; pictures up for ${says.trips.flatMap((r) => r.pictures).join(' ')} ms; Gmail owed something until ${says.trips.map((r) => r.owed).join(' ')} ms`);
+  check('with rounds of every way there', [by('how'), says.trips.length >= 5, says.trips.some((r) => r.pictures.length), says.trips.some((r) => r.down > 0)], ['email to email, the list, the list, at once', true, true, true]);
+  check('the list is as at the start, and so is the mailbox', [says.listAsAtTheStart, (await mailbox()) === was], [true, true]);
+}
+
+/** Each is broken from the z's on, and what the tool says of it. */
+const BROKEN = [
+  ['the picture is up for more than 5 ms', { limits: { picture: 5 } }, '', /the picture is up for more than 5 ms/],
+  ['the picture stands over an email that has just come up', { limits: { fresh: 1e6 } }, '', /the picture came over/],
+  // (Told so for one frame. Put on the page itself, it is taken off again before a frame shows it.)
+  ['another email stands in its place', {}, "const e = window.__eyes; const each = e.each; e.each = (t, f) => { e.each = each; each(t, { ...f, stage: 'read-split', email: 'thread-f:9', picture: false }); };", /thread-f:9 is up in the place of/],
+  ['Gmail is never told of a change', { limits: { owed: 4000 } }, "setInterval(() => localStorage.setItem('tidings-owed:x:y', '[{}]'), 50);", /^Gmail is still owed \d/],
+];
+for (const [what, options, js, says] of BROKEN) {
+  await begin();
+  const is = await drive({ seed: SEED, keys: 120, trips: 1, limits: { ...WIDE, ...options.limits } }, js);
+  check(`it says so where ${what}`, says.test(why(is)) || why(is), true);
+}
+report(b.errs);
+await b.close();

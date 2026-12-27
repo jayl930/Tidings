@@ -65,7 +65,7 @@ export interface Change extends Shows {
 export interface Tools {
   loop: Turn & Reader & Pick<Upkeep, 'freshen' | 'freshening'>;
   inbox: Asked & Pick<Inbox, 'row' | 'has' | 'knownSince'>;
-  ticks: Pick<Ticks, 'exactly' | 'stand' | 'owe' | 'standing' | 'stuck' | 'leaving'>;
+  ticks: Pick<Ticks, 'exactly' | 'stand' | 'can' | 'owe' | 'standing' | 'stuck' | 'leaving'>;
   answers: Pick<Answers, 'tell' | 'unheard' | 'expects' | 'offered' | 'part' | 'took' | 'waits' | 'since'>;
   behind: Pick<Away, 'go' | 'further' | 'back' | 'backAfter' | 'box'>;
   menu: Pick<LabelMenu, 'open' | 'again' | 'close' | 'up' | 'taken' | 'soon'>;
@@ -75,6 +75,8 @@ export interface Tools {
   offInRow: Set<number>;
   /** The stars that are left alone for a while (turns.ts). */
   rests: Rests;
+  /** The last message of a conversation, as far as Gmail has shown it. */
+  last(id: ThreadId): string | null;
 }
 
 /** The answer that a change cannot be made: Gmail was not told. */

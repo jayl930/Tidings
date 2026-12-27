@@ -19,7 +19,7 @@
  * finding them is reading too.
  */
 import { CATEGORIES } from '../core/ops';
-import type { Facts, ThreadId } from '../core/types';
+import type { Facts, ThreadId, Total } from '../core/types';
 import { learnChip } from './chips';
 
 /** A conversation's row in a list of Gmail's, as it was read. */
@@ -166,6 +166,15 @@ export function pagerOf(view: HTMLElement): Pager | null {
 /** What Gmail writes in the place of the total over a list: a number, or a word where it does not count ("many"). */
 export const totalSaid = (view: HTMLElement): string => view.querySelectorAll('span.Dj .ts')[2]?.textContent?.trim() ?? '';
 
+/** How many conversations Gmail says there are, over a page of a list. Null: it says nothing of that (yet: its count comes a moment after the rows). */
+export function countOver(view: HTMLElement): Total | null {
+  const p = pagerOf(view);
+  if (!p) return null;
+  if (p.total !== null) return { of: p.total };
+  const says = totalSaid(view);
+  return says ? { says } : null;
+}
+
 /** Gmail's Refresh button over the list, when it is there to be pressed (it is not while rows are ticked). */
 export function refreshButton(view: HTMLElement): HTMLElement | null {
   const b = view.querySelector<HTMLElement>('div.T-I[role="button"][act="20"]');
@@ -286,6 +295,9 @@ export function listButton(view: HTMLElement, act: ListAct): HTMLElement | null 
   if (found.length > 1) found = found.filter((b) => isDrawn(b, view));
   return found.length === 1 ? found[0]! : null;
 }
+
+/** A button of Gmail's says that it cannot be pressed now: a press would be lost (act/ready.ts). The class is the one its arrow to older mail has where there is none. */
+export const isOff = (button: Element): boolean => button.getAttribute('aria-disabled') === 'true' || button.classList.contains('T-I-JE');
 
 /** What a button of the reader's toolbar does to the email that is up. ('inbox' is its Move to Inbox: under '#all/<id>' it is always there, under '#inbox/<id>' never.) */
 export type ReaderAct = Exclude<ButtonAct, 'read'> | 'inbox';

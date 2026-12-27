@@ -72,8 +72,11 @@
  *   the list was drawn both are on show, for some 25ms.
  * - With a second row ticked a press on Snooze right behind it brings no
  *   menu, and one 600ms later does (seen through what our own presses
- *   brought, 2026-12-26). That it is lost for as long as the toolbar is not
- *   done with the ticks, and that More and Move to are the same, is a guess.
+ *   brought, 2026-12-26). The button says so itself (round 23): it has
+ *   aria-disabled="true", which turns to "false" 85 to 110ms after the ticks,
+ *   and sooner the first time after a load. A press meanwhile is lost. When it
+ *   begins to say so was not seen, and that More and Move to are the same is a
+ *   guess. `greys` has the others do it too, or none of them.
  * - Marked read or unread that way, the rows stay ticked, also when Undo
  *   takes it back. Archived, they leave, and Undo brings them back ticked
  *   one time and not ticked another. (Deleted ones are taken to do the same.)
@@ -290,6 +293,8 @@ export interface Quirks extends MenuHabits {
   noNotice: number;
   /** A click on a row's tick box is not taken. */
   unticked: number;
+  /** All buttons of the list's toolbar that we press say for a moment that they cannot be, once several rows are ticked (`greys`). */
+  allGrey: number;
   /** The list's toolbar shows the buttons for ticked rows only a moment after a row was ticked. */
   slowBar: number;
   /** Rows archived by their ticks still stand in the list, ticked, when it was left before they went and is back on show. */
@@ -325,8 +330,8 @@ export interface Quirks extends MenuHabits {
 /** The inline style Gmail's notice has while it is not on show (live 2026-12-24). */
 const UNSEEN = 'position: relative; top: -10000px;';
 
-export const NO_QUIRKS: Quirks = { refused: 0, staysUnread: 0, oldCount: 0, redraw: 0, lingers: 0, stalls: 0, deaf: 0, bySelf: 1, dropped: 0, noNotice: 0, unticked: 0, slowBar: 0, staysPut: 0, keptOut: 0, lateAll: 0, comesLate: 0, wanders: 0, losesTicks: 0, oldChips: 0, oddSearch: 0, many: 0, foundStays: 0, noteGoes: 0, deafFound: 0, missed: 0, oldFound: 0, lateMenu: 0, oldMenu: 0, menuBack: 0, stuckMenu: 0 };
-export const ALL_QUIRKS: Quirks = { refused: 0.05, staysUnread: 0.1, oldCount: 0.4, redraw: 0.3, lingers: 0.3, stalls: 0.02, deaf: 0.02, bySelf: 1, dropped: 0.04, noNotice: 0.15, unticked: 0.05, slowBar: 0.2, staysPut: 0.3, keptOut: 0.15, lateAll: 0.2, comesLate: 0.3, wanders: 0.15, losesTicks: 0.3, oldChips: 0.1, oddSearch: 0.1, many: 0.5, foundStays: 0.5, noteGoes: 0.3, deafFound: 0.03, missed: 0.03, oldFound: 0.3, lateMenu: 0.1, oldMenu: 0.3, menuBack: 0.1, stuckMenu: 0.1 };
+export const NO_QUIRKS: Quirks = { refused: 0, staysUnread: 0, oldCount: 0, redraw: 0, lingers: 0, stalls: 0, deaf: 0, bySelf: 1, dropped: 0, noNotice: 0, unticked: 0, allGrey: 0, slowBar: 0, staysPut: 0, keptOut: 0, lateAll: 0, comesLate: 0, wanders: 0, losesTicks: 0, oldChips: 0, oddSearch: 0, many: 0, foundStays: 0, noteGoes: 0, deafFound: 0, missed: 0, oldFound: 0, lateMenu: 0, oldMenu: 0, menuBack: 0, stuckMenu: 0 };
+export const ALL_QUIRKS: Quirks = { refused: 0.05, staysUnread: 0.1, oldCount: 0.4, redraw: 0.3, lingers: 0.3, stalls: 0.02, deaf: 0.02, bySelf: 1, dropped: 0.04, noNotice: 0.15, unticked: 0.05, allGrey: 0.3, slowBar: 0.2, staysPut: 0.3, keptOut: 0.15, lateAll: 0.2, comesLate: 0.3, wanders: 0.15, losesTicks: 0.3, oldChips: 0.1, oddSearch: 0.1, many: 0.5, foundStays: 0.5, noteGoes: 0.3, deafFound: 0.03, missed: 0.03, oldFound: 0.3, lateMenu: 0.1, oldMenu: 0.3, menuBack: 0.1, stuckMenu: 0.1 };
 
 /** So soon after a press that makes Gmail leave an email for its list of all mail, being told to go somewhere else may be lost on it. */
 export const HOLD_MS = 50;
@@ -348,9 +353,10 @@ interface ListView {
   mark: 0 | 1 | 2;
   /** The two are about to change places: the number of that turn. 0: they are not. */
   turn: number;
-  /** How many rows were ticked when the toolbar was last seen to, and until when a press on a button of it that opens a menu is lost. */
+  /** How many rows were ticked when the toolbar was last seen to, until when a press on a button of it that opens a menu is lost, and which time this is. */
   many: number;
   settles: number;
+  greyed: number;
   /** What each row says, as it was last drawn. */
   said: Map<ThreadId, string>;
   /** The box and the menus of its toolbar. */
@@ -363,8 +369,11 @@ interface ListView {
 
 type Shown = 'home' | 'aside' | 'reader' | 'other' | null;
 
-/** For so long after a second row was ticked, or one more, a list's toolbar opens no menu, ms. */
-const SETTLES_MS = 60;
+/** For so long after a second row was ticked, or one more, a list's toolbar opens no menu, ms (from and to): the first time after a load, and every other time. */
+const FIRST_SETTLES_MS = [20, 60] as const;
+const SETTLES_MS = [85, 111] as const;
+/** Which of them do: those that open a menu, but for Labels, or every one we press. */
+const GREYED = { menus: '[act="290"], .nf, .ns', all: '[act="290"], .nf, .ns, .mw, [act="7"], [act="8"], [act="9"], [act="10"], [act="1"], [act="2"], [act="95"]' };
 
 const CONSONANTS = 'BCDFGHJKLMNPQRSTVWXZbcdfghjklmnpqrstvwxz';
 const BASE64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
@@ -503,6 +512,12 @@ export class FakePage implements Truth {
   noticeMs: [number, number] = [80, 1800];
   /** Its rows show a change this long after the press (ms, from and to). */
   rowsMs: [number, number] = [50, 300];
+  /** Which buttons over a list say for a moment that they cannot be pressed, once several rows are ticked. (Snooze does. The other menus are taken to.) */
+  greys: 'none' | 'menus' | 'all' = 'menus';
+  /** They begin to say so this long after the tick at the most, ms. (Not seen yet. 0: with the tick itself.) */
+  greysMs = 12;
+  /** How often its toolbar was at that since the page was loaded. */
+  private settles = 0;
   /** Gmail's cursor stays on a row whose box is unticked again. (Taken to be so, not looked up yet: a scene has it the other way.) */
   cursorStays = true;
   /**
@@ -1025,7 +1040,9 @@ export class FakePage implements Truth {
     this.sched.after(50 + throws[1]! * 2950, () => {
       const to = throws[2]! < 0.8 ? 'all' : throws[2]! < 0.9 ? 'inbox' : 'sent';
       // (Soon after a hand of the user's on its page nobody can tell whose doing it is: strays.ts, LIST_MS.)
-      if (from !== undefined && this.shown === 'reader' && (this.visited ?? this.opened) === from && !this.pressedHere) return;
+      // (Nor one that came up behind our list since, for a change to the one before: 1179.)
+      const up = this.shown === 'reader' ? (this.visited ?? this.opened) : null;
+      if (up !== null && (up === from || up === this.visited) && !this.pressedHere) return;
       if (this.sched.now - this.went <= 5000 || this.shown === 'other' || this.meet?.isConnected || cleanHash(this.address) === to || this.replies.unsaved()) return;
       this.go(to, throws[1]! < 0.5, false);
     });
@@ -1284,7 +1301,7 @@ export class FakePage implements Truth {
       // An id Gmail does not know, or an email it does not get: nothing on the page changes.
       if (id === undefined || this.chance(this.quirks.refused)) return;
       const short = mail[1] === legacyOf(id) && mail[1] !== gmailLongId(id);
-      return loaded(this.loaded.has(id) ? (this.againAfter ?? this.between(130, 200)) : this.between(300, 1600), (late) => {
+      return loaded(this.loaded.has(id) ? (this.againAfter ?? this.between(130, 200)) : this.firstTime(), (late) => {
         this.read(id, short, false, late);
         this.listBeside();
       });
@@ -1321,7 +1338,7 @@ export class FakePage implements Truth {
       // (For an id it does not know Gmail goes to its list of all mail, as it does from there after a change.)
       if (id === undefined) return when(this.between(20, 200), () => this.go('all', this.chance(0.7), false));
       if (this.chance(this.quirks.refused)) return;
-      return loaded(this.between(97, 1070), (late) => this.read(id, false, true, late));
+      return loaded(this.allAfter && this.newAfter ? this.firstTime(this.allAfter) : this.between(97, 1070), (late) => this.read(id, false, true, late));
     }
     // Something else of Gmail's: another list, the settings.
     const late = h === 'all' && this.chance(this.quirks.lateAll);
@@ -1391,6 +1408,28 @@ export class FakePage implements Truth {
   private chipsAt = 0;
   /** How long an email takes to come up that was up before, ms. Left out: 130 to 200 ms. */
   againAfter: number | undefined = undefined;
+  /**
+   * How long one takes that is new to the tab, ms, from and to: by its address in the inbox, and under '#all'. Sent on to
+   * another new one meanwhile, Gmail has that one so much later than the first (`onAfter`): it loads one after the other.
+   * (Live round 23: 501 to 602 by itself, 730 to 1266 where another one was on its way, the longer the sooner Gmail was
+   * sent on; one that was up before 103 to 151, whatever was on its way.) Left out: 300 to 1600 ms, and 97 to 1070, by chance.
+   */
+  newAfter: [number, number] | null = null;
+  allAfter: [number, number] | null = null;
+  onAfter: [number, number] = [300, 500];
+  /** From when on, and until when, the last one that is new to the tab is loaded. (Taken to be so, and not seen: one Gmail had not begun with as it was sent on once more is not loaded at all.) */
+  private queue = { from: -Infinity, till: -Infinity };
+
+  private firstTime(ms = this.newAfter): number {
+    if (!ms) return this.between(300, 1600);
+    const { now } = this.sched;
+    const { from, till } = this.queue;
+    const free = Math.max(now, from > now ? from : till);
+    const takes = Math.max(this.between(...ms), free > now ? free - now + this.between(...this.onAfter) : 0);
+    this.queue = { from: free, till: now + takes };
+    return takes;
+  }
+
   /** How long Gmail takes to show another app of its own, ms. A scene may change it. */
   appAfter = 150;
   /** Meet, as Gmail shows it: in the column of its mail, with no view of its mail on show and none of them marked as such (live, 2026-12-21). */
@@ -1548,7 +1587,7 @@ export class FakePage implements Truth {
       body.append(tr);
     }
     const trs = [...body.children] as HTMLElement[];
-    const v: ListView = { el, page: 0, bar: this.listBar(el, () => v), order: rows.map((f) => f.id), trs: new Map(rows.map((f, i) => [f.id, trs[i]!])), ticked: new Set(), cursor: null, late: false, mark: 0, turn: 0, many: 0, settles: 0, said: new Map(rows.map((f) => [f.id, sig(f)])), at: this.tops, total: all.length };
+    const v: ListView = { el, page: 0, bar: this.listBar(el, () => v), order: rows.map((f) => f.id), trs: new Map(rows.map((f, i) => [f.id, trs[i]!])), ticked: new Set(), cursor: null, late: false, mark: 0, turn: 0, many: 0, settles: 0, greyed: 0, said: new Map(rows.map((f) => [f.id, sig(f)])), at: this.tops, total: all.length };
     this.wire(v);
     this.sought = v;
     this.outOfUse(el);
@@ -1983,7 +2022,7 @@ export class FakePage implements Truth {
   private build(page: number): ListView {
     const el = this.listEl();
     if (this.divided === 'tabs') addTabs(el, 'inbox');
-    const v: ListView = { el, page, bar: this.listBar(el, () => v), order: [], trs: new Map(), ticked: new Set(), cursor: null, late: false, mark: 0, turn: 0, many: 0, settles: 0, said: new Map(), at: this.tops, total: 0 };
+    const v: ListView = { el, page, bar: this.listBar(el, () => v), order: [], trs: new Map(), ticked: new Set(), cursor: null, late: false, mark: 0, turn: 0, many: 0, settles: 0, greyed: 0, said: new Map(), at: this.tops, total: 0 };
     this.wire(v);
     this.draw(v);
     this.fresh(v);
@@ -2017,7 +2056,7 @@ export class FakePage implements Truth {
         const act = b.getAttribute('act');
         const ids = v.order.filter((id) => v.ticked.has(id));
         if (this.list() !== v || b.style.display === 'none' || b.closest<HTMLElement>('.G-Ni')!.style.display === 'none') return void this.outOfSight.push(`the toolbar's button ${act}`);
-        if (!pressed || !ids.length) return;
+        if (!pressed || !ids.length || b.getAttribute('aria-disabled') === 'true') return;
         const op: Op = act === '7' ? { type: 'archive' } : act === '10' ? { type: 'trash' } : act === '8' ? { type: 'inbox', from: 'archive' } : { type: 'read', on: act === '1' };
         this.does(op, ids, true, v === this.sought ? [32, 60] : undefined);
       });
@@ -2172,7 +2211,7 @@ export class FakePage implements Truth {
     const some = v.ticked.size > 0;
     v.bar.says(v.ticked.size, v.trs.size);
     // (Left as it is while nothing is ticked: a scene may have hidden Refresh itself.)
-    if (v.ticked.size > 1 && v.ticked.size !== v.many) v.settles = this.sched.now + SETTLES_MS;
+    if (v.ticked.size > 1 && v.ticked.size !== v.many) this.grey(v);
     v.many = v.ticked.size;
     if (!was && !some) return;
     if (some) v.el.setAttribute('data-ticks', 'some');
@@ -2195,6 +2234,31 @@ export class FakePage implements Truth {
     if (!some || !slow || was || !this.chance(this.quirks.slowBar)) return rest();
     v.late = true;
     this.sched.after(this.between(10, 250), rest);
+  }
+
+  /** For a moment the toolbar takes no press that is for several rows, and its buttons say so. */
+  private grey(v: ListView): void {
+    const me = ++v.greyed;
+    const [lo, hi] = this.settles ? SETTLES_MS : FIRST_SETTLES_MS;
+    // (Another moment each time, and none of the page's own dice: every scene that was made before this goes as it went.)
+    const turn = this.settles++;
+    const ms = lo + ((turn * 7) % (hi - lo));
+    v.settles = this.sched.now + ms;
+    if (this.greys === 'none') return;
+    const buttons = [...v.el.querySelectorAll<HTMLElement>(`[gh="tm"] :is(${(turn * 3) % 10 < this.quirks.allGrey * 10 ? GREYED.all : GREYED[this.greys]})`)];
+    const say = (off: boolean) => (): void => {
+      if (v.greyed !== me) return;
+      for (const b of off ? buttons : v.el.querySelectorAll<HTMLElement>(`[gh="tm"] :is(${GREYED.all})[aria-disabled="true"]`)) {
+        this.set(b, 'aria-disabled', String(off));
+        const was = b.getAttribute('class');
+        if (b.classList.toggle('T-I-JE', off) !== was!.split(' ').includes('T-I-JE')) this.tell(b, 'class', was);
+      }
+      this.touch(v.el);
+    };
+    const from = this.greysMs && (turn * 5) % this.greysMs;
+    if (from) this.sched.after(from, say(true));
+    else say(true)();
+    this.sched.after(ms, say(false));
   }
 
   /**
@@ -2766,7 +2830,7 @@ export class FakePage implements Truth {
         if (!there()) this.outOfSight.push(`the toolbar's button ${b.getAttribute('title')}`);
         else if (b.classList.contains('ns') && !this.users && !this.moves) this.outOfSight.push('Move to');
         else if (b.classList.contains('ns')) this.sched.now >= (this.list()?.settles ?? 0) && this.moveTo(true);
-        else if (pressed) menu.press(b, { x: (e as MouseEvent).clientX, y: (e as MouseEvent).clientY });
+        else if (pressed && b.getAttribute('aria-disabled') !== 'true') menu.press(b, { x: (e as MouseEvent).clientX, y: (e as MouseEvent).clientY });
       });
     }
   }

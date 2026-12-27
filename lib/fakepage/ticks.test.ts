@@ -78,6 +78,33 @@ describe('ticked rows on the page made for tests', () => {
     expect(says).toEqual([[true, false], [true, true]]);
   });
 
+  it('for a moment after several rows were ticked its buttons say that they cannot be pressed, and a press on them is lost: some of them, or all, or none', () => {
+    for (const greys of ['none', 'menus', 'all'] as const) {
+      const g = gmail([mail(t(4)), mail(t(3)), mail(t(2)), mail(t(1))], 1);
+      g.page.greys = greys;
+      const says = () => [7, 1, 290].filter((a) => g.page.doc.querySelector(`div[role="main"] [act="${a}"]`)!.getAttribute('aria-disabled') === 'true').join(' ');
+      const off = greys === 'all' ? '7 1 290' : greys === 'menus' ? '290' : '';
+      g.tick(4);
+      g.sched.advance(200);
+      expect(says()).toBe('');
+      // (The first time after a load it is over sooner.)
+      for (const [n, least, most] of [[3, 20, 60], [2, 85, 111]] as const) {
+        g.tick(n);
+        g.sched.advance(12);
+        expect([greys, says()]).toEqual([greys, off]);
+        g.sched.advance(least - 13);
+        expect(says()).toBe(off);
+        g.press(7);
+        if (greys === 'all') expect(g.page.did).toEqual([]);
+        else break;
+        g.sched.advance(most - least + 1);
+        expect(says()).toBe('');
+      }
+      if (greys === 'all') g.press(7);
+      expect(g.page.did.length).toBe(1);
+    }
+  });
+
   it('of Mark as read and Mark as unread the one that applies is on show, some 50ms after the ticks changed, and both for a moment at the first tick', () => {
     for (let seed = 1; seed <= 10; seed++) {
       const g = gmail([mail(t(4), [], READ), mail(t(3), [], READ), mail(t(2)), mail(t(1))], seed);

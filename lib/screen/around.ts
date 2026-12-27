@@ -88,7 +88,8 @@ export function shownBundle(core: Core): BundleInfo {
   // (Of a bundle the panel lists as it was the last time the header says nothing new before a row of it is there.)
   const as = (b: BundleInfo): BundleInfo => (core.remembers && !core.rows(key).length ? { ...b, unread: 0 } : b);
   if (listed) return as(listed);
-  if (key === INBOX) return as(core.inbox());
+  // (Nor how much of the whole inbox is new while nobody knows what the rest of it is.)
+  if (key === INBOX) return core.inboxSoFar() ? { ...core.inbox(), unread: 0 } : as(core.inbox());
   const rows = core.rows(key);
   const unread = rows.filter((id) => core.facts(id)?.unread).length;
   const base = { key, total: rows.length, unread, color: '', pinned: false, done: !rows.length };
@@ -170,7 +171,8 @@ export class Around {
     const as = mode === 'boot' ? firstOf(this.places!.host.ownerDocument) : mode;
     const ours = empty || (as !== null && as !== 'native' && as !== 'email');
     // (A refresh the user asked for makes the order due again, not the reading.)
-    this.read ||= !this.core.noteDue() && (!this.core.resorting || this.core.rows(INBOX).length > 0);
+    // (An empty one is known to be by its first page alone.)
+    this.read ||= !this.core.noteDue() && (!this.core.resorting || this.core.readThrough || this.core.rows(INBOX).length > 0);
     const v = this.core.view;
     const focused = mode !== 'boot' && v.zone === 'panel';
     const last = this.stillHome();
@@ -178,9 +180,12 @@ export class Around {
     // hundredths of a second: other entries, in other places, under the mouse of whoever is about to click.)
     // (And beside a view of Gmail's own the panel said that the inbox was never opened, until the note was there.)
     const soon = this.core.noteDue() || (as === 'native' && !this.read && !this.core.remembers && !this.core.noteSought());
-    const grey = soon ? (this.grey ?? NONE) : (ours || as === 'email') && !this.read && !this.core.remembers ? this.grey : null;
+    // (Nor where the inbox is on show, or about to be: its rows are on their way.)
+    const grey = soon || (as !== 'native' && !this.read && !this.core.remembers) ? (this.grey ?? NONE) : null;
     const bundles = this.core.bundles().map((b) => (last && b.kind === 'home' ? { ...b, ...last } : b));
-    this.panel.render({ bundles, inbox: this.core.inbox(), on: ours || focused || (mode === 'boot' && this.picked) ? bundleOf(v.key) : null, focused, rail, dark, more: this.more.state(rail), known: this.does.known(), read: this.read, keys: this.does.keys?.() ?? null, grey, ahead: grey && this.core.stepped(grey[0] + grey[1]), short: reading ? null : this.core.inboxShort() });
+    // (Not before it is known that there is no note: the counts are those of the last time in a moment.)
+    const short = reading ? null : (this.core.inboxShort() ?? (this.core.noteDue() || !this.core.noteSought() ? null : this.core.inboxSoFar()));
+    this.panel.render({ bundles, inbox: this.core.inbox(), on: ours || focused || (mode === 'boot' && this.picked) ? bundleOf(v.key) : null, focused, rail, dark, more: this.more.state(rail), known: this.does.known(), read: this.read, keys: this.does.keys?.() ?? null, grey, ahead: grey && this.core.stepped(grey[0] + grey[1]), short });
     this.header.render({ bundle: ours ? shownBundle(this.core) : null, dark, all: allOf(v.key) !== null, canAll: this.core.viewsAll && { key: this.does.allKey() } });
     this.bar?.render(mode, reading);
     this.spinner?.render({ at: reading ? (this.bar?.refreshSpot() ?? null) : null, dark });

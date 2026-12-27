@@ -162,6 +162,30 @@ describe('a conversation opened by its id behind the inbox', () => {
     }
   });
 
+  it('nor does it leave the one that comes up after that, for what it was told in the one before', () => {
+    let came = 0;
+    for (let seed = 1; seed <= 60; seed++) {
+      const g = gmail([mail(t(3), [], { inbox: false, unread: false }), mail(t(2), [], { inbox: false, unread: false }), mail(t(1))], seed, { wanders: 1 });
+      g.sched.advance(6000);
+      g.visit(t(2));
+      g.until(() => g.up() !== null);
+      g.press(8);
+      g.sched.advance(HOLD_MS);
+      g.page.env.go('inbox');
+      g.sched.advance(200);
+      // (On the way there, and before that one is up, Gmail may well go off.)
+      if (g.page.onShow !== 'home') continue;
+      g.visit(t(3));
+      const there = (): boolean => g.page.address === 'all/' + gmailLongId(t(3));
+      g.until(() => g.up() === t(3) || !there());
+      if (!there()) continue;
+      came++;
+      g.sched.advance(4000);
+      expect(there(), `seed ${seed}`).toBe(true);
+    }
+    expect(came).toBeGreaterThan(5);
+  });
+
   it('Move to Inbox: the notice comes at once, Gmail leaves for all mail by itself, and back at the inbox the row is at its old place', () => {
     const steps = new Set<number>();
     for (const seed of SEEDS) {

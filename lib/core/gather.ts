@@ -50,7 +50,7 @@
  */
 import { queryFor } from './allMail';
 import { CATEGORIES } from './ops';
-import { INBOX, searchOf, type Facts, type ListKey, type Op, type ThreadId } from './types';
+import { INBOX, searchOf, type Command, type Facts, type ListKey, type Op, type ThreadId } from './types';
 
 /** The one switch: whether many conversations are changed by way of a search. (The tests of the old way turn it off for themselves: `Runner.gathers`.) */
 export const GATHERS = true;
@@ -78,13 +78,18 @@ export interface Whereabouts {
   among(ids: readonly ThreadId[]): ListKey | null;
   /** The search that has them together on one page of `size` rows, as far as we know. Null: there is none. */
   together(ids: readonly ThreadId[], size: number): Together | null;
+  /** The user has brought one of these back into the inbox, and Gmail was not told of that yet: no list of its has that one. */
+  owed(ids: readonly ThreadId[]): boolean;
 }
 /** A search, and its pages that may have them, the likeliest first. */
 export interface Together {
   list: ListKey;
   pages: number[];
 }
-export const whereabouts = (mail: Known & { list(key: ListKey): ThreadId[] }): Whereabouts => ({ order: () => mail.list(INBOX), among: (ids) => searchFor(ids, mail), together: (ids, size) => togetherOn(ids, mail.list(INBOX), mail, size) });
+export const whereabouts = (mail: Known & { list(key: ListKey): ThreadId[] }, commands: { open(): readonly Command[] }): Whereabouts => ({
+  owed: (ids) => commands.open().some((c) => isBack(c.op) && (c.state === 'queued' || c.state === 'running') && c.ids.some((id) => ids.includes(id))),
+  order: () => mail.list(INBOX), among: (ids) => searchFor(ids, mail), together: (ids, size) => togetherOn(ids, mail.list(INBOX), mail, size),
+});
 
 /** The change is back into the inbox. */
 const isBack = (op: Op): boolean => op.type === 'inbox';

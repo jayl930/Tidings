@@ -9,7 +9,7 @@ import { Window } from 'happy-dom';
 import { describe, expect, it } from 'vitest';
 import { cardsCss } from './cards';
 import { HOST_ID, THEME } from './column';
-import { NEAR, ROW_INNER, SIZED } from './copy';
+import { NEAR, ROW_HIGH, ROW_INNER, SIZED } from './copy';
 import { chipCss, hideChip, installLook, lookCss, removeLook } from './look';
 
 function page(): Document {
@@ -46,7 +46,8 @@ describe('the look of our rows', () => {
 
   it('leaves the rows out of sight undrawn from then on, each counted as exactly as high as a row is, but never one that is said to be drawn', () => {
     const sized = `${L} .${SIZED} tr.zA:not([${NEAR}])`;
-    expect(of(sized)).toBe(`content-visibility: auto !important; contain-intrinsic-height: var(${ROW_INNER}) !important;`);
+    // (Told its own height too, an undrawn row does not go by the one it remembers of another shape.)
+    expect(of(sized)).toBe(`content-visibility: auto !important; contain-intrinsic-height: var(${ROW_INNER}) !important; height: var(${ROW_HIGH}) !important; box-sizing: border-box !important;`);
     // After the rule that draws every row: of two rules that both insist, the later one counts.
     const order = RULES.map((r) => r.selectors.join(', '));
     expect(order.indexOf(sized)).toBeGreaterThan(order.indexOf(`${L} tr.zA`));

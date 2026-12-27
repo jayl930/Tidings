@@ -18,6 +18,8 @@
  *   applies to the ticked rows is on show, some 50ms after the ticks
  *   changed (live 2026-12-24). A button is pressed only while it is on
  *   show, so a change to several is looked at again until it is.
+ * - A button can say for a moment after the ticks changed that it cannot be
+ *   pressed (Snooze's does, live round 23): ready.ts waits for it.
  * - Such a change is one change like any other: it waits for its turn with
  *   nothing ticked yet, and the next one waits for its one notice. Its
  *   ticks do not wait for that: they go as soon as its rows have shown it.
@@ -41,7 +43,8 @@ export const byTicks =
     }
     const now = ticks.exactly(view, rows);
     const b = now && listButton(view, button);
-    if (!b) {
+    // (It is there and says that it cannot be pressed yet: it is as if it were not.)
+    if (!b || !ticks.can(b)) {
       if (loop.late()) loop.over(refused(job));
       return;
     }

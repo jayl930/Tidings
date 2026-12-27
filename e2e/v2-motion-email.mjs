@@ -35,13 +35,17 @@ async function open(css) {
 const PARTS = { subject: [250, 0, 250], archive: [0, 250, 250], more: [0, 0, 250], chips: [250, 250, 0], text: [250, 120, 0] };
 // (The button by its class: the still picture of an email that left the list has no numbers on its buttons.)
 const PARTS_CSS = `h2.hP { background: rgb(${PARTS.subject}); } div.aeH .T-I.lR { background: rgb(${PARTS.archive}); } div.aeH .nf { background: rgb(${PARTS.more}); } div.hN { background: rgb(${PARTS.chips}); } div.a3s { background: rgb(${PARTS.text}); }`;
-function reader(png) {
+/** So far off its colour, of 255, a part counts as there in full. */
+const FULL = 5;
+/** And so far off as all but there. */
+const NEARLY = 40;
+function reader(png, off = FULL) {
   const out = {};
   for (let y = 0; y < png.height; y++) {
     for (let x = 0; x < png.width; x++) {
       const i = (y * png.width + x) * png.channels;
       for (const [name, c] of Object.entries(PARTS)) {
-        if (Math.abs(png.data[i] - c[0]) > 5 || Math.abs(png.data[i + 1] - c[1]) > 5 || Math.abs(png.data[i + 2] - c[2]) > 5) continue;
+        if (Math.abs(png.data[i] - c[0]) > off || Math.abs(png.data[i + 1] - c[1]) > off || Math.abs(png.data[i + 2] - c[2]) > off) continue;
         const at = (out[name] ??= [x, y, x, y]);
         at[0] = Math.min(at[0], x);
         at[2] = Math.max(at[2], x);
@@ -58,7 +62,7 @@ const upNow = async (n) => {
   await rest();
   return reader(await shot());
 };
-const seenIn = (frames) => [...new Set(frames.map(reader))];
+const seenIn = (frames) => [...new Set(frames.map((png) => reader(png)))];
 /**
  * An email that folds the panel comes in from the right with the page (lib/engine/glide.ts; moment by moment:
  * v2-fold.mjs). By the time it shows in full there is next to nothing left of the way: every part of it is as
@@ -68,6 +72,12 @@ const comesIn = (frame, place) => {
   const [now, then] = [JSON.parse(frame), JSON.parse(place)];
   return Object.keys(then).every((k) => now[k]?.every((v, i) => (i % 2 ? v === then[k][i] : v >= then[k][i] && v <= then[k][i] + 2)));
 };
+/**
+ * The same for a frame in which the email is there in full, and Gmail's buttons over it are not yet. They are an element of
+ * their own with a motion of its own, and in a painted frame they can be a step behind: 97 of 255 off their colours where
+ * the email was 86 (2026-12-26). They have to be all but there by then, and in their place.
+ */
+const nearlyIn = (frames, seen, place) => frames.filter((png) => reader(png) === seen).every((png) => comesIn(reader(png, NEARLY), place));
 /**
  * From one email to the next beside our list the one fades out as it goes a little way up, and the next one rises in
  * (lib/engine/emailMotion.ts; moment by moment: v2-read-next.mjs). It is found here by its colours, and so only where it
@@ -90,7 +100,8 @@ for (const [own, css] of [[46, ''], [72, 'div.fake-top, div.bh { padding-left: 7
     rec.cut();
     await press(n === N ? 'Enter' : 'j');
     still[n] = await upNow(n);
-    check(`${what}: in every frame an email that is opened stands in its place, or is not there yet`, elsewhere(seenIn(rec.cut()), still[n], still[n + 1]).filter((v) => !(n === N && comesIn(v, still[n]))), []);
+    const frames = rec.cut();
+    check(`${what}: in every frame an email that is opened stands in its place, or is not there yet`, elsewhere(seenIn(frames), still[n], still[n + 1]).filter((v) => !(n === N && (comesIn(v, still[n]) || nearlyIn(frames, v, still[n])))), []);
   }
   starts[own] = still[N];
   check(`${what}: it is laid out another way for a long subject than for a short one`, [still[N] === still[N - 2], still[N - 1] === still[N - 3], still[N] === still[N - 1], Object.keys(JSON.parse(still[N])).length], [true, true, false, 5]);

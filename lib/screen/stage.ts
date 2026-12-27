@@ -69,6 +69,7 @@
  *   panel takes the width the user has set now as soon as that is known. When
  *   Gmail's list is not there after a while (`slow`: a slow line, or none)
  *   Gmail's own page comes on show beside the panel, with what Gmail says.
+ *   So it does where nothing was known of how our screen stood.
  * - Another app of Gmail's (Meet, Chat) has the page to itself: nothing of
  *   ours is there while one is on show (lib/engine/otherApp.ts). Our list
  *   comes back as it was left.
@@ -298,7 +299,8 @@ export class Stage {
     }
     // Gmail is not there yet, or how the user laid the screen out is not known yet: nothing of ours is on show.
     if (!places || !home || !this.look.known()) {
-      this.early = true;
+      // (Gmail's own page, for its list has had its time to come: the panel stands beside it, as beside any view of its own.)
+      this.early = this.byHand || !this.slow || !places;
       return this.byHand || this.slow ? 'native' : 'boot';
     }
     // An inbox without a single conversation is Gmail's own empty list, with what Gmail says there. (Home can have
@@ -478,12 +480,13 @@ export class Stage {
     // The rows have another shape now, and another height: the ones out of sight are counted by the new one.
     if (turned) sizeRows(frame);
     if (then !== null) frame.scroller.scrollTop = then;
-    if (!row) return mode;
-    if (then !== null) reveal(frame, row);
-    else if (at !== null) holdPlace(frame, row, at);
+    if (row && then !== null) reveal(frame, row);
+    else if (row && at !== null) holdPlace(frame, row, at);
     // Our list was not in sight: the user may have gone on to another email meanwhile, and nothing could be
     // scrolled then.
-    else if (!seen && !same) reveal(frame, row);
+    else if (row && !seen && !same) reveal(frame, row);
+    // (More rows stand in sight on one line than narrow: they are drawn in this step, too.)
+    else if (turned) drawNear(frame);
     return mode;
   }
 

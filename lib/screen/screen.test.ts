@@ -812,6 +812,31 @@ describe('what is on show', () => {
     done();
   });
 
+  it('keeps the row of the email that is up in sight when z brings mail back over it, and leaves our list where the user has scrolled it to', () => {
+    for (const away of [false, true]) {
+      const w = up(box(30), { split: true });
+      const g = layout(w);
+      const done = quietly(w);
+      for (let i = 0; i < 14; i++) key(w, 'j');
+      w.sched.advance(300);
+      key(w, 'e');
+      key(w, 'e');
+      w.sched.advance(3000);
+      key(w, 'Enter');
+      w.sched.advance(3000);
+      expect([stage(w), cursorAt(w), g.at(14)]).toEqual(['read-split', '14', SIGHT - 80]);
+      const list = host(w).querySelector<HTMLElement>('.tf')!;
+      if (away) list.scrollTop = 0;
+      for (const back of [15, 16]) {
+        key(w, 'z');
+        expect(ours(w).some((r) => r.getAttribute('data-tidings-row') === t(back))).toBe(true);
+        expect([cursorAt(w), away ? g.scrolled() : g.at(14)]).toEqual(['14', away ? 0 : SIGHT - 80]);
+      }
+      w.dispose();
+      done();
+    }
+  });
+
   it('leaves the rows out of sight undrawn once it knows how high a row is, and draws the ones in sight by its own word, in the step that brings them there', () => {
     const w = up(box(40));
     // Nothing to go by while the page has no layout: every row is drawn.
@@ -864,6 +889,34 @@ describe('what is on show', () => {
     expect([ours(w).length, cursorAt(w)]).toEqual([28, '14']);
     // (The list is scrolled as far as it still goes.)
     expect([g.scrolled(), near(w)]).toEqual([720, '25 to 1']);
+    w.dispose();
+  });
+
+  it('has nothing laid out to say what stands in sight where no row changes its place, and says it of a row Gmail drew anew', () => {
+    const w = up(box(40));
+    layout(w);
+    key(w, 'j');
+    w.sched.advance(2000);
+    const proto = doc(w).defaultView!.HTMLElement.prototype as unknown as HTMLElement;
+    const read = proto.getBoundingClientRect;
+    /** How often a row is asked where it stands. */
+    let asked = 0;
+    proto.getBoundingClientRect = function (this: HTMLElement) {
+      if (this.hasAttribute(ROW)) asked++;
+      return read.call(this);
+    };
+    const row = (): HTMLElement => ours(w).find((r) => r.getAttribute(ROW) === t(39))!;
+    const was = row();
+    key(w, 's');
+    expect([row() === was, asked]).toEqual([true, 0]);
+    // Gmail's own row has the star now, and ours is another copy of it.
+    w.sched.advance(2000);
+    expect([row() === was, near(w)]).toEqual([false, '40 to 28']);
+    // From then on it is as before.
+    asked = 0;
+    key(w, 'x');
+    expect(asked).toBe(0);
+    proto.getBoundingClientRect = read;
     w.dispose();
   });
 

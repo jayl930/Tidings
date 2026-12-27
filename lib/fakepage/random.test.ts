@@ -220,7 +220,7 @@ const page = (quirks: Quirks, divided?: Parts, reload = false, clicks = false): 
     // that the user had just sent the tab to.
     const below = gmail.history[gmail.step - 1];
     const theirs = !!below && !below.ours && /^inbox\/[^p]/.test(below.hash);
-    if (!theirs && !gmail.backLeadsToList()) throw new Error("the browser's Back would not come back to the list");
+    if (!theirs && !gmail.backLeadsToList()) throw new Error(`the browser's Back would not come back to the list, but to ${below?.hash ?? 'nothing'}: ${gmail.history.map((h, i) => `${h.ours ? 'ours ' : ''}${h.hash}${i === gmail.step ? ' <' : ''}`).join(', ')}`);
     // However many emails were read, the tab's history is one step longer for it at most.
     const ours = gmail.history.filter((h) => h.ours).length;
     const others = gmail.history.length - ours;
@@ -378,7 +378,8 @@ describe.skipIf(ONE)('random use against the page the engine reads', () => {
     expect(picks).toBeGreaterThan(many * 3);
   });
 
-  it("the user did things with Gmail's own buttons, menus and keys in these runs, took them back with Gmail's Undo, and with z", () => {
+  // (The same: one seed can have no Undo at all, 1180.)
+  it.skipIf(SEEDS < 3)("the user did things with Gmail's own buttons, menus and keys in these runs, took them back with Gmail's Undo, and with z", () => {
     const times = Object.values(byOwnHand).reduce((a, b) => a + b, 0);
     expect(times).toBeGreaterThan(SEEDS * 3);
     expect(byOwnHand.Undo ?? 0).toBeGreaterThan(0);

@@ -5,7 +5,7 @@
  * agree with the list on screen, and the list on screen is one the panel
  * can lead back to.
  */
-import { AllMail, type Asking, type Total } from './allMail';
+import { AllMail, type Asking } from './allMail';
 import { BundleFirst, type Wish } from './bundleFirst';
 import { inView } from './bundles';
 import { adopt, type Theirs } from './byHand';
@@ -13,6 +13,7 @@ import { Clearing, newestOf, type LastMessage } from './clearing';
 import { Commands } from './commands';
 import { Mail } from './mail';
 import { isSearch } from './home';
+import { InboxCount } from './inboxCount';
 import { factsOf, LastInbox, type Noted } from './lastInbox';
 import { applyOp } from './ops';
 import { OnHome, type Card, type HomeCard } from './onHome';
@@ -21,7 +22,7 @@ import type { FoundPage, Short } from './port';
 import { Ticks } from './ticks';
 import { Trail, type Passage } from './trail';
 import { settle, targetsOf, type Then, type View, type Zone } from './view';
-import { allOf, allView, bundleOf, byId, HOME, INBOX, labelOf, labelView, NO_LABEL, type Command, type Facts, type Labelled, type ListKey, type Op, type ThreadId, type ViewKey } from './types';
+import { allOf, allView, bundleOf, byId, HOME, INBOX, labelOf, labelView, NO_LABEL, type Command, type Facts, type Labelled, type ListKey, type Op, type ThreadId, type Total, type ViewKey } from './types';
 
 export class Core {
   readonly mail: Mail;
@@ -50,6 +51,8 @@ export class Core {
   private through = false;
   /** The inbox was not read in full: how many of it are not known (null: Gmail does not say), and how many Gmail has on a page. */
   private lacks: { rest: number | null; size: number } | null = null;
+  /** How many conversations it has beside those that are known. (Once it was read in full that is not asked any more.) */
+  private count = new InboxCount();
   /** An email that was up before the inbox was ever read, and was closed: the cursor goes on its row when the rows come. */
   private from: ThreadId | null = null;
   /** The panel's entries as they stand, until the next change. */
@@ -228,6 +231,63 @@ export class Core {
     return { seen, total: rest === null ? null : seen + rest, size };
   }
 
+  /**
+   * How many conversations the screen we are on has beside the rows it has by
+   * now, or Gmail's word where it does not count them. Null: nobody can say yet.
+   * (An email no list has shown yet has no row.) Of a bundle that is what the
+   * panel says of it, for as long as that goes by the note of the last time.
+   * (Of "View all": `allCount`.)
+   */
+  toCome(): number | string | null {
+    const { key } = this.view;
+    const { rest } = this.count;
+    const short = this.inboxShort();
+    const rows = this.rows();
+    const rowless = rows.filter((id) => this.mail.isAdrift(id)).length;
+    if (key === INBOX && short) return short.total === null ? (typeof rest === 'string' ? rest : 'many') : short.total - short.seen + rowless;
+    // (All of it was read: Gmail's count may still be off.)
+    if (this.through) return 0;
+    if (key === INBOX || rest === 0) return typeof rest === 'number' ? rest + rowless : rest;
+    return this.last ? Math.max(0, (this.bundles().find((b) => b.key === key)?.total ?? 0) - rows.length + rowless) : null;
+  }
+
+  /**
+   * The inbox is just being read for the first time, and there is no note of what
+   * was in it (yet): what the panel counts is a part of it. Null: it counts all there is.
+   */
+  inboxSoFar(): { seen: number; total: number | null } | null {
+    const { rest } = this.count;
+    if (this.through || this.last || rest === null || rest === 0) return null;
+    const seen = this.rows(INBOX).length;
+    return { seen, total: typeof rest === 'string' ? null : seen + rest };
+  }
+
+  /**
+   * `take` takes these rows in. Mail in the inbox that nobody had a row of is
+   * one of those that were to come. Not on Gmail's first page as it stands
+   * (`page`) where it is above one that was there: that is new mail. And one
+   * that was thought to be in it, and is not by its own word, was none of them.
+   * `of`: Gmail's count over them.
+   */
+  private counting(rows: readonly Facts[], take: () => void, of?: Total, page = false): void {
+    const strange = new Set(rows.filter((f) => !this.mail.has(f.id)));
+    const none = rows.filter((f) => !f.inbox && this.mail.isAdrift(f.id) && this.facts(f.id)?.inbox).length;
+    take();
+    if (of) {
+      const here = new Set(rows.map((f) => f.id));
+      return this.count.said(of, rows.length, this.rows(INBOX).filter((id) => !here.has(id)).length);
+    }
+    const last = page ? rows.findLastIndex((f) => !strange.has(f)) : -1;
+    this.count.came(rows.filter((f, i) => i > last && f.inbox && strange.has(f)).length - none);
+  }
+
+  /** An email no list has shown is not looked at any more: it is one of those that are to come again. */
+  private letGo(id: ThreadId): void {
+    const was = this.facts(id)?.inbox;
+    this.mail.letGo(id);
+    if (was && !this.mail.has(id)) this.count.came(-1);
+  }
+
   /** The search of Gmail's that finds what is on Home. Null: the inbox says it all. */
   homeSearch(): ListKey | null {
     return this.home.search();
@@ -313,7 +373,7 @@ export class Core {
     const under = this.over ? null : this.view.cursor;
     this.over = false;
     const left = lost !== null && ![this.view.open, this.view.guest, this.onto?.from, under].includes(lost) && this.mail.isAdrift(lost);
-    if (left) this.mail.letGo(lost);
+    if (left) this.letGo(lost);
     this.takeIn();
     this.home.look(this.view.key === HOME);
     this.all.look(this.view.key);
@@ -902,10 +962,11 @@ export class Core {
    * on Home of the mail that is not in the inbox (onHome.ts), and that to a
    * search of which a `page` was asked for what is in "View all" (allMail.ts).
    * `short`: that is all that is read of the inbox, though it is not all of it.
+   * `of`: how many it has by Gmail's count over these rows.
    */
-  loaded(list: ListKey, stamp: number, rows: readonly Facts[], complete: boolean, asked = false, page?: FoundPage, short?: Short): void {
+  loaded(list: ListKey, stamp: number, rows: readonly Facts[], complete: boolean, asked = false, page?: FoundPage, short?: Short, of?: Total): void {
     this.change(() => {
-      this.commands.evidence(this.mail.observe(list, stamp, rows, complete, true, page && this.all.after(list, page)));
+      this.counting(rows, () => this.commands.evidence(this.mail.observe(list, stamp, rows, complete, true, page && this.all.after(list, page))), of);
       if (list === INBOX) this.takeRest(rows);
       if (list === INBOX && complete) this.whole();
       if (list === INBOX && asked && this.onto) this.onto.read = true;
@@ -990,9 +1051,9 @@ export class Core {
   }
 
   /** The list Gmail has on show as it stands, loaded with `stamp` a while ago (see Mail.observe). */
-  observed(list: ListKey, stamp: number, rows: readonly Facts[], complete: boolean): void {
+  observed(list: ListKey, stamp: number, rows: readonly Facts[], complete: boolean, of?: Total): void {
     this.change(() => {
-      this.commands.evidence(this.mail.observe(list, stamp, rows, complete));
+      this.counting(rows, () => this.commands.evidence(this.mail.observe(list, stamp, rows, complete)), of, true);
       if (list === INBOX) this.takeRest(rows);
       if (list === INBOX && complete) this.whole();
     });
@@ -1001,14 +1062,14 @@ export class Core {
   /** Rows Gmail loaded for a request, that say nothing of each other's places: each is taken in by itself, all in one step. */
   each(list: ListKey, stamp: number, rows: readonly Facts[]): void {
     this.change(() => {
-      for (const f of rows) this.commands.evidence(this.mail.observe(list, stamp, [f], false, true));
+      this.counting(rows, () => rows.forEach((f) => this.commands.evidence(this.mail.observe(list, stamp, [f], false, true))));
     });
   }
 
   /** Rows Gmail drew just now by itself: they are as of this moment. */
   news(list: ListKey, rows: readonly Facts[]): void {
     this.change(() => {
-      this.commands.evidence(this.mail.observe(list, this.mail.tick(), rows, false));
+      this.counting(rows, () => this.commands.evidence(this.mail.observe(list, this.mail.tick(), rows, false)));
       if (list === INBOX) this.takeRest(rows);
     });
   }

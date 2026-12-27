@@ -75,7 +75,9 @@
  * way, but what an earlier tab left to be done. A change to the email that
  * is up itself has no part in it. As soon as the user touches anything the
  * trip is over: the email is asked for like any other, and what Gmail was
- * not told yet stands back for it.
+ * not told yet stands back for it. Where they go on to another one, a
+ * change on its way does not get the moment any other gets to be told all
+ * the same (`hurry`): Gmail is not on its way to anything they want.
  *
  * An email the user may only be passing by (a key held down, Core.move) is
  * not asked for before they rest on it: Gmail marks as read whatever comes
@@ -85,8 +87,8 @@
  *
  * Gone on from an email that is still on its way (0.2-0.5s), the user does
  * not wait for it: Gmail is sent on to the one they are on by now, in the
- * middle of the request (`overtake`). Not where a change waits: that may be
- * about the one on its way, and is told there.
+ * middle of the request (`overtake`). Not where a change waits that is about
+ * the one on its way, and is told there, or that goes before any email.
  *
  * An email the user opened by one of Gmail's own ways ('entered') counts as
  * one that is being read, whether or not it is in the inbox: nothing goes
@@ -144,8 +146,8 @@ export class Runner {
   private inRow = new Set<number>();
   /** Many conversations are changed by way of a search that has them together (gather.ts). */
   gathers = GATHERS;
-  /** The change that is with Gmail: which, whether it goes by way of a search, or by the id of this one that is not at hand, and whether it was hurried since. */
-  private telling: { c: Command; gathers: boolean; far: ThreadId | null; hurried: boolean } | null = null;
+  /** The change that is with Gmail: which, whether it goes by way of a search, or by the id of this one that is not at hand, whether it was hurried since, and whether Gmail left the email that was up for it (a trip). */
+  private telling: { c: Command; gathers: boolean; far: ThreadId | null; hurried: boolean; away: boolean } | null = null;
   /** Commands that were given up as the user asked for an email: they stand back until one is up. */
   private aside = new Set<number>();
   /** The email Gmail has up could not be left just now, for what is written there: an email would not open either. */
@@ -248,6 +250,16 @@ export class Runner {
     this.pump();
   }
 
+  /** What kept Gmail from leaving the email for a trip (`leaves`) may be over. */
+  wake(): void {
+    this.pump();
+  }
+
+  /** Nobody looks at the tab. */
+  get hidden(): boolean {
+    return this.unseen;
+  }
+
   /** Gmail is on such a trip, and the email comes back by itself. */
   get away(): boolean {
     return this.trip !== null;
@@ -273,11 +285,11 @@ export class Runner {
   /** What Gmail says. */
   handle(ev: PortEvent): void {
     const cs = this.core.commands;
-    if (ev.type === 'page') return this.core.observed(ev.list, ev.stamp, ev.rows, ev.complete);
+    if (ev.type === 'page') return this.core.observed(ev.list, ev.stamp, ev.rows, ev.complete, ev.of);
     if (ev.type === 'news') return this.core.news(ev.list, ev.rows);
     if (ev.type === 'rows') {
       if (ev.apart) return this.core.each(ev.list, ev.stamp, ev.rows);
-      if (!ev.asked) return this.core.loaded(ev.list, ev.stamp, ev.rows, ev.complete);
+      if (!ev.asked) return this.core.loaded(ev.list, ev.stamp, ev.rows, ev.complete, false, undefined, undefined, ev.of);
       const at = this.looking;
       this.looking = null;
       // Cut short for an email the user asked for, it counts as not made: what waited for it is asked for again once
@@ -406,7 +418,12 @@ export class Runner {
           return this.core.update(() => cs.unstart(c));
         }
         return this.core.update(() => {
-          if (!cs.refused(c)) this.verify = true;
+          if (cs.refused(c, !!ev.left)) return;
+          if (!ev.left || !c.mends || this.trip === null) return void (this.verify = true);
+          // (No read comes before the email is left. Mail that is to be unread again goes with the next trip.)
+          cs.retry(c);
+          this.trip = null;
+          this.aside.add(c.id);
         });
       case 'lapsed':
         c.lapsed = true;
@@ -552,7 +569,7 @@ export class Runner {
     const opens = this.up !== null && this.up !== this.shows && !this.core.passing;
     if (t && !t.hurried && ((opens && t.far !== this.up) || (t.gathers && t.c.undoneBy !== undefined))) {
       t.hurried = true;
-      this.port.hurry();
+      this.port.hurry(t.away);
     }
     const r = this.reading;
     if (!r || r.hurried) return;
@@ -644,7 +661,7 @@ export class Runner {
     for (const id of ids) this.looked.delete(id);
     this.core.update(() => commands.start(c, ids, later));
     const among = this.viaUndo ? null : this.among(c, ids);
-    this.telling = { c, gathers: among !== null, far: ids.length === 1 && !this.port.near(ids, c.op) ? ids[0]! : null, hurried: false };
+    this.telling = { c, gathers: among !== null, far: ids.length === 1 && !this.port.near(ids, c.op) ? ids[0]! : null, hurried: false, away: this.away };
     if (this.viaUndo) this.port.undo(c.id, commands.get(c.undoes!)!.hand ?? c.undoes!);
     else if (among !== null) this.port.act(c.id, c.op, ids, mail.tick(), among);
     else this.port.act(c.id, c.op, ids, mail.tick());
@@ -678,8 +695,13 @@ export class Runner {
   /** The email on its way to Gmail's reader is not the one the user is on any more: Gmail is sent on. (Not back to the one that is still up: Gmail would do nothing at that address, and has left it a moment later.) */
   private overtake(up: ThreadId | null): void {
     const { opening, core } = this;
-    if (opening === null || up === null || up === opening || up === this.shows || core.passing || core.commands.open().length) return;
+    if (opening === null || up === null || up === opening || up === this.shows || core.passing || core.commands.open().some((c) => c.ids.includes(opening)) || this.goesFirst()) return;
     if (this.port.instead?.(up)) this.opening = up;
+  }
+
+  /** A change waits that goes before the email the user asks for (the order is told at the top of this file). */
+  private goesFirst(): boolean {
+    return !!this.core.commands.next((c, ids) => (this.keptBack(c) ? null : [...this.undoes(c, ids), ...this.part(c, ids, true)]));
   }
 
   private open(id: ThreadId | null): void {

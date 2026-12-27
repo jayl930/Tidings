@@ -203,6 +203,19 @@ describe('gone on from an email that is still on its way', () => {
     expect([...on, w.runner.showing()]).toEqual(['t1']);
   });
 
+  it('not while a change waits that goes before any email: its row is there, or it is about the one that is wanted', () => {
+    for (const id of ['t5', 't3']) {
+      const w = reading();
+      const on = sentOn(w);
+      w.core.open('t2');
+      w.core.actOn([id], { type: 'star', on: true });
+      w.core.open('t3');
+      expect([id, ...on]).toEqual([id]);
+      w.sched.drain();
+      expect([id, w.runner.showing(), w.gmail.box.get(id)!.starred]).toEqual([id, 't3', true]);
+    }
+  });
+
   it('not while a change waits, which may be told at the one on its way', () => {
     const w = reading();
     const on = sentOn(w);
@@ -212,6 +225,20 @@ describe('gone on from an email that is still on its way', () => {
     expect([...on]).toEqual([]);
     w.sched.drain();
     expect([w.runner.showing(), w.gmail.box.get('t2')!.starred]).toEqual(['t3', true]);
+  });
+
+  it('nor where the one on its way has no row in Gmail’s list: that change can be told nowhere but there', () => {
+    const w = reading();
+    const on = sentOn(w);
+    const { port } = w.runner as unknown as { port: Port };
+    const kept = port.kept.bind(port);
+    port.kept = (ids) => kept(ids).filter((id) => id !== 't2');
+    w.core.open('t2');
+    w.core.act({ type: 'star', on: true });
+    w.core.open('t3');
+    expect([...on]).toEqual([]);
+    w.sched.drain();
+    expect(w.runner.showing()).toBe('t3');
   });
 });
 

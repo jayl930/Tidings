@@ -122,7 +122,7 @@ export function narrowFrame(frame: Frame, on: boolean): void {
  * inbox drawn, 1ms so (measured live, 2026-12-24). For nothing of that to
  * show, two things hold:
  *
- * - An undrawn row is counted as exactly as high as a drawn one: `sizeRows`.
+ * - An undrawn row is exactly as high as a drawn one: `sizeRows`.
  *   (Counted by a guess, as Gmail does it, rows changed their height as
  *   they came into sight.)
  * - A row that comes into sight is drawn in the frame it comes in:
@@ -159,21 +159,29 @@ export const isSized = (frame: Frame): boolean => frame.root.classList.contains(
  * height of the first one is the height of each. Read when the rows change
  * their shape, and until there is a row on show to read it from.
  *
- * Every row is drawn for the read, and told no height at all. A row that
- * is left undrawn remembers the height it last had when it was drawn (the
- * browser does that by itself, whatever height the row is told), and that
- * is the wrong one once the rows have another shape: rows stood 80px high
- * in a list of 40px ones. Drawn and told no height, a row forgets what it
- * remembered (tried in Chromium, 2026-12-24).
+ * That row alone is drawn for the read, and told no height: said on it, as
+ * on the rows in sight. The others stay as they are, however many there are.
+ * (All of them were drawn for it once, for a row that is left undrawn
+ * remembers the height it last had when it was drawn, and goes by that
+ * whatever height its content is told to have: rows stood 80px high in a list
+ * of 40px ones, tried in Chromium, 2026-12-24. With 150 rows that was a third
+ * of the work of an email opened or closed, and it grew with the inbox. So an
+ * undrawn row is told its own height as well now, look.ts: that is not gone by
+ * what it remembers. 2026-12-26.)
  */
 export function sizeRows(frame: Frame): void {
   const root = frame.root;
-  root.classList.remove(SIZED);
   const row = frame.body.firstElementChild as HTMLElement | null;
   const view = row?.ownerDocument.defaultView;
+  const near = !!row?.hasAttribute(NEAR);
+  row?.setAttribute(NEAR, '');
   const high = row?.getBoundingClientRect().height ?? 0;
-  // Nothing to go by (our list has no row, or is not on show): every row stays drawn.
-  if (!row || !view || !(high > 0)) return;
+  // Nothing to go by (our list has no row, or is not on show): every row is drawn.
+  if (!row || !view || !(high > 0)) {
+    row?.toggleAttribute(NEAR, near);
+    root.classList.remove(SIZED);
+    return;
+  }
   const s = view.getComputedStyle(row);
   const px = (value: string): number => parseFloat(value) || 0;
   // A row left undrawn is as high as it is told its content is, plus its own padding and border.

@@ -230,11 +230,25 @@ describe('the places', () => {
         expect(high(p)).toBe(28 * lines);
       }
     }
-    // Where no email ever had chips nobody can say how much.
+  });
+
+  it('where no email ever had chips that is one line of them under the buttons, and the text stays there also where they take less', () => {
+    const high = (p: ReturnType<typeof page>): number => p.doc.querySelector('.ha')!.getBoundingClientRect().height;
     const p = page({ chips: [] });
     p.fit.awaits = '1';
     p.fit.update(true);
-    expect(high(p)).toBe(28);
+    // (From the head's top, 20px down the card: 52 to the middle of the buttons, 10 and 4 to the chips, 24 for them.)
+    expect(high(p)).toBe(90);
+    // Its chips come, beside the buttons.
+    p.doc.querySelector('.ha')!.insertAdjacentHTML('beforeend', '<div><div class="ahR"><span><i class="hN">Label</i></span></div></div>');
+    p.state.told!();
+    expect([high(p), p.chips()[0], p.fit.foot]).toEqual([90, 72, null]);
+    // The rule for that room asks nothing of the chips. The next email has none of it, and says how much the chips take.
+    expect(RULES.find((r) => r.body.includes('min-height: var(--tidings-chips-room'))!.selector.endsWith('.ha:has(> h2.hP)')).toBe(true);
+    p.next();
+    p.doc.querySelector('.ha')!.insertAdjacentHTML('beforeend', '<div><div class="ahR"><span><i class="hN">Label</i></span></div></div>');
+    p.state.told!();
+    expect([high(p) < 90, p.fit.foot]).toEqual([true, 10]);
   });
 
   it('a size that changes while the email is up is gone by at once, and so is the next email Gmail puts in', () => {

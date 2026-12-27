@@ -39,7 +39,7 @@
  */
 import { INBOX, type Facts, type ThreadId } from '../core/types';
 import { Blinks } from './blink';
-import { pagerOf, readRows, systemNames, wordsOf, type Row } from './dom';
+import { countOver, pagerOf, readRows, systemNames, wordsOf, type Row } from './dom';
 import type { Loop } from './loop';
 import { asOne, partedIn, type Parted } from './parted';
 
@@ -222,6 +222,8 @@ export class Inbox implements Pages, Parts, Found, Asked {
   home: Home | null = null;
   homeAt = 0;
   aside: Page | null = null;
+  /** Gmail's count over the first page was said. (It is written a moment after the rows.) */
+  private countSaid = false;
   /** The first page was not the whole inbox, and lost all of its rows: the mail that comes next may only not be there yet. Until rows are, or the list was loaded afresh. */
   private emptied = false;
   /** Conversations that left the first page, pushed off its end or taken out of the inbox: which, the count will tell. */
@@ -426,13 +428,15 @@ export class Inbox implements Pages, Parts, Found, Asked {
     this.emptied = !rows.length && (this.emptied || (!!this.home?.rows.length && !this.home.whole));
     // (Should it turn out to have more parts later, when mail comes into another: the screen has had it from here on.)
     this.begun = true;
-    const whole = !this.emptied && this.whole(view, rows);
-    this.pageAt = this.loop.env.now();
     const home = this.home;
+    const whole = !this.emptied && this.whole(view, rows) && (!!home?.whole || !this.stays(rows));
+    this.pageAt = this.loop.env.now();
+    const of = this.countSaid ? null : countOver(view);
+    this.countSaid ||= !!of;
     if (!home) {
       this.homeAt = this.pageAt;
       this.home = { view, rows, stamp: 0, whole };
-      this.loop.say({ type: 'page', list: INBOX, stamp: 0, rows: facts(rows), complete: whole });
+      this.loop.say({ type: 'page', list: INBOX, stamp: 0, rows: facts(rows), complete: whole, ...(of && { of }) });
       return { news: [], gone: [] };
     }
     // (Which of the rows that left the page's end were taken out is for `left` to say.)
@@ -442,8 +446,8 @@ export class Inbox implements Pages, Parts, Found, Asked {
     const gone = this.left(view, rows, whole, { gone: d.gone.filter(missed), lost: d.lost.filter(missed) });
     const news = this.newsOf(d.news, home.rows, rows);
     for (const r of news) this.returning.delete(r.id);
-    if (d.changed || (whole && !home.whole)) {
-      this.loop.say({ type: 'page', list: INBOX, stamp: home.stamp, rows: facts(rows), complete: whole });
+    if (d.changed || of || (whole && !home.whole)) {
+      this.loop.say({ type: 'page', list: INBOX, stamp: home.stamp, rows: facts(rows), complete: whole, ...(of && { of }) });
       if (news.length) this.loop.say({ type: 'news', list: INBOX, rows: facts(news) });
     }
     this.home = { view, rows, stamp: home.stamp, whole };
@@ -559,6 +563,17 @@ export class Inbox implements Pages, Parts, Found, Asked {
     const p = pagerOf(view);
     if (!p) return rows.length === 0 && !!view.querySelector('td.TC');
     return p.from === 1 && p.total !== null && p.to === p.total && rows.length === p.total;
+  }
+
+  /**
+   * A row stands there still that Gmail was told to take out. Its count may be
+   * without that one already: the full page of an inbox with one more on the
+   * next looks like the whole inbox then, a moment before the last row moves up.
+   * (Taken for that, the inbox was read through, and of a bundle that was
+   * cleared before, that row stayed: random use, 1026.)
+   */
+  private stays(rows: readonly Row[]): boolean {
+    return rows.some((r) => this.behind.get(r.id) === r.el);
   }
 
   /**
@@ -688,7 +703,8 @@ export class Inbox implements Pages, Parts, Found, Asked {
     if (this.home) this.home.stamp = stamp;
     // (Also where it stands as it stood: `asLeft`.)
     if (!this.parted) for (const r of this.home?.rows ?? []) this.keep(r, wordsOf(r.el));
-    if (this.home && this.emptied) this.home.whole = this.whole(this.home.view, this.home.rows);
+    // (No row on it is behind any more, and it did not only just lose them all.)
+    if (this.home && !this.parted) this.home.whole ||= this.whole(this.home.view, this.home.rows);
     this.emptied = false;
     this.behind.clear();
     for (const [id, at] of this.returning) if (at < since) this.returning.delete(id);

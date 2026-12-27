@@ -155,6 +155,16 @@ describe('the first frame of a tab', () => {
     over(told, mute);
   });
 
+  it.each([[true], [false]])('never come while the inbox itself is on show: an empty one is said to be empty, and nothing before that is known (split %s)', (split) => {
+    const w = switchWorld([], { split });
+    const words = (): string => host(w, PANEL_ID)?.shadowRoot?.querySelector('.words')?.textContent ?? '';
+    const seen = [words()];
+    w.sched.onMoment = () => void (words() !== seen.at(-1) && seen.push(words()));
+    w.sched.advance(20_000);
+    expect(seen).toEqual(['', '✓Inbox zeroEvery bundle is clear.']);
+    over(w);
+  });
+
   it("on an email's address in the split layout says how much our list has in the frame its rows and the email come in", () => {
     const { before, w } = next({ split: true }, { at: 'inbox/' + gmailLongId(t(5)) });
     // (The toolbar too: over the grey list it had a button for 0.2s that it has not beside an email.)
@@ -537,6 +547,15 @@ describe('a slow start', () => {
     w.sched.advance(10_000);
     expect(words(w)).toBe('list - wide');
     over(w, before);
+  });
+
+  it("no list comes at all in a tab that nothing is known of: Gmail's own page is on show in the end, and our panel beside it", () => {
+    const w = switchWorld(MAILS, { settings: PINNED, firstList: null });
+    w.sched.advance(SLOW_MS - 100);
+    expect(words(w)).toBe('boot - -');
+    w.sched.advance(SECOND_MS + 200);
+    expect(words(w)).toBe('native - wide');
+    over(w);
   });
 });
 

@@ -131,7 +131,7 @@ export function gather(job: Act, w: Where, change: Change, tools: Tools): void {
   }
   const now = ticks.exactly(list, rows);
   const button = now && listButton(view, job.op.type as ListAct);
-  if (!button) return;
+  if (!button || !ticks.can(button)) return;
   press(button);
   // (The rows of these that stand in the inbox's list, out of sight, are behind until it is back.)
   if (change.leaves) for (const r of now) inbox.takenOutUnseen(r.id);

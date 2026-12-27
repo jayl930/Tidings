@@ -30,7 +30,7 @@
  * marks what it opens as read: that is told ('peeked'), and mail that was
  * unread is the core's to make unread again.
  */
-import type { Facts, ListKey, Op, ThreadId } from './types';
+import type { Facts, ListKey, Op, ThreadId, Total } from './types';
 
 /** What Gmail says of an inbox that is not known in full: how many it counts in it (null: it says "many"), and how many it has on a page. */
 export interface Short {
@@ -126,9 +126,10 @@ export interface Port {
    * soon as it can, with what it has, and is answered as ever (`complete`
    * false). So does a change that Gmail was not told of yet, where telling it
    * takes more than a moment ('refused', `held`). Of a change to several some
-   * may be made by then: 'told' says which (`ids`).
+   * may be made by then: 'told' says which (`ids`). `now`: it does not get that
+   * moment either.
    */
-  hurry(): void;
+  hurry(now?: boolean): void;
   /**
    * Show this conversation in Gmail's reader, found by its id: no list is
    * loaded for it. Answered by 'opened' with `asked`, naming another
@@ -161,10 +162,12 @@ export type PortEvent =
    * `among`: only the way by the search came to nothing. The others are left.
    * `rests`: Gmail does not do it at this moment, and does in a while. It is
    * asked for again when 'rested' says so, and nothing else waits for it.
+   * `left`: Gmail had been sent to the conversation by its id, and went
+   * somewhere else by itself before it was told. That says nothing of the mail.
    * `stuck`: the email it is about cannot be left, as what the user writes
    * there is not saved. (No other opens either.)
    */
-  | { type: 'refused'; cmd: number; row?: true; held?: true; among?: true; rests?: true; stuck?: true }
+  | { type: 'refused'; cmd: number; row?: true; held?: true; among?: true; rests?: true; left?: true; stuck?: true }
   /** The change that was refused with `rests` can be asked for again. */
   | { type: 'rested'; cmd: number }
   /** `undo`: Gmail's notice for it is up and carries Gmail's own Undo. (Said for whoever follows what Gmail does: the core does not go by it.) */
@@ -184,16 +187,18 @@ export type PortEvent =
    * `page` one that named a page, where that came. `short`: the inbox was
    * not read in full, and is not read again before that is asked for.
    * `apart`: what each row says of its own mail counts, and not the order
-   * they stand in (one part of an inbox that Gmail splits).
+   * they stand in (one part of an inbox that Gmail splits). `of`: how many
+   * the inbox has by Gmail's count over them, where it is no more than a page.
    */
-  | { type: 'rows'; list: ListKey; stamp: number; rows: Facts[]; complete: boolean; asked: boolean; page?: FoundPage; short?: Short; apart?: true }
+  | { type: 'rows'; list: ListKey; stamp: number; rows: Facts[]; complete: boolean; asked: boolean; page?: FoundPage; short?: Short; apart?: true; of?: Total }
   /**
    * The list Gmail has on show, as it stands now that Gmail has drawn it
    * again by itself. `stamp` is still that of the request that loaded it:
    * a row in it may be as old as that, and is old news where something
-   * newer is known. `complete` as for 'rows'.
+   * newer is known. `complete` as for 'rows', and `of`: said once, as soon as
+   * Gmail has written its count.
    */
-  | { type: 'page'; list: ListKey; stamp: number; rows: Facts[]; complete: boolean }
+  | { type: 'page'; list: ListKey; stamp: number; rows: Facts[]; complete: boolean; of?: Total }
   /**
    * Rows Gmail drew just now by itself: new on its page, put at its top,
    * or saying something else than they did. They are as of this moment.

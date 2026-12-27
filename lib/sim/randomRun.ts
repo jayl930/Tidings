@@ -650,7 +650,7 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
    */
   function clear(): void {
     const how = dice() < 0.7 ? 'archive' : 'trash';
-    const { zone, key: up } = core.view;
+    const { zone, key: up, picked, cursor } = core.view;
     // (While all mail of its label is on screen the bundle is its mail in the inbox, as in the panel.)
     const key = bundleOf(up);
     const rows = [...core.rows(key)];
@@ -688,7 +688,10 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
     // (Mail that lost its label elsewhere meanwhile does not come back to this bundle.)
     if (!core.rows(key).some((id) => c.ids.includes(id))) return;
     expect(core.view.key, 'z brings the bundle back on screen').toBe(key);
-    expect(core.view.cursor, 'with its first row under the cursor').toBe(core.rows()[0]);
+    // (Rows of it were ticked, and the key used those ticks up: they are ticked again, and the cursor is where it was, core/ticks.ts.)
+    const ticked = up === key && picked.some((id) => expected.includes(id)) && cursor !== null && core.rows().includes(cursor);
+    if (ticked) expect(core.view.picked, 'with the rows ticked that were').toEqual(picked.filter((id) => core.rows().includes(id)));
+    expect(core.view.cursor, ticked ? 'with the cursor where it was' : 'with its first row under the cursor').toBe(ticked ? cursor : core.rows()[0]);
     cleared.back++;
   }
 

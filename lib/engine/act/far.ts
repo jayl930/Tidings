@@ -37,7 +37,7 @@ import type { Whereabouts } from '../../core/gather';
 import { SEARCH, type ThreadId } from '../../core/types';
 import type { Away, Trip } from '../away';
 import { isList, pageHash, pagerOf, readRows, rowsOnShow, systemNames } from '../dom';
-import { ids as idsOf, type Pages, type Parts } from '../inbox';
+import { ids as idsOf, type Asked, type Pages, type Parts } from '../inbox';
 import type { Loop } from '../loop';
 import { searchHash } from '../search';
 import { ALL_HASH } from '../sweep';
@@ -66,13 +66,24 @@ export class Far {
 
   constructor(
     private loop: Loop,
-    private inbox: Pick<Pages, 'home'> & Pick<Parts, 'parted'>,
+    private inbox: Pick<Pages, 'home'> & Pick<Parts, 'parted'> & Pick<Asked, 'isBehind'>,
     private behind: Pick<Away, 'go' | 'further' | 'back' | 'box'>,
   ) {}
 
   /** Gmail is out there for them, or on its way. */
   get on(): boolean {
     return this.trip !== null;
+  }
+
+  /** One of these comes back into the inbox by a z that Gmail was not told of yet: there is no list with it before that. */
+  owed(ids: readonly ThreadId[]): boolean {
+    return !!this.finds?.owed(ids);
+  }
+
+  /** Those of these that are no rows of Gmail's first page belong there, and Gmail was told a moment ago to bring them back: their rows are on their way. (`here`: the rows it has.) */
+  nearing(ids: readonly ThreadId[], here: ReadonlySet<ThreadId>): boolean {
+    const top = new Set(this.finds?.order().slice(0, here.size + ids.length));
+    return !this.inbox.parted && ids.every((id) => here.has(id) || (top.has(id) && this.inbox.isBehind(id)));
   }
 
   /** Gmail is sent there, from the first page of its inbox. False: there is no list that is known to have all of these, and it stays. */
