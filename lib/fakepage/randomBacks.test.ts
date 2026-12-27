@@ -44,6 +44,15 @@ const UP: [string, () => void][] = [
     w.sched.advance(3000);
     expect([w.core.view.key, w.core.view.open]).toEqual([INBOX, t(2)]);
   }],
+  // (Seed 5, ",calm,backs".)
+  ['the next one after that, with Gmail at its list for a moment on its way there', () => {
+    page.visit('inbox/' + gmailLongId(t(2)));
+    w.sched.advance(3000);
+    w.core.open(t(1));
+    w.core.view.key = INBOX;
+    page.tab.go('inbox', false, true);
+    expect(page.address).toBe('inbox');
+  }],
   ["one asked for with a view of Gmail's own on show", () => {
     page.visit('sent');
     w.sched.advance(3000);
@@ -66,6 +75,61 @@ describe.each(UP)("the browser's Back from %s", (_, comes) => {
     leadsTo(key);
     expect(press).toThrow(`it was opened from label:Work, and our screen is on ${key}`);
   });
+});
+
+// (Seed 2888: the user pins another label, goes to Gmail's Drafts, and Back.)
+describe("the browser's Back to where all mail of a label was on show, from an email asked for with Gmail's Sent on show", () => {
+  const comes = (pinned: string[]): void => {
+    w = pageStarted([4, 3, 2, 1].map((n) => mail(t(n), n % 2 ? ['Work'] : ['News'])), { screen: true, split: true, standsAhead: false });
+    page = w.gmail as TestPage;
+    w.set({ pinned: ['Work'] });
+    w.core.show(WORK, 'list');
+    w.sched.advance(3000);
+    expect([w.core.viewAll(), w.core.view.key]).toEqual([true, 'all:Work']);
+    w.sched.advance(3000);
+    expect(pressBack(w, () => 1), 'not this time').toBeUndefined();
+    page.visit('sent');
+    w.sched.advance(3000);
+    w.set({ pinned });
+    w.core.show('label:News', 'list');
+    w.core.open(t(2));
+  };
+
+  it.each([
+    ['that', ['Work', 'News'], 'all:Work'],
+    ['its bundle', ['News'], WORK],
+  ] as const)('leads to %s, and that is right: pinned are %s', (_, pinned, to) => {
+    comes([...pinned]);
+    expect(press()).toMatch(/, to .*Work$/);
+    expect(w.core.view.key).toBe(to);
+  });
+
+  it('leads to that, and to nothing else, where the label is still pinned', () => {
+    comes(['Work', 'News']);
+    leadsTo(WORK);
+    expect(press).toThrow('it was opened from all:Work, and our screen is on label:Work');
+  });
+
+  it('leads to its bundle, and to nothing else, where the label is not', () => {
+    comes(['News']);
+    leadsTo('all:Work');
+    expect(press).toThrow('it was opened from label:Work, and our screen is on all:Work');
+  });
+});
+
+// (Seed 52, ",paged,backs", and 65: it was asked for with a view of Gmail's own on show.)
+it('an email that was never up can be what Back leads to', () => {
+  onWork();
+  w.core.open(t(3));
+  w.sched.advance(100);
+  page.visit('sent');
+  w.sched.advance(3000);
+  expect([w.engine.atHome(), w.core.view.open, w.runner.showing()]).toEqual([false, t(3), null]);
+  expect(press()).toMatch(/, to label:Work$/);
+  w.sched.advance(3000);
+  expect([w.core.view.open, w.runner.showing()]).toEqual([t(3), t(3)]);
+  page.browserBack = () => {};
+  expect(press, 'it is up now').toThrow('the email is still up');
 });
 
 it('is wrong where the email is still up', () => {
