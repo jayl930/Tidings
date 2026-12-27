@@ -1392,7 +1392,8 @@
     "the place in an email is given up while the picture the user sees first is still to come": "lib/engine/emailPlace.test.ts 2 is waited for where it is a picture that has no place yet",
     "a read that cannot come out whole is made again every few seconds for ever": "lib/engine/gmailPort.test.ts 12 again for as long as it takes, after a longer wait each time",
     "a read that is made again in a moment is said to be all there is": "lib/engine/gmailPort.test.ts 12 again for as long as it takes, after a longer wait each time",
-    "Gmail's Back button right after a change of the user's own that Gmail did not take counts as Gmail leaving the email for that": "lib/engine/hands.test.ts 5 its Back button right after that: the user left the email"
+    "Gmail's Back button right after a change of the user's own that Gmail did not take counts as Gmail leaving the email for that": "lib/engine/hands.test.ts 5 its Back button right after that: the user left the email",
+    "mail Gmail had up late, after it was sent on, takes the email the user reads from them to be made unread again": "lib/engine/strays.test.ts 12 he user stays on comes to be seen, and the others are unread"
   },
   "screen": {
     "Gmail's column comes on show the moment an email is asked for, with whatever Gmail has in it": "lib/screen/screen.test.ts 15 ch it comes up there, and left as Gmail has it anywhere else",

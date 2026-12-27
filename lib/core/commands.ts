@@ -839,11 +839,15 @@ export class Commands {
   /**
    * Gmail has this conversation up behind our list, and has it as read from
    * here on. Nobody read it: where it was unread it shows as that all along,
-   * and is made unread again.
+   * and is made unread again. `late`: it came up as Gmail had been sent on from
+   * it already. That is mail the user has passed by (`passedBy`), and nobody
+   * waits for it: the email they read was taken from them for 1.1 to 1.5s, 3s
+   * after they had come to rest on it (a j every second, onto mail that takes as long).
    */
-  peeked(id: ThreadId): void {
+  peeked(id: ThreadId, late = false): void {
     const was = this.mail.believed(id);
     this.mail.byGmail(id, READ);
+    if (was?.unread && late) this.passed.add(id);
     if (was?.unread) this.goesBack(id);
   }
 

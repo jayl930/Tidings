@@ -92,14 +92,13 @@ describe('an email Gmail was sent on from before it was up', () => {
       const { saw, had, native } = s.seen();
       if (/[87]/.test(had)) late++;
       expect([saw.replace('9 ', ''), native, num(s.core.view.open)], `seed ${seed}`).toEqual(['6', false, '6']);
-      // Gmail had one of the others up, and is told that it is unread again: 3s after the one they stay on came up, which
-      // can be this very moment (seed 5). By the row it does not work there yet, for that still says "unread", so Gmail
-      // goes to that email by its id: a second in all, with a picture in the place of the one being read. Nowhere else is
-      // Gmail away from that one, and it is back by itself.
-      const away = s.w.app.runner.away;
-      expect([s.at(6), !!s.doc.getElementById(STILL_ID)], `seed ${seed}`).toEqual([!away, away]);
-      expect(s.until(() => !s.w.app.runner.away && num(s.w.app.engine.showing()) === '6'), `seed ${seed}`).toBeLessThan(1500);
-      expect([s.at(6), s.seen().native, s.unread(8), s.unread(7)], `seed ${seed}`).toEqual([true, false, [true, true], [true, true]]);
+      // Gmail had one of the others up, and has that as read. Our list has it as unread all the while, and Gmail is told so
+      // once the email they read is closed: they are not taken from that for mail they only passed by.
+      s.pass(10_000, () => {
+        expect([s.at(6), num(s.w.app.engine.showing()), !!s.doc.getElementById(STILL_ID)], `seed ${seed}`).toEqual([true, '6', false]);
+        expect([8, 7].map((n) => s.core.facts(t(n))!.unread), `seed ${seed}`).toEqual([true, true]);
+      });
+      expect(s.seen().native, `seed ${seed}`).toBe(false);
       s.key('Escape');
       s.pass(6000);
       expect([s.unread(8), s.unread(7), s.unread(6)], `seed ${seed}`).toEqual([[true, true], [true, true], [false, false]]);

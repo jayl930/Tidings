@@ -62,6 +62,25 @@ describe('an email that came up unread', () => {
     expect([shows(w), has(w), told(w), waits(w)]).toEqual(['unread', 'unread', 'read off a', '']);
   });
 
+  it('so is one Gmail was sent on from before it was up, and that it had up all the same: it waits as long', () => {
+    const w = tab({ unread: true });
+    up(w, 'b');
+    w.core.saw('b');
+    const late = (id: ThreadId): void => {
+      w.gmail.box.set(id, { ...w.gmail.box.get(id)!, unread: false });
+      w.runner.handle({ type: 'peeked', id, late: true });
+    };
+    late('a');
+    expect([shows(w), waits(w)]).toEqual(['unread', 'read a']);
+    w.runner.quiet(true);
+    w.sched.advance(8000);
+    expect([w.runner.away, told(w), shows(w)]).toEqual([false, '', 'unread']);
+    w.runner.quiet(false);
+    w.core.close();
+    w.sched.drain();
+    expect([shows(w), has(w), told(w), waits(w)]).toEqual(['unread', 'unread', 'read off a', '']);
+  });
+
   it('or where the user has rested for long, or nobody looks at the tab', () => {
     const w = passed();
     w.runner.rested();

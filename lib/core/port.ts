@@ -230,9 +230,11 @@ export type PortEvent =
   /**
    * Gmail has this conversation up behind our list, for a change or a look
    * by its id: from now on Gmail has it as read, or will in a moment. Said
-   * before the change is told or the look is answered.
+   * before the change is told or the look is answered. `late`: it was asked for
+   * to be read, or for something that is over, Gmail was sent on from it
+   * before it was there, and it came up all the same.
    */
-  | { type: 'peeked'; id: ThreadId }
+  | { type: 'peeked'; id: ThreadId; late?: true }
   /**
    * The user left Gmail's reader through Gmail's own controls (its Back
    * button, the browser's Back): the email is gone from it or on its way
