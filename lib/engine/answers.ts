@@ -221,6 +221,8 @@ export class Answers {
   untold: () => Pressed | null = () => null;
   /** Gmail was told something by the engine. Set there too. */
   ended: () => void = () => {};
+  /** Gmail has shown that it brought these back into the inbox. Set by whoever has its rows. */
+  back: (ids: readonly ThreadId[]) => void = () => {};
 
   constructor(private loop: Turn & Reader & Pick<Upkeep, 'freshen'>) {}
 
@@ -386,6 +388,7 @@ export class Answers {
   /** What Gmail has shown says that it made this change: said here and nowhere else. */
   private made(t: Told, undo: boolean): void {
     t.said = true;
+    if (t.op.type === 'inbox') this.back(t.ids);
     this.loop.say({ type: 'acked', cmd: t.cmd, undo });
   }
 

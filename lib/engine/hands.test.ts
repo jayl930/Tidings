@@ -514,6 +514,27 @@ describe('at the email itself', () => {
     }
   });
 
+  it('the x of a label right behind another label we have taken off, which still stands at the subject: that one is ours, and z is about theirs', () => {
+    // (Random use, 15: both were said to be theirs, and z put ours back.)
+    let stood = 0;
+    for (const seed of SEEDS) {
+      world({ seed }, [5, 4, 3, 2, 1].map((n) => mail(t(n), ['A', 'B'], { unread: false })));
+      read(4);
+      const x = (name: string): Element | null | undefined => w.gmail.doc.querySelector(`.hN[data-name="${name}"]`)?.closest('.ahR')?.querySelector('.hO');
+      w.core.act({ type: 'label', label: 'B', on: false }, 'list');
+      until(() => w.said.some((e) => e.type === 'told'));
+      if (x('B')) stood++;
+      byMouse(w.gmail, x('A'));
+      w.sched.advance(6000);
+      expect(w.said.flatMap((e) => (e.type === 'theirs' && e.op.type === 'label' ? [e.op.label] : [])), `seed ${seed}`).toEqual(['A']);
+      w.core.undo();
+      w.sched.advance(8000);
+      expect([w.gmail.box.get(t(4))!.labels, w.core.facts(t(4))!.labels, failed()], `seed ${seed}`).toEqual([['A'], ['A'], '']);
+      w.dispose();
+    }
+    expect(stood).toBeGreaterThan(3);
+  });
+
   it("a change of ours right behind the x of a label: Gmail is told once the x has its answer, and each z is about its own", () => {
     for (const seed of SEEDS) {
       world({ seed });

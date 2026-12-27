@@ -755,6 +755,24 @@ describe('mail opened behind our list', () => {
       }
     });
 
+    it('it holds up nothing that makes the mail unread again once Gmail has answered', () => {
+      // (Random use, "17,paged": the mail came up once more behind our list right after Gmail was told, and Gmail's notice
+      // came after that. It counted as not answered for good, and nothing went to that mail any more.)
+      const { m, cs, rows } = setup();
+      m.observe(INBOX, m.tick(), rows.map((f) => ({ ...f, unread: false })), true, true);
+      const c = cs.add(UNREAD, ['t1'])!;
+      tell(cs);
+      cs.peeked('t1');
+      cs.mend();
+      expect(cs.next(always)).toBeUndefined();
+      cs.acked(c);
+      const mend = tell(cs);
+      expect(mend).toMatchObject({ op: UNREAD, mends: true });
+      cs.acked(mend);
+      cs.mend();
+      expect([c.state, cs.open()]).toEqual(['done', []]);
+    });
+
     it('it goes once more where the mail could not be made unread again', () => {
       const { m, cs, rows, c } = spoiled();
       cs.mend();

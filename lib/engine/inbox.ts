@@ -47,6 +47,8 @@ import { asOne, partedIn, type Parted } from './parted';
 export const DOUBT_MS = 1_000;
 /** How long Gmail's count has to stand before a page that looks like the whole inbox is taken for it, where rows left that page with no telling why: the count moves a moment apart from the rows. Less than DOUBT_MS. */
 export const SETTLE_MS = 300;
+/** Gmail has said that it brought mail back whose row never left: so long after it was told, the row is not about to leave any more (0.05-0.3s after the press that was taken back). */
+export const STAYED_MS = 700;
 /** How many rows of conversations that left the inbox are kept, for the screen to show one that is brought back. */
 export const KEPT_LEFT = 200;
 /** How many rows that searches of Gmail's found are kept besides those that may be on the screen now. */
@@ -135,6 +137,8 @@ export interface Asked {
   starredUnseen(id: ThreadId, on: boolean): void;
   /** Gmail was told to bring these conversations back into the inbox. */
   comingBack(list: readonly ThreadId[]): void;
+  /** Gmail has said that it did. */
+  cameBack(list: readonly ThreadId[]): void;
   /** Gmail was told to put a star on these conversations, or to take it off: for a while after that their rows may blink (blink.ts). */
   starred(list: readonly ThreadId[], on: boolean): void;
   /** Gmail says in a notice when it has done to these stars what it was just told: `said`, whether it has. */
@@ -288,6 +292,17 @@ export class Inbox implements Pages, Parts, Found, Asked {
    */
   private returning = new Map<ThreadId, number>();
   /**
+   * How the row of each of those that are `behind` was then. Taken back right
+   * away (e z), Gmail may never come to take the row out: it stands where it
+   * stood, the same one, and counted as behind until the list was loaded
+   * afresh. A star put on it had no answer, and all that came after it for that
+   * mail waited (live tool, round 24). So once Gmail has said that it brought
+   * the mail back, and the row stands there still a moment later (`stayed`), it
+   * counts again, and what it says otherwise than then is news.
+   */
+  private then = new Map<ThreadId, Facts>();
+  private stayed = new Set<ThreadId>();
+  /**
    * Rows of conversations that got a star, or lost it, in Gmail's reader,
    * until they say so. Such a row changes 0.18s later, also out of sight,
    * and may be behind in everything else it says for a while more (that it
@@ -312,6 +327,7 @@ export class Inbox implements Pages, Parts, Found, Asked {
   stop(): void {
     this.undoubt();
     this.behind.clear();
+    this.then.clear();
     this.returning.clear();
     this.starring.clear();
     this.blinks.stop();
@@ -471,7 +487,7 @@ export class Inbox implements Pages, Parts, Found, Asked {
     const gone = this.left(view, rows, whole, { gone: d.gone.filter(missed), lost: d.lost.filter(missed) });
     const news = this.newsOf(d.news, home.rows, rows);
     for (const r of news) this.returning.delete(r.id);
-    if (d.changed || of || (whole && !home.whole)) {
+    if (d.changed || news.length || of || (whole && !home.whole)) {
       this.loop.say({ type: 'page', list: INBOX, stamp: home.stamp, rows: facts(rows), complete: whole, ...(of && { of }) });
       if (news.length) this.loop.say({ type: 'news', list: INBOX, rows: facts(news) });
     }
@@ -487,6 +503,8 @@ export class Inbox implements Pages, Parts, Found, Asked {
 
   /** What is news of the rows Gmail drew anew, going by what it was told. */
   private newsOf(drawn: readonly Row[], was: readonly Row[], rows: readonly Row[]): Row[] {
+    const others = rows.filter((r) => this.stayed.has(r.id) && this.behind.get(r.id) === r.el && this.behind.delete(r.id) && !same(this.then.get(r.id)!, r.facts));
+    this.stayed.clear();
     // A row that still stands as it stood when Gmail was told to take its conversation out is not news, whatever it says.
     for (const [id, el] of this.behind) {
       const now = rows.find((r) => r.id === id);
@@ -499,7 +517,7 @@ export class Inbox implements Pages, Parts, Found, Asked {
       const now = rows.find((r) => r.id === id);
       if (now?.el !== el || now.facts.starred === on) this.starring.delete(id);
     }
-    return drawn.filter((r) => !this.behind.has(r.id));
+    return rows.filter((r) => others.includes(r) || (drawn.includes(r) && !this.behind.has(r.id)));
   }
 
   /**
@@ -736,6 +754,7 @@ export class Inbox implements Pages, Parts, Found, Asked {
     if (this.home && !this.parted) this.home.whole ||= this.whole(this.home.view, this.home.rows);
     this.emptied = false;
     this.behind.clear();
+    this.then.clear();
     for (const [id, at] of this.returning) if (at < since) this.returning.delete(id);
     this.starring.clear();
   }
@@ -773,6 +792,7 @@ export class Inbox implements Pages, Parts, Found, Asked {
   takenOut(rows: readonly Row[]): void {
     for (const r of rows) {
       this.behind.set(r.id, r.el);
+      this.then.set(r.id, r.facts);
       this.returning.delete(r.id);
       if (this.parted) this.all?.delete(r.id);
     }
@@ -782,7 +802,7 @@ export class Inbox implements Pages, Parts, Found, Asked {
     // (No list on show will tell that it is gone: not one of another tab.)
     if (this.parted) this.all?.delete(id);
     const row = this.home?.rows.find((r) => r.id === id);
-    if (row) this.behind.set(id, row.el);
+    if (row) this.behind.set(id, row.el), this.then.set(id, row.facts);
   }
 
   starredUnseen(id: ThreadId, on: boolean): void {
@@ -797,6 +817,19 @@ export class Inbox implements Pages, Parts, Found, Asked {
       this.unsure.delete(id);
       this.returning.set(id, this.loop.env.now());
       if (this.parted) this.all?.add(id);
+    }
+  }
+
+  cameBack(list: readonly ThreadId[]): void {
+    for (const id of list) {
+      const at = this.returning.get(id);
+      if (at === undefined || !this.behind.has(id)) continue;
+      this.loop.env.after(STAYED_MS - (this.loop.env.now() - at), () => {
+        // (Taken out once more since, it is another matter.)
+        if (this.returning.get(id) !== at || !this.behind.has(id)) return;
+        this.stayed.add(id);
+        this.loop.reread();
+      });
     }
   }
 
