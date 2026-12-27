@@ -27,6 +27,8 @@ export interface Setup {
   split?: boolean;
   /** Rows of the inbox on one page of Gmail's. All of them when left out. */
   page?: number;
+  /** Gmail stands on the list the user looks at (lib/engine/ahead.ts). Only where a script asks for it: the others say where Gmail is at rest, and that is its inbox. */
+  ahead?: boolean;
   /** Gmail's habits (lib/fakepage/page.ts). None but the ones named. */
   quirks?: Partial<Quirks>;
   seed?: number;
@@ -106,6 +108,7 @@ const clock = {
 };
 
 const setup = window.tidingsSetup;
+window.sessionStorage.setItem('tidings-ahead', setup.ahead ? '1' : '0');
 window.setTimeout(() => {
   const gmail = new FakePage(clock, rng(setup.seed ?? 1), { ...NO_QUIRKS, ...setup.quirks }, DEFAULT_GROUPING, setup.page ?? 0, document, tab);
   gmail.split = !!setup.split;

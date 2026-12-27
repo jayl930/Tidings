@@ -1903,7 +1903,7 @@ describe('the panel of bundles', () => {
   });
 
   it('Home keeps its place when the inbox is empty and something is still on it', () => {
-    const w = up([m(2, { starred: true }), m(1)], { home: true });
+    const w = up([m(2, { starred: true }), m(1)], { home: true, ahead: false });
     expect([stage(w), shown(w), header(w), panel(w)]).toEqual(['list', '2', 'Home, 1 new', '[Home:1] - None:2']);
     key(w, 'e');
     w.gmail.elsewhere(t(1), { type: 'archive' });

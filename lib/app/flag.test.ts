@@ -4,7 +4,7 @@
  * everybody gets the new one, when it is on unless it was switched off.
  */
 import { describe, expect, it } from 'vitest';
-import { V2_KEY, WITHOUT_WORD, settled, tabMode, type TabMode } from './flag';
+import { AHEAD_KEY, V2_KEY, WITHOUT_WORD, settled, standsAhead, tabMode, type TabMode } from './flag';
 
 const store = (value: string | null) => () => ({ getItem: (key: string) => (key === V2_KEY ? value : null) });
 const blocked = () => {
@@ -84,5 +84,13 @@ describe('a tab', () => {
     expect(settled(tab, () => word)).toBe('new');
     // The same tab loaded anew has another window.
     expect(settled({}, () => word)).toBe('old');
+  });
+});
+
+describe('Gmail stands on the list the user looks at', () => {
+  const word = (value: string | null) => () => ({ getItem: (key: string) => (key === AHEAD_KEY ? value : null) });
+  it('in every tab that was not told otherwise', () => {
+    expect([standsAhead(word(null)), standsAhead(word('1')), standsAhead(() => null), standsAhead(blocked)]).toEqual([true, true, true, true]);
+    expect(standsAhead(word('0'))).toBe(false);
   });
 });

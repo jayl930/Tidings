@@ -224,7 +224,7 @@ describe('v with a pinned bundle on screen', () => {
   });
 
   it('shows the archived mail of a label with none in the inbox, also with nothing else in the inbox. And a label with no mail at all has an empty list', () => {
-    const w = up([old(2), old(1)]);
+    const w = up([old(2), old(1)], { ahead: false });
     // An empty inbox is Gmail's own view, with the panel beside it.
     expect(stage(w)).not.toBe('list');
     key(w, 'v');
@@ -286,7 +286,7 @@ describe('v with a pinned bundle on screen', () => {
 
 describe('the further pages of a big label', () => {
   it('come in as the user nears the end of what is there, and none before. The numbers are as Gmail says them', () => {
-    const w = up(many(130), { page: 50 });
+    const w = up(many(130), { page: 50, ahead: false });
     const seen = searches(w);
     key(w, 'v');
     w.sched.advance(4000);
@@ -528,7 +528,7 @@ describe('while all mail of a bundle is on screen', () => {
   });
 
   it('Gmail ends up on its inbox again behind it, whenever the user leaves', () => {
-    const w = up();
+    const w = up(MAILS, { ahead: false });
     key(w, 'v');
     w.sched.advance(500);
     key(w, 'v');

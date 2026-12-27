@@ -22,7 +22,7 @@ afterEach(() => {
 
 /** The app at rest, on a page whose title goes with the view Gmail shows. `titles`: every title there was since then. */
 function start(mails: readonly Facts[], o: AppWorldOptions = {}) {
-  const w = (world = appWorld(mails, { ...o, quirks: { bySelf: 0 } }));
+  const w = (world = appWorld(mails, { ahead: false, ...o, quirks: { bySelf: 0 } }));
   w.gmail.titles = true;
   w.sched.advance(10_000);
   // (The first title there is counts as news: the inbox is brought up to date for it once.)

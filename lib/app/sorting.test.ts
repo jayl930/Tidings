@@ -4,7 +4,7 @@
  * lib/sort's own, and is tried in a browser (e2e/v2-options.mjs).
  */
 import { afterEach, describe, expect, it } from 'vitest';
-import { INBOX, type Facts } from '../core/types';
+import { INBOX, NO_LABEL, type Facts } from '../core/types';
 import type { TestPage } from '../fakepage/testPage';
 import { appWorld, type AppWorld, type AppWorldOptions } from '../fakepage/world';
 import { mail } from '../sim/world';
@@ -163,6 +163,21 @@ describe('sorting existing mail', () => {
     box.blur();
     expect([gmail.replies.text, gmail.replies.saved.get(id(3))]).toEqual(['thanks', undefined]);
   }
+
+  it('has Gmail come home first from the list it loads mail ahead on, and does not wait for long', async () => {
+    const s = start({ page: 2 });
+    await s.pass(20_000);
+    s.w.app.core.show(NO_LABEL, 'list');
+    await s.pass(3000);
+    expect(s.w.gmail.address).toBe('search/in%3Ainbox+has%3Anouserlabels/p2');
+    const trip = s.out();
+    expect(await s.there(trip)).toBeLessThan(1000);
+    await s.pass(500);
+    expect(s.w.gmail.address).toBe('settings/filters');
+    trip.back!();
+    await s.pass(500);
+    expect([s.w.gmail.address, s.w.app.core.view.key]).toEqual(['inbox', NO_LABEL]);
+  });
 
   it('waits until Gmail has saved a reply that is being written, and has it again afterwards', async () => {
     const s = start();

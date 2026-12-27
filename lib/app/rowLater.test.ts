@@ -10,6 +10,7 @@ import type { Facts } from '../core/types';
 import { gmailLongId } from '../fakepage/page';
 import { switchWorld, type SwitchWorld } from '../fakepage/switchWorld';
 import { mail } from '../sim/world';
+import { AHEAD_KEY } from './flag';
 
 // (Three pages of fifty rows, drawn in full: a scene takes a second or two of the machine.)
 vi.setConfig({ testTimeout: 30_000 });
@@ -25,6 +26,8 @@ function closed(split: boolean, seed: number, read: number): { w: SwitchWorld; w
   before.sched.advance(15_000);
   before.dispose();
   const w = switchWorld(MAILS, { page: 50, split, seed, beside: before, firstList: 1_300, at: 'inbox/' + gmailLongId(ON) });
+  // (Where Gmail goes once all of that is through: lib/engine/ahead.test.ts.)
+  w.gmail.doc.defaultView!.sessionStorage.setItem(AHEAD_KEY, '0');
   w.sched.advance(200);
   while (w.app.engine.showing() !== ON || w.app.engine.arriving) w.sched.advance(5);
   w.sched.advance(read);

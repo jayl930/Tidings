@@ -235,6 +235,7 @@ import { LabelMenu, type MenuHabits, type MenuPage } from './labelMenu';
 import { MoveMenu } from './moveMenu';
 import { addTabs, categoryAt, cutBy, gather, spread, type Parts } from './parts';
 import { OwnLists } from './ownLists';
+import { LoadsAhead } from './ahead';
 import { LATE, Rebuilds } from './rebuilt';
 import { ReplyBoxes } from './replyBox';
 import { RowMenu } from './rowMenu';
@@ -699,6 +700,7 @@ export class FakePage implements Truth {
         <div class="nH"></div>
       </div>`;
     this.views = doc.getElementById('views')!;
+    this.preload = new LoadsAhead(sched);
     this.views.removeAttribute('id');
     this.views.addEventListener('click', (e) => this.beside(e));
     this.replies = new ReplyBoxes({ doc, after: (ms, fn) => this.sched.after(ms, fn), touch: (el) => this.touch(el), note: (words, undone) => this.note(words, { op: { type: 'read', on: true }, ids: [], ticked: false, undone }) });
@@ -1327,7 +1329,7 @@ export class FakePage implements Truth {
       // An id Gmail does not know, or an email it does not get: nothing on the page changes.
       if (id === undefined || this.chance(this.quirks.refused)) return;
       const short = mail[1] === legacyOf(id) && mail[1] !== gmailLongId(id);
-      return loaded(this.loaded.has(id) ? (this.againAfter ?? this.between(130, 200)) : this.firstTime(), (late) => {
+      return loaded(this.hasText(id) ? (this.againAfter ?? this.between(130, 200)) : this.firstTime(), (late) => {
         this.read(id, short, false, late);
         this.listBeside();
       });
@@ -1364,7 +1366,7 @@ export class FakePage implements Truth {
       // (For an id it does not know Gmail goes to its list of all mail, as it does from there after a change.)
       if (id === undefined) return when(this.between(20, 200), () => this.go('all', this.chance(0.7), false));
       if (this.chance(this.quirks.refused)) return;
-      return loaded(this.allAfter && this.newAfter ? this.firstTime(this.allAfter) : this.between(97, 1070), (late) => this.read(id, false, true, late));
+      return loaded(this.preload.has(id) ? (this.againAfter ?? this.between(130, 200)) : this.allAfter && this.newAfter ? this.firstTime(this.allAfter) : this.between(97, 1070), (late) => this.read(id, false, true, late));
     }
     // Something else of Gmail's: another list, the settings.
     const late = h === 'all' && this.chance(this.quirks.lateAll);
@@ -1445,6 +1447,28 @@ export class FakePage implements Truth {
   onAfter: [number, number] = [300, 500];
   /** From when on, and until when, the last one that is new to the tab is loaded. (Taken to be so, and not seen: one Gmail had not begun with as it was sent on once more is not loaded at all.) */
   private queue = { from: -Infinity, till: -Infinity };
+
+  /** What Gmail loads ahead (ahead.ts). Not before a scene says so (`loadsAhead`): the times of all the others were there first. */
+  readonly preload: LoadsAhead;
+  get loadsAhead(): boolean {
+    return this.preload.on;
+  }
+  set loadsAhead(on: boolean) {
+    this.preload.on = on;
+    this.listOnShow();
+  }
+  /** Gmail has this mail, and need not ask for it. */
+  hasText(id: ThreadId): boolean {
+    return this.loaded.has(id) || this.preload.has(id);
+  }
+  /** A list is on show, or none is any more. */
+  private listOnShow(): void {
+    if (!this.loadsAhead) return this.preload.shows(null);
+    const view = this.views.querySelector<HTMLElement>(':scope > [role="main"]');
+    const rows = this.shown === 'reader' || !view ? [] : [...view.querySelectorAll('.rows tr.zA [data-thread-id]')];
+    const ids = [...new Set(rows.map((el) => el.getAttribute('data-thread-id')!.slice(1)))];
+    this.preload.shows(ids.length ? ids : null, this.shown === 'home');
+  }
 
   private firstTime(ms = this.newAfter): number {
     if (!ms) return this.between(300, 1600);
@@ -1561,6 +1585,7 @@ export class FakePage implements Truth {
     this.own.came(el, this.keys);
     if (what === 'home' && this.keys && this.marksFirst && this.home!.cursor === null) this.nextRow(this.home!);
     this.shown = what;
+    this.listOnShow();
     this.touch(this.views);
     // (The inbox's says how much unread mail there is. A search's is given a number of its own here, to be hard on whoever reads it. An email's comes with it: `read`.)
     const n = this.order.filter((id) => this.listed(this.box.get(id)) && this.box.get(id)!.unread).length;
@@ -1837,7 +1862,7 @@ export class FakePage implements Truth {
     const pane = view?.querySelector('.Nr.Nm > .Nu.S3');
     if (!f || !view) return;
     if (this.own.has(view)) return this.own.open(view, tr);
-    if (!pane) return this.sched.after(this.between(40, 80), () => this.read(f.id, false));
+    if (!pane) return this.sched.after(this.clicked(f.id) ?? this.between(40, 80), () => this.read(f.id, false));
     const v = this.list();
     if (v?.el === view && v.ticked.size) {
       const were = [...v.ticked];
@@ -1849,10 +1874,19 @@ export class FakePage implements Truth {
     this.intoPane(view, pane, f);
   }
 
+  /** So long after a click on its row an email is up, where Gmail loads ahead: 95 to 157 ms where it has it, 565 to 1047 where not (live round 24, F1 and F2). Null: this page goes by no such thing. */
+  private clicked(id: ThreadId): number | null {
+    return this.loadsAhead ? (this.hasText(id) ? this.between(95, 157) : this.between(565, 1047)) : null;
+  }
+
   /** `still`: it is the one to come up, also by the time it does. */
   private intoPane(view: HTMLElement, pane: Element, f: Facts, still = () => true): void {
-    this.sched.after(this.between(40, 80), () => {
+    const ms = this.clicked(f.id);
+    // (The email that was there goes before the next one is.)
+    if (ms !== null) this.sched.after(this.between(36, 61), () => still() && pane.replaceChildren());
+    this.sched.after(ms ?? this.between(40, 80), () => {
       if (!still()) return;
+      this.loaded.add(f.id);
       pane.innerHTML = this.emailHtml(f);
       view.querySelector('.G-tF')!.innerHTML = `${group([['', 'fake-select', 'Select']])}${ACTIONS}${group([['20', 'nu', 'Refresh']], ' style="display: none;"')}${MORE}`;
       this.touch(view);

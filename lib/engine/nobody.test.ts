@@ -349,7 +349,7 @@ describe('never stuck', () => {
 
   it('an archived email that only a change was asked for comes up long after, as a view of its own: Escape leads to our list, and so does a while with nothing touched', () => {
     for (const how of ['Escape', 'nothing']) {
-      const s = watchedTab(1, 0);
+      const s = watchedTab(1, 0, { ahead: false });
       s.to(4);
       s.key('e');
       s.until(() => !s.gmail.box.get(t(4))!.inbox);

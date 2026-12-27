@@ -38,6 +38,11 @@ export class Glance {
     this.due = true;
   }
 
+  /** It is to be looked at, and can be. */
+  get wants(): boolean {
+    return this.due && !!this.inbox.parted && this.inbox.ready;
+  }
+
   /** The whole inbox was read just now: there is nothing it would tell. */
   spare(): void {
     this.due = false;

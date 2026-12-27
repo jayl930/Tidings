@@ -30,7 +30,7 @@ interface Watched extends AppWorld {
   went: string[];
 }
 function up(mails: readonly Facts[], o: AppWorldOptions = {}): Watched {
-  const w = Object.assign(appWorld(mails, { page: 3, ...o, quirks: { bySelf: 0, ...o.quirks } }), { said: [] as string[], went: [] as string[] });
+  const w = Object.assign(appWorld(mails, { page: 3, ahead: false, ...o, quirks: { bySelf: 0, ...o.quirks } }), { said: [] as string[], went: [] as string[] });
   w.gmail.keys = w.gmail.moves = true;
   shutBy(doc(w), 'seen');
   w.sched.advance(20_000);

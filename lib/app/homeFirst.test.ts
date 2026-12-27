@@ -12,6 +12,7 @@ import { SECOND_MS, switchWorld, type SwitchOptions, type SwitchWorld } from '..
 import { ACCOUNT } from '../fakepage/world';
 import { ROW } from '../screen/list';
 import { mail } from '../sim/world';
+import { AHEAD_KEY } from './flag';
 import { HOME_WAIT_MS, PACE_MS, RULES_MOST_MS, RULES_MS } from './homeSearch';
 import { settingsKey } from './stored';
 
@@ -32,6 +33,8 @@ const OLD = [500, 499].map((n) => mail(t(n), [], { starred: true, inbox: false, 
 /** A tab on Gmail as it loads, and where Gmail was sent meanwhile, each with the time. */
 function tab(mails: Facts[], o: SwitchOptions = {}): { w: SwitchWorld; went: () => string[]; at: (address: RegExp) => number } {
   const w = switchWorld(mails, { page: 50, firstList: LIST, ...o });
+  // (That Gmail stands on Home's search later on, to load its mail ahead, is no part of this: lib/engine/ahead.test.ts.)
+  w.gmail.doc.defaultView!.sessionStorage.setItem(AHEAD_KEY, '0');
   const seen: [string, number][] = [];
   const name = (a: string): string => a.replace(/^search\/in%3Ainbox/, 'the inbox').replace(/^search\/.*/, 'the search');
   w.sched.onMoment = () => {

@@ -33,7 +33,7 @@ function sight(w: AppWorld): string {
 }
 /** The app in a tab opened on `hash`, with everything the user gets to see, each thing as it comes on show. */
 function tab(hash: string, o: AppWorldOptions = {}, mails = MAILS): { w: AppWorld; seen: string[] } {
-  const w = appWorld(mails, { page: 3, ...o, at: hash, quirks: { bySelf: 0, ...o.quirks } });
+  const w = appWorld(mails, { page: 3, ahead: false, ...o, at: hash, quirks: { bySelf: 0, ...o.quirks } });
   const seen: string[] = [];
   let last = '';
   w.sched.onMoment = () => {
