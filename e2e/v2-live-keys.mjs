@@ -11,7 +11,9 @@
 // - The picture that stands over an email for the frames in which Gmail builds it anew after its own Undo
 //   (lib/engine/rebuilt.ts) is no trip away from an email that has just come up: it goes through with that.
 // More of it: LIVE_KEYS="<seed>,<keys>[,<how much of it with mail brought back>]" node e2e/v2-live-keys.mjs <extension dir>. LIVE_SAY=1 says every round, LIVE_OWN=1
-// goes by the tool's own limits.
+// goes by the tool's own limits. LIVE_PAGE=2 gives it the mails of Gmail's second page alone (8 rows each);
+// LIVE_PICTURES=1: the mails have pictures that come late, LIVE_SLOW=1: Gmail takes 0.6 to 1.2 s for a mail it has not loaded, LIVE_AWAY=1: Gmail does
+// not stand on the list the user looks at. LIVE_ONLY=1: nothing but that one run.
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -30,7 +32,18 @@ const [SEED, KEYS, TRIPS = 0.8] = (process.env.LIVE_KEYS ?? '1,55').split(',').m
 const b = await launch(process.argv[2]);
 const page = await b.ctx.newPage();
 const MAILS = Array.from({ length: 24 }, (_, i) => mail(24 - i, { unread: false, labels: i % 3 ? ['Work'] : [] }));
+const PAGE = Number(process.env.LIVE_PAGE ?? 0);
 const ALL = MAILS.map((f) => f.id);
+/** The mails it may touch. */
+const MINE = PAGE ? ALL.slice((PAGE - 1) * 8, PAGE * 8) : ALL;
+/** Four pictures, as in the mail of live round 26: they come 0.7 to 1.6 s after the text. */
+const picture = (high) => `<div class="fake-picture" data-height="${high}" style="height:${high}px;background:#cde"></div>`;
+const lines = (n) => Array.from({ length: n }, (_, i) => `<p style="margin:0;height:40px">Line ${i + 1}.</p>`).join('');
+const TEXT = `${picture(42)}${lines(10)}${picture(262)}${lines(40)}${picture(300)}${lines(10)}${picture(300)}${lines(10)}`;
+const MORE = {
+  ...(process.env.LIVE_PICTURES ? { texts: Object.fromEntries(MAILS.map((m) => [m.id, TEXT])), pictures: [700, 1000, 1300, 1600] } : {}),
+  ...(process.env.LIVE_AWAY ? { ahead: false } : {}),
+};
 /** Wide on purpose: this looks at the tool, and not at how quick the screen is. (GitHub's machines are slower than any user's.) */
 const WIDE = { picture: 4000, fresh: 1000, comes: 6000, up: 6000, owed: 15_000, empty: 500, opens: 3000 };
 /** Emails one can be further down in. */
@@ -42,9 +55,10 @@ async function begin() {
   await page.goto(ELSEWHERE);
   await page.evaluate(() => localStorage.clear());
   await switchTab(page, '1');
-  b.serve(await fakeGmail({ mails: MAILS, quirks: { bySelf: 0 }, replies: true, split: true, page: 8, labels: ['Work'] }, CSS));
+  b.serve(await fakeGmail({ mails: MAILS, quirks: { bySelf: 0 }, replies: true, split: true, page: 8, labels: ['Work'], ...MORE }, CSS));
   await page.goto(GMAIL + '#inbox');
   await toInbox(page);
+  if (process.env.LIVE_SLOW) await page.evaluate(() => void (window.gmail.newAfter = [600, 1200]));
   await asReal(page);
   // (Page by page: rows that come in later count as mail that changed.)
   await until(page, (n) => document.querySelectorAll('#tidings-list [data-tidings-row]').length === n, ALL.length, 30_000);
@@ -53,7 +67,7 @@ async function begin() {
 }
 /** What it asks for is sent, until it is done or stops. `breaks`: done to the page right before the first z's are sent. */
 async function drive(options, breaks = '', most = 400) {
-  const said = await page.evaluate(([ids, o]) => window.hammer.start(ids, o), [ALL, options]);
+  const said = await page.evaluate(([ids, o]) => window.hammer.start(ids, o), [MINE, options]);
   if (!said.ready) return said;
   for (let i = 0; i < most; i++) {
     const to = await page.evaluate(() => window.hammer.next());
@@ -91,14 +105,14 @@ const BROKEN = [
   ['another email stands in its place', {}, "const e = window.__eyes; const each = e.each; e.each = (t, f) => { e.each = each; each(t, { ...f, stage: 'read-split', email: 'thread-f:9', picture: false }); };", /thread-f:9 is up in the place of/],
   ['Gmail is never told of a change', { limits: { owed: 4000 } }, "setInterval(() => localStorage.setItem('tidings-owed:x:y', '[{}]'), 50);", /^Gmail is still owed \d/],
 ];
-for (const [what, options, js, says] of BROKEN) {
+for (const [what, options, js, says] of process.env.LIVE_ONLY ? [] : BROKEN) {
   await begin();
   const is = await drive({ seed: SEED, keys: 120, trips: 1, limits: { ...WIDE, ...options.limits } }, js);
   check(`it says so where ${what}`, says.test(why(is)) || why(is), true);
 }
 // (Only in a browser: it gives a part that scrolls again its old place back, lib/engine/emailScroll.ts.)
-await begin();
-{
+if (!process.env.LIVE_ONLY) {
+  await begin();
   const at = () => page.evaluate(() => { const h = document.querySelector('div.nH.bkK div[role="main"] h2.hP'); return [h?.getAttribute('data-thread-perm-id') ?? null, Math.round(h?.closest('div.Tm').scrollTop ?? -1), document.documentElement.getAttribute('data-tidings-stage')]; });
   const rests = async (key, ms = 1500) => (await page.keyboard.press(key), await page.waitForTimeout(ms), at());
   for (const key of ['j', 'j', 'j']) await page.keyboard.press(key);
