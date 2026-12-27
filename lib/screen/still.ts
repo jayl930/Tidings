@@ -20,6 +20,11 @@
  *   nobody touching anything (e2e/v2-hammer.mjs, seed 21).
  * - New mail at the very top of a list that stands at its top is shown, as in
  *   Gmail and in the structure in use: the rows below it make room.
+ * - And a list at its top stays there for as long as the row under the cursor
+ *   is in sight then. Mail that came back over that row 2.6s after F5 and
+ *   Escape had the whole list scroll by one row, and the first one went out of
+ *   sight, with nobody touching anything (e2e/v2-hammer.mjs, seed 4 with
+ *   `reload`). Gmail's own list does not scroll for that either.
  * - Where rows only leave, and none is seen leaving (motion.ts), the topmost
  *   row in sight stays, as the browser has it.
  *
@@ -71,6 +76,7 @@ export function heldBy(was: Drawn, ids: readonly ThreadId[], cut: Cards, cursor:
   const now = row === undefined ? -1 : ids.indexOf(row);
   if (now < 0) return 0;
   const after = rowTops(cut, ids.length, was.high);
+  if (atTop && after[now]! + was.high <= was.sight) return 0;
   // (A list at its top stays there where the first row gets a heading over it, or loses it.)
   return after[now]! - before[place.get(row!)!]! - (atTop ? after[0]! - before[0]! : 0);
 }
