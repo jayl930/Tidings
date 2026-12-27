@@ -49,6 +49,13 @@ export function decided(gmail: Pick<PageWorld['gmail'], 'box' | 'elsewhere'>, id
   return true;
 }
 
+/**
+ * What somebody does elsewhere to mail that has these notes. It is archived there. But mail the user has just brought
+ * back is only brought back there too, whichever of its notes is looked at: were it archived, the next tab could not tell
+ * that from a change that was lost with the tab, and would bring it back, as it is made to (lib/app/told.ts).
+ */
+export const elsewhereTo = (notes: readonly { id: ThreadId; op: Op }[], id: ThreadId): Op => notes.find((n) => n.id === id && n.op.type === 'inbox')?.op ?? { type: 'archive' };
+
 /** The tab, loaded anew: the settings are the same, and nobody has touched it yet. */
 function anew(over: PageWorld, quirks: Quirks, seed: number, at: string, notes: Record<string, unknown>): PageWorld {
   const { pageSize, grouping, split } = over.gmail;
@@ -151,10 +158,11 @@ export const reloads = (quirks: Quirks): NonNullable<Profile['leaves']> =>
       let more = false;
       do {
         // While there is no tab: another message in one of them, which has it in the inbox again and for good, or it is archived elsewhere, or back in the inbox.
-        for (const { id, op } of noted(w)) {
+        const all = noted(w);
+        for (const { id } of all) {
           const roll = dice();
           if (roll > 0.3 || !w.gmail.box.has(id)) continue;
-          const by: Op = op.type === 'inbox' ? op : { type: 'archive' };
+          const by = elsewhereTo(all, id);
           if (roll < 0.2) w.gmail.bump(id);
           else if (!decided(w.gmail, id, by)) continue;
           say(`${roll < 0.2 ? 'another message in' : `${by.type} elsewhere:`} ${id}`);
