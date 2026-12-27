@@ -129,6 +129,11 @@
  * (`rested`). Until then it is written down like any other change
  * (lib/app/owed.ts).
  *
+ * The numbers in Gmail's menu can say that mail was changed elsewhere (`check`,
+ * lib/core/numbers.ts). The search that says which is the last thing of all, and
+ * ends as soon as there is anything else: what the user did, the inbox to be
+ * read, Home.
+ *
  * An email the user opened by one of Gmail's own ways ('entered') counts as
  * one that is being read, whether or not it is in the inbox: nothing goes
  * that would take it off the screen, and it is never asked for again once
@@ -140,12 +145,19 @@ import type { Core } from './core';
 import { canGather, FROM, GATHERS, searchFor } from './gather';
 import { isSearch } from './home';
 import type { Port, PortEvent } from './port';
-import { byId, HOME, INBOX, type Command, type ListKey, type ThreadId } from './types';
+import { byId, HOME, INBOX, type Command, type Facts, type ListKey, type ThreadId } from './types';
 
 /** How often a conversation is looked at that does not come up, before that is left at that. A change Gmail was told of and never answered is given up then, and the user told so: that has to be right. */
 export const LOOKS = 4;
 /** Of a change to more mail than this that Gmail never answered none is looked at on a trip: each is a visit of its own, with the picture of the email on show. */
 export const SETTLES = 3;
+
+/** A search nobody waits for. `sure`: what it says of this one is to be gone by. `over` is told what came of it: nothing, where it could not be made or (`cut`) something else was wanted. */
+interface Check {
+  list: ListKey;
+  sure: (id: ThreadId) => boolean;
+  over: (came: { rows: readonly Facts[]; complete: boolean } | null, cut: boolean) => void;
+}
 
 export class Runner {
   /** A request is with Gmail. */
@@ -161,9 +173,11 @@ export class Runner {
   /** The inbox is to be read again when Gmail is free. */
   private fresh = false;
   /** The read that is with Gmail: which email was wanted in its reader as it was asked for, whether it was hurried since, whether it is a look at the very email being read, and which page of "View all" it is, or which bundle's own search, where it is one, and whether it is a read of the inbox. */
-  private reading: { wanted: ThreadId | null; hurried: boolean; here: boolean; inbox?: boolean; all?: Asking; first?: Wish } | null = null;
+  private reading: { wanted: ThreadId | null; hurried: boolean; here: boolean; inbox?: boolean; all?: Asking; first?: Wish; check?: Check } | null = null;
   /** Gmail is to be asked what is on Home, once it is free. */
   private seek = false;
+  /** A search that is to be made once there is nothing else at all. */
+  private toCheck: Check | null = null;
   /** That was tried while Home had nothing to show, and came to nothing: the inbox goes first from now on. */
   private vain = false;
   /** It is made again once the inbox was read. */
@@ -244,6 +258,12 @@ export class Runner {
    */
   search(): void {
     this.seek = true;
+    this.pump();
+  }
+
+  /** This search is to be made when there is nothing else to do for Gmail: mail may have been changed elsewhere. */
+  check(list: ListKey, sure: Check['sure'], over: Check['over']): void {
+    this.toCheck = { list, sure, over };
     this.pump();
   }
 
@@ -330,7 +350,7 @@ export class Runner {
   /** Nothing is with Gmail and nothing waits to go. (But for mail nobody has seen, which waits for the email that is up to be left.) */
   idle(): boolean {
     const { commands } = this.core;
-    if (this.busy || this.away || commands.open().some((c) => !c.unseen || this.up === null) || this.verify || this.fresh || this.seek || this.look.length || this.core.allDue()) return false;
+    if (this.busy || this.away || commands.open().some((c) => !c.unseen || this.up === null) || this.verify || this.fresh || this.seek || this.toCheck || this.look.length || this.core.allDue()) return false;
     return this.shows === this.up;
   }
 
@@ -347,6 +367,7 @@ export class Runner {
     if (ev.type === 'rows') {
       if (ev.apart) return this.core.each(ev.list, ev.stamp, ev.rows);
       if (!ev.asked) return this.core.loaded(ev.list, ev.stamp, ev.rows, ev.complete, false, undefined, undefined, ev.of);
+      if (this.reading?.check) return this.checked(this.reading.check, ev, this.reading.hurried);
       const at = this.looking;
       this.looking = null;
       // Cut short for an email the user asked for, it counts as not made: what waited for it is asked for again once
@@ -505,6 +526,16 @@ export class Runner {
     }
   }
 
+  /** The search nobody waited for is over. */
+  private checked(check: Check, { list, stamp, rows, complete }: Extract<PortEvent, { type: 'rows' }>, hurried: boolean): void {
+    this.reading = null;
+    const came = rows.length > 0 || complete;
+    if (came) this.core.loaded(list, stamp, rows.filter((f) => check.sure(f.id)), complete);
+    this.busy = false;
+    check.over(came ? { rows, complete } : null, !came && hurried);
+    this.pump();
+  }
+
   /** A look at one conversation is over. Where it did not come up it is looked at again, a few times, and then left at that. */
   private sawOne(id: ThreadId, up: boolean): void {
     const missed = (this.missed.get(id) ?? 0) + 1;
@@ -575,7 +606,11 @@ export class Runner {
     if (commands.open().some((c) => c.state === 'sent' && c.later.length > 0 && !this.slow.has(c.id))) return;
     if (this.look.length) return this.lookAt(this.look.shift()!);
     if (this.fresh || this.hunts()) return this.read(INBOX);
-    this.seekHome();
+    if (this.seekHome() || !this.toCheck || commands.open().length) return;
+    this.busy = true;
+    this.reading = { wanted: up, hurried: false, here: false, check: this.toCheck };
+    this.toCheck = null;
+    this.port.read(this.reading.check!.list, this.core.mail.tick());
   }
 
   /** Emails that came up for the user and are gone again, and that they have not seen: they went on meanwhile. (Not one they are still on: it comes up once more.) */
@@ -688,6 +723,7 @@ export class Runner {
     }
     const r = this.reading;
     if (!r || r.hurried) return;
+    if (r.check && (this.core.commands.open().length || this.fresh || this.seek)) return this.cutShort(r);
     if (this.toGather()) return this.cutShort(r);
     const free = this.up === null && !this.core.commands.open().length;
     const all = free ? this.core.allDue() : null;
