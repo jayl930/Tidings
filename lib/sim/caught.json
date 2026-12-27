@@ -2742,6 +2742,7 @@
     "an email that Gmail was at for us has the step of its list": "lib/app/steps.test.ts 18 at stays where Gmail is at it, without being asked for again",
     "the browser's Back brings up a list Gmail was at behind ours": "lib/engine/browser.test.ts 1 nbox again before anyone hears that the user came back to it",
     "what Gmail is sent to while a step back is on its way is lost": "lib/engine/browser.test.ts 1 k is on its way waits for that, and counts as done meanwhile",
-    "Gmail's own way back in the history is taken for the user's Back": "lib/engine/browser.test.ts 1 he history is not the user's Back, and a way that goes on is"
+    "Gmail's own way back in the history is taken for the user's Back": "lib/engine/browser.test.ts 1 he history is not the user's Back, and a way that goes on is",
+    "an email the user has gone on from before it was up comes up beside the list, and leaves an empty place behind": "lib/fakepage/neverEmpty.test.ts 5 here, twice: our list stands until the one they are on is up"
   }
 }
