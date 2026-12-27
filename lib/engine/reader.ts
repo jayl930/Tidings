@@ -233,9 +233,9 @@ export class ReaderFit {
     setVar(card, INSET_VAR, Math.max(0, Math.round(START - own)));
     const chips = h2.nextElementSibling?.querySelector('.hN') ? (h2.nextElementSibling as HTMLElement) : null;
     const id = h2.getAttribute('data-thread-perm-id');
-    if (!chips) this.keepRoom(card, subject, h2, stands);
-    else this.awaits = null;
-    if (this.roomy !== null && this.roomy !== id) {
+    if (chips) this.awaits = null;
+    if (this.awaits !== null && id === this.awaits) this.keepRoom(card, subject, h2, stands);
+    else if (this.roomy !== null && this.roomy !== id) {
       subject.style.removeProperty(ROOM_VAR);
       this.roomy = null;
     }
@@ -305,7 +305,6 @@ export class ReaderFit {
 
   /** The chips of this email are to come: its head is as high from now on as it will be with them. */
   private keepRoom(card: HTMLElement, subject: HTMLElement, h2: HTMLElement, stands: (el: Element) => { top: number; bottom: number }): void {
-    if (this.awaits === null || h2.getAttribute('data-thread-perm-id') !== this.awaits) return;
     this.roomy = this.awaits;
     // (All of it from the head's own top: how far the email is scrolled is nothing to it.)
     const { top } = stands(subject);
