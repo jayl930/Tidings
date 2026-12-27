@@ -60,6 +60,8 @@ export const WARY_MS = 2_000;
 const HELD = 'data-tidings-search';
 const STYLE_ID = 'tidings-search';
 const BOX = 'input[name="q"]';
+/** The caret is in Gmail's search box. */
+export const inSearch = (at: Element | null): boolean => !!at?.matches(BOX);
 const FORM = `form:has(${BOX})`;
 const BY_ITSELF = `html[${HELD}] ${FORM}:not(:focus-within)`;
 

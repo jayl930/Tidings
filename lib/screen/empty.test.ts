@@ -11,6 +11,7 @@ import { gmailLongId } from '../fakepage/page';
 import { appWorld, type AppWorld, type AppWorldOptions } from '../fakepage/world';
 import { mail } from '../sim/world';
 import { ROW } from './list';
+import { WINDOW_MS } from './replyKeys';
 
 const m = (n: number, more: Partial<Facts> = {}): Facts => mail('thread-f:' + n, [], more);
 const num = (id: string): string => id.replace('thread-f:', '');
@@ -170,7 +171,8 @@ describe('nothing is left in the inbox', () => {
   it("z with nothing of ours to take back is Gmail's, and so is every key that needs a row", () => {
     const s = start([]);
     expect(s.stage()).toBe('native');
-    for (const k of ['z', 'j', 'k', 'ArrowDown', 'ArrowUp', 'ArrowRight', 'Enter', 'Escape', 'e', 'x', 's', 'l', 'u', 'r', 'g', 'c', '/', '?']) expect(s.key(k), k).toBe(true);
+    // (Each by itself: what is typed right behind c or / is for the box that is to come, replyKeys.ts.)
+    for (const k of ['z', 'j', 'k', 'ArrowDown', 'ArrowUp', 'ArrowRight', 'Enter', 'Escape', 'e', 'x', 's', 'l', 'u', 'r', 'g', 'c', '/', '?']) expect(s.key(k), k).toBe(true), s.w.sched.advance(/[c/]/.test(k) ? WINDOW_MS : 0);
   });
 
   it('the left arrow hands the keys to the panel, folded or not; there they are as in the panel of any bundle, r too', () => {

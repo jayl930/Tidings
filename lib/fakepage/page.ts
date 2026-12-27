@@ -744,8 +744,8 @@ export class FakePage implements Truth {
     this.views.removeAttribute('id');
     this.views.addEventListener('click', (e) => this.beside(e));
     this.replies = new ReplyBoxes({ doc, after: (ms, fn) => this.sched.after(ms, fn), touch: (el) => this.touch(el), note: (words, undone) => this.note(words, { op: { type: 'read', on: true }, ids: [], ticked: false, undone }) });
-    this.message = new MessageWindow({ doc, at: () => this.address, write: (address) => this.tab.go(address, false, false) });
-    this.search = new SearchBox(doc, (words) => this.go('search/' + encodeURIComponent(words).replace(/%20/g, '+'), true, false));
+    this.message = new MessageWindow({ doc, keys: () => this.keys, after: (ms, fn) => this.sched.after(ms, fn), at: () => this.address, write: (address) => this.tab.go(address, false, false) });
+    this.search = new SearchBox(doc, (words) => this.go('search/' + encodeURIComponent(words).replace(/%20/g, '+'), true, false), { keys: () => this.keys, after: (ms, fn) => this.sched.after(ms, fn) });
     // Gmail's own menu: a click on an entry goes there, and nowhere when Gmail is there already.
     doc.querySelector('.aeN')!.addEventListener('click', (e) => {
       const to = (e.target as Element).closest('a')?.getAttribute('href')?.split('#')[1];

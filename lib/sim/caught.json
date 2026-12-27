@@ -2902,6 +2902,23 @@
     "what Gmail broke off by itself is no try either: a change it never lets happen is asked for without end": "lib/app/brokenOff.test.ts 4 ith no hand of the user's, it comes to an end, and that is said",
     "Gmail going off by itself is taken for a hand of the user's that took it there": "lib/app/brokenOff.test.ts 4 ith no hand of the user's, it comes to an end, and that is said",
     "a change is refused where the user has gone to an email by a link: the second one is the end of it": "lib/app/brokenOff.test.ts 4 ail: however often, it is made all the same, and nothing is said",
-    "many that go by way of a search go one by one after Gmail's own Inbox was pressed on the way": "lib/app/brokenOff.test.ts 4 o all the same, also where the user pressed Gmail's own Inbox"
+    "many that go by way of a search go one by one after Gmail's own Inbox was pressed on the way": "lib/app/brokenOff.test.ts 4 o all the same, also where the user pressed Gmail's own Inbox",
+    "e right behind c archives the mail under the cursor: the window of the new message is still to come": "lib/screen/replyKeys.test.ts 2 to: it stands there, in order, and nothing is done to mail",
+    "e right behind a click on our own Compose button archives the mail under the cursor": "lib/screen/replyKeys.test.ts 2 to: it stands there, in order, and nothing is done to mail",
+    "e right behind a click on Gmail's Compose button archives the mail under the cursor": "lib/screen/replyKeys.test.ts 2 to: it stands there, in order, and nothing is done to mail",
+    "what was typed for a new message goes into the saved draft under the email that has just come up": "lib/screen/replyKeys.test.ts 2 what is typed is for the new message, and not in that",
+    "Escape behind c does not take back what was typed for the message: it is in its window all the same": "lib/screen/replyKeys.test.ts 2 keys are ours, and nothing typed before is in the window",
+    "a click behind c does not end it: the keys do nothing, and what was typed before is in the window": "lib/screen/replyKeys.test.ts 2 keys are ours, and nothing typed before is in the window",
+    "what is typed behind a Tab is written into the box before it": "lib/screen/replyKeys.test.ts 2 at who the message goes to, and does nothing to mail",
+    "e right behind Shift+R archives the email: its reply comes in a window of the browser's own": "lib/screen/replyKeys.test.ts 2 what is typed before it is in front does nothing to mail",
+    "back from the browser's own window with a message in it the keys do nothing for a while": "lib/screen/replyKeys.test.ts 2 what is typed before it is in front does nothing to mail",
+    "e right behind / archives the mail under the cursor: Gmail's search box has not the caret yet": "lib/screen/replyKeys.test.ts 2 they are in the box, and nothing is done to mail",
+    "l before the first rows are there, and the name of a label: an e in it archives the mail that comes up": "lib/app/firstMoment.test.ts 2 anything to the rows that come meanwhile, up to the first pause",
+    "l on a bundle nobody has seen yet, and the name of a label: an e in it archives mail there": "lib/screen/replyKeys.test.ts 2 e next bundle comes by itself after the last mail of one: the same",
+    "e right behind v archives the ticked rows: Gmail's menu Move to is still to come": "lib/screen/replyKeys.test.ts 3 box of the menu, in order, whenever each letter was typed",
+    "a letter behind v goes into the box of a menu nobody has seen, before those typed first": "lib/screen/replyKeys.test.ts 2 is still too wide: the letters keep their order, and call nothing off",
+    "a menu that takes longer than a pause is not waited for: the name of the label is lost": "lib/screen/replyKeys.test.ts 2 something else, for longer than a pause between two letters",
+    "Enter behind v and a few letters takes a label nobody has seen lit": "lib/screen/replyKeys.test.ts 2 in the box, and Enter takes no label nobody has seen lit",
+    "the first key in the menu Move to is lost: Enter takes nothing": "lib/engine/act/far.test.ts 2 hears what is picked by that, and our list shows it all the same"
   }
 }

@@ -85,12 +85,14 @@
  * - l opens the label picker for the same mail, wherever the keys are, with
  *   an email up too: Gmail does not hear of it then, or its own label menu
  *   would come up as well. From there on every key is the picker's
- *   (picker.ts), until it closes.
+ *   (picker.ts), until it closes. Where it does not open, for the row was not
+ *   seen yet, the letters behind it are no keys of the list: a label was meant.
  * - v is Gmail's "Move to", for the rows that are ticked: its menu opens at
  *   our button for it, as by a click. With an email up Gmail gets the key
  *   itself. With nothing ticked Gmail has nothing for it to do either (the
  *   mail under the cursor is not chosen by that: "No conversations
- *   selected"), and it does nothing.
+ *   selected"), and it does nothing. Letters typed before the menu is
+ *   there are for its box (replyKeys.ts).
  * - b, !, m, Shift+T and . are Gmail's own too, for the ticked rows: snooze,
  *   report spam, mute, add to Tasks, More. b with nothing ticked is for the
  *   row under the cursor, and Gmail's menu comes up at that row (live
@@ -135,7 +137,8 @@
  * - An email asked for and not up yet: only our own keys do anything.
  *   What Gmail would do with a key, it would do to whatever it has up.
  *   (r, a and f are pressed once it is up, and what is typed behind them
- *   is for the box of the reply: replyKeys.ts.)
+ *   is for the box of the reply: replyKeys.ts. That goes for what is
+ *   typed behind c as well, wherever that is pressed.)
  *   So too on the way from one email to the next, while the one before
  *   is still on show (alone on show, the arrows do nothing then: our list
  *   is not there to move in), and for as long as Gmail is on its way.
@@ -249,6 +252,8 @@ export interface Hands {
   pin(): void;
   /** The label picker opens for the mail under the keys. False: there is none. */
   label(): boolean;
+  /** The picker was asked for and does not open. What is typed right behind that key was for it, and does nothing until there is a pause (replyKeys.ts). */
+  unopened(): void;
   /** Gmail does one of its own things to the ticked rows, by its own menu where it has one. Snooze: to the cursor's row where none is ticked. False: there is nothing it could be about. */
   gmails(act: KnownAct | KeyAct): boolean;
   /** The browser's focus goes to the toolbar over our list. False: there is none. */
@@ -399,7 +404,7 @@ export const KEYS: readonly KeyEntry[] = [
   { keys: ['x'], in: ROWS, what: 'ticks the row, or unticks it', does: (h) => tick(h) },
   { keys: ['*'], in: TICKING, shift: 'any', what: 'and a letter after it: ticks all rows, none, or those of one kind', does: () => {} },
   { keys: ['x'], in: ['panel', 'changing', 'reading'], what: 'nothing: no row is in sight for it', does: () => {} },
-  { keys: ['l'], in: ['panel', ...KNOWN], off: 'label', what: 'opens the label picker', does: (h) => h.unseen() || h.label() },
+  { keys: ['l'], in: ['panel', ...KNOWN], off: 'label', what: 'opens the label picker', does: (h) => (h.unseen() ? h.unopened() : h.label()) },
   { keys: ['z'], in: ['starting', 'panel', ...KNOWN, 'empty'], what: 'takes the last change back, if there is one', does: (h) => h.core.undo() !== null },
 
   // ---- the panel of bundles ----
@@ -491,7 +496,7 @@ export const KEYS: readonly KeyEntry[] = [
   { keys: ['#'], in: ['starting'], shift: 'any', off: 'deleteRow', what: UNSEEN, does: (h) => h.later(null) },
   { keys: ['i', 'u'], in: ['starting'], shift: 'with', what: UNSEEN, does: (h) => h.later(null) },
   { keys: ['s', 'y'], in: ['starting'], what: UNSEEN, does: (h) => h.later(null) },
-  { keys: ['l'], in: ['starting'], off: 'label', what: UNSEEN, does: (h) => h.later(null) },
+  { keys: ['l'], in: ['starting'], off: 'label', what: UNSEEN, does: (h) => (h.later(null), h.unopened()) },
 ];
 
 /** The keys go to the panel. Folded to its rail it unfolds: there would be no names to go by. */

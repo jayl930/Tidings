@@ -480,9 +480,32 @@ describe('a key pressed before there is a row', () => {
       end();
     });
 
-    it('is Gmail\'s where it is Gmail\'s in our list too, and where something is typed', () => {
+    it('l and the name of a label: no letter of it does anything to the rows that come meanwhile, up to the first pause', () => {
       const { w, end } = tab();
-      for (const key of ['c', '/', '?', ' ']) expect(press(w, key), key).toBe(ALL);
+      press(w, 'l');
+      let there = 0;
+      for (let i = 0; i < 60; i++) {
+        w.sched.advance(60);
+        expect(press(w, 'e')).toBe('');
+        if (rows(w)) there++;
+      }
+      w.sched.advance(5_000);
+      expect([there > 10, at(w), w.gmail.did]).toEqual([true, ['home', t(6), null], []]);
+      press(w, 'e');
+      w.sched.advance(5_000);
+      expect(w.gmail.did.map((d) => d.op.type)).toEqual(['archive']);
+      end();
+    });
+
+    it('is Gmail\'s where it is Gmail\'s in our list too, and where something is typed', () => {
+      // (Each by itself: what is typed right behind c or / is for the box that is to come, replyKeys.ts.)
+      for (const key of ['c', '/']) {
+        const { w, end } = tab();
+        expect(press(w, key), key).toBe(ALL);
+        end();
+      }
+      const { w, end } = tab();
+      for (const key of ['?', ' ']) expect(press(w, key), key).toBe(ALL);
       expect([press(w, 'g'), press(w, 's')]).toEqual([ALL, ALL]);
       const field = doc(w).createElement('input');
       doc(w).body.append(field);
