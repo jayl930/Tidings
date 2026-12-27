@@ -2795,6 +2795,7 @@
     "what was pressed on the picture goes to the first thing of its kind in the email": "lib/engine/heldPress.test.ts 5 is found by its name, and by which of its kind it is",
     "Space while Gmail is away from the email does nothing": "lib/app/trip.test.ts 5 er the picture archives that email, and Space reads on in it",
     "Gmail is sent back over a step it added by itself: Back leads to where it was for us behind our list": "lib/app/steps.test.ts 5 by a step of its own: an email after that",
-    "Gmail is taken back past the step the user went to by themselves": "lib/app/steps.test.ts 5 Gmail goes from it to one they had asked for before"
+    "Gmail is taken back past the step the user went to by themselves": "lib/app/steps.test.ts 5 Gmail goes from it to one they had asked for before",
+    "Back leads from an email to another one the user had gone on from before it was up": "lib/app/steps.test.ts 5 and the one they opened in our list 20ms later"
   }
 }

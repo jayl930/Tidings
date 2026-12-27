@@ -203,6 +203,18 @@ describe("the tab's history", () => {
     expect(at(w)).toBe(WORK);
   });
 
+  // (Random use, 17.)
+  it.each([20, 3000])('one step holds the email they went to by its address and the one they opened in our list %sms later', (ms) => {
+    const w = up({ split: true, ahead: false });
+    pick(w, WORK!);
+    w.gmail.visit('inbox/' + gmailLongId(t(21)));
+    w.sched.advance(ms);
+    w.app.core.open(t(6));
+    w.sched.advance(4000);
+    expect(at(w)).toBe(`${WORK} ${t(6)}`);
+    expect(backAll(w)).toEqual([WORK, HOME]);
+  });
+
   it('forgets the oldest of very many steps', () => {
     const w = up();
     for (let n = 0; n < MAX_STEPS + 5; n++) pick(w, n % 2 ? WORK! : NEWS!, 300);

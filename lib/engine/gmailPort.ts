@@ -1437,7 +1437,10 @@ export class GmailPort implements Port {
       const page = pageOf(this.env.hash());
       if (w.at !== 'reader' && !this.env.mine() && !this.env.held() && (page === null ? /^all(\/|$)/.test(cleanHash(this.env.hash())) : page > 1)) this.env.go('inbox');
       if (job.onward) this.saidAgain.sent(to);
-      return this.env.go(to, w.at !== 'reader' && !this.env.mine());
+      // (On its way to an email of the user's own choice, not up yet, it is as good as at one: else Back led to that one
+      // and not to the list, where the same press a moment later has it lead there.)
+      const between = w.at === 'reader' || (page === null && !this.env.held() && cleanHash(this.env.hash()).startsWith('inbox/'));
+      return this.env.go(to, !between && !this.env.mine());
     }
     if (pageOf(this.env.hash()) !== null) {
       // Someone sent Gmail back to its list meanwhile (its Back button, the browser's): the reading is over, whichever
