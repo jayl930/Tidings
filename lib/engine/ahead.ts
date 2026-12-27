@@ -78,8 +78,27 @@
  *   here is no such case. It leads to another screen of ours, and Gmail goes on to
  *   the list of that, over the step that holds it: lib/app/steps.ts.)
  *
- * NOT YET: with an email up. Whether an email opened under the address of a list
- * keeps the mail of that loaded is not known.
+ * NOT WITH AN EMAIL UP, so who reads a bundle with j comes to mail that is not
+ * there: what was loaded before the first Enter is thrown away 24 to 35 s after
+ * that, and each email from there on takes 0.5 to 1.1 s (live round 26, C2). It
+ * was looked for how Gmail could have the next one or two by then, and it is left
+ * as it is:
+ * - The address of an email loads nothing but that email, also under the page or
+ *   the search it was opened from. Nor does a list that stays beside it (live
+ *   round 24, H5 and H8). Only a list on show does.
+ * - So Gmail would have to go to the list and back, behind a still picture of the
+ *   email, as it does to be told of changes (stay.ts). By the numbers of rounds
+ *   24 to 26: the search is there after 0.65 to 1.15 s, the first mail that is
+ *   missing 0.4 s later and four more by 0.9, the email is back in 0.1 to 0.2, and
+ *   its picture goes up to 0.3 s after that. That is 1.3 to 2 s of a picture, for
+ *   0.4 to 1 s less at each of the next two to five emails, where the user comes to
+ *   them within half a minute. Who goes on every second never gives it the 3 s of
+ *   rest it needs, and that is who waits the most. Who reads for longer would have
+ *   the email under their eyes taken away and built anew once every few emails,
+ *   for nothing they asked for: every flaw of rounds 24 to 26 about the place in an
+ *   email came of such a trip.
+ * Nothing of ours is in that time: Gmail is sent on in the first frame after the j
+ * (lib/fakepage/pace.test.ts, beside Gmail alone).
  */
 import { LOADS, type OnScreen, type Place } from '../core/ahead';
 import { INBOX, SEARCH, type ThreadId, type ViewKey } from '../core/types';
