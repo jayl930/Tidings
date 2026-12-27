@@ -1,7 +1,7 @@
 /** Where our presses land on Gmail's page, and that the browser's focus stays where it is meanwhile (press.ts). */
 import { Window } from 'happy-dom';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { escape, focusOn, isLent, keepFocus, pick, press, pressFor, pressKey, pressToOpen, tap } from './press';
+import { escape, focusOn, isLent, isOurs, keepFocus, pick, press, pressFor, pressKey, pressLate, pressToOpen, tap } from './press';
 
 let doc: Document;
 /** What the page hears of the mouse, in order. */
@@ -99,6 +99,20 @@ describe('where a press lands', () => {
     expect(order).toEqual(['where is button', 'where is item', 'where is other', 'click button', 'click item', 'click other']);
     tap();
     expect(new Set(points('click')).size).toBe(3);
+  });
+});
+
+describe('whose a press is', () => {
+  it("one the user made a moment ago is theirs, and what Gmail opens by it keeps the focus. Any other made here is ours", () => {
+    const theirs: boolean[] = [];
+    doc.addEventListener('click', (e) => theirs.push(!isOurs(e)));
+    el('other').addEventListener('click', () => el('filter').focus());
+    lay('other', 100, 40, 30, 20);
+    pressLate(el('other'));
+    expect([heard.map((h) => `${h.type} ${h.at}`), theirs, doc.activeElement!.id]).toEqual([['mousedown 115,50', 'mouseup 115,50', 'click 115,50'], [true], 'filter']);
+    pick(el('item'));
+    pressFor(el('item'));
+    expect(theirs).toEqual([true, false, false]);
   });
 });
 

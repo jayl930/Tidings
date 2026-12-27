@@ -90,6 +90,16 @@ export function pressFor(el: Element): void {
   mouse(el, ['mousedown', 'mouseup', 'click']);
 }
 
+/**
+ * The user's own press, made a moment after they made it, for what they pressed
+ * was not there at that moment (heldPress.ts). It goes as theirs: whoever listens
+ * for what the user does with Gmail hears of it, and what Gmail opens by it may
+ * take the focus.
+ */
+export function pressLate(el: Element): void {
+  mouse(el, ['mousedown', 'mouseup', 'click'], spotOn(el), 0, true);
+}
+
 /** A point in the window. */
 export interface Spot {
   x: number;
@@ -118,12 +128,15 @@ function spotOn(el: Element): Spot {
   return spot;
 }
 
-/** One press on this element: these events, all at one point. `button`: which one of the mouse. */
-function mouse(el: Element, types: readonly string[], { x, y } = spotOn(el), button = 0): void {
+/** One press on this element: these events, all at one point. `button`: which one of the mouse. `theirs`: it is the user's, as one of their own hand would be. */
+function mouse(el: Element, types: readonly string[], { x, y } = spotOn(el), button = 0, theirs = false): void {
   const view = el.ownerDocument.defaultView;
   if (!view) return;
   const at = { button, clientX: x, clientY: y, screenX: x + (view.screenX || 0), screenY: y + (view.screenY || 0) + Math.max(0, view.outerHeight - view.innerHeight || 0) };
-  for (const type of types) send(el, new view.MouseEvent(type, { bubbles: true, cancelable: true, view, ...at }));
+  for (const type of types) {
+    if (theirs) el.dispatchEvent(new view.MouseEvent(type, { bubbles: true, cancelable: true, composed: true, detail: 1, view, ...at }));
+    else send(el, new view.MouseEvent(type, { bubbles: true, cancelable: true, view, ...at }));
+  }
 }
 
 /**
