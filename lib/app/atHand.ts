@@ -19,6 +19,7 @@ import type { LastHome } from '../screen/around';
 import { firstLooks, type FirstLooks } from './firstLook';
 import { lastHome } from './lastHome';
 import { lastView, type ViewNote } from './lastView';
+import { stepNotes, type StepNotes } from './steps';
 
 type Store = Pick<Storage, 'getItem' | 'setItem'>;
 type TabStore = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
@@ -46,6 +47,8 @@ export interface Notes {
   home: LastHome;
   /** The screen this tab was on before it was loaded anew. */
   view: ViewNote;
+  /** The screens this tab was on, by the steps of its history. */
+  steps: StepNotes;
 }
 
 /** `store`: the site's storage, handed over as a call, because reaching for a blocked one throws. `tab`: the tab's own, the same way. */
@@ -72,5 +75,5 @@ export function notesIn(store: () => Store | null | undefined, tab: () => TabSto
     },
     write: (yes) => write(key, yes ? '1' : '0'),
   });
-  return { off: note(OFF_NOTE), dark: note(DARK_NOTE), hint: { read: () => read(HINT_KEY), keep: (text) => write(HINT_KEY, text) }, look: firstLooks(store), home: lastHome(store), view: lastView(tab) };
+  return { off: note(OFF_NOTE), dark: note(DARK_NOTE), hint: { read: () => read(HINT_KEY), keep: (text) => write(HINT_KEY, text) }, look: firstLooks(store), home: lastHome(store), view: lastView(tab), steps: stepNotes(tab) };
 }

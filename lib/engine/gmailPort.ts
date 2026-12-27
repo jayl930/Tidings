@@ -905,7 +905,7 @@ export class GmailPort implements Port {
 
   /** What Gmail's address names was opened here: at a step of our own, which the browser's Forward can come back to, or over a step of Gmail's. (Or Gmail has written it back over and over, for an email we had asked for.) */
   private opened(): boolean {
-    return this.env.mine() || cleanHash(this.env.hash()) === this.sentTo || this.strays.stays;
+    return this.env.mine() || this.env.held() || cleanHash(this.env.hash()) === this.sentTo || this.strays.stays;
   }
 
   /**
@@ -1275,6 +1275,8 @@ export class GmailPort implements Port {
       this.env.go('inbox');
       return;
     }
+    // An email was closed, and its step is left with nothing on it: the browser's Back would change nothing there.
+    if (this.env.spare() && this.env.rewind()) return;
     if (!this.inbox.home) return;
     if (this.blocked && refreshButton(w.view) && loadingNotice(this.env.doc)) {
       this.blocked = false;
@@ -1357,6 +1359,8 @@ export class GmailPort implements Port {
     this.sentTo = to;
     this.outside = true;
     this.underway(job);
+    // (It was sent there over the step of the screen: the email has one of its own from here on.)
+    if (this.env.held()) this.env.parts();
     const at = this.where();
     if (at.at === 'reader' && at.id === job.id) this.answerOpen(at, true);
     return at;
@@ -1400,9 +1404,11 @@ export class GmailPort implements Port {
       // (Where a read that was cut short left Gmail on a further page, the step below is the first page's again. And where
       // it had put a step of its own on ours, on its way to mail behind our list: the browser's Back led to that mail.)
       const page = pageOf(this.env.hash());
-      if (w.at !== 'reader' && !this.env.mine() && (page === null ? /^all(\/|$)/.test(cleanHash(this.env.hash())) : page > 1)) this.env.go('inbox');
+      if (w.at !== 'reader' && !this.env.mine() && !this.env.held() && (page === null ? /^all(\/|$)/.test(cleanHash(this.env.hash())) : page > 1)) this.env.go('inbox');
       if (job.onward) this.saidAgain.sent(to);
-      return this.env.go(to, w.at !== 'reader' && !this.env.mine());
+      // (And never over the step that holds the screen it is opened from: the user went on to a bundle with an email up,
+      // whose step is the bundle's by then, and opens one there before Gmail is back.)
+      return this.env.go(to, this.env.held() || (w.at !== 'reader' && !this.env.mine()));
     }
     if (pageOf(this.env.hash()) !== null) {
       // Someone sent Gmail back to its list meanwhile (its Back button, the browser's): the reading is over, whichever

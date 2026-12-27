@@ -81,6 +81,7 @@ import { LongRest } from './longRest';
 import { Owed } from './owed';
 import { OwedNotes } from './owedNotes';
 import { DEFAULT_PREFS, Stored, type Kept, type Prefs } from './stored';
+import { Steps } from './steps';
 import type { Tabs } from './tabs';
 import { Width } from './width';
 
@@ -270,7 +271,8 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
   list.onMenu = (id, at) => bar.rowMenu(id, at);
   const around = new Around(core, {
     known: () => setup.settingsKnown(),
-    goHome: () => engine.goHome(),
+    // (From a view of Gmail's own: that stays a step of the tab's history, below the bundle's.)
+    goHome: () => engine.goHome(true),
     fold: toggle,
     drag: (by) => width.drag(by),
     compose: () => openCompose(env),
@@ -363,6 +365,8 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
   /** A view of Gmail's own on show: whose the keys are beside it, and what they do there. */
   const beside = new Beside(env, core, () => engine.atHome());
   const theirs = new Theirs(env, (go) => engine.leaveFor(go));
+  /** The screens in the tab's history, for the browser's Back. */
+  const history = new Steps(env, core, { atHome: () => engine.atHome(), arriving: () => engine.arriving !== null }, notes.steps);
   // (With nothing left in the inbox Gmail's own list has its turn once the last row has left ours.)
   list.onRest = () => update();
   engine.arrives = () => stage.picture();
@@ -419,6 +423,7 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
     answer(mode);
     awaitRow();
     further.look();
+    history.look();
     asks.laidOut?.();
   };
   /** How our screen stands, for the first frame of the next tab (firstLook.ts). */
@@ -529,7 +534,7 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
     allMail: () => {
       if (asks.shortcuts?.says !== 'off') engine.allMail();
     },
-    home: () => engine.goHome(),
+    home: () => engine.goHome(true),
     theirs,
     more,
   };
@@ -597,6 +602,7 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
       unseen.stop();
       list.stop();
       further.stop();
+      history.stop();
       width.stop();
       around.stop();
       bar.stop();

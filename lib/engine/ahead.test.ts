@@ -144,7 +144,8 @@ describe('where Gmail stands while the user looks at a list', () => {
     const steps = w.gmail.history.length;
     goTo(w, NO_LABEL);
     expect(watch(w, 5000)).toEqual([FAR, 'search/in%3Ainbox+has%3Anouserlabels']);
-    expect(w.gmail.history.length).toBe(steps);
+    // (The one step is the bundle's, which the user went to: lib/app/steps.ts.)
+    expect(w.gmail.history.length).toBe(steps + 1);
   });
 });
 
@@ -204,17 +205,20 @@ describe('what the user does while it stands there', () => {
     expect([w.gmail.box.get(t(55))!.inbox, w.app.runner.idle()]).toEqual([true, true]);
   });
 
-  it("the browser's Back: Gmail is at its inbox, our list stays, and it is not sent there again before they do something", () => {
+  it("the browser's Back: Gmail is at its inbox, our list shows the screen of before, and it is not sent anywhere before they do something", () => {
     const w = tab();
+    const before = w.app.core.view.key;
     goTo(w, labelView('Far'));
     w.sched.advance(3000);
     const { step } = w.gmail;
     w.gmail.browserBack();
     expect(watch(w, 60_000)).toEqual(['inbox']);
-    expect([ours(w), w.gmail.step, w.app.core.view.key]).toEqual([true, step - 1, labelView('Far')]);
+    expect([ours(w), w.gmail.step, w.app.core.view.key]).toEqual([true, step - 1, before]);
+    w.gmail.browserForward();
+    w.sched.advance(100);
     key(w, 'j');
     expect(watch(w, 3000)).toEqual(['inbox', FAR]);
-    expect(w.gmail.history.length).toBe(step + 1);
+    expect([w.gmail.step, w.gmail.history.length, w.app.core.view.key]).toEqual([step, step + 1, labelView('Far')]);
   });
 
   it("a click in Gmail's menu: it is their Gmail at once, with nothing of ours in the search box", () => {

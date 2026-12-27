@@ -43,6 +43,19 @@ export interface Env {
    */
   atop(): boolean;
   /**
+   * The step Gmail is on holds a screen of ours the user went to
+   * (lib/app/steps.ts). Behind our list Gmail is sent somewhere over it, and
+   * back: when the browser's Back comes to it, its address is the inbox's
+   * again before Gmail or anyone else hears of it.
+   */
+  held(): boolean;
+  /** The step Gmail is on is one of ours that nothing is on any more (the email was closed), on top of one that holds the screen on show: Back would change nothing. */
+  spare(): boolean;
+  /** The same step once more, on top of the one Gmail is on, as one added for an email. (Gmail was sent to it behind our list, and it is the user's now.) */
+  parts(): void;
+  /** What the tab's history is to whoever keeps the screens in it. */
+  readonly steps: TabSteps;
+  /**
    * Who had the tab go to the address it is at. 'us': `go`, whoever of ours
    * called it. 'user': they did, by the browser's own means (Back, Forward,
    * an address typed in, a link the page leaves to the browser). 'page':
@@ -92,6 +105,28 @@ export interface Env {
    * step of its history. Returns the call that stops it.
    */
   onHash(fn: () => void): () => void;
+}
+
+/** The steps of the tab's history, for whoever has our screens in them (lib/app/steps.ts). */
+export interface TabSteps {
+  /** What the step the tab is on is known by, for as long as it is there: also once it is written over, and when the tab is loaded anew. Null: the browser does not say. */
+  at(): string | null;
+  /** The same of the step below. Null too where there is none of this page's. */
+  below(): string | null;
+  /** The step the tab is on holds a screen of ours from now on. `added`: one is added on top for it, with the same address. */
+  hold(added: boolean): void;
+  /** It shows what the one below holds already: it is one that is done with (Env.spare). */
+  spares(): void;
+  /** Those of these that are still there held screens of ours before the tab was loaded anew. The others are gone: what is left is the answer. */
+  recall(held: readonly string[]): string[];
+  /** One step further back (-1), or forward (1). False, and nothing done: this page has none there. */
+  on(by: -1 | 1): boolean;
+  /**
+   * `fn` runs when the user came to another step by the browser's Back or
+   * Forward, before anyone hears of the address. `by`: which of the two.
+   * Returns the call that stops it.
+   */
+  onWalk(fn: (by: -1 | 1) => void): () => void;
 }
 
 /** One change under a node that is followed (Env.follow). */
