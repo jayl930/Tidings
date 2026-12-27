@@ -17,6 +17,7 @@ const A = labelView('A');
 function bench() {
   const core = new Core(() => ({ ...DEFAULT_PANEL, ...DEFAULT_GROUPING }));
   const asked: string[] = [];
+  const hurried: (boolean | undefined)[] = [];
   let before = (): void => {};
   const port: Port = {
     near: () => true,
@@ -25,7 +26,7 @@ function bench() {
     undo: (cmd, of) => void asked.push(`undo ${cmd} of ${of}`),
     beforeUndo: () => before(),
     read: (list) => void asked.push(`read ${list}`),
-    hurry: () => {},
+    hurry: (now) => void hurried.push(now),
     open: (id) => void asked.push(`open ${id}`),
     close: () => void asked.push('close'),
   };
@@ -37,6 +38,8 @@ function bench() {
   return {
     core,
     asked,
+    /** Gmail was to be done with what it is at, and whether at once. */
+    hurried,
     say,
     rows,
     /** This has happened by the time z is pressed, and is told only then. */
@@ -708,5 +711,35 @@ describe("what Gmail's own Undo of such a change brings back", () => {
     b.say({ type: 'rows', list: INBOX, stamp: b.core.mail.tick(), rows: b.rows.filter((r) => r.id !== 't2'), complete: true, asked: true });
     expect([z.state, b.inbox(), b.failed()]).toEqual(['failed', ['t1', 't3', 't4'], [[true, ['t2']]]]);
     expect(b.asked).toHaveLength(1);
+  });
+});
+
+describe('unread mail that was opened behind our list, and is being made unread again', () => {
+  /** A star for it by its id: Gmail has it as read from then on, and is about to be told "unread". */
+  function mending() {
+    const b = bench();
+    b.core.loaded(INBOX, b.core.mail.tick(), b.rows.map((r) => ({ ...r, unread: r.id === 't2' })), true, true);
+    const c = b.core.actOn(['t2'], { type: 'star', on: true })!;
+    b.say({ type: 'peeked', id: 't2' }, { type: 'told', cmd: c.id }, { type: 'acked', cmd: c.id, undo: false });
+    const [, cmd] = /^act (\d+) read t2$/.exec(b.asked[b.asked.length - 1]!)!;
+    b.asked.length = 0;
+    return { b, c: b.core.commands.get(Number(cmd))! };
+  }
+
+  it.each([1, 2])('is left read where the user marks it as read with Gmail itself: that is given up at once, also at try %d', (tries) => {
+    // (Random use, 1187: Gmail's Undo of "unread again" was pressed as the next one was about to be told. Gmail had it unread then, and the list said read.)
+    const { b, c } = mending();
+    expect(c.mends).toBe(true);
+    c.tries = tries;
+    b.byHand({ type: 'read', on: true }, ['t2']);
+    expect([b.hurried, b.core.facts('t2')!.unread]).toEqual([[true], false]);
+    b.say({ type: 'refused', cmd: c.id, held: true });
+    expect([b.asked, c.state, b.core.facts('t2')!.unread, b.failed()]).toEqual([[], 'cancelled', false, []]);
+  });
+
+  it('is unread again where they do something else to it', () => {
+    const { b, c } = mending();
+    b.byHand({ type: 'label', label: 'B', on: true }, ['t2']);
+    expect([b.hurried, c.state, b.core.facts('t2')!.unread]).toEqual([[], 'running', true]);
   });
 });

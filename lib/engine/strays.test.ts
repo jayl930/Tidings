@@ -175,8 +175,9 @@ describe('an email Gmail was sent on from before it was up', () => {
 
   it('a user in a hurry, over two pages: no email is seen but one they asked for, and Gmail is where they are in the end', () => {
     // (70 and 106: a change is given up for the email the user asks for, with Gmail on its way out of another one for it.)
+    // (Gmail at its inbox at rest: on the list the user looks at it would be on the second page here, ahead.ts.)
     for (const seed of [1, 2, 3, 4, 70, 106]) {
-      const s = tab(seed, 0.6);
+      const s = tab(seed, 0.6, { ahead: false });
       const rand = rng(seed);
       const asked = new Set<string>();
       for (let n = 0; n < 40; n++) {
@@ -263,6 +264,26 @@ describe('an email Gmail was sent on from before it was up', () => {
       w.dispose();
     }
     expect(late).toBeGreaterThan(0);
+  });
+
+  it('one given up before it was up, asked for again, read and left: it comes up a second time, and nobody sees it', () => {
+    for (const seed of SEEDS) {
+      const s = tab(seed, 0, { ahead: false });
+      s.to(4);
+      s.sentTo(4);
+      s.key('j');
+      s.until(() => s.at(3));
+      s.pass(20);
+      s.key('k');
+      s.until(() => num(s.w.app.engine.showing()) === '4');
+      s.pass(4000);
+      s.key('Escape');
+      s.pass(1500);
+      s.seen();
+      s.gmail.tab.go('inbox/' + gmailLongId(t(4)), true, false);
+      s.pass(3000);
+      expect([s.seen(), s.gmail.address], `seed ${seed}`).toEqual([{ saw: '', had: '', native: false }, 'inbox']);
+    }
   });
 
   it('long after nobody holds that against it, and where Gmail insists on it, it is let have its way', () => {

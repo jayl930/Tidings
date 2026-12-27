@@ -740,6 +740,21 @@ describe('its menus', () => {
     w.dispose();
   });
 
+  it("close where the browser's own Back leads from our list to a view of Gmail's, with no press anywhere on the page", () => {
+    const w = up([m(2), m(1)]);
+    w.gmail.visit('sent');
+    w.sched.advance(3000);
+    w.gmail.visit('inbox');
+    w.sched.advance(3000);
+    click(w, arrow(w));
+    w.sched.advance(100);
+    expect(!!menu(w)).toBe(true);
+    w.gmail.browserBack();
+    w.sched.advance(3000);
+    expect([w.gmail.address, menu(w)]).toEqual(['sent', null]);
+    w.dispose();
+  });
+
   it('are worked by the keys as well, and no key gets past them', () => {
     const w = up([m(3, { unread: false }), m(2), m(1)]);
     click(w, arrow(w));

@@ -121,6 +121,25 @@ describe('the toolbar in the room there is', () => {
     }
   });
 
+  it("has the count as soon as Gmail's own has its words, where nothing else is new", () => {
+    const w = appWorld([], {});
+    stops.push(() => w.dispose());
+    const { doc } = w.gmail;
+    const [view, band] = [doc.createElement('div'), doc.createElement('div')];
+    view.innerHTML = listBar();
+    doc.body.append(band);
+    const count = view.querySelector('span.Dj')!;
+    let changed = (): void => {};
+    const bar = new Bar({ doc, watch: (_: unknown, fn: () => void) => ((changed = fn), () => {}), sizes: () => () => {} } as unknown as Env, band);
+    bar.after(view);
+    bar.draw({ parts: new Set(NONE), ticks: 'none', count: 3, busy: false });
+    const place = band.querySelector<HTMLElement>('.ar5')!;
+    expect(place.style.visibility).toBe('hidden');
+    count.innerHTML = '<span><span class="ts">1</span>–<span class="ts">50</span></span> of <span class="ts">60</span>';
+    changed();
+    expect([place.style.visibility, count.textContent, place.textContent]).toEqual(['', '1–50 of 60', '1–3 of 3']);
+  });
+
   it('first leaves out what we know nothing of, as the structure in use does', () => {
     const all: BarPart[] = [...ALL, 'other'];
     const t = narrow(892, all);

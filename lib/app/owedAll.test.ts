@@ -57,7 +57,8 @@ function next(w: AppWorld, meanwhile: (box: Map<ThreadId, Facts>) => void = () =
 function broughtBack(): AppWorld {
   const w = reads();
   key(w, 'e');
-  w.sched.advance(1500);
+  // (The next one is seen before it goes.)
+  w.sched.advance(2500);
   key(w, 'e');
   w.sched.advance(1000);
   expect(inbox(w)).toBe('4 3 2 1');

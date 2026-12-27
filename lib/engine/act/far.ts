@@ -47,6 +47,12 @@ export const FAR_MS = 5_000;
 /** So many rows Gmail has on a page where nobody set it, and nothing here tells. */
 const SIZE = 50;
 
+/** How many rows Gmail has on a page. (A page that is not full does not say how many would go on it.) */
+export function pageSize(home: NonNullable<Pages['home']>): number {
+  const count = pagerOf(home.view);
+  return count && (count.total === null || count.to < count.total) ? count.to : Math.max(SIZE, home.rows.length);
+}
+
 /** The list that has all of them. `rows`: the part of it that is on show, without the copies Gmail keeps of ticked rows in a search. */
 export interface There {
   view: HTMLElement;
@@ -140,9 +146,7 @@ export class Far {
     const { finds } = this;
     const { home, parted } = this.inbox;
     if (!finds || !home) return [];
-    const count = pagerOf(home.view);
-    // (A page that is not full does not say how many would go on it.)
-    const size = count && (count.total === null || count.to < count.total) ? count.to : Math.max(SIZE, home.rows.length);
+    const size = pageSize(home);
     const all = finds.order();
     const at = new Map(all.map((id, i) => [id, i]));
     if (ids.some((id) => !at.has(id))) return [];

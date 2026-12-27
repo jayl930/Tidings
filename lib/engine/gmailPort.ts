@@ -34,6 +34,7 @@
  * - labels.ts: the labels there are, read from that menu;
  * - headStar.ts: the star in the head of the email that is up, steady while
  *   Gmail draws the head again;
+ * - ahead.ts: Gmail stands on the list the user looks at, with nothing else to do;
  * - visits.ts: emails the user goes to by one of Gmail's own ways;
  * - arrival.ts: a tab opened straight on an email, and the list for it;
  * - ownHead.ts: an email that is up and that no list has shown: what it says
@@ -66,10 +67,13 @@
 import type { Port, PortEvent } from '../core/port';
 import { BY_ID, INBOX, SEARCH, type Facts, type ListKey, type Op, type ThreadId } from '../core/types';
 import { acting, grace } from './act/act';
+import { Ahead } from './ahead';
 import { changeOf, inTheReader } from './act/changes';
 import { Ticks } from './act/ticks';
 import { Rests } from './act/turns';
 import { isFurther } from './act/further';
+import { joins } from './act/pair';
+import { straightOn } from './act/straight';
 import { undoing, type Undo } from './act/undo';
 import { refused, type Act, type Tools } from './act/way';
 import { Answers } from './answers';
@@ -87,10 +91,12 @@ import { Glance } from './glance';
 import { ByHand } from './hands';
 import { HeadStar } from './headStar';
 import { facts, ids, Inbox } from './inbox';
+import { KeptRows } from './keptRows';
 import { Labels } from './labels';
 import { BACK_MS, OPEN_MS, START_MS, type Reader, type Turn, type Upkeep } from './loop';
 import { LabelMenu } from './menu';
 import { OwnHead } from './ownHead';
+import { Hush } from './hush';
 import { hideNotice, isNewNotice, noticeUp, showNotice, type NoticeUp } from './notice';
 import { isOtherApp } from './otherApp';
 import { isCategory, saysEmpty, saysMore } from './parted';
@@ -160,6 +166,7 @@ export class GmailPort implements Port {
   private inbox: Inbox;
   /** What Gmail was told, and what it answered. */
   private answers: Answers;
+  private hush: Hush;
   /** The ticks made in Gmail's list. */
   private ticks: Ticks;
   /** What the user changes with Gmail itself. */
@@ -184,6 +191,8 @@ export class GmailPort implements Port {
   private searches: Searches;
   /** What is new in an inbox that Gmail splits. */
   private glance: Glance;
+  /** Where Gmail stands with nothing else to do. */
+  readonly ahead: Ahead;
   /** What is being written under the email that is up. */
   private draft: Draft;
   private stays: Stays;
@@ -281,7 +290,7 @@ export class GmailPort implements Port {
     private tick: () => number,
   ) {
     // (Out of the email it was to change; on a trip of ours, which sees to it; from the first search of a tab to the inbox it has just loaded: search.ts.)
-    const expects = (list: string): boolean => this.answers.isParting() || this.behind.errand === list || (this.job?.type === 'search' && pageOf(list) === 1);
+    const expects = (list: string, from: string | null): boolean => this.answers.isParting(from) || this.behind.errand === list || (this.job?.type === 'search' && pageOf(list) === 1);
     this.strays = new Strays(env, () => this.view(), (id) => this.say({ type: 'peeked', id }), () => this.settle(), expects, () => this.behind.beware(), () => this.keysOff());
     this.env = env = this.strays.guard;
     // What the parts know of all this.
@@ -363,6 +372,9 @@ export class GmailPort implements Port {
       this.settle();
     });
     this.answers = new Answers(loop);
+    this.answers.back = (ids) => this.inbox.cameBack(ids);
+    this.hush = new Hush(env, (cmd) => this.unasked(cmd));
+    this.answers.onTold = (cmd, undone) => this.hush.told(cmd, undone);
     this.ticks = new Ticks(env, this.inbox, this.answers, this.settle);
     this.byHand = new ByHand({ loop, inbox: this.inbox, ticks: this.ticks, answers: this.answers, working: () => this.settling, tick, unknown: () => this.glance.want(), keysOff: () => this.keysOff() });
     this.menu = new LabelMenu(env, this.settle);
@@ -372,6 +384,7 @@ export class GmailPort implements Port {
     this.tools = { loop, inbox: this.inbox, ticks: this.ticks, answers: this.answers, behind: this.behind, menu: this.menu, inRow: new Set(), offInRow: new Set(), rests: new Rests(), last: (id) => this.lastMessage(id) };
     this.ownHead = new OwnHead(loop, this.tools, tick, () => this.homeView() !== null, (id) => this.noted(id));
     this.glance = new Glance(loop, this.inbox, this.answers, this.behind, tick);
+    this.ahead = new Ahead(loop, this.inbox, this.behind, () => this.isFree());
     this.scans = new Scans(loop, this.inbox, this.ticks, new Sweeps(loop, this.inbox, this.answers, this.behind), () => this.searches.came, () => this.rowless());
     this.searches = new Searches(loop, this.inbox, this.ticks, this.behind);
   }
@@ -387,6 +400,7 @@ export class GmailPort implements Port {
     this.stops.push(this.env.onHash(this.settle));
     this.menu.start();
     this.gmails.start();
+    this.ahead.start();
     this.byHand.start();
     this.draft.start();
     this.caret.start();
@@ -398,6 +412,7 @@ export class GmailPort implements Port {
   stop(): void {
     this.on = false;
     this.labels.stop();
+    this.ahead.stop();
     this.gmails.stop();
     this.menu.stop();
     this.byHand.stop();
@@ -425,6 +440,7 @@ export class GmailPort implements Port {
     this.rowsDue.done();
     this.whole.done();
     this.headStar.stop();
+    this.hush.stop();
     this.answers.stop();
     this.behind.stop();
     this.strays.stop();
@@ -444,6 +460,11 @@ export class GmailPort implements Port {
     const rev = this.inbox.rev(id);
     // (What is known of a draft in it is a number of its own, far from where the other counts.)
     return rev && rev + this.mark.rev(id) * 2 ** 32;
+  }
+
+  /** Another word whenever something of what our list is made of here may be another: a row, its number (`rev`), what Gmail says over a search that found nothing. */
+  get turn(): string {
+    return `${this.inbox.turn}|${this.mark.all}|${this.searches.says}`;
   }
 
   /** The last message of a conversation, as Gmail's row of it says, or, without one, as Gmail showed it when it was last looked at by its id. Null: nothing tells. */
@@ -547,12 +568,17 @@ export class GmailPort implements Port {
   private home(step = false): void {
     this.leaveFor(() => {
       this.strays.over();
+      // (The list it was on its way to can still come up for a moment, under the inbox's address by then: the user
+      // pressed g a, and then a bundle in the panel. Taken for the inbox's, its archived mail was back in the inbox.)
+      this.behind.beware();
       this.env.go('inbox', step, step);
     });
   }
 
   /** Gmail's own keys are known to be turned off (shortcuts.ts). Set by whoever has found it out. */
   keysOff: () => boolean = () => false;
+  /** Nobody pressed a key for the change with this number: Gmail's notice for it is not shown (hush.ts). Set by the app. */
+  unasked: (cmd: number) => boolean = () => false;
 
   /**
    * The user pressed Gmail's own keys for its list of all mail (g a), and
@@ -562,7 +588,7 @@ export class GmailPort implements Port {
    * Gmail was told of behind our list.
    */
   allMail(): void {
-    this.strays.led();
+    this.strays.led('all');
     this.behind.allMail();
   }
 
@@ -616,6 +642,11 @@ export class GmailPort implements Port {
   /** Which one that is, once it was seen. */
   get arrivesOn(): ThreadId | null {
     return this.arrival.on;
+  }
+
+  /** The email Gmail has up may be gone from its reader at any moment, for one it was sent on from (strays.ts). */
+  get mayLose(): boolean {
+    return this.strays.mayCome;
   }
 
   /** Gmail is being sent to an email or back to its list: what its reader shows is about to change, and a key of Gmail's would act on one email or the other. */
@@ -739,6 +770,10 @@ export class GmailPort implements Port {
     this.take({ type: 'close', sent: false });
   }
 
+  also(cmd: number, op: Op, id: ThreadId): boolean {
+    return joins(this.job?.type === 'act' ? this.job : null, cmd, op, id);
+  }
+
   private take(job: Job): void {
     if (this.job) throw new Error('two requests were with Gmail at once');
     this.job = job;
@@ -786,7 +821,7 @@ export class GmailPort implements Port {
       // when whoever listens failed on something said: the rest is still said, and Gmail is still looked at.)
       // (Gmail's notice is not among its views: nothing tells when it comes or goes. And a Refresh held back for an
       // Undo on offer is pressed once that is gone.)
-      const waits = (this.job && !this.asleep) || this.load || !this.watched || this.out.length || this.answers.pending() || this.answers.isParting() || (this.want && this.answers.offered()) || this.ticks.going() || this.menu.busy || this.labels.busy || this.behind.on || this.byHand.busy || this.gmails.busy || this.going || this.stays.on;
+      const waits = (this.job && !this.asleep) || this.load || !this.watched || this.out.length || this.answers.pending() || this.answers.isParting() || (this.want && this.answers.offered()) || this.ticks.going() || this.menu.busy || this.labels.busy || (this.behind.on && !this.ahead.rests) || this.byHand.busy || this.gmails.busy || this.going || this.stays.on;
       if (this.on && !this.poll && (waits || this.ownNotice)) {
         this.poll = this.env.after(LOOK_MS, () => {
           this.poll = null;
@@ -901,6 +936,7 @@ export class GmailPort implements Port {
       this.upAt = this.env.now();
       this.looked = true;
       if (sight !== null) this.byHand.stays();
+      if (sight !== null) this.ahead.up(sight);
     }
     return w;
   }
@@ -936,7 +972,8 @@ export class GmailPort implements Port {
     this.byHand.look();
     if (was && this.job?.type === 'open' && !this.job.sent) w = this.fromBehind(this.job, w);
     this.glance.step(!!this.job);
-    this.behind.tend(!!this.job && !this.behind.isFor(this.job));
+    this.ahead.step();
+    if (!this.goesOn(w)) this.behind.tend(!!this.job && !this.behind.isFor(this.job));
     this.behind.box.tend(w);
     this.menu.tend();
     // (Where Gmail was sent for what the user has it do itself, their rows are ticked as over its inbox.)
@@ -946,6 +983,8 @@ export class GmailPort implements Port {
     // Sent somewhere else by the user it does not get there, and our list stands: it is taken back. (Never from Chat or
     // Meet: those may be on show with the list still in the page, and our screen has given way to them.)
     if (this.visits.stranded(w.at === 'away' && this.atHome() && !isOtherApp(this.env.hash()))) return this.env.go('inbox');
+    // (What the user has just done with Gmail itself is said before anything is pressed: it can be the later word on the very thing.)
+    if (this.out.some((ev) => ev.type === 'theirs')) return void (this.again = true);
     const job = this.job;
     // Behind our list it is there for one request, and until it is back nothing else is asked of it. (What has not begun, and is hurried, ends before that.)
     if (w.at === 'behind' && !this.behind.isFor(job) && !this.gmails.out && !hastened(job)) return;
@@ -969,6 +1008,25 @@ export class GmailPort implements Port {
     else this.over(job.ev);
   }
 
+  /** The change that is asked for next has Gmail go right on from where it is behind our list, now or in a moment. (What the user has asked Gmail's list for comes before that.) */
+  private goesOn(w: Where): boolean {
+    const { job } = this;
+    return w.at === 'behind' && job?.type === 'act' && !this.gmails.busy && !this.labels.busy && straightOn(job, (id) => this.rowed(id), { ...this.tools, behind: this.behind });
+  }
+
+  /** Nothing is asked of Gmail, and nothing waits for its inbox's list to be on show. (While its Undo is on offer the list stays as it is.) */
+  private isFree(): boolean {
+    const { answers } = this;
+    if (this.job || this.going || this.want || this.redo || this.load || this.blocked || this.broken || this.glance.wants || this.arrival.now) return false;
+    return !this.labels.busy && !this.gmails.busy && !this.byHand.busy && !this.scans.pressing() && !this.ticks.leaving() && !this.stays.on && !answers.pending() && !answers.isParting() && !answers.offered();
+  }
+
+  /** It has a row on the first page of the inbox, or is about to have one there. */
+  private rowed(id: ThreadId): boolean {
+    const { home } = this.inbox;
+    return !home || ids(home.rows).includes(id) || (this.inbox.isBehind(id) && !isFurther(home.view, this.lastMessage(id)));
+  }
+
   /**
    * The container of Gmail's views is watched, and until it is there the
    * whole page: a view has to be seen the moment it comes on show, because
@@ -982,7 +1040,7 @@ export class GmailPort implements Port {
     this.unwatch?.();
     this.watched = box;
     this.dirty = true;
-    this.unwatch = this.env.watch(box, () => {
+    this.unwatch = KeptRows.in(this.env, box, () => {
       this.dirty = true;
       this.settle();
     });
@@ -1003,6 +1061,8 @@ export class GmailPort implements Port {
     this.job = null;
     this.unlimit();
     this.say(ev);
+    // (What was to go in the same step was not told: act/pair.ts.)
+    if (job?.type === 'act' && job.also) this.say({ type: 'refused', cmd: job.also.cmd, held: true });
     // Gmail is free: what waited for that gets its turn in the same look.
     this.again = true;
   }
@@ -1129,7 +1189,9 @@ export class GmailPort implements Port {
   private heed(): void {
     const was = this.noticed;
     this.noticed = noticeUp(this.env.doc);
-    if (isNewNotice(was, this.noticed)) this.onNotice?.();
+    this.hush.look();
+    // (One that nobody sees is no reason for ours to go.)
+    if (isNewNotice(was, this.noticed) && !this.hush.on) this.onNotice?.();
   }
 
   // ---- Gmail by itself ----
@@ -1207,7 +1269,7 @@ export class GmailPort implements Port {
     if (this.load || this.scans.pressing()) return;
     // What is new comes first: that is what the user waits for. (Gmail's notice stays up meanwhile, with its Undo.)
     if (!this.answers.pending() && !this.ticks.leaving() && this.glance.start()) return;
-    if (!this.want) return;
+    if (!this.want) return this.ahead.go();
     // Refresh takes Gmail's notice away, and its Undo with it (live 2026-12-23): while its Undo for the last change
     // is on offer, the list is left as it is. And while Gmail has yet to answer a change: its notice is on its way.
     // (Pressed before the notice was up, Refresh left it alone the one time that was tried: not built on.)

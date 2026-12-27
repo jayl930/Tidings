@@ -71,7 +71,7 @@ const BROKEN_READING = [
   ['our list in another order', "const r = L.querySelectorAll('[data-tidings-row]'); r[2].after(r[1]); soon(() => r[0].after(r[1]))"],
   // (Told so for one frame. Put on the page itself, our code takes it off again before a frame shows it.)
   ['an email nobody asked for', "const E = window.__eyes; const each = E.each; E.each = (t, f) => { E.each = each; each(t, { ...f, email: 'thread-f:9' }); }"],
-  ['an empty place where the email was', "T.style.opacity = '0'; setTimeout(() => (T.style.opacity = ''), 300)"],
+  ['an empty place where the email was', "T.style.opacity = '0'; setTimeout(() => (T.style.opacity = ''), 700)"],
 ];
 
 const b = await launch(process.argv[2]);
@@ -129,7 +129,7 @@ async function run({ seed, keys, split, paged, menus, also }) {
   const now = () => page.evaluate(() => window.__eyes.now());
   /** What the eyes saw in the pages before this one, and which emails were on show: with F5 they begin anew. */
   const past = [];
-  const seenSoFar = () => page.evaluate(() => ({ ...window.__eyes.log, opened: window.__eyes.opened ?? [] }));
+  const seenSoFar = () => page.evaluate(() => ({ ...window.__eyes.log, opened: window.__eyes.opened ?? [], shown: window.__eyes.shown ?? {} }));
   /** F5: Gmail comes again, with the mail as it is by now, and the user goes on as soon as there is something to see. */
   const reload = async () => {
     await listen();
@@ -325,8 +325,17 @@ async function run({ seed, keys, split, paged, menus, also }) {
     }
     if (trips) {
       wrong.push(...said.wrong(box));
-      const opened = new Set([...wanted, ...past.flatMap((p) => p.opened), ...(await seenSoFar()).opened]);
-      for (const f of MAILS) if (f.unread && !box[f.id].unread && !opened.has(f.id)) wrong.push(`${f.id} is read, and nobody saw it`);
+      const all = await seenSoFar();
+      const opened = new Set([...wanted, ...past.flatMap((p) => p.opened), ...all.opened]);
+      const marks = await page.evaluate(() => window.__eyes.marks);
+      const how = (id) => marks.filter((m) => m.id === id).map((m) => `${m.unread ? 'unread' : 'read'} ${m.after} ms after key ${m.key - 1} with ${m.up} up ${m.is}`).join('; ');
+      for (const f of MAILS) if (f.unread && !box[f.id].unread && !opened.has(f.id)) wrong.push(`${f.id} is read, and nobody saw it: ${how(f.id)}`);
+      // An email counts as read once it was on show for 0.3s (lib/screen/unseen.ts), or where the user has done something in
+      // it. (Of what is near to that nothing is asked: frames are late on a busy machine.)
+      const longest = (id) => Math.max(0, ...[...past, all].map((p) => p.shown?.[id] ?? 0));
+      const keysOn = (id) => [...past, all].some((p) => (p.keys ?? []).some((k) => k.was?.email === id && /^([rsl]| )$/.test(k.key)));
+      for (const f of MAILS) if (f.unread && box[f.id].unread && longest(f.id) > 1000) wrong.push(`${f.id} was on show for ${Math.round(longest(f.id))} ms, and is unread: ${how(f.id)}`);
+      for (const f of MAILS) if (f.unread && !box[f.id].unread && opened.has(f.id) && longest(f.id) > 0 && longest(f.id) < 150 && !keysOn(f.id)) wrong.push(`${f.id} is read, and was on show for only ${Math.round(longest(f.id))} ms: ${how(f.id)}`);
     }
     return wrong.slice(0, 8);
   };
@@ -346,7 +355,14 @@ async function run({ seed, keys, split, paged, menus, also }) {
       const [, what, does] = DOES.find(([n]) => (at -= n) < 0);
       say(what);
       steps.push(`${sent} ${what}`);
-      await does();
+      try {
+        await does();
+      } catch (e) {
+        // (It came to a halt: how it got there.)
+        await trace(12);
+        console.log(`     on show last: ${await page.evaluate(() => window.__eyes.lately?.(performance.now(), 16) ?? '')}`);
+        throw e;
+      }
     }
     const took = await rest();
     const wrong = await compare();

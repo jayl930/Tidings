@@ -518,6 +518,22 @@ describe("the user's focus, and what is seen", () => {
     s.dispose();
   });
 
+  it("the user's own label menu that Gmail closed as it went elsewhere, and has put back on show, keeps no label waiting", () => {
+    const s = scene([mail(t(2)), mail(t(1), ['A'])]);
+    s.open(2);
+    s.own.blur();
+    s.users = true;
+    s.mouse(readerLabels(s.doc)!);
+    s.sched.advance(50);
+    // (By the browser's own Back: nothing on the page is pressed, so nobody here puts it away.)
+    s.gmail.browserBack();
+    s.sched.advance(3_000);
+    expect([s.gmail.opened, s.menuUp()]).toEqual([null, true]);
+    s.own.focus();
+    expect([s.make(label('A'), 2), s.labels()]).toEqual(['told', '2: A, 1: A']);
+    s.dispose();
+  });
+
   /** One of the picker's readings, and all that comes of it. */
   const read = (s: ReturnType<typeof scene>, n: number, ms = 300) => {
     s.engine.labels.readLabels([t(n)]);

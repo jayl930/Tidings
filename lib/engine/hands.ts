@@ -104,7 +104,7 @@ interface Parts {
   loop: Turn & Reader;
   inbox: Pick<Asked, 'takenOutUnseen' | 'comingBack' | 'starredUnseen'>;
   ticks: Pick<Ticks, 'owe'>;
-  answers: Pick<Answers, 'byHand' | 'known' | 'offered' | 'onShow' | 'part' | 'isParting' | 'led' | 'pressed' | 'turnedOut' | 'takesOut' | 'whose' | 'begun' | 'untold' | 'ended' | 'hear'>;
+  answers: Pick<Answers, 'byHand' | 'known' | 'offered' | 'onShow' | 'part' | 'isParting' | 'led' | 'pressed' | 'turnedOut' | 'takesOut' | 'whose' | 'begun' | 'untold' | 'ended' | 'hear' | 'since'>;
   /** The engine is at work with Gmail right now: a press that is made is one of its own. */
   working: () => boolean;
   /** The next number of the core's counter. */
@@ -429,10 +429,13 @@ export class ByHand {
     if (!view || emailIn(view) !== d.ids.join()) return;
     const now = this.labels();
     const was = d.labels!;
-    const ops: Op[] = [...was.filter((l) => !now.includes(l)).map((label): Op => ({ type: 'label', label, on: false })), ...now.filter((l) => !was.includes(l)).map((label): Op => ({ type: 'label', label, on: true }))];
+    const { answers } = this.parts;
+    const all: Op[] = [...was.filter((l) => !now.includes(l)).map((label): Op => ({ type: 'label', label, on: false })), ...now.filter((l) => !was.includes(l)).map((label): Op => ({ type: 'label', label, on: true }))];
+    // (Not what Gmail was told by us right before the press, and had not shown there by then.)
+    const ours = d.ids.flatMap((id) => answers.since(id)).filter((t) => t.cmd > 0);
+    const ops = all.filter((op) => !ours.some((t) => t.op.type === 'label' && op.type === 'label' && t.op.label === op.label && t.op.on === op.on));
     if (!ops.length) return;
     this.doing = null;
-    const { answers } = this.parts;
     const o = answers.offered();
     // (Its notice may have been there first. For several labels at once there is one Undo: that is for all of them, and z
     // is about one: they are taken back one by one.)

@@ -64,9 +64,12 @@ for (const [what, go] of [['j', () => press('j')], ['e', () => press('e')], ['a 
     const all = await seen(page);
     const name = `${what}, ${after} ms after the picture came`;
     if (process.env.SAY) console.log(name, all.map((l) => `\n   ${l.at} for ${l.ms}: ${l.pane}, ${l.front} in front, cursor ${l.cursor}, Gmail at ${l.address}`).join(''));
-    // (The key itself takes a frame or two, and an email that rises in is not seen in its first one.)
+    // (The key itself takes a frame or two.)
     const then = all.filter((l) => l.cursor === N - 3);
     check(`${name}: the place of the email is never empty`, then.filter((l) => l.front === 'nothing' && l.frames > 2), []);
+    // (As long as a user would bear, in all: `empty` in e2e/live/keys.js.)
+    const begins = then.filter((l) => l.pane.endsWith('about to come in')).reduce((ms, l) => ms + l.ms, 0);
+    check(`${name}: it begins to come in at once`, begins < 100 ? 'yes' : begins, 'yes');
     check(`${name}: the email of before is not there as if it were the next one`, then.filter((l) => (l.pane === `email ${N - 2}` || l.pane === `picture ${N - 2}`) && l.frames > 2), []);
     const up = then.find((l) => l.pane.startsWith(`email ${N - 3}`));
     check(`${name}: nothing covers the next one`, then.filter((l) => l.at > up.at && l.pane.startsWith('picture')), []);

@@ -55,6 +55,12 @@ function reader(png, off = FULL) {
   }
   return JSON.stringify(out);
 }
+/** How much is seen of an email's text, of 100, where it is seen most: next to nothing where the reader is empty. (Blue is what its colour has none of.) */
+function textIn(png) {
+  let most = 0;
+  for (let y = 300; y < png.height; y += 40) for (let x = Math.round(png.width / 2); x < png.width - 100; x += 40) most = Math.max(most, 255 - png.data[(y * png.width + x) * png.channels + 2]);
+  return Math.round(most / 2.55);
+}
 const NOTHING = '{}';
 /** The email `n` up in the reader, and at rest. */
 const upNow = async (n) => {
@@ -110,9 +116,12 @@ for (const [own, css] of [[46, ''], [72, 'div.fake-top, div.bh { padding-left: 7
   rec.cut();
   await press('e');
   const onE = await upNow(N - 3);
-  const inE = seenIn(rec.cut());
+  const onWay = rec.cut();
+  const inE = seenIn(onWay);
   check(`${what}, e on the email being read: in every frame the reader shows that email, nothing, or the next one, each in its place`, elsewhere(inE, still[N - 2], still[N - 3]), []);
   check(`${what}, e on the email being read: the next one stands as when it is opened from the list`, onE, still[N - 3]);
+  // (The pale picture of the one stands there until as much is seen of the next one, which rises in from nothing: SEEN_MS in lib/engine/emailMotion.ts.)
+  check(`${what}, e on the email being read: in no frame there is neither of the two to be seen`, onWay.length ? onWay.map(textIn).filter((n) => n < 25) : 'no frame', []);
   // The next email comes up while the rows make room for the one that comes back: pressed in the page, in the step
   // the next one comes on show.
   for (const n of [N - 1, N]) {

@@ -31,13 +31,30 @@
  * list is in. So the box is seen to for a while longer once Gmail is back.
  * Where the user takes Gmail somewhere else meanwhile, what Gmail writes is
  * right, and it is let go at once.
+ *
+ * From the user's first letter in it, or their click into it, until they leave
+ * it, Gmail is sent nowhere behind our list (`isBusy`): whoever would send it
+ * waits (peek.ts, away.ts), or gives up. A trip that is under way then ends as
+ * it would, and leaves what they typed.
+ *
+ * And Gmail empties the box by itself for a way of the user's own. Four letters
+ * typed soon after a click on its Inbox were gone half a second later, and the
+ * caret with them (live round 24, seen once; that it was this is a guess). So
+ * for a while after Gmail's address changed (WARY_MS) what they type is held
+ * from its first letter on, as after a trip (`wary`), with the caret. Not
+ * what Gmail had in the box before that: the words of a search they have left
+ * are to go. And not once the address changes again, as when they send the
+ * words off.
  */
-import type { Where } from './dom';
+import { holdCaret } from './caret';
+import { cleanHash, type Where } from './dom';
 import type { Env } from './env';
 import { write } from './press';
 
 /** Gmail is back on its inbox: for this long its box is still seen to. */
 export const BOX_MS = 1_000;
+/** So long after its address changed Gmail may still write into its box for that. (0.5s seen, once.) */
+export const WARY_MS = 2_000;
 
 /** On the page's root element while the box is held: whether it is to show words, or Gmail's hint. */
 const HELD = 'data-tidings-search';
@@ -82,6 +99,8 @@ interface Held {
   way: Direction;
   /** Gmail is back: what it still has in its box of ours goes. */
   back: boolean;
+  /** Has it looked at in every frame again. (Gmail can stand somewhere behind our list for minutes, ahead.ts: with nobody in the box there is nothing to look at.) */
+  wake: () => void;
   /** Takes back the call that lets go of it. */
   end: (() => void) | null;
   stops: (() => void)[];
@@ -95,6 +114,12 @@ export class SearchBox {
   private deaf: (() => void) | null = null;
   /** What the style of the page's root element was told of what is drawn over the input, by name: it goes when the box is let go of. */
   private drawn = new Set<string>();
+  /** Gmail's address at the last look, and since when. */
+  private at: { is: string; since: number } | null = null;
+  /** What the user types soon after that is held: lets go of the caret. */
+  private wary: (() => void) | null = null;
+  /** Takes back what listens to the first letter. */
+  private hears: (() => void) | null = null;
 
   /** `entered`: the user came into the box while it is held. */
   constructor(
@@ -110,6 +135,7 @@ export class SearchBox {
   /** Gmail is about to be sent somewhere behind our list: from now on the box shows what it shows now. */
   hold(): void {
     const { env } = this;
+    this.calm();
     if (this.held) {
       this.held.end?.();
       this.held.end = null;
@@ -119,7 +145,7 @@ export class SearchBox {
     const all = [...env.doc.querySelectorAll<HTMLInputElement>(BOX)];
     const input = all.find((i) => i.offsetParent) ?? all[0];
     if (!input) return;
-    const h: Held = (this.held = { input, text: input.value, ...selected(input), back: false, end: null, stops: [] });
+    const h: Held = (this.held = { input, text: input.value, ...selected(input), back: false, wake: () => {}, end: null, stops: [] });
     this.sheet();
     this.colour(h);
     this.draw(h);
@@ -131,16 +157,23 @@ export class SearchBox {
 
   /** Where Gmail is, at every look: the box is held until it is back on its inbox, or until the user has it somewhere else. */
   tend(w: Where): void {
+    const is = cleanHash(this.env.hash());
+    if (is !== this.at?.is) {
+      this.at = { is, since: this.at ? this.env.now() : -Infinity };
+      if (this.wary) this.drop();
+      this.hear();
+    }
     if (w.at === 'away') this.drop();
     else if (w.at !== 'behind') this.release();
   }
 
-  /** Gmail is back on its inbox. */
-  release(): void {
+  /** Gmail is back on its inbox. `ms`: for so long its box is still seen to, at least. */
+  release(ms = 0): void {
     const h = this.held;
     if (!h || h.end) return;
     h.back = true;
-    h.end = this.env.after(BOX_MS, () => {
+    h.wake();
+    h.end = this.env.after(Math.max(BOX_MS, ms), () => {
       this.mend(h);
       this.drop();
     });
@@ -149,6 +182,7 @@ export class SearchBox {
   /** What Gmail writes into its box is right again: the user has taken Gmail somewhere else. */
   drop(): void {
     const h = this.held;
+    this.calm();
     if (!h) return;
     this.held = null;
     h.end?.();
@@ -162,6 +196,8 @@ export class SearchBox {
 
   stop(): void {
     this.drop();
+    this.hears?.();
+    this.hears = null;
     this.untold = null;
     this.unlisten();
     const { doc } = this.env;
@@ -172,17 +208,39 @@ export class SearchBox {
 
   // ---- inside ----
 
+  /** The first letter typed soon after Gmail's address changed is heard, before Gmail hears it. */
+  private hear(): void {
+    if (this.hears) return;
+    const { doc } = this.env;
+    const typed = (e: Event): void => {
+      if (this.held || !this.at || this.env.now() - this.at.since > WARY_MS || !(e.target as Element | null)?.matches?.(BOX)) return;
+      this.hold();
+      this.wary = holdCaret(this.env);
+      this.release(this.at.since + WARY_MS - this.env.now());
+    };
+    doc.addEventListener('input', typed, true);
+    this.hears = () => doc.removeEventListener('input', typed, true);
+  }
+
+  private calm(): void {
+    this.wary?.();
+    this.wary = null;
+  }
+
   /** Looked at in every frame, just before it is painted. */
   private follow(h: Held): void {
-    let stop = (): void => {};
+    let stop: (() => void) | null = null;
     const look = (): void => {
+      stop = null;
       if (this.held !== h) return;
       // (Nobody is in it, and Gmail is at the search: its words may stand there, out of sight.)
-      if (h.back || this.env.doc.activeElement === h.input) this.mend(h);
-      stop = this.env.frame(look);
+      if (!h.back && this.env.doc.activeElement !== h.input) return;
+      this.mend(h);
+      h.wake();
     };
-    stop = this.env.frame(look);
-    h.stops.push(() => stop());
+    h.wake = () => void (stop ??= this.env.frame(look));
+    h.wake();
+    h.stops.push(() => stop?.());
   }
 
   /** The box holds what is the user's, whatever Gmail has written there. */
@@ -215,6 +273,7 @@ export class SearchBox {
     const heard: Record<string, (e: Event) => void> = {
       focusin: () => {
         mend();
+        this.held?.wake();
         this.tell();
         if (this.held) this.entered();
       },

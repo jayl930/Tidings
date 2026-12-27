@@ -44,8 +44,9 @@ function anew(from: number): AppWorld {
   const a = tab();
   a.sched.advance(15_000);
   a.app.core.open(t(from));
-  a.sched.advance(1500);
-  for (let i = 0; i < 2; i++) (key(a, 'e'), a.sched.advance(1000));
+  a.sched.advance(2500);
+  // (Each of them is seen before it goes.)
+  for (let i = 0; i < 2; i++) (key(a, 'e'), a.sched.advance(2500));
   // (Gmail's own Undo for them is gone.)
   a.sched.advance(60_000);
   for (let i = 0; i < 2; i++) (key(a, 'z'), a.sched.advance(100));

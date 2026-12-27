@@ -6,6 +6,7 @@
  */
 import { afterEach, describe, expect, it } from 'vitest';
 import { STAGE } from '../engine/column';
+import { SEEN_MS } from '../engine/emailMotion';
 import { EmailScroll } from '../engine/emailScroll';
 import { appWorld, type AppWorld, type AppWorldOptions } from '../fakepage/world';
 import { labelView, type Facts } from '../core/types';
@@ -320,6 +321,22 @@ describe('from one email to the next beside our list', () => {
     r.stop();
   });
 
+  it('back at the email that Gmail could not be sent on from: that one itself is there again, softly, with no picture over it', () => {
+    const s = reading();
+    const w = started([mail('a'), mail('b'), mail('c')]);
+    const r = new Reading(clock(w, s.doc), w.core, { step: (go) => go() }, { showing: () => 'a', moving: () => false, beside: () => true, mayLeave: () => false });
+    w.core.open('a');
+    r.look();
+    r.step(1, false);
+    r.look();
+    w.sched.advance(300);
+    expect([w.core.view.open, s.moves()]).toEqual(['b', OUT(-10)]);
+    r.step(-1, false);
+    r.look();
+    expect([w.core.view.open, s.moves(), s.doc.querySelectorAll('#tidings-email-still').length]).toEqual(['a', both('0 0px 0 > 0 0px 1, 150 ease-out none'), 0]);
+    r.stop();
+  });
+
   it('gone on again before the next email is up: that one stays out of sight as it comes, and the wanted one rises in', () => {
     const s = reading();
     const w = started([mail('a'), mail('b'), mail('c')]);
@@ -364,6 +381,8 @@ describe('from one email to the next beside our list', () => {
 
   describe('an email that has left the list', () => {
     const still = (s: ReturnType<typeof reading>): HTMLElement | null => s.doc.getElementById('tidings-email-still');
+    /** That picture, with the next email up behind it. */
+    const last = (s: ReturnType<typeof reading>): HTMLElement | null => s.doc.getElementById('tidings-email-still-last');
     const subject = (s: ReturnType<typeof reading>): string | null => still(s)?.querySelector('h2.hP')?.textContent ?? null;
     /** What stands in the email's place in the next `ms`, each once: the picture, the email that is up, or nothing. */
     const seen = (s: ReturnType<typeof reading>, ms: number): string => {
@@ -385,6 +404,35 @@ describe('from one email to the next beside our list', () => {
         expect(seen(s, 4000)).toBe('pale 5');
         expect(s.moves()).toEqual(less ? [] : IN(18));
         world!.dispose();
+      }
+    });
+
+    it('and for the first moment of its way in, in which there is nothing to be seen of it yet: just as it stood, and with no press for it', () => {
+      const s = reading();
+      s.key('e');
+      s.w.sched.advance(120);
+      const pale = s.runs.filter((r) => r.on && still(s)!.contains(r.el));
+      expect(pale.length).toBe(2);
+      while (s.up() !== '5') s.w.sched.advance(1);
+      const el = last(s)!;
+      expect(still(s)).toBeNull();
+      expect([el.style.pointerEvents, pale.every((r) => r.on), s.moves().filter((m) => !m.startsWith('cursor')).slice(-2)]).toEqual(['none', true, IN(18)]);
+      s.w.sched.advance(SEEN_MS - 1);
+      expect(last(s)).toBe(el);
+      s.w.sched.advance(1);
+      expect(last(s)).toBeNull();
+      // Whatever comes next does not wait for it.
+      for (const k of ['j', 'e', 'Escape']) {
+        s.w.sched.advance(3000);
+        const from = s.up();
+        s.key('e');
+        while (s.up() === from || s.up() === '-') s.w.sched.advance(1);
+        expect(!!last(s), k).toBe(true);
+        s.key(k);
+        expect(last(s), k).toBeNull();
+        if (k === 'Escape') break;
+        s.w.sched.advance(3000);
+        expect(s.doc.querySelectorAll('[id^="tidings-email-still"]').length).toBe(0);
       }
     });
 
@@ -501,7 +549,11 @@ describe('quick steps', () => {
     expect(s.core.passing).toBe(false);
     seen += ' ' + s.ups(6000);
     expect([...new Set(seen.split(' '))].join(' ')).toBe('6 5 2');
-    expect(s.unread()).toEqual(['1 3 4', '1 3 4']);
+    // (The first one came up as the cursor was further down already: nobody has seen it, and it is unread again once the list is there.)
+    expect(s.unread()).toEqual(['1 3 4 5', '1 3 4']);
+    s.key('Escape');
+    s.w.sched.advance(6000);
+    expect(s.unread()).toEqual(['1 3 4 5', '1 3 4 5']);
   });
 
   it('a key held down is one run, however slow the keyboard repeats it, and no pane is ever empty', () => {
@@ -517,7 +569,10 @@ describe('quick steps', () => {
       expect(s.moves().filter((m) => !m.startsWith('cursor') && s.runs.length > 5)).toEqual([]);
     }
     expect(s.ups(4000)).toBe('5 1');
-    expect(s.unread()).toEqual(['2 3 4', '2 3 4']);
+    // (Nobody has seen 5, either.)
+    s.key('Escape');
+    s.w.sched.advance(6000);
+    expect(s.unread()).toEqual(['2 3 4 5', '2 3 4 5']);
   });
 
   it('onto emails that are read already each asks Gmail at once: it is sent on from the one before, and only the last one comes up', () => {

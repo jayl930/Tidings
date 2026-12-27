@@ -88,7 +88,7 @@
  */
 import type { Core } from '../core/core';
 import { allOf, HOME, INBOX, type ThreadId } from '../core/types';
-import { firstOf, GLIDE_MS, installStage, leaveRow, mount, PANEL_W, panelOf, RAIL_W, setGlide, setPanel, setStage, splitOf, stageOf, THEME, unclaimed, unmount, type Places, type Stage as Mode } from '../engine/column';
+import { cardColor, firstOf, GLIDE_MS, installStage, leaveRow, mount, PANEL_W, panelOf, RAIL_W, setGlide, setPanel, setStage, splitOf, stageOf, THEME, unclaimed, unmount, type Places, type Stage as Mode } from '../engine/column';
 import { copyFrame, drawNear, holdPlace, isNarrow, isSplit, narrowFrame, placeOf, reveal, sizeRows, standing, type Frame } from '../engine/copy';
 import { cleanHash, mainView } from '../engine/dom';
 import type { Env } from '../engine/env';
@@ -98,7 +98,7 @@ import { installLook, removeLook } from '../engine/look';
 import type { AppNow } from '../engine/otherApp';
 import { resized } from '../engine/press';
 import { installReader, ReaderFit, removeReader } from '../engine/reader';
-import { wearTheme } from '../engine/theme';
+import { darkAlready, wearDark, wearTheme } from '../engine/theme';
 import { columnLeft, comeOut, measured } from '../engine/turn';
 import type { Folded } from './fold';
 
@@ -136,6 +136,8 @@ export interface StageSource {
 
 /** Our list waits this long for the email a tab was opened on, ms, to come into its place in the same frame (the email took 0.11s). */
 export const EMAIL_MS = 300;
+/** For so long a list of Gmail's is asked again what colour it stands on, if it does not say. */
+export const SAYS_MS = 10_000;
 
 /** How the user set the screen up, as far as what is on show goes by it. */
 export interface StageLook {
@@ -188,6 +190,8 @@ export class Stage {
   private night = false;
   /** Gmail's view our colours were last taken from. */
   private worn: HTMLElement | null = null;
+  /** The list that does not say what it stands on, and until when it is asked. */
+  private asked: { view: HTMLElement; until: number } | null = null;
   /** Ours cannot stand there yet: Gmail is not that far, or how the user laid the screen out is not known. */
   private early = true;
   /** Ends the motion our panel came with. */
@@ -392,8 +396,13 @@ export class Stage {
    */
   private wear(again: boolean): void {
     const view = this.gmail.homeView() ?? mainView(this.doc);
+    // (None yet. What we drew by the note of the last tab may be white, and Gmail dark.)
+    const card = view || !this.where || this.night ? null : darkAlready(this.doc);
+    if (card) wearDark(this.doc, card), (this.night = true);
     if (!this.where || !view || (!again && view === this.worn)) return;
-    this.worn = view;
+    // (One that does not say yet is looked at again for a while: its style sheets may still be on their way. Not for good: that has the page styled at every key.)
+    if (view !== this.asked?.view) this.asked = { view, until: this.env.now() + SAYS_MS };
+    this.worn = cardColor(view) || this.env.now() > this.asked.until ? view : null;
     this.night = wearTheme(this.doc, view, this.where.host);
   }
 

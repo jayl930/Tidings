@@ -25,6 +25,7 @@
  * takes everything away at once, `leave` as the user is to see it (leave.ts).
  */
 import { Core } from '../core/core';
+import { lookedAt } from '../core/ahead';
 import { whereabouts } from '../core/gather';
 import { pinnedWith, type PanelSettings } from '../core/panel';
 import { Runner } from '../core/runner';
@@ -64,13 +65,17 @@ import { ours, Stage } from '../screen/stage';
 import { Reopen } from '../screen/reopen';
 import { Stay } from '../screen/stay';
 import { Toolbar } from '../screen/toolbar';
+import { Unseen } from '../screen/unseen';
 import { notesIn, type Notes } from './atHand';
+import { noteErrand } from './errand';
+import { standsAhead } from './flag';
 import { awaitFirst } from './handOver';
 import { HomeSearch, isBareInbox } from './homeSearch';
 import { InboxNote } from './inboxNote';
 import type { Change } from './item';
 import { LabelLog, type About, type Clock } from './labelLog';
 import { leave } from './leave';
+import { LongRest } from './longRest';
 import { Owed } from './owed';
 import { OwedNotes } from './owedNotes';
 import { DEFAULT_PREFS, Stored, type Kept, type Prefs } from './stored';
@@ -216,6 +221,14 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
   let owed = false;
   /** Something our list is drawn from changed since it was last drawn: the core, or what the engine read of Gmail's rows. */
   let stale = true;
+  /**
+   * Gmail was looked at since. That is for every small thing on its page, and
+   * mostly nothing our list is made of is another then: only where it is, the
+   * list is drawn, which goes through all of its rows.
+   */
+  let seen = false;
+  /** What the list was last drawn for, apart from the core: what is on show, and the engine's rows. */
+  let made = '';
   const list = new List(core, engine, env);
   const fold = new Fold(() => setup.prefs(), (collapsed) => setup.setPrefs({ collapsed }));
   /** The user folds the panel, or unfolds it. */
@@ -330,8 +343,20 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
   });
   /** Whether Gmail is on a trip: the email is up by itself again after it. */
   let away = (): boolean => false;
-  const stay = new Stay(env, { open: () => core.view.open, showing: () => engine.showing(), away: () => away() || engine.moving }, () => asks.rested?.());
+  const stay = new Stay(env, { open: () => core.view.open, showing: () => engine.showing(), away: () => away() || engine.moving, mayLose: () => engine.mayLose }, () => asks.rested?.());
   const reopen = new Reopen(env, core, () => (engine.moving ? null : engine.showing()), () => update());
+  const unseen = new Unseen(env, core, {
+    email: () => {
+      if (stage.pictured) return engine.arrivesOn;
+      if (reopen.on) return core.view.open;
+      // (A picture goes in the moment the user's email is up, so far as was seen. This is for one that would not.)
+      if (steps.pictured || stay.on || !/^(read|native)/.test(stageOf(doc) ?? '')) return null;
+      // (One the user has gone on from as it comes up is kept out of sight: reading.ts.)
+      const up = engine.showing();
+      return up === (core.view.open ?? core.view.guest) ? up : null;
+    },
+    alone: () => stageOf(doc) !== 'read-split',
+  });
   /** A view of Gmail's own on show: whose the keys are beside it, and what they do there. */
   const beside = new Beside(env, core, () => engine.atHome());
   const theirs = new Theirs(env, (go) => engine.leaveFor(go));
@@ -353,12 +378,14 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
     // (The row the user is on stays where it stands when the rows change their shape.)
     const at = core.view.open ?? core.view.cursor;
     reopen.before();
+    stay.before();
     const mode = stage.update(at === null ? null : list.rowOf(at));
     const { open } = core.view;
     hideInbox(doc, open !== null && core.facts(open)?.inbox === false);
     steps.look();
     stay.look();
     reopen.look();
+    unseen.look();
     // (Another app of Gmail's has the page: nothing of ours stands over that either.)
     if (mode === null) close();
     const places = stage.places;
@@ -366,15 +393,18 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
     note(mode);
     const look = `${mode}|${stage.empty}|${stage.rail}|${stage.dark}|${asks.shortcuts?.says}`;
     // (What our list has is not said around it before its rows are seen.)
-    if (fresh || (!stage.waiting && (stale || look !== drawn))) {
+    if (fresh || (!stage.waiting && (stale || seen || look !== drawn))) {
       drawn = look;
       if (!core.resorting) reading = false;
       around.render(mode ?? 'native', stage.rail, stage.dark, reading, stage.empty);
     }
-    if (stale) {
+    const from = `${mode}|${engine.turn}`;
+    if (stale || (seen && (from !== made || !!stage.reshaped || !list.stands))) {
       stale = false;
+      made = from;
       list.render(stage.reshaped);
-    }
+    } else if (seen) list.looked();
+    seen = false;
     if (early && setup.prefsKnown()) {
       early = false;
       for (const { key, shift } of heldKeys(doc)) entryOf(core.view.zone === 'panel' ? 'panel' : 'starting', key, shift, setup.prefs().keysOff)?.does(hands, false);
@@ -516,8 +546,14 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
       update();
     }),
   );
-  engine.onLook = redraw;
+  engine.onLook = () => {
+    seen = true;
+    update();
+  };
   engine.keysOff = () => asks.shortcuts?.says === 'off';
+  // (What z takes back by itself, too: Gmail's Undo of that would do what they have just undone. Back into the inbox
+  // nothing else brings mail, so that is a z also where the tab before left it to this one, owed.ts.)
+  engine.unasked = (cmd) => ((c) => !!c && (!!c.mends || c.undoes !== undefined || c.op.type === 'inbox'))(core.commands.get(cmd));
   stops.push(awaitFirst(doc, redraw));
   const screen: Screen = {
     update,
@@ -552,6 +588,7 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
       steps.stop();
       stay.end();
       reopen.stop();
+      unseen.stop();
       list.stop();
       further.stop();
       width.stop();
@@ -753,7 +790,8 @@ export function startApp(env: Env, outside: Outside, kept: Kept, byHand = false,
 
   // The title is not in the page yet when Gmail starts (seen live, 2026-12-24): its place is watched, not the title itself.
   const stops = [outside.onWake(woken), env.watch(doc.head ?? doc.documentElement, retitled), () => title.stop()];
-  const quiet = new Quiet(env, { up: () => core.view.open, beside: () => stageOf(doc) === 'read-split' }, (is) => runner.quiet(is));
+  const rest = new LongRest(env.after, () => runner.rested());
+  const quiet = new Quiet(env, { up: () => core.view.open, beside: () => stageOf(doc) === 'read-split' }, (is) => (runner.quiet(is), rest.quiet(is)));
   runner.leaves = () => {
     if (!screen || quiet.refuses()) return false;
     // (Nobody is kept from an email in a tab that is out of sight.)
@@ -761,8 +799,13 @@ export function startApp(env: Env, outside: Outside, kept: Kept, byHand = false,
     screen.stay(() => runner.away);
     return true;
   };
-  stops.push(outside.onSight((seen) => (runner.seen(seen), quiet.sight(seen))), () => quiet.stop());
+  stops.push(outside.onSight((seen) => (runner.seen(seen), quiet.sight(seen))), () => quiet.stop(), () => rest.stop());
   stops.push(core.watch(() => owed.look()));
+  // Gmail stands on the list the user looks at. (Noted as it goes there: the browser can throw the tab away, or copy it, without a word.)
+  if (standsAhead(() => doc.defaultView!.sessionStorage)) engine.ahead.finds = lookedAt(core, runner, () => stored.settings());
+  engine.ahead.tells = (at) => noteErrand(() => doc.defaultView!.sessionStorage, at);
+  engine.ahead.sight(outside.visible());
+  stops.push(core.watch(() => engine.ahead.look()), outside.onSight((seen) => engine.ahead.sight(seen)));
   const refresh = (): void => {
     runner.refresh();
     home.ask();

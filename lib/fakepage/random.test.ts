@@ -23,12 +23,15 @@
  * inbox into tabs by category, with ",sections" into sections (parts.ts):
  * only asked for by name. So is ",clicks": the user right-clicks rows of our
  * list as well, and picks something in Gmail's menu for them (randomClicks.ts).
+ * And ",ahead": Gmail stands on the list the user looks at when nothing else is
+ * asked of it (lib/engine/ahead.ts).
  * With TIDINGS_GATHERS=0 no run clears a bundle by way of a search, with 1 all
  * do (else three of four).
  */
 import { describe, expect, it } from 'vitest';
 import { HOST_ID, PANEL, PANEL_ID, stageOf } from '../engine/column';
 import { labelMenu, notice } from '../engine/dom';
+import { STILL_ID } from '../engine/emailStill';
 import { VEIL } from '../engine/menu';
 import { PICKER_ID } from '../screen/picker';
 import { cleared, run, theirsTaken, type Profile } from '../sim/randomRun';
@@ -105,7 +108,7 @@ const categoryOf = (id: string): string | undefined => ({ 0: 'Social', 1: 'Promo
 const partsOf = (one: readonly string[]): Parts | undefined => (one.includes('tabs') ? 'tabs' : one.includes('sections') ? (['important', 'unread', 'starred'] as const)[Number(one[0]) % 3] : undefined);
 
 /** Gmail's page with these habits, the engine reading it. */
-const page = (quirks: Quirks, divided?: Parts, reload = false, clicks = false): Profile => ({
+const page = (quirks: Quirks, divided?: Parts, reload = false, clicks = false, ahead = false): Profile => ({
   ...(reload ? { leaves: reloads(quirks) } : {}),
   // What the engine does to mail so far: one conversation or several at once, with Gmail's own buttons.
   acts: ['archive', 'trash', 'read', 'star', 'label'],
@@ -153,6 +156,7 @@ const page = (quirks: Quirks, divided?: Parts, reload = false, clicks = false): 
       prefs: { hideEmptyPane: o.seed % 4 !== 3, autoCollapse: o.seed % 3 !== 0, collapsed: o.seed % 7 === 3, autoAdvance: o.goesOn },
       at: o.seed % 5 === 0 ? '' : undefined,
       knowsKeys: true,
+      standsAhead: ahead,
       unmarked: o.seed % 5 === 2,
       divided,
       categories: divided && Object.fromEntries(mails.flatMap((f) => (categoryOf(f.id) ? [[f.id, categoryOf(f.id)!]] : []))),
@@ -225,6 +229,13 @@ const page = (quirks: Quirks, divided?: Parts, reload = false, clicks = false): 
     const ours = gmail.history.filter((h) => h.ours).length;
     const others = gmail.history.length - ours;
     if (ours > others) throw new Error(`the tab's history has ${ours} steps of ours on ${others} of Gmail's`);
+  },
+  // Gmail's reader is on show with the email they are on, or a still picture stands in its place.
+  sees(w) {
+    const { gmail, core } = w as PageWorld;
+    const on = core.view.open ?? core.view.guest;
+    const perhaps = gmail.doc.getElementById(STILL_ID) !== null;
+    return { id: perhaps || (/^(read|native)/.test(stageOf(gmail.doc) ?? '') && gmail.onShow === 'reader' && gmail.opened === on) ? on : null, perhaps };
   },
   moment(w) {
     screenSight(w as PageWorld);
@@ -309,7 +320,7 @@ describe.runIf(ONE)('one run', () => {
   for (const one of ONE ?? []) {
     it(`seed ${one}`, { timeout: 60_000 }, async () => {
       await breathe();
-      run(page(one.includes('calm') ? NO_QUIRKS : ALL_QUIRKS, partsOf(one), one.includes('reload'), one.includes('clicks')), Number(one[0]), one.includes('paged'), STEPS);
+      run(page(one.includes('calm') ? NO_QUIRKS : ALL_QUIRKS, partsOf(one), one.includes('reload'), one.includes('clicks'), one.includes('ahead')), Number(one[0]), one.includes('paged'), STEPS);
     });
   }
 });

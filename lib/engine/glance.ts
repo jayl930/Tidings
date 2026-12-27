@@ -38,6 +38,11 @@ export class Glance {
     this.due = true;
   }
 
+  /** It is to be looked at, and can be. */
+  get wants(): boolean {
+    return this.due && !!this.inbox.parted && this.inbox.ready;
+  }
+
   /** The whole inbox was read just now: there is nothing it would tell. */
   spare(): void {
     this.due = false;
@@ -61,7 +66,7 @@ export class Glance {
       this.due = true;
       return this.end(trip);
     }
-    const page = sweptPage(trip, 0);
+    const page = sweptPage(trip, 0, this.inbox);
     if (!page) return trip.late ? this.end(trip) : undefined;
     const { rows, pager } = page;
     if (!now.read) {

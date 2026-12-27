@@ -27,8 +27,11 @@ import type { PortEvent } from '../core/port';
 import type { Runner } from '../core/runner';
 import type { Then } from '../core/view';
 import { allOf, allView, BY_ID, bundleOf, HOME, INBOX, labelView, NO_LABEL, type Command, type Facts, type ListKey, type Op, type ThreadId, type ViewKey } from '../core/types';
+import { atHand } from './atHand';
+import { BY_MESSAGE, madeBefore } from './madeBefore';
 import { rng, type Sched } from './sched';
 import type { Truth } from './truth';
+import { SeenMail, stillUp, takenIn } from './unseen';
 import { mail, type Call } from './world';
 
 /** How many of the last steps a failure prints. */
@@ -121,6 +124,8 @@ export interface Profile {
   check?(stack: Stack): void;
   /** The user presses v. Left out: the core is told directly. */
   viewAll?(stack: Stack): void;
+  /** The email the user has before them at this moment, where the stack has a page to see it on. `perhaps`: a picture stands in its place. Left out: whatever is up counts as seen. */
+  sees?(stack: Stack): { id: ThreadId | null; perhaps: boolean };
   /** Rules that hold at every single moment in between too: looked at each time the clock moves on. */
   moment?(stack: Stack): void;
   /** More rules that hold once everything has come to rest and the screen is Gmail's mailbox. */
@@ -256,7 +261,7 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
   let since = false;
   /** What the user took back with Gmail's own Undo: the command, and the conversation. */
   const undoneByHand = new Set<string>();
-  /** What the user changed with Gmail itself after one of our commands had: the command, and the conversation. Of one that goes in parts the rest may still be to come, and it is done once that is, however this one stands by then. */
+  /** What the user changed with Gmail itself after one of our commands had, or a new message did, or somebody elsewhere: the command, and the conversation. Of one that goes in parts the rest may still be to come, and it is done once that is, however this one stands by then. */
   const overtaken = new Set<string>();
   /**
    * What still waited for Gmail as the user did something with Gmail itself to the same mail, by the number of their
@@ -277,7 +282,14 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
   let theirs: string | null = null;
 
   const w = profile.make(mails, { seed, page, grouping, goesOn, before: door });
-  if (profile.moment) w.sched.onMoment = () => profile.moment!(w);
+  /** What of the mail that came up unread was on show, and for how long. */
+  const eyes = new SeenMail();
+  if (profile.moment || profile.sees)
+    w.sched.onMoment = () => {
+      profile.moment?.(w);
+      const at = profile.sees?.(w);
+      if (at) eyes.looks(at.id, w.sched.now, at.perhaps);
+    };
   const { core, gmail, sched, runner } = w;
   /** The user has touched nothing for so long that Gmail may leave the email that is up for a moment (lib/engine/quiet.ts). */
   let quiet = false;
@@ -290,6 +302,7 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
     // (A change the user made with Gmail itself comes under a number of Gmail's side.)
     if (ev.type === 'slow') slow.add(core.commands.get(ev.cmd)?.id ?? ev.cmd);
     if (ev.type === 'theirs') {
+      if (ev.op.type === 'read') for (const id of ev.ids) eyes.decided(id);
       // They have pressed it: from here on that is what they want of this mail, whatever Gmail makes of it.
       for (const id of ev.ids) held.delete(id);
       // And whether Gmail had made a change of ours that it has not answered, nobody can tell any more.
@@ -301,6 +314,8 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
       went = true;
       // (Of a command that went in parts it is for one of them: what Gmail did of it then is undone, whatever becomes of the rest.)
       for (const id of ev.ids) undoneByHand.add(`${core.commands.get(ev.takes)?.id ?? ev.takes} ${id}`);
+      // (A "mark as unread" of ours taken back where Gmail had opened that mail behind our list again since: it was read by then, and they want it so. Seed "18,paged" of lib/fakepage.)
+      if (ev.op.type === 'read' && ev.op.on) for (const id of ev.ids) if (gmail.box.get(id)?.unread === false) gmail.self(id, ev.op);
     }
     if (ev.type === 'silent') mute.add(ev.cmd);
     if (ev.type === 'rows' && ev.asked && isSearch(ev.list)) found = ev.rows.length > 0 || ev.complete;
@@ -311,6 +326,9 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
     if (ev.type === 'opened' && ev.asked) for (const [cmd, rests] of aside) if (!rests) aside.delete(cmd);
     // Reading an email is the user's own doing: what they had set about read or unread gives way to it.
     const up = ev.type === 'opened' || ev.type === 'entered' ? ev.id : null;
+    // (Unread as it came up, it is unread again where they went on before they had seen it.)
+    if (up !== null && core.facts(up)?.unread) unreadAsKnown.add(up);
+    if (ev.type === 'opened' || ev.type === 'entered' || ev.type === 'left') eyes.cameUp(up, !!profile.sees && up !== null && !!core.facts(up)?.unread, sched.now);
     if (up !== null) {
       held.get(up)?.delete('read');
       for (const c of core.commands.open()) if (aspect(c.op) === 'read' && c.ids.includes(up)) moot.add(c.id), readAfter.add(`${c.id} ${up}`);
@@ -377,6 +395,8 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
       mends.add(c.id);
       timeline.push({ kind: 'cmd', cmd: c.id });
     }
+    // (Gmail would not have it, however often it was told: no word of that is said to anyone.)
+    for (const n of mends) if (core.commands.get(n)?.state === 'failed') for (const id of core.commands.get(n)!.ids) eyes.decided(id);
     hearPicked();
     for (const id of cleaned.keys()) hearRest(core.commands.get(id)!);
     for (const id of live) {
@@ -384,7 +404,9 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
       if (c.state !== 'done' && c.state !== 'failed' && c.state !== 'cancelled') continue;
       live.delete(id);
       // It came to nothing: then the mail is read as Gmail opened it, and nobody could tell that it had not been.
-      if (c.state !== 'done' || c.missed) for (const t of leftTo.get(id) ?? []) if (gmail.box.get(t)?.unread === false) gmail.self(t, { type: 'read', on: true });
+      // (Unless another one that is still to be told decides it now: Shift+U and Shift+I on the same mail, and z for the second.)
+      const decided = (t: ThreadId) => core.commands.open().some((x) => leftTo.get(x.id)?.has(t));
+      if (c.state !== 'done' || c.missed) for (const t of leftTo.get(id) ?? []) if (gmail.box.get(t)?.unread === false && !decided(t)) gmail.self(t, { type: 'read', on: true });
       if (moot.has(id)) continue;
       // The mail, looked at by itself, said how it was before the last change: nobody could know better.
       const misled = (t: ThreadId) => !!gmail.misled?.has(t);
@@ -463,6 +485,7 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
         // No key gave it: mail nobody has read is made unread again.
         expect([call.op, call.ids.length], 'all that is ever changed without a key').toEqual([{ type: 'read', on: false }, 1]);
         expect(unreadAsKnown.has(call.ids[0]!), 'mail is only made unread that was unread when it was opened behind our list').toBe(true);
+        if (c.unseen) expect(eyes.wasSeen(call.ids[0]!, sched.now), 'mail the user has seen is not made unread again').toBe(false);
         if (core.view.open !== null && !runner.away) expect(gmail.near(call.ids) && reading, 'it never stands between a key and its email').toBe(true);
         return;
       }
@@ -484,9 +507,7 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
       if (call.among !== undefined) {
         // Many go by way of a search that has them together: when nothing else is wanted of Gmail, and only what is not at hand.
         expect([canGather(call.op), isSearch(call.among), core.view.open], 'only what takes mail out of the inbox goes by way of a search, and not while an email is asked for').toEqual([true, true, runner.away ? up : null]);
-        // (A row that still stands there though Gmail was told of it before, and gave no answer, may be about to go: that is not at hand.)
-        const hand = gmail.kept(call.ids).filter((id) => !c.last?.includes(id));
-        expect(call.ids.length - hand.length, 'what is at hand needs no search').toBeGreaterThanOrEqual(FROM);
+        expect(call.ids.length - atHand(gmail, call.op, call.ids, c.last).length, 'what is at hand needs no search').toBeGreaterThanOrEqual(FROM);
         gathered.times++;
         return;
       }
@@ -494,7 +515,7 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
       if (byIds) {
         expect(call.ids.length, 'by id one conversation goes at a time').toBe(1);
         // One that takes a second or more does not stand between a key and the email it opens, unless it is about that email.
-        if (core.view.open !== null && !runner.away) expect(call.ids, 'the email that was asked for goes first').toEqual([core.view.open]);
+        if (core.view.open !== null && !runner.away && !stillUp(call.ids[0]!, runner.showing(), sched.now, handAt)) expect(call.ids, 'the email that was asked for goes first').toEqual([core.view.open]);
         byId[call.op.type] = (byId[call.op.type] ?? 0) + 1;
       }
     } else if (call.type === 'undo') {
@@ -554,6 +575,8 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
     fixed.set(c.id, { op: c.op, ids: [...c.ids] });
     live.add(c.id);
     timeline.push({ kind: 'cmd', cmd: c.id });
+    if (c.op.type === 'read') for (const id of c.ids) eyes.decided(id);
+    else if (c.op.type === 'star' || c.op.type === 'label') eyes.touches();
     for (const id of c.ids) {
       if (!held.has(id)) held.set(id, new Map());
       held.get(id)!.set(aspect(c.op), { op: c.op, cmd: c.id });
@@ -612,7 +635,11 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
   function act(op: Op): void {
     const v = core.view;
     const under = underKeys();
-    const expected = under.filter((id) => !isNoop(op, core.facts(id)!));
+    // (One that nobody has seen yet shows as unread, and Gmail has it as read: "mark as unread" is a change to it. Where
+    // one pressed before still waits to do just that, both are right: a new one, or none. Seeds 14 and "24,paged" of lib/fakepage.)
+    const asked = (id: ThreadId) => core.commands.open().some((c) => c.op.type === 'read' && !c.op.on && c.ids.includes(id));
+    const isRead = (id: ThreadId) => op.type === 'read' && !op.on && !!core.unseen?.has(id) && (!asked(id) || core.mail.changes(id, op));
+    const expected = under.filter((id) => !isNoop(op, core.facts(id)!) || isRead(id));
     // What is to follow when the change takes the email being read out of the list: the next email, or the list.
     // (Not by the dice: a run is the same keys as before, whichever of the two it is.)
     const then: Then = trace.length % 2 ? 'list' : 'next';
@@ -708,10 +735,13 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
     const free = [...gmail.box.keys()].filter(settled);
     if (!free.length) return;
     const id = one(free);
+    const later = (...ops: readonly Op[]): void => madeBefore(gmail.did, id, ops).forEach((cmd) => overtaken.add(`${cmd} ${id}`));
     if (kind < 5) {
+      later(...BY_MESSAGE);
       gmail.bump(id);
       for (const had of cleaned.values()) had.delete(id);
       timeline.push({ kind: 'bump', id });
+      eyes.decided(id);
       trace.push(`${sched.now} outside: new reply in ${id}`);
     } else if (kind === 9 && dice() < 0.3) {
       gmail.vanish(id);
@@ -719,8 +749,10 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
       trace.push(`${sched.now} outside: ${id} deleted for good`);
     } else {
       const op = one<Op>([{ type: 'archive' }, { type: 'trash' }, { type: 'read', on: dice() < 0.5 }, { type: 'star', on: dice() < 0.5 }, { type: 'label', label: one(LABELS), on: dice() < 0.5 }]);
+      later(op);
       gmail.elsewhere(id, op);
       timeline.push({ kind: 'out', id, op });
+      if (op.type === 'read') eyes.decided(id);
       trace.push(`${sched.now} outside: ${JSON.stringify(op)} on ${id}`);
     }
     held.delete(id);
@@ -857,17 +889,19 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
     if (first !== undefined) {
       handAt = sched.now;
       since = false;
+      eyes.touches();
       trace.push(`${sched.now} ${first}`);
       check();
     }
     if (homeDice() < 0.12) return atHome();
     if (allDice() < (allOf(core.view.key) === null ? 0.05 : 0.15)) return viewAll();
     if (profile.onScreen && screenDice() < 0.08) {
+      eyes.touches();
       const from = sched.now;
       const did = profile.onScreen(w, screenDice, (ms) => (check(), pass(ms), check()), change);
       if (did !== undefined) return void trace.push(`${from}-${sched.now} ${did}`);
     }
-    if (profile.hand && handDice() < 0.12 && hand()) return;
+    if (profile.hand && handDice() < 0.12 && hand()) return eyes.touches();
     const rows = core.rows();
     let k = int(100);
     const say = (s: string) => trace.push(`${sched.now} ${s}`);
@@ -886,6 +920,7 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
     if (k < 16) return act({ type: 'trash' });
     if (k < 24) {
       if (!profile.label || dice() < 0.3) return act({ type: 'label', label: one(LABELS), on: dice() < 0.6 }), quick();
+      eyes.touches();
       label();
       // And right behind it, often, e or z.
       const next = dice();
@@ -1053,7 +1088,7 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
 
   /** Time passes. Whatever comes back from Gmail, the cursor and the ticks only move when their row leaves. */
   function pass(ms: number): void {
-    const { cursor, picked, key, zone } = core.view;
+    const { cursor, picked, key, zone, guest } = core.view;
     const was = [...picked];
     const before = core.rows();
     usedUp.clear();
@@ -1088,7 +1123,7 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
     // later, and the screen does not go back for it.)
     if (core.view.key !== key) expect(goesOn ? (behind ?? core.rows(key)) : 'going on is turned off', `the screen left ${key} by itself`).toEqual([]);
     if (!(zone === 'panel' && came)) expect(core.view.zone, 'the keys stay where they are').toBe(zone);
-    if (left) return;
+    if (left || takenIn(guest, core.view)) return;
     if (cursor !== null) expect(core.view.cursor, 'the cursor stays on its row').toBe(cursor);
     expect(core.view.picked, 'the ticks stay').toEqual(was.filter((id) => !usedUp.has(id)));
   }
@@ -1207,6 +1242,9 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
     allIsGmail();
     check();
     profile.atRest?.(w);
+
+    // What came up and was gone before anybody had seen it is as unread as it was.
+    for (const id of eyes.due) if (gmail.box.get(id)?.unread === false) throw new Error(`${id} is read, and the user had gone on before they had seen it`);
 
     // Gmail changed only what a command named.
     for (const d of gmail.did) {

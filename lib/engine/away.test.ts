@@ -224,6 +224,27 @@ describe('Gmail sent behind our list', () => {
     expect(seen).toBeGreaterThan(5);
   });
 
+  it('nor is one the user was on the way to, and left again by a click in our panel', () => {
+    // (Random use, 1085,paged: g a and then Home. The mail archived before was back in the inbox.)
+    let seen = 0;
+    for (const seed of SEEDS) {
+      const s = scene(seed, { lateAll: 1 });
+      s.engine.allMail();
+      s.gmail.visit('all');
+      s.sched.advance(50);
+      s.engine.goHome();
+      let late = false;
+      for (let ms = 0; ms < 3000; ms++) {
+        s.sched.advance(1);
+        const view = s.view();
+        if (view && view !== s.home && isList(view)) late = true;
+        expect([s.engine.atHome(), s.engine.homeView() === s.home, s.engine.kept([t(3)])], `seed ${seed}`).toEqual([true, true, []]);
+      }
+      if (late) seen++;
+    }
+    expect(seen).toBeGreaterThan(5);
+  });
+
   it("the page is told for as long as what Gmail has on show is not the user's: an empty inbox has nothing of ours in front of it", () => {
     let seen = 0;
     for (const seed of SEEDS) {
@@ -250,6 +271,12 @@ describe('Gmail sent behind our list', () => {
     }
     // (The list of all mail came up late, with Gmail back at its inbox already.)
     expect(seen).toBeGreaterThan(3);
+    // Within the call itself: a trip begins in the middle of a look, and the next look is another step.
+    const now = scene();
+    now.inLook(() => {
+      now.out(t(3));
+      expect(now.gmail.doc.documentElement.hasAttribute(BEHIND)).toBe(true);
+    });
     // The user takes Gmail somewhere else: until that is in, what is on show is still ours.
     const s = scene();
     const told = (): boolean => s.gmail.doc.documentElement.hasAttribute(BEHIND);

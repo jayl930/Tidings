@@ -17,7 +17,8 @@
  * - The "Inbox" chip never follows. Nobody waits for it.
  * - A second change can be made there only in the same step as the first:
  *   0.03s later Gmail does not take it any more. So each has a way out of
- *   its own, or is made in the row once that is back.
+ *   its own, or is made in the row once that is back. But for mail that is
+ *   brought back and was unread: pair.ts.
  * - "Mark as read" is not there, and need not be: what Gmail has up is read,
  *   also where it is left in the very step in which it came up (18 of 18,
  *   2026-12-25). So it is done then, and Gmail comes back at once. Taken back
@@ -40,6 +41,7 @@ import type { Told } from '../answers';
 import { readerButton, type Where } from '../dom';
 import { atList, bringUp, seenIn } from '../peek';
 import { isFurther } from './further';
+import { holds, mayJoin, pressAlso } from './pair';
 import { byItself } from './reader';
 import { putOff, refused, type Act, type Change, type Tools } from './way';
 
@@ -83,6 +85,7 @@ export function byId(job: Act, w: Where, change: Change, tools: Tools): void {
     const is = seenIn(view, id, tools);
     at.trash = !!is.trash;
     loop.say({ type: 'rows', list: idList([id]), stamp: job.stamp, rows: [is], complete: false, asked: false });
+    if (mayJoin(job)) return void loop.settle();
   }
   const trip = job.trip!;
   const back = (): void => {
@@ -91,7 +94,11 @@ export function byId(job: Act, w: Where, change: Change, tools: Tools): void {
   };
   // (Where nothing is pressed no toolbar is waited for. Else: Move to Inbox is there for every conversation, and with it the toolbar is as it is going to be.)
   if (change.reader !== byItself && !readerButton(loop.env.doc, 'inbox')) return now - at.up < BAR_MS ? undefined : back();
-  const made: { told?: Told } = {};
+  // (Sent here right from the one before, whose notice may be on its way yet: act.ts says why that is waited for.)
+  if (job.straight && !job.pressed && answers.unheard()) return;
+  const wait = holds(job, now - at.up);
+  if (wait > 0) return void loop.env.after(wait, () => loop.settle());
+  const made: { told?: Told; also?: Told } = {};
   change.reader(job, view, change, {
     ...tools,
     loop: {
@@ -103,7 +110,12 @@ export function byId(job: Act, w: Where, change: Change, tools: Tools): void {
     inRow: new Set(),
     answers: {
       // (Its Undo takes the mail back to where it was, whatever the key that asked for this took it out of.)
-      tell: (cmd, op, ...more) => (made.told = answers.tell(cmd, op.type === 'inbox' ? { type: 'inbox', from: at.trash ? 'trash' : 'archive' } : op, ...more)),
+      tell: (cmd, op, ...more) => {
+        const also = pressAlso(job, tools);
+        made.told = answers.tell(cmd, op.type === 'inbox' ? { type: 'inbox', from: at.trash ? 'trash' : 'archive' } : op, ...more);
+        made.also = also?.(made.told);
+        return made.told;
+      },
       // (That Gmail goes on from here by itself is for the trip to see.)
       part: () => {},
       unheard: () => answers.unheard(),
@@ -112,15 +124,16 @@ export function byId(job: Act, w: Where, change: Change, tools: Tools): void {
       took: (t) => answers.took(t),
       waits: (t) => answers.waits(t),
       since: (one) => answers.since(one),
+      pair: (one, other) => answers.pair(one, other),
     },
   });
-  const { told } = made;
+  const { told, also } = made;
   if (!told) return;
   if (job.op.type === 'inbox') inbox.comingBack(job.ids);
   const waits = (): boolean => {
     // (For a label or a star Gmail does not leave it: then it left for something the user pressed there themselves.)
     if (trip.left && change.parts) answers.took(told);
-    return answers.waits(told);
+    return answers.waits(told) || (!!also && answers.waits(also));
   };
   behind.backAfter(trip, waits, change.parts);
 }

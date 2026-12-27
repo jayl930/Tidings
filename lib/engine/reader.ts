@@ -40,12 +40,13 @@
  * take less: the text never goes up either.
  *
  * One thing differs from the structure in use: in a column too narrow for
- * all the buttons they go on a second line, where that one puts them over
- * the list.
+ * all the buttons they stand closer (oneLine.ts), and where that is not
+ * enough go on a second line, where that one puts them over the list.
  */
 import { STAGE, THEME } from './column';
-import { STILL_ID } from './dom';
+import { STILL_ID, STILLS } from './dom';
 import type { Env } from './env';
+import { apartAgain, keepOneLine, oneLineCss } from './oneLine';
 
 const STYLE_ID = 'tidings-reader';
 /** The still picture of an email over that card (emailStill.ts). */
@@ -88,7 +89,7 @@ const FOOT = HALF + CHIPS_BELOW_GAP + CHIPS_LINE;
 export const readerCss = (): string => `
 @keyframes tidings-acts { to { transform: translateY(-10000px); } }
 ${R} > div.nH { position: relative; timeline-scope: --tidings-read; }
-${R}:has(> #${STILL_ID}) { position: relative !important; }
+${R}:has(> ${STILLS}) { position: relative !important; }
 ${R} ${SCROLLER} { scroll-timeline: --tidings-read block; overscroll-behavior-y: none; will-change: scroll-position; }
 ${R} div[role="main"]:has(h2.hP) { box-sizing: border-box; padding-left: var(--tidings-inset, 0px) !important; }
 ${R} ${BAR} { position: absolute !important; z-index: 1; top: var(--tidings-acts-top, ${LINE - 10}px); right: var(--tidings-acts-right, 12px); width: max-content !important; max-width: calc(100% - ${PAD}px - var(--tidings-acts-right, 12px)); height: auto !important; min-height: 0 !important; margin: 0 !important; padding: 0 !important; animation: tidings-acts linear both; animation-timeline: --tidings-read; animation-range: 0px 10000px; }
@@ -104,6 +105,7 @@ ${R} ${SUBJECT} > h2.hP + * .ahR > :has(.hN) { min-width: 0; }
 ${R} ${SUBJECT} > h2.hP + * .ahR > :has(.hO) { flex-shrink: 0; }
 ${R} ${SUBJECT} > h2.hP + * .hN { max-width: 100%; box-sizing: border-box; overflow: hidden; text-overflow: ellipsis; }
 ${R} .btDi4d { z-index: 2; }
+${oneLineCss(`${R} ${BAR}`)}
 `;
 
 /** The style sheet for the reader is on the page (once). */
@@ -233,9 +235,9 @@ export class ReaderFit {
     setVar(card, INSET_VAR, Math.max(0, Math.round(START - own)));
     const chips = h2.nextElementSibling?.querySelector('.hN') ? (h2.nextElementSibling as HTMLElement) : null;
     const id = h2.getAttribute('data-thread-perm-id');
-    if (!chips) this.keepRoom(card, subject, h2, stands);
-    else this.awaits = null;
-    if (this.roomy !== null && this.roomy !== id) {
+    if (chips) this.awaits = null;
+    if (this.awaits !== null && id === this.awaits) this.keepRoom(card, subject, h2, stands);
+    else if (this.roomy !== null && this.roomy !== id) {
       subject.style.removeProperty(ROOM_VAR);
       this.roomy = null;
     }
@@ -258,8 +260,10 @@ export class ReaderFit {
       .filter(([r]) => r.width > 0 && r.top + st() < cr.top + 80 && r.right > cr.right - 120 && r.right <= cr.right + 1)
       .map(([, right]) => right);
     const end = ends.length ? Math.max(...ends) : cr.right - END;
-    const tail = bar.getBoundingClientRect().right - buttons[buttons.length - 1]!.getBoundingClientRect().right;
-    setVar(bar, ACTS_VARS[1]!, cr.right - end - tail);
+    keepOneLine(bar, buttons, end - cr.left - PAD, () => {
+      const tail = bar.getBoundingClientRect().right - buttons[buttons.length - 1]!.getBoundingClientRect().right;
+      setVar(bar, ACTS_VARS[1]!, cr.right - end - tail);
+    });
 
     // Read again: they stand where they end now.
     const ar = stands(lead);
@@ -305,7 +309,6 @@ export class ReaderFit {
 
   /** The chips of this email are to come: its head is as high from now on as it will be with them. */
   private keepRoom(card: HTMLElement, subject: HTMLElement, h2: HTMLElement, stands: (el: Element) => { top: number; bottom: number }): void {
-    if (this.awaits === null || h2.getAttribute('data-thread-perm-id') !== this.awaits) return;
     this.roomy = this.awaits;
     // (All of it from the head's own top: how far the email is scrolled is nothing to it.)
     const { top } = stands(subject);
@@ -323,6 +326,7 @@ export class ReaderFit {
     this.doc.querySelector<HTMLElement>(CARD)?.style.removeProperty(INSET_VAR);
     const bar = this.doc.querySelector<HTMLElement>(`${CARD} ${BAR}`);
     for (const name of ACTS_VARS) bar?.style.removeProperty(name);
+    if (bar) apartAgain(bar);
     for (const name of [...CHIPS_VARS, ROOM_VAR]) this.subject?.style.removeProperty(name);
     this.subject = this.roomy = null;
   }

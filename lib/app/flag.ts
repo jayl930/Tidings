@@ -15,6 +15,13 @@
  * everything goes by that, whatever was changed between the two (`settled`).
  */
 export const V2_KEY = 'tidings-v2';
+/**
+ * The same for one part of the new structure, that Gmail stands on the list the
+ * user looks at (lib/engine/ahead.ts): with '0' in the tab's own storage it
+ * stays at its inbox there. So the two can be held against each other on real
+ * Gmail with one version, in two tabs. Read as the app starts.
+ */
+export const AHEAD_KEY = 'tidings-ahead';
 
 /** What a tab runs: the structure in use, the new one, or nothing of ours. */
 export type TabMode = 'old' | 'new' | 'none';
@@ -27,9 +34,9 @@ export const WITHOUT_WORD: 'old' | 'new' = trial === 'runs-new' ? 'new' : trial 
 
 type Store = Pick<Storage, 'getItem'>;
 
-const read = (store: () => Store | null | undefined): string | null => {
+const read = (store: () => Store | null | undefined, key = V2_KEY): string | null => {
   try {
-    return store()?.getItem(V2_KEY) ?? null;
+    return store()?.getItem(key) ?? null;
   } catch {
     // Storage is blocked in this tab.
     return null;
@@ -45,6 +52,9 @@ export function tabMode(session: () => Store | null | undefined, local: () => St
   const all = read(local);
   return all === '1' ? 'new' : all === '0' ? 'old' : without;
 }
+
+/** Gmail may stand on the list the user looks at, in the tab this storage is of. */
+export const standsAhead = (session: () => Store | null | undefined): boolean => read(session, AHEAD_KEY) !== '0';
 
 /** The two scripts of a tab share its window, in a world of the extension's own (handOver.ts says more). */
 type Tab = { tidingsRuns?: TabMode };

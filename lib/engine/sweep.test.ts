@@ -381,3 +381,27 @@ describe('a look at the first page of that search', () => {
     expect(s.more()).toEqual(['rows: 7 6 3 2 1', 'stale']);
   });
 });
+
+describe('a star that Gmail blinks off as the page of that search comes', () => {
+  it('is told as on', () => {
+    /** Ms from the star to the page, and whether the mail has it there. */
+    const came: [number, boolean][] = [];
+    for (let gap = 700; gap <= 1_000; gap += 20) {
+      const s = scene(box(4), { social: [3] }).begin();
+      // (It is read once its count is there, which comes a moment after its rows: search.ts. With both at once it was never read in the blink.)
+      s.gmail.countMs = [50, 50];
+      s.engine.act(1, { type: 'star', on: true }, [t(2)], 100);
+      s.until(() => s.said.some((ev) => ev.type === 'told'));
+      const told = s.sched.now;
+      s.sched.advance(gap);
+      const had = s.said.length;
+      s.read();
+      const page = (): PortEvent | undefined => s.said.slice(had).find((ev) => ev.type === 'rows' && !ev.apart);
+      s.until(() => !!page());
+      const ev = page()!;
+      came.push([s.sched.now - told, ev.type === 'rows' && ev.rows.find((f) => f.id === t(2))!.starred]);
+    }
+    expect(came.filter(([ms]) => ms > 2_100 && ms < 2_170).length, 'some came in that moment').toBeGreaterThan(0);
+    expect(came.filter(([, on]) => !on)).toEqual([]);
+  });
+});

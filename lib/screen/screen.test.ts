@@ -846,7 +846,7 @@ describe('what is on show', () => {
     const win = doc(w).defaultView!;
     const real = win.getComputedStyle.bind(win);
     let asked = 0;
-    win.getComputedStyle = ((...a: Parameters<typeof real>) => (asked++, real(...a))) as typeof win.getComputedStyle;
+    win.getComputedStyle = ((...a: Parameters<typeof real>) => ((asked += Number(a[0].matches(`#${HOST_ID} *`))), real(...a))) as typeof win.getComputedStyle;
     key(w, 'j');
     expect([counted(w), asked]).toEqual(['40px', 1]);
     // Ten rows stand in sight, from the top: they are drawn, and three below them.
@@ -1903,7 +1903,7 @@ describe('the panel of bundles', () => {
   });
 
   it('Home keeps its place when the inbox is empty and something is still on it', () => {
-    const w = up([m(2, { starred: true }), m(1)], { home: true });
+    const w = up([m(2, { starred: true }), m(1)], { home: true, ahead: false });
     expect([stage(w), shown(w), header(w), panel(w)]).toEqual(['list', '2', 'Home, 1 new', '[Home:1] - None:2']);
     key(w, 'e');
     w.gmail.elsewhere(t(1), { type: 'archive' });
@@ -2942,7 +2942,8 @@ describe('the keys that delete', () => {
       key(w, 'Enter');
       expect(press(w, k), at).toBe(false);
       w.sched.advance(8000);
-      expect(did(w), at).toBe('trash 4');
+      // (Nobody has seen it: it is as unread as it was. With the next one up that waits.)
+      expect(did(w), at).toBe(split ? 'trash 4' : 'trash 4, read off 4');
       if (!split) key(w, 'Enter');
       w.sched.advance(3000);
       expect(w.gmail.opened, at).toBe(t(3));
@@ -2951,7 +2952,7 @@ describe('the keys that delete', () => {
       expect(w.gmail.opened, at).toBe(t(3));
       expect(press(w, k), at).toBe(false);
       w.sched.advance(8000);
-      expect([did(w), deleted(w)], at).toEqual(['trash 4, trash 2', '2 4']);
+      expect([did(w).replace(/, read off [42]/g, ''), deleted(w)], at).toEqual(['trash 4, trash 2', '2 4']);
       w.dispose();
     }
   });
@@ -3690,7 +3691,8 @@ describe('the buttons of a row of ours', () => {
     press(w, 3, 'brq');
     expect([shown(w), w.app.core.view.open, cursorAt(w)]).toEqual(['2 1', null, '2']);
     w.sched.advance(5000);
-    expect([stage(w), w.gmail.opened, did(w)]).toEqual(['list', null, 'archive 3']);
+    // (Gmail had it up to be told, and nobody has seen it: it is as unread as it was.)
+    expect([stage(w), w.gmail.opened, did(w)]).toEqual(['list', null, 'archive 3, read off 3']);
     w.dispose();
   });
 

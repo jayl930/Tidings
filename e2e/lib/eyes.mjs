@@ -232,7 +232,10 @@ export function eyes() {
     // (Whoever wants to know more of each frame than what is wrong with it: e2e/live/keys.js, e2e/lib/trips.mjs.)
     window.__eyes.each?.(t0, { stage, email: up && seen(up) ? up.getAttribute('data-thread-perm-id') : null, picture: seen(document.getElementById('tidings-email-still')), shows });
     if (/^read/.test(stage) && !shows) {
-      noEmail ??= { from: t0, there: null, after: log.keys.at(-1)?.n ?? null };
+      // (What stands there all the same, out of sight: an email that is about to fade in, or none.)
+      const holds = `${up ? up.getAttribute('data-thread-perm-id') : 'no email'}${email && up ? `, seen ${(+getComputedStyle(email).opacity).toFixed(2)}` : ''}`;
+      if (noEmail && noEmail.holds.at(-1)?.[0] !== holds) noEmail.holds.push([holds, Math.round(t0 - noEmail.from)]);
+      noEmail ??= { from: t0, there: null, holds: [[holds, 0]], before: was?.stage, since: Math.round(t0 - last), after: log.keys.at(-1)?.n ?? null };
       // (How long Gmail takes for an email is its own affair: what counts is from when it has the one the cursor is on.)
       const wanted = idOf(rows.find((r) => r.classList.contains('btb')));
       if (up && up.getAttribute('data-thread-perm-id') === wanted) noEmail.there ??= t0;
@@ -240,7 +243,7 @@ export function eyes() {
       if (noEmail.there !== null && t0 - noEmail.there > 350) wrong('an email that Gmail has and nobody sees', `${stage}, ${wanted}`, t0);
       if (t0 - noEmail.from > 3000) wrong('an empty place for the email', stage, t0);
     } else if (noEmail) {
-      log.panes.push({ ms: Math.round(t0 - noEmail.from), after: noEmail.after });
+      log.panes.push({ ms: Math.round(t0 - noEmail.from), after: noEmail.after, holds: noEmail.holds, before: noEmail.before, since: noEmail.since });
       noEmail = null;
     }
 

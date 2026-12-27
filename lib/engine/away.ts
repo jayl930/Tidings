@@ -4,7 +4,9 @@
  * at hand sends Gmail there (`go`), sees at every look what has come of it
  * (`Trip`), and says when Gmail can come back (`back`). There is one trip at
  * a time, and until Gmail is back from it nothing else is asked of it
- * (`step`, in gmailPort.ts).
+ * (`step`, in gmailPort.ts). With nothing asked of it Gmail stands there for
+ * as long as the user looks at a list whose mail it is to load (`stands`,
+ * ahead.ts): that gives way to whatever is asked for next.
  *
  * The user sees nothing of it, and none of it is told as the user's doing:
  * from the call that sends Gmail there until the inbox's list is on show
@@ -77,8 +79,15 @@
  * - Neither where Gmail goes on from there by itself after the change
  *   (`leaves`): its own step and one of ours would cross. It is brought back
  *   to the list as soon as it has answered, and goes out from there again.
+ * - A change to another conversation that has no row to be made in either:
+ *   Gmail goes to it straight from the one before (`onTo`), as soon as it has
+ *   answered that, and never sooner than HOLD_MS after the press. The way by
+ *   the list took 0.3s each time, with the picture of the open email on show.
+ *   Not where Gmail has left the first by itself: it is on a step of its own
+ *   then, and one more on top of that would be one more to go back past.
  * - Whatever else can be asked for waits until Gmail is back (0.1-0.4s): a
- *   change, z, a look, a search, a read of the inbox all begin at the list.
+ *   change to a row, z, a look, a search, a read of the inbox all begin at the
+ *   list.
  * - An email is never closed with Gmail here: what is closed was opened from
  *   the list, or was handed over, and is an email like any other by then.
  * - The user goes to an email by one of Gmail's own ways while one that was
@@ -119,6 +128,12 @@ export interface Trip {
   readonly over: boolean;
 }
 
+/** `makes`: what Gmail makes of that address by itself. `ms`: how long it gets to show it. */
+interface Out {
+  makes?: RegExp | null;
+  ms?: number;
+}
+
 interface Way extends Trip {
   view: HTMLElement | null;
   left: boolean;
@@ -131,8 +146,8 @@ interface Way extends Trip {
   makes: RegExp | null;
   /** The request it is for. */
   whose: object;
-  /** Gmail stays there while this holds, and comes back then. `since`: from when on. `leaves`: it goes on from there by itself before long. */
-  stay: { while: () => boolean; since: number; leaves: boolean } | null;
+  /** Gmail stays there while this holds, and comes back then. `since`: from when on. `leaves`: it goes on from there by itself before long. `still`: for as long as it likes. */
+  stay: { while: () => boolean; since: number; leaves: boolean; still?: true } | null;
   /** Gmail was told to come back, and its address is still the one it had then: it may change a moment after the call. */
   told: string | null;
   /** The user went to the inbox by a step on top of ours, which Gmail has to go back past first: it is to be told so, or was. */
@@ -185,7 +200,7 @@ export class Away {
    * it is for, the only one that goes on meanwhile. `makes`: what Gmail makes
    * of that address by itself. `ms`: how long it gets to show it.
    */
-  go(to: string, whose: object, { makes = null, ms = OPEN_MS }: { makes?: RegExp | null; ms?: number } = {}): Trip {
+  go(to: string, whose: object, { makes = null, ms = OPEN_MS }: Out = {}): Trip {
     if (this.way) throw new Error('Gmail was sent behind our list twice at once');
     const { env } = this.loop;
     this.calm();
@@ -199,6 +214,43 @@ export class Away {
     // (The step Gmail is on is ours already when an email was read before, or something was looked up like this.)
     env.go(to, !env.mine());
     return way;
+  }
+
+  /**
+   * Gmail is sent on to `to` for another request, from what it was sent to
+   * for the one before, once that is over there. Null: not now, or not from
+   * there. Then it comes back to the list first.
+   */
+  onTo(to: string, whose: object, o: Out = {}): Trip | null {
+    const way = this.way;
+    if (!way?.stay || way.over || way.late || way.to === to || this.box.isBusy() || !this.isOver(way) || !this.isLater(way)) return null;
+    this.end(way);
+    return this.go(to, whose, o);
+  }
+
+  /** It is over there, but Gmail may not heed it yet if it is sent on: in a moment it can be, and is not to come back before that. */
+  soonOn(): boolean {
+    const way = this.way;
+    if (!way?.stay || way.over || way.late || this.box.isBusy() || !this.isOver(way) || this.isLater(way)) return false;
+    this.looks();
+    return true;
+  }
+
+  /** What Gmail was sent there for is over, and it is still on the step of ours. */
+  private isOver(way: Way): boolean {
+    return this.isDue(way, true) && isOurs(way, this.at) && this.loop.env.mine();
+  }
+
+  private isLater({ stay }: Way): boolean {
+    return this.loop.env.now() - stay!.since >= HOLD_MS;
+  }
+
+  /** Gmail is looked at again shortly. */
+  private looks(): void {
+    this.peek ??= this.loop.env.after(PEEK_MS, () => {
+      this.peek = null;
+      this.loop.settle();
+    });
   }
 
   /**
@@ -265,6 +317,11 @@ export class Away {
    */
   backAfter(trip: Trip, holds: () => boolean, leaves = false): void {
     if (this.way === trip) this.way.stay = { while: holds, since: this.loop.env.now(), leaves };
+  }
+
+  /** Gmail stands there while `holds` does (ahead.ts), for minutes: whoever has it there says when to look again. Its time runs only until its list is there. */
+  stands(trip: Trip, holds: () => boolean): void {
+    if (this.way === trip) this.way.stay = { while: holds, since: this.loop.env.now(), leaves: false, still: true };
   }
 
   // ---- for the user, who asks for an email meanwhile ----
@@ -392,6 +449,7 @@ export class Away {
     if (!way.over) {
       way.view = ours && view && view !== this.home() && (!isList(view) || isOurs(way, first) || way.past.has(first ?? '')) ? view : null;
       way.left ||= ours && at !== way.to;
+      if (way.stay?.still && way.view) way.stop();
       if (ours) return true;
       if (pageOf(at) === 1 && this.loop.env.atop()) {
         way.over = true;
@@ -423,11 +481,7 @@ export class Away {
     if (!way.over) {
       if (!way.stay) return;
       if (this.isDue(way, waited)) return this.back(way);
-      this.peek ??= env.after(PEEK_MS, () => {
-        this.peek = null;
-        this.loop.settle();
-      });
-      return;
+      return way.stay.still ? undefined : this.looks();
     }
     if (way.late) {
       // Gmail does not come back. When its inbox does, it is read.

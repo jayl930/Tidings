@@ -21,16 +21,9 @@
 import { CATEGORIES } from '../core/ops';
 import type { Facts, ThreadId, Total } from '../core/types';
 import { learnChip } from './chips';
+import { KeptRows, type Row } from './keptRows';
 
-/** A conversation's row in a list of Gmail's, as it was read. */
-export interface Row {
-  id: ThreadId;
-  /** The id Gmail's address takes to show the conversation. */
-  legacy: string;
-  facts: Facts;
-  /** Gmail's own row. */
-  el: HTMLElement;
-}
+export type { Row };
 
 /** Gmail's count over a list: rows `from` to `to` are on the page, of `total` (null when Gmail does not say how many). */
 export interface Pager {
@@ -156,7 +149,9 @@ const number = (text: string | null | undefined): number | null => {
 
 /** Gmail's count over the list. None when it shows none (an empty list). (With sections each has one, but for one with nothing in it: the first there is.) */
 export function pagerOf(view: HTMLElement): Pager | null {
-  for (const count of view.querySelectorAll('span.Dj')) {
+  // (By class alone, as in `emailIn`.)
+  for (const count of view.getElementsByClassName('Dj')) {
+    if (!count.matches('span')) continue;
     const [from, to, total] = [...count.querySelectorAll('.ts')].map((e) => number(e.textContent));
     if (from != null && to != null) return { from, to, total: total ?? null };
   }
@@ -243,7 +238,8 @@ export const headStars = (view: HTMLElement): HTMLElement[] => [...view.querySel
 export const isOn = (star: Element): boolean => !star.classList.contains('aXw') && [...star.classList].some((c) => c !== 'T-KT');
 
 /** Everything a row says in words: its text, and what its star is called (which follows the star itself late). */
-export const wordsOf = (tr: HTMLElement): string => `${tr.textContent ?? ''}\n${starOf(tr)?.getAttribute('aria-label') ?? ''}`;
+export const wordsOf = (tr: HTMLElement): string => KeptRows.of(tr)?.words(tr, readWords) ?? readWords(tr);
+const readWords = (tr: HTMLElement): string => `${tr.textContent ?? ''}\n${starOf(tr)?.getAttribute('aria-label') ?? ''}`;
 
 /** The Snooze button of a row that this stands in: it opens a menu of Gmail's. */
 export const snoozeAt = (el: Element): HTMLElement | null => el.closest<HTMLElement>('ul.bqY > li.bqX.brv');
@@ -338,6 +334,10 @@ const inSight = (b: HTMLElement, top: Element): boolean => {
 const isLabels = (b: Element): boolean => b.matches('div.T-I.mw') && !!b.querySelector('div.asb') && !b.querySelector('div.ase');
 /** The id of our still picture of an email (emailStill.ts). It has the reader's toolbar in it, as that was. */
 export const STILL_ID = 'tidings-email-still';
+/** Its id once another email is up behind it, for the moment until it is gone: nobody takes it for the one that is read any more (where that is scrolled to, what of it moves). */
+export const LAST_ID = `${STILL_ID}-last`;
+/** Either of them. */
+export const STILLS = `[id^="${STILL_ID}"]`;
 const labelsIn = (bar: Element, top: Element): HTMLElement | null => {
   const found = [...bar.querySelectorAll<HTMLElement>('div.T-I.mw')].filter((b) => isLabels(b) && inSight(b, top));
   return found.length === 1 ? found[0]! : null;
@@ -347,12 +347,12 @@ const labelsIn = (bar: Element, top: Element): HTMLElement | null => {
  * Every Labels button on the page, in sight or not: each list has one in its toolbar, and the reader has one. (Not the one
  * in our picture of an email. Taken while the menu was open it went on saying so, and that was read as the user's doing.)
  */
-export const labelButtons = (doc: Document): HTMLElement[] => [...doc.querySelectorAll<HTMLElement>('div.T-I.mw')].filter((b) => isLabels(b) && !b.closest(`#${STILL_ID}`));
+export const labelButtons = (doc: Document): HTMLElement[] => [...(doc.getElementsByClassName('mw') as HTMLCollectionOf<HTMLElement>)].filter((b) => isLabels(b) && !b.closest(STILLS));
 
 /** The Labels button this is part of. */
 export function labelButtonAt(el: Element | null): HTMLElement | null {
   const b = el?.closest?.<HTMLElement>('div.T-I.mw');
-  return b && isLabels(b) && !b.closest(`#${STILL_ID}`) ? b : null;
+  return b && isLabels(b) && !b.closest(STILLS) ? b : null;
 }
 
 /**
@@ -382,7 +382,9 @@ export function readerLabels(doc: Document): HTMLElement | null {
 export const subjectIn = (view: HTMLElement): string => text(view.querySelector('h2.hP'));
 
 /** The email Gmail's reader has up in this view, whatever the address says. */
-export const emailIn = (view: HTMLElement): ThreadId | null => view.querySelector('h2.hP[data-thread-perm-id]')?.getAttribute('data-thread-perm-id') || null;
+export const emailIn = (view: HTMLElement): ThreadId | null => heads(view).find((h) => h.matches('h2[data-thread-perm-id]'))?.getAttribute('data-thread-perm-id') || null;
+/** (Asked for several times at each look, most of all over a list, where all of it is gone through for nothing. A list by class the browser keeps itself, until something came, went or got another class.) */
+const heads = (view: HTMLElement): Element[] => [...view.getElementsByClassName('hP')];
 
 /**
  * What the head of an email says of its conversation, in the chips beside
@@ -553,7 +555,8 @@ const OWN_LINK = new RegExp(`#(${Object.values(FOLDERS).join('|')}|category/[a-z
  */
 export function systemNames(doc: Document): Set<string> {
   const out = new Set([...Object.keys(FOLDERS), ...CATEGORIES]);
-  for (const link of doc.querySelectorAll('a.J-Ke[href]')) if (OWN_LINK.test(link.getAttribute('href')!)) out.add(text(link));
+  // (By class alone, for the browser keeps such a list itself: this is asked at each look, of the whole page.)
+  for (const link of doc.getElementsByClassName('J-Ke')) if (link.matches('a[href]') && OWN_LINK.test(link.getAttribute('href')!)) out.add(text(link));
   out.delete('');
   return out;
 }
@@ -645,12 +648,13 @@ export function senderIn(tr: Element): string {
 /** The short id a row carries: the one an address of Gmail's can be written with by hand. */
 export const shortIn = (tr: Element): string | null => tr.querySelector('[data-legacy-thread-id]')?.getAttribute('data-legacy-thread-id') || null;
 
-/** The rows of a list, read. A conversation is taken once, where it stands first. */
+/** The rows of a list, read. (One in which nothing changed since is not read again: keptRows.ts.) A conversation is taken once, where it stands first. */
 export function readRows(view: HTMLElement, system: ReadonlySet<string>): Row[] {
   const out: Row[] = [];
   const seen = new Set<ThreadId>();
-  for (const tr of rowEls(view)) {
-    const row = readRow(tr, system);
+  const read = (tr: HTMLElement): Row | null => readRow(tr, system);
+  const all = rowEls(view);
+  for (const row of KeptRows.of(view)?.rows(all, system, read) ?? all.map(read)) {
     if (!row || seen.has(row.id)) continue;
     seen.add(row.id);
     out.push(row);

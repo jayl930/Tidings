@@ -29,6 +29,9 @@ const keysOn = (s: Tab): void => void (s.w.app.engine.keysOff = () => false);
 /** The email that is open is what the reader has, or its picture stands over it. */
 const holds = (s: Tab, n: number): boolean => stage(s) === 'read-split' && (s.up() === String(n) || !!s.doc.getElementById(STILL_ID));
 
+/** 4 and 3 are archived, and Gmail is on its way to one of them once more. (It may go there right from the other, which is up until this one is.) */
+const again = (s: Tab): boolean => [4, 3].every((n) => !s.gmail.box.get(t(n))!.inbox) && [4, 3].some((n) => s.at(n, 'all') && s.up() !== String(n));
+
 /** An email of the second page is open and has been up for a while. */
 function reading(seed: number, n = 9, page = 9): Tab {
   const s = watchedTab(seed, 0, { page });
@@ -122,7 +125,7 @@ describe('a list nobody asked for', () => {
       s.key('e');
       s.pass(340);
       s.key('Enter');
-      s.until(() => [4, 3].every((n) => !s.gmail.box.get(t(n))!.inbox) && s.gmail.address.startsWith('all/') && s.up() === '-');
+      s.until(() => again(s));
       s.pass(100);
       wanders(s, 'all');
       s.pass(15_000);
@@ -139,7 +142,7 @@ describe('a list nobody asked for', () => {
       s.key('e');
       s.pass(340);
       s.key('Enter');
-      s.until(() => [4, 3].every((n) => !s.gmail.box.get(t(n))!.inbox) && s.gmail.address.startsWith('all/') && s.up() === '-');
+      s.until(() => again(s));
       const to = s.gmail.address;
       const n = s.at(4, 'all') ? 4 : 3;
       s.pass(20);
@@ -163,17 +166,19 @@ describe('a list nobody asked for', () => {
       s.key('e');
       s.pass(340);
       s.key('Enter');
-      s.until(() => [4, 3].every((n) => !s.gmail.box.get(t(n))!.inbox) && s.gmail.address.startsWith('all/') && s.up() === '-');
+      s.until(() => again(s));
       const to = s.gmail.address;
       const n = s.at(4, 'all') ? 4 : 3;
       let times = 0;
       for (; times < TRIES; times++) {
         s.pass(UNKNOWN_MS + 20);
-        if (s.up() !== '-' || s.gmail.address !== to) break;
+        if (s.up() === String(n) || s.gmail.address !== to) break;
         wanders(s, 'all');
         s.pass(1);
-        // (The answer: the change was refused, and is begun a second time.)
-        expect([s.gmail.address === to, s.core.commands.open().find((c) => c.state === 'running')?.tries], `seed ${seed}, time ${times + 1}`).toEqual([true, times + 1 < TRIES ? 1 : 2]);
+        // (The answer: the change was refused, and is begun a second time. Sent there right from the other one, Gmail goes back to its list before that.)
+        const last = times + 1 === TRIES;
+        const at = s.gmail.address === to || (last && s.gmail.address.startsWith('inbox'));
+        expect([at, s.core.commands.open().find((c) => c.state === 'running')?.tries], `seed ${seed}, time ${times + 1}, ${s.gmail.address}`).toEqual([true, last ? 2 : 1]);
       }
       if (times >= 2) through++;
       s.pass(20_000);
@@ -185,7 +190,7 @@ describe('a list nobody asked for', () => {
   it.each([
     ["the browser's Back", (s: Tab) => s.gmail.browserBack(), 'inbox'],
     ['a click on it in the menu', (s: Tab) => s.gmail.visit('sent'), 'sent'],
-    ['a press on something else of Gmail\'s, and Gmail takes its time', (s: Tab) => (mouseDown(s.doc.querySelector('.aeH')!), s.pass(LIST_MS - 200), wanders(s, 'all')), 'all'],
+    ['a press on something else of Gmail\'s, and Gmail takes its time', (s: Tab) => (mouseDown(s.doc.querySelector('.aeH')!), s.pass(LIST_MS - 200), wanders(s, 'label/Work')), 'label/Work'],
     ["Gmail's own keys for it", (s: Tab) => (keysOn(s), s.key('g', 't'), wanders(s, 'sent')), 'sent'],
     ["Gmail's own keys for all of its mail", (s: Tab) => (keysOn(s), s.key('g', 'a'), wanders(s, 'all')), 'all'],
     ['words typed in the search box', (s: Tab) => (type(s.doc.querySelector('input[name="q"]')!, 'Enter'), wanders(s, 'search/x')), 'search/x'],
@@ -213,7 +218,8 @@ describe('a list nobody asked for', () => {
   });
 
   it('a press in the text of an email, on what is ours, or long before, is no sign of that', () => {
-    for (const how of ['text', 'ours', 'long']) {
+    // (For a list Gmail has a place in its menu for less is a sign than for any other: `OWN`.)
+    for (const [how, to] of ['text', 'ours', 'long'].flatMap((how) => [[how, 'all'], [how, 'label/Work']] as const)) {
       const s = reading(1);
       if (how === 'text') mouseDown(mainView(s.doc)!.querySelector('.a3s')!);
       if (how === 'ours') mouseDown(s.doc.querySelector('#tidings-list')!.appendChild(s.doc.createElement('a')));
@@ -222,9 +228,9 @@ describe('a list nobody asked for', () => {
         s.pass(LIST_MS + 50);
       }
       s.seen();
-      wanders(s, 'all');
+      wanders(s, to);
       s.pass(3000);
-      expect([s.at(9), s.seen().native], how).toEqual([true, false]);
+      expect([s.at(9), s.seen().native], `${how}, ${to}`).toEqual([true, false]);
     }
   });
 });
@@ -232,10 +238,12 @@ describe('a list nobody asked for', () => {
 describe('and neither is it theirs', () => {
   /** The user is at our list, and Gmail goes to its list of all mail by itself: ours stays, and Gmail is back at the inbox. */
   const stays = (s: Tab, how: string): void => {
-    s.seen();
-    wanders(s, 'all');
-    s.pass(3000);
-    expect([s.gmail.address, stage(s), s.seen().native], how).toEqual(['inbox', 'list', false]);
+    for (const to of ['all', 'label/Work']) {
+      s.seen();
+      wanders(s, to);
+      s.pass(1000);
+      expect([s.gmail.address, stage(s), s.seen().native], `${how}, ${to}`).toEqual(['inbox', 'list', false]);
+    }
   };
 
   it("for a letter that Gmail does nothing at, with its keys turned off", () => {
@@ -256,6 +264,12 @@ describe('and neither is it theirs', () => {
     type(box, 'a', 'Escape');
     s.pass(1000);
     stays(s, 'the label picker');
+    // (Enter in a box for one line is what leads somewhere in Gmail's. A box of ours keeps its keys to itself.)
+    const own = s.doc.querySelector('#tidings-list')!.appendChild(s.doc.createElement('input'));
+    own.addEventListener('keydown', (e) => e.stopPropagation());
+    type(own, 'a', 'Enter');
+    s.pass(1000);
+    stays(s, 'a box in our list');
   });
 
   it('for what they did with Gmail before they had us take it to its inbox', () => {
@@ -335,7 +349,7 @@ describe('never stuck', () => {
 
   it('an archived email that only a change was asked for comes up long after, as a view of its own: Escape leads to our list, and so does a while with nothing touched', () => {
     for (const how of ['Escape', 'nothing']) {
-      const s = watchedTab(1, 0);
+      const s = watchedTab(1, 0, { ahead: false });
       s.to(4);
       s.key('e');
       s.until(() => !s.gmail.box.get(t(4))!.inbox);

@@ -85,7 +85,12 @@ s = await sight(page);
 check("Enter opens the cursor's email in Gmail's column", [s.stage, s.email, s.list, s.column > 0], ['read', idOf(5), 0, true]);
 check("our list stood until that very email was up in Gmail's reader", (await stagesWith(page)).slice(1), [['read', idOf(5)]]);
 check("the tab's history is one step longer", s.steps, steps + 1);
-check('the row of an opened email is read', (await sight(page)).unread.includes(idOf(5)), false);
+// (Not in the same moment: somebody who goes on at once has not read it, lib/screen/unseen.ts.)
+check('the row of an opened email is read once it was seen', await page.evaluate(async (id) => {
+  const unread = () => document.querySelector(`#tidings-list [data-tidings-row="${id}"]`).classList.contains('zE');
+  for (let i = 0; i < 40 && unread(); i++) await new Promise((r) => setTimeout(r, 50));
+  return unread();
+}, idOf(5)), false);
 
 // Next: the email that was up stays until the next one is.
 await forget(page);

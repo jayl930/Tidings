@@ -237,6 +237,8 @@ export class Owed {
     core.actOn([id], op, 'list', false, () => {
       const c = known(commands.add(op, [id]));
       if (c) commands.forget(c);
+      // (Nor does anybody wait for it in this tab.)
+      if (c && o.unseen) c.unseen = true;
       return c;
     });
   }
@@ -300,7 +302,7 @@ export class Owed {
         }
         const f = this.core.facts(id);
         const { last, at } = this.given.get(`${c.id} ${id}`)!;
-        all.set(it, { id, last: last ?? '', op: c.op, at, unread: !!f?.unread, starred: !!f?.starred });
+        all.set(it, { id, last: last ?? '', op: c.op, at, unread: !!f?.unread, starred: !!f?.starred, ...(c.unseen ? { unseen: true } : {}) });
       }
     }
     return [...all.values()];

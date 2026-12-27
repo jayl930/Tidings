@@ -20,7 +20,7 @@
     - picture: it looks like the email and scrolls like it, but nobody can answer or label by what is in it. Two seconds are what a slow page is forgiven. (Two unread mails brought back take some 3 s in all: picture: 4000 for those.)
     - fresh: an email somebody has just got and is not through with the first lines of.
     - comes: after that people press the key again.
-    - owed: nothing is lost by it, not even with the tab closed; it is until the mail is back on the phone somebody turns to, and Gmail by itself takes up to 20 s for that. (The code lets an email be for 3 s after it came up, and for 3 s after a click in it, and then has its trip of 1 to 3 s.)
+    - owed: nothing is lost by it, not even with the tab closed; it is until the mail is back on the phone somebody turns to, and Gmail by itself takes up to 20 s for that. (The code lets an email be for 3 s after it came up, and for 3 s after a click in it, and then has its trip of 1 to 3 s.) (Not counted is mail that came up and that nobody has seen, which is to be unread again: that waits until the email is left.)
     - empty: a place without an email for so many ms is no fault: six frames, a flicker at most. opens: the same where another email was asked for, and Gmail has to load it (0.5 to 0.6 s for one that is new to it).
     A stop in the middle of a round leaves mail archived: press z by hand until the list is as before, and look in All Mail.
     report().trips says of each round what came behind the z's, and how long, in ms, pictures were up, places were empty, and until when Gmail was owed something. */
@@ -51,7 +51,7 @@
   /** How far down the email is, px. */
   const down = () => { for (let el = document.querySelector('div.nH.bkK div[role="main"] h2.hP'); el; el = el.parentElement) if (el.scrollHeight > el.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(el).overflowY)) return Math.round(el.scrollTop); return 0; };
   /** How many changes stand written down that Gmail was not told of. */
-  const owed = () => Object.keys(localStorage).filter((k) => /^tidings-owed(:|$)/.test(k)).reduce((n, k) => { try { return n + JSON.parse(localStorage.getItem(k)).length; } catch { return n; } }, 0);
+  const owed = () => Object.keys(localStorage).filter((k) => /^tidings-owed(:|$)/.test(k)).reduce((n, k) => { try { return n + JSON.parse(localStorage.getItem(k)).filter((o) => !o.unseen).length; } catch { return n; } }, 0);
   /** Every frame from the z's on. What is wrong is said once. */
   E.each = (t, f) => {
     // (Since when the email on show is up. Under the picture it is not looked at.)
@@ -114,8 +114,10 @@
   const settled = () => {
     const r = state.round;
     if (r.then === 'nothing' && Math.abs(down() - r.down) > 2) return `the email was ${r.down} px down and is ${down()} px down`;
-    const panes = E.log.panes.slice(r.panes).map((p) => p.ms).filter((ms) => ms > (r.due.length > 1 ? state.limits.opens : state.limits.empty));
-    return panes.length ? `the place of the email was empty for ${panes.join(' and ')} ms` : null;
+    // (An email that comes in beside the list is there from the first frame, and out of sight for the first 60 ms of its motion, as in the structure in use: 81 to 108 ms in all, by the frames.)
+    const comes = (p) => p.before === 'list' && p.holds.length === 1 && r.due.some((id) => p.holds[0][0].startsWith(id)) && p.ms <= 200;
+    const panes = E.log.panes.slice(r.panes).filter((p) => !comes(p)).map((p) => p.ms).filter((ms) => ms > (r.due.length > 1 ? state.limits.opens : state.limits.empty));
+    return panes.length ? `the place of the email was empty for ${panes.join(' and ')} ms: ${JSON.stringify(E.log.panes.slice(r.panes).map((p) => [p.ms, p.holds, p.before, p.since]))}` : null;
   };
   /** So long the page gets for what was asked for, from the last key on. (What takes longer by its nature says so itself: `late`, and `by` when.) */
   const within = (what) => (what === 'back' ? state.limits.comes : what === 'open' || what === 'next' || what === 'outOpen' ? TIGHT : 1200);

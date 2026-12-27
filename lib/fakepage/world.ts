@@ -12,6 +12,7 @@ import { OwedNotes } from '../app/owedNotes';
 import { DEFAULT_PREFS, PREFS_KEY, settingsKey, type Kept, type Prefs } from '../app/stored';
 import { DEFAULT_GROUPING, type Grouping } from '../core/bundles';
 import { Core } from '../core/core';
+import { lookedAt } from '../core/ahead';
 import { whereabouts } from '../core/gather';
 import { DEFAULT_PANEL, type PanelSettings } from '../core/panel';
 import type { Port, PortEvent } from '../core/port';
@@ -147,6 +148,8 @@ export interface PageWorldOptions {
   unmarked?: boolean;
   /** Many conversations are changed by way of a search that has them together (lib/core/gather.ts). */
   gathers?: boolean;
+  /** Gmail stands on the list the user looks at when nothing else is asked of it (lib/engine/ahead.ts), and loads the mail of that ahead. */
+  standsAhead?: boolean;
 }
 
 /** Gmail is set as the test wants it: how its inbox is split, and whether its rows have markers. */
@@ -206,7 +209,8 @@ export function pageWorld(mails: readonly Facts[], o: PageWorldOptions = {}): Pa
     near: (ids, op) => engine.near(ids, op),
     kept: (ids) => engine.kept(ids),
     // (What a press of Gmail's buttons does from here on goes down under this command.)
-    act: (cmd, op, ids, stamp, among) => (note({ type: 'act', cmd, op, ids: [...ids], ...(among === undefined ? {} : { among }) }), (gmail.cmd = cmd), (gmail.asked = [...ids]), engine.act(cmd, op, ids, stamp, among)),
+    act: (cmd, op, ids, stamp, among) => (note({ type: 'act', cmd, op, ids: [...ids], ...(among === undefined ? {} : { among }) }), (gmail.cmd = cmd), (gmail.also = null), (gmail.asked = [...ids]), engine.act(cmd, op, ids, stamp, among)),
+    also: (cmd, op, id) => engine.also(cmd, op, id) && (note({ type: 'act', cmd, op, ids: [id] }), (gmail.also = cmd), true),
     undo: (cmd, of) => (note({ type: 'undo', cmd, of }), (gmail.cmd = cmd), engine.undo(cmd, of)),
     beforeUndo: () => engine.beforeUndo(),
     read: (list, stamp, page) => {
@@ -275,6 +279,11 @@ export function pageWorld(mails: readonly Facts[], o: PageWorldOptions = {}): Pa
     },
     turnOn: () => {},
   };
+  if (o.standsAhead) {
+    gmail.loadsAhead = true;
+    engine.ahead.finds = lookedAt(core, runner, () => settings);
+    core.watch(() => engine.ahead.look());
+  }
   if (o.screen) w.screen = startScreen(gmail.env, core, engine, { refresh: () => runner.refresh(), options: () => {}, ...(o.knowsKeys ? { shortcuts } : {}) }, { prefs: () => w.prefs, prefsKnown: () => true, settingsKnown: () => true, setPrefs, setSettings });
   return w;
 }
@@ -324,6 +333,8 @@ export interface AppWorldOptions extends Omit<PageWorldOptions, 'before' | 'scre
   beside?: AppWorld;
   /** The scene is about Home, where a tab starts. Left out: the whole inbox is shown at once instead, whose rows most scenes are about. */
   home?: boolean;
+  /** False: the scene says where Gmail is once a request is through, so it is to stay at its inbox then, and not go on to the list the user looks at (lib/engine/ahead.ts). */
+  ahead?: false;
 }
 
 /** What day it is when a test's clock begins. */
@@ -406,6 +417,7 @@ export function appWorld(mails: readonly Facts[], o: AppWorldOptions = {}): AppW
     o.byHand,
   );
   if (o.gathers !== undefined) w.app.runner.gathers = o.gathers;
+  if (o.ahead === false) w.app.engine.ahead.pause(Infinity);
   if (!o.home) w.app.core.show(INBOX);
   return w;
 }

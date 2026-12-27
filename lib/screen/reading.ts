@@ -18,8 +18,10 @@
  *   took it out (a label, one of Gmail's own buttons, the user's Undo). The
  *   one that left stays there, pale, until the next one is in its place: a
  *   still picture of it (lib/engine/emailStill.ts), for Gmail leaves its
- *   reader at once. It goes in the very frame the next one is there, and at
- *   once where none comes.
+ *   reader at once. It goes as soon as as much is seen of the next one, which
+ *   rises in behind it from nothing (SEEN_MS: gone the moment that was there it
+ *   left the place empty for a frame), and at once where none comes, or where
+ *   the next one just shows.
  * - The same goes for every way on from an email Gmail has left for a moment
  *   by itself (a trip: stay.ts), a step and a click too: its picture stands
  *   there already, and Gmail takes longer for the next one than from an email
@@ -43,8 +45,8 @@
  * - A quick press onto an unread one waits until the keys rest, for the same
  *   150ms. Then the email under the cursor is asked for, and none of those in
  *   between. (An email Gmail has loaded is up 0.07s after it was asked for,
- *   and read by that. In the structure in use it stays unread, for the user
- *   was not on it for 0.3s.)
+ *   and Gmail marks it as read by that. What was on show for less than 0.3s is
+ *   made unread again, unseen.ts: that is work this spares.)
  * - A key held down asks for nothing as long as it is down, at 30 rows a
  *   second. Let go, it is one press like any other. (Where the browser does
  *   not tell that it was let go: once 150ms have gone by without another
@@ -58,7 +60,7 @@
  */
 import type { Core } from '../core/core';
 import type { ThreadId } from '../core/types';
-import { EmailMotion, type Way } from '../engine/emailMotion';
+import { EmailMotion, SEEN_MS, type Way } from '../engine/emailMotion';
 import { EmailScroll } from '../engine/emailScroll';
 import { EmailStill } from '../engine/emailStill';
 import type { Env } from '../engine/env';
@@ -275,8 +277,12 @@ export class Reading {
       if ((other || this.picture.giving || !this.at.moving()) && this.picture.gives()) this.still();
     } else if (other) {
       const comes = !this.settled && maySlide(this.env.doc);
+      // (In the first frames of its way there is nothing to be seen of it: the pale one stands there that long.)
+      const pale = comes ? this.picture.hand() : null;
+      const over = pale && this.motion.letGo();
       this.still();
       if (comes) this.motion.come(way);
+      if (pale && over) this.picture.lingers(pale, SEEN_MS, over);
     } else if (!this.at.moving()) this.back();
     else if (!this.picture.on) this.motion.come(way, this.picture.show());
   }

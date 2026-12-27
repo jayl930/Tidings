@@ -152,6 +152,22 @@ export class List {
     });
   }
 
+  /**
+   * Nothing of it waits for its next draw: drawn once more from the same, it
+   * would be as it is. (Not while rows move, or with the cursor on a row that
+   * is still to come.)
+   */
+  get stands(): boolean {
+    return this.motion.idle && !this.rowless && this.cursor === this.core.view.cursor;
+  }
+
+  /** Gmail was looked at, and our list was not drawn for it. How high a row is may still be to be found out: there was none on show to tell. */
+  looked(): void {
+    if (!this.frame || isSized(this.frame)) return;
+    sizeRows(this.frame);
+    drawNear(this.frame);
+  }
+
   /** The frame the rows go in. Rows that stood in another one move over at the next `render`. */
   into(frame: Frame): void {
     const body = frame.body;

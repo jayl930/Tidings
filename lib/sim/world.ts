@@ -93,6 +93,7 @@ export function world(mails: readonly Facts[], o: WorldOptions = {}): World {
   const port: Port = {
     near: (ids, op) => gmail.near(ids, op),
     kept: (ids) => gmail.kept(ids),
+    also: (cmd, op, id) => gmail.also(cmd, op, id) && (note({ type: 'act', cmd, op, ids: [id] }), true),
     act: (cmd, op, ids, stamp, among) => (note({ type: 'act', cmd, op, ids: [...ids], ...(among === undefined ? {} : { among }) }), gmail.act(cmd, op, ids, stamp, among)),
     undo: (cmd, of) => (note({ type: 'undo', cmd, of }), gmail.undo(cmd, of)),
     read: (list, stamp, page) => (note({ type: 'read', list, ...(page === undefined ? {} : { page }) }), gmail.read(list, stamp, page)),

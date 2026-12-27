@@ -22,7 +22,10 @@ import type { Rests } from './turns';
  * for it. `due`: the user has asked for an email, and it is up to this moment
  * that Gmail can still be told (`grace`, in act.ts). `hurried`: that is over.
  * It is given up where Gmail was not told yet. `pressed`: a star was
- * pressed for it, and what Gmail made of that has yet to show.
+ * pressed for it, and what Gmail made of that has yet to show. `also`: what
+ * makes the same conversation unread, right after it and in the same step
+ * (pair.ts). `straight`: Gmail was sent to it right from the one before
+ * (straight.ts).
  */
 export interface Act extends ById {
   type: 'act';
@@ -35,6 +38,8 @@ export interface Act extends ById {
   due?: number;
   hurried?: boolean;
   pressed?: boolean;
+  also?: { cmd: number; op: Op };
+  straight?: boolean;
 }
 
 /**
@@ -66,7 +71,7 @@ export interface Tools {
   loop: Turn & Reader & Pick<Upkeep, 'freshen' | 'freshening'>;
   inbox: Asked & Pick<Inbox, 'row' | 'has' | 'knownSince'>;
   ticks: Pick<Ticks, 'exactly' | 'stand' | 'can' | 'owe' | 'standing' | 'stuck' | 'leaving'>;
-  answers: Pick<Answers, 'tell' | 'unheard' | 'expects' | 'offered' | 'part' | 'took' | 'waits' | 'since'>;
+  answers: Pick<Answers, 'tell' | 'unheard' | 'expects' | 'offered' | 'part' | 'took' | 'waits' | 'since' | 'pair'>;
   behind: Pick<Away, 'go' | 'further' | 'back' | 'backAfter' | 'box'>;
   menu: Pick<LabelMenu, 'open' | 'again' | 'close' | 'up' | 'taken' | 'soon'>;
   /** The changes (their commands) that could not be made in Gmail's reader: from then on their way is the row in the list. */

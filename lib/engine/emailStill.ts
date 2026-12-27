@@ -25,6 +25,12 @@
  *   to that place.
  * - Once the email is there again it gives way to it, and nothing moves
  *   (giveWay.ts). It scrolls like the email until then.
+ * - Another email takes its place (it was archived): that one rises in, and
+ *   begins with nothing to be seen of it. The picture stays over it for that
+ *   moment (`lingers`), or the place was empty for a frame or two between
+ *   the two. It has another id by then: whoever asks for the picture of the
+ *   email that is read finds none, and the place the user reads at is that
+ *   in the next one (emailPlace.ts).
  * - It is no email: a press on it does nothing, and does not reach what lies
  *   behind it, which is another email at that moment, or Gmail's list. But
  *   where it is of the very email the user is reading (`live`) its links open
@@ -33,6 +39,7 @@
 import type { ThreadId } from '../core/types';
 import type { Env } from './env';
 import { GiveWay } from './giveWay';
+import { LAST_ID } from './dom';
 import { BAR, CARD, STILL_ID, scrollsIn, turningIn } from './reader';
 import { StillHands } from './stillHands';
 
@@ -66,9 +73,11 @@ export class EmailStill {
   private doc: Document;
   private way: GiveWay;
   private hands: StillHands;
+  /** Takes away the picture that is on its way out, nobody's any more. */
+  private last: (() => void) | null = null;
 
   /** `again`: the email is up again, and it is to be asked once more whether the picture can go (`gives`). */
-  constructor(env: Pick<Env, 'doc' | 'now' | 'after'>, again: () => void) {
+  constructor(private env: Pick<Env, 'doc' | 'now' | 'after'>, again: () => void) {
     this.doc = env.doc;
     this.way = new GiveWay(env, again);
     this.hands = new StillHands(env.doc, again);
@@ -137,7 +146,24 @@ export class EmailStill {
     return el;
   }
 
-  /** The other side of that. Returns what of it is to move as the email would. */
+  /** This picture, which was handed out, stays for `ms` more over the email that comes in behind it. A press goes to that one. `over`: it is gone. */
+  lingers(el: HTMLElement, ms: number, over: () => void): void {
+    el.id = LAST_ID;
+    el.style.setProperty('pointer-events', 'none', 'important');
+    const late = this.env.after(ms, () => this.ends());
+    this.last = () => {
+      late();
+      el.remove();
+      over();
+    };
+  }
+
+  private ends(): void {
+    this.last?.();
+    this.last = null;
+  }
+
+  /** The other side of `hand`. Returns what of it is to move as the email would. */
   adopt(el: HTMLElement): HTMLElement[] {
     this.drop();
     this.el = el;
@@ -188,6 +214,7 @@ export class EmailStill {
 
   /** The email itself is there again, or something else is wanted. */
   drop(): void {
+    this.ends();
     this.way.stop();
     this.hands.off();
     this.el?.remove();

@@ -3,7 +3,8 @@
  * takes it off in the conversation's row and puts it back: for 65 to 73ms
  * in its list, for 280ms with an email open (live 2026-12-24). Taken at its
  * word the star would go off and on again on our screen as well, and with
- * it whatever goes by it.
+ * it whatever goes by it. The list of a search is read once: a star that Gmail
+ * has in a blink there would stay off (search.ts, sweep.ts).
  *
  * So a star Gmail was told of is steady for a while. Once its row has shown
  * it, the row saying the opposite counts only when it has said so for some

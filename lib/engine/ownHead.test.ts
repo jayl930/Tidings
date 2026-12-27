@@ -15,7 +15,7 @@ function up() {
   const said: PortEvent[] = [];
   const g = { hash: 'inbox/FMfcgz', chips: ['Inbox', 'Work'], row: false, has: null as boolean | null, ready: true, said };
   const chip = (name: string) => ({ getAttribute: () => name });
-  const doc = { querySelectorAll: () => [], querySelector: () => null, documentElement: { lang: 'en' }, body: null };
+  const doc = { querySelectorAll: () => [], getElementsByClassName: () => [], querySelector: () => null, documentElement: { lang: 'en' }, body: null };
   const head = { querySelectorAll: () => g.chips.map(chip) };
   const view = { ownerDocument: doc, querySelector: () => ({ parentElement: head, textContent: 'Subject', getAttribute: () => X }) } as unknown as HTMLElement;
   const loop = { env: { hash: () => g.hash }, say: (ev: PortEvent) => void said.push(ev) } as unknown as Loop;
