@@ -346,6 +346,7 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
     email: () => {
       if (stage.pictured) return engine.arrivesOn;
       if (reopen.on) return core.view.open;
+      // (A picture goes in the moment the user's email is up, so far as was seen. This is for one that would not.)
       if (steps.pictured || stay.on || !/^(read|native)/.test(stageOf(doc) ?? '')) return null;
       // (One the user has gone on from as it comes up is kept out of sight: reading.ts.)
       const up = engine.showing();

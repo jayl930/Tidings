@@ -635,8 +635,11 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
   function act(op: Op): void {
     const v = core.view;
     const under = underKeys();
-    // (One that nobody has seen yet shows as unread, and Gmail has it as read: "mark as unread" is a change to it.)
-    const expected = under.filter((id) => !isNoop(op, core.facts(id)!) || (op.type === 'read' && !op.on && !!core.unseen?.has(id)));
+    // (One that nobody has seen yet shows as unread, and Gmail has it as read: "mark as unread" is a change to it. Where
+    // one pressed before still waits to do just that, both are right: a new one, or none. Seeds 14 and "24,paged" of lib/fakepage.)
+    const asked = (id: ThreadId) => core.commands.open().some((c) => c.op.type === 'read' && !c.op.on && c.ids.includes(id));
+    const isRead = (id: ThreadId) => op.type === 'read' && !op.on && !!core.unseen?.has(id) && (!asked(id) || core.mail.changes(id, op));
+    const expected = under.filter((id) => !isNoop(op, core.facts(id)!) || isRead(id));
     // What is to follow when the change takes the email being read out of the list: the next email, or the list.
     // (Not by the dice: a run is the same keys as before, whichever of the two it is.)
     const then: Then = trace.length % 2 ? 'list' : 'next';
