@@ -243,6 +243,11 @@ export class Strays {
     return this.idle !== null && this.idle.at === this.at;
   }
 
+  /** One that was given up can still come up: Gmail may put it in the place of the email it has up now. */
+  get mayCome(): boolean {
+    return [...this.gone.keys()].some((name) => this.isGone(name));
+  }
+
   /** It has been so for long enough with no hand of the user's on Gmail's page. */
   get idles(): boolean {
     return this.unasked && this.env.now() - Math.max(this.idle!.since, this.touchedAt) >= REST_MS;

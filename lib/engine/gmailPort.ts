@@ -629,6 +629,11 @@ export class GmailPort implements Port {
     return this.arrival.on;
   }
 
+  /** The email Gmail has up may be gone from its reader at any moment, for one it was sent on from (strays.ts). */
+  get mayLose(): boolean {
+    return this.strays.mayCome;
+  }
+
   /** Gmail is being sent to an email or back to its list: what its reader shows is about to change, and a key of Gmail's would act on one email or the other. */
   get moving(): boolean {
     return this.job?.type === 'open' || this.job?.type === 'close';

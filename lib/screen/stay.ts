@@ -16,10 +16,20 @@
  * the picture stays then too, as that of an email that has left does after e:
  * pale, until the next one is in its place. It is handed to whoever sees to
  * that (reading.ts). Where no email is wanted any more it goes at once.
+ *
+ * And Gmail can lose the email with nobody sending it anywhere: one it was sent
+ * on from a moment before comes up late, in the place of the one the user has
+ * by now (lib/engine/strays.ts). Gmail is sent on again in that very look, and
+ * takes 0.14 to 0.19s to have the email back on the stand-in: that long there
+ * was an empty place beside our list (e, e and Enter, e2e/v2-wander.mjs on
+ * GitHub, 2026-12-27). By then there is nothing left to make a picture of. So
+ * one is made as soon as the email is up, for as long as that can happen
+ * (`mayLose`: 10s after such a key at the most), and is put there if it does.
  */
 import type { ThreadId } from '../core/types';
-import { EmailStill } from '../engine/emailStill';
+import { EmailStill, type Taken } from '../engine/emailStill';
 import type { Env } from '../engine/env';
+import { scrollerOf } from '../engine/reader';
 
 /**
  * An email that came up for the user is not left for a trip before it was up
@@ -34,6 +44,9 @@ import type { Env } from '../engine/env';
  */
 export const REST_MS = 3_000;
 
+/** Gmail has an email up before all of it is there: what stands above its text comes some 50ms later (giveWay.ts). A picture made before this long is made once more, ms. */
+export const WHOLE_MS = 150;
+
 /** What this goes by. */
 export interface Away {
   /** The email being read. */
@@ -42,6 +55,8 @@ export interface Away {
   showing(): ThreadId | null;
   /** Gmail is away from it still, or on its way back. */
   away(): boolean;
+  /** Gmail may lose it at any moment, for an email it was sent on from. */
+  mayLose(): boolean;
 }
 
 export class Stay {
@@ -51,6 +66,8 @@ export class Stay {
   private read: ThreadId | null = null;
   private since: number | null = null;
   private timer: (() => void) | null = null;
+  /** The picture of the email that is up, for when Gmail loses it. */
+  private spare: { id: ThreadId; taken: Taken } | null = null;
 
   /** `rested`: the email has been up for long enough by now. */
   constructor(
@@ -59,6 +76,7 @@ export class Stay {
     private rested: () => void = () => {},
   ) {
     this.picture = new EmailStill(env, () => this.look());
+    env.doc.addEventListener('scroll', this.scrolled, { capture: true, passive: true });
   }
 
   /** The picture stands there: Gmail's column stays on show for it, whatever Gmail has in it (stage.ts). */
@@ -91,9 +109,42 @@ export class Stay {
     this.id = this.picture.on ? this.at.open() : null;
   }
 
+  /** The page is about to be laid out for how things stand now: an email that Gmail has lost has its picture there in the same step. */
+  before(): void {
+    const { spare } = this;
+    if (!spare || this.id !== null || this.at.open() !== spare.id || this.at.showing() !== null || !this.at.mayLose()) return;
+    this.spare = null;
+    this.picture.put(spare.taken, true);
+    if (this.picture.on) this.id = spare.id;
+  }
+
+  /** Made as the email is up, and once more when all of it is there (`whole`). As far down as that is read by the time it is needed. */
+  private keeps(open: ThreadId | null, whole = false): void {
+    // (Of one they went on from it is not needed: whoever saw to that has a picture of its own.)
+    if (open === null || this.id !== null || this.spare?.id !== open || !this.at.mayLose()) this.spare = null;
+    if (open !== null && this.id === null && !this.spare && this.at.showing() === open && this.at.mayLose()) {
+      const taken = this.picture.keep(open);
+      this.spare = taken && { id: open, taken };
+      if (!taken) return;
+      taken.down = scrollerOf(this.env.doc)?.scrollTop ?? 0;
+      if (whole) return;
+      this.env.after(WHOLE_MS, () => {
+        if (this.spare?.taken !== taken) return;
+        this.spare = null;
+        this.keeps(this.at.open(), true);
+      });
+    }
+  }
+
+  private scrolled = (e: Event): void => {
+    const { spare } = this;
+    if (spare && this.at.showing() === spare.id && e.target === scrollerOf(this.env.doc)) spare.taken.down = (e.target as HTMLElement).scrollTop;
+  };
+
   /** The page was laid out for how things stand now. */
   look(): void {
     const open = this.at.open();
+    this.keeps(open);
     if (open !== this.read) {
       this.read = open;
       this.since = null;
@@ -112,6 +163,8 @@ export class Stay {
 
   /** The screen goes. */
   end(): void {
+    this.env.doc.removeEventListener('scroll', this.scrolled, { capture: true });
+    this.spare = null;
     this.timer?.();
     this.timer = null;
     this.stop();

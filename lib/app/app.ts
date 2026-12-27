@@ -338,7 +338,7 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
   });
   /** Whether Gmail is on a trip: the email is up by itself again after it. */
   let away = (): boolean => false;
-  const stay = new Stay(env, { open: () => core.view.open, showing: () => engine.showing(), away: () => away() || engine.moving }, () => asks.rested?.());
+  const stay = new Stay(env, { open: () => core.view.open, showing: () => engine.showing(), away: () => away() || engine.moving, mayLose: () => engine.mayLose }, () => asks.rested?.());
   const reopen = new Reopen(env, core, () => (engine.moving ? null : engine.showing()), () => update());
   /** A view of Gmail's own on show: whose the keys are beside it, and what they do there. */
   const beside = new Beside(env, core, () => engine.atHome());
@@ -361,6 +361,7 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
     // (The row the user is on stays where it stands when the rows change their shape.)
     const at = core.view.open ?? core.view.cursor;
     reopen.before();
+    stay.before();
     const mode = stage.update(at === null ? null : list.rowOf(at));
     const { open } = core.view;
     hideInbox(doc, open !== null && core.facts(open)?.inbox === false);
