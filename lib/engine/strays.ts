@@ -30,7 +30,11 @@
  * too, the second time long after it was up and left (`twice`): it counts as
  * given up from the moment it is left. So is one we ask for again that had been
  * given up a moment before: mail that is to be unread again, where Gmail went
- * off before it could be told.
+ * off before it could be told. And so is one the user goes back to: from the
+ * email to Gmail's Sent, and by the browser's Back to the email again. Where Sent
+ * was not there yet, the email is up all that while, and was taken for one that
+ * is there and does not have to come: closed by the next Back, it was up again
+ * 0.4s later (random use, "20,paged,backs").
  *
  * So is the email Gmail had up as its own Undo was pressed, once it is sent on
  * from that (`anew`): Gmail builds it anew some moments later, and is back at it
@@ -191,7 +195,7 @@ export class Strays {
   private was: string;
   /** The view such an email is up in. */
   private on: { view: HTMLElement; name: string } | null = null;
-  /** The one Gmail was sent on to once more. */
+  /** The one Gmail was sent to once more, by us or by the user. */
   private twice: string | null = null;
   /** The one Gmail had its way with. */
   private let: string | null = null;
@@ -400,10 +404,23 @@ export class Strays {
     this.awaits(name);
   }
 
+  /** The email of this name is on show. */
+  private isUp(name: string | null): boolean {
+    const view = this.view();
+    return name !== null && !!view && namesIn(view).includes(name);
+  }
+
   /** The email of this name is to come up, unless it is there already. */
   private awaits(name: string | null): void {
-    const view = this.view();
-    this.due = name !== null && !(view && namesIn(view).includes(name)) ? name : null;
+    this.due = this.isUp(name) ? null : name;
+  }
+
+  /**
+   * Gmail is told to go to the email of this name once more: to one that was given up, or to one that is on show still from
+   * before its address was another one. It loads that for each time it is told, so it can come up twice.
+   */
+  private isAgain(name: string): boolean {
+    return this.isGone(name) || (this.isUp(name) && !this.isUp(emailAt(this.was)));
   }
 
   /** Gmail goes to the email of this name, or to none: what it was to have up until now is given up. */
@@ -411,12 +428,11 @@ export class Strays {
     const { due, twice, anew } = this;
     const since = this.env.now();
     const view = this.view();
-    const up = (name: string): boolean => !!view && namesIn(view).includes(name);
     for (const name of [due, twice]) {
       if (name === null || name === to) continue;
-      this.gone.set(name, { since, until: since + LATE_MS, tries: 0, next: 0, still: up(name) ? view : null });
+      this.gone.set(name, { since, until: since + LATE_MS, tries: 0, next: 0, still: this.isUp(name) ? view : null });
     }
-    if (anew && anew.name !== to && since <= anew.until && up(anew.name) && !this.isGone(anew.name)) this.gone.set(anew.name, { since, until: anew.until, tries: 0, next: 0, still: view });
+    if (anew && anew.name !== to && since <= anew.until && this.isUp(anew.name) && !this.isGone(anew.name)) this.gone.set(anew.name, { since, until: anew.until, tries: 0, next: 0, still: view });
     if (due !== to) this.due = null;
     if (twice !== to) this.twice = null;
   }
@@ -425,6 +441,7 @@ export class Strays {
   private moved(at: string): void {
     const name = emailAt(at);
     const theirs = this.isTheirs(name);
+    const again = name !== null && this.isAgain(name);
     if (name !== null && this.isGone(name)) {
       if (!theirs) return;
       this.gone.delete(name);
@@ -432,6 +449,7 @@ export class Strays {
     if (name === null && !theirs && this.isNobodys(at)) return;
     const starts = !theirs && this.first !== null && this.due === this.first;
     if (!starts) this.leaves(name);
+    if (again) this.twice = name;
     if (name !== this.let) this.let = null;
     const was = emailAt(this.meant);
     const astray = !starts && OWN.test(at) && !this.isUsers && !this.isSure(at);
