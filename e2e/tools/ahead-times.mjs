@@ -2,6 +2,7 @@
 // mail of the list it stands on ahead (lib/fakepage/ahead.ts, live round 24). Not a test: it says numbers.
 //   node e2e/tools/ahead-times.mjs <extension dir> [N,off,U] [seed]
 // `off` is the new structure with Gmail staying at its inbox (AHEAD_KEY, lib/app/flag.ts).
+// CLICK=1: the ways of someone who has just clicked a bundle instead (`clicks`), in N and off.
 // Two ways, with pages of 20 rows: a click on a bundle whose 10 mails are all on the second page, 6 s, Enter, j, j, e; and
 // the same from a row of the third page of the whole inbox. A number is the ms from the key (or the mouse) until the email
 // stands in its place in full, read in every frame. (The stand-in has no j and e of Gmail's own for an email that is up:
@@ -92,8 +93,42 @@ async function ways(kind) {
   return out;
 }
 
+/** How it goes on from a click on a bundle whose 14 mails are all on the second page: at once Enter; j, j, j, Enter; 3 s, Enter; and Enter after 1 s, then j through ten mails, one each second. */
+async function clicks(kind) {
+  const b = await launch(EXT);
+  const out = [];
+  const mails = Array.from({ length: 70 }, (_, i) => mail(70 - i, { unread: false, labels: 70 - i > 33 && 70 - i <= 47 ? ['Far'] : ['Near'] }));
+  for (const [way, before, more] of [['at once', [], 0], ['j j j', ['j', 'j', 'j'], 0], ['3 s', [3000], 0], ['1 s, then ten', [1000], 10]]) {
+    const page = await b.ctx.newPage();
+    await page.addInitScript(film);
+    b.serve('<!doctype html><title>Gmail</title>');
+    await page.goto(ELSEWHERE);
+    await switchTab(page, '1');
+    b.serve(await fakeGmail({ mails, quirks: { bySelf: 0 }, split: true, page: 20, ahead: kind === 'N', seed: Number(SEED), labels: ['Far', 'Near'], listMs: 400 }, barLook()));
+    await page.goto(GMAIL + '#inbox');
+    await wait(3000);
+    await asReal(page, { loadsAhead: true });
+    await wait(32_000);
+    const at = await page.evaluate(() => { const r = document.getElementById('tidings-panel')?.shadowRoot?.querySelector('[data-key="label:Far"]')?.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; });
+    await page.mouse.click(...at);
+    for (const x of before) await (typeof x === 'number' ? wait(x) : page.keyboard.press(x));
+    for (let i = 0; i <= more; i++) {
+      const was = await page.evaluate(() => { const me = window.__up; const last = me.said.at(-1)?.[1] ?? null; me.hand = false; me.said = me.said.slice(-1); return last; });
+      const from = Date.now();
+      await page.keyboard.press(i ? 'j' : 'Enter');
+      let up;
+      while (!(up = await page.evaluate((w) => { const me = window.__up; const it = me.said.find(([t, n]) => t > me.from && n && n !== w); return it && Math.round(it[0] - me.from); }, was)) && Date.now() - from < 8000) await wait(20);
+      out.push([`${way}: ${i ? `j ${i}` : 'Enter'}`, up ?? 'never']);
+      await wait(Math.max(0, 1000 - (Date.now() - from)));
+    }
+    await page.close();
+  }
+  await b.close();
+  return out;
+}
+
 const found = {};
-for (const who of WHO.split(',')) found[who] = Object.fromEntries(await ways(who));
+for (const who of WHO.split(',')) found[who] = Object.fromEntries(await (process.env.CLICK ? clicks : ways)(who));
 const whos = Object.keys(found);
 console.log('ms until the email is up'.padEnd(28), whos.map((w) => w.padEnd(8)).join(''));
 for (const what of new Set(whos.flatMap((w) => Object.keys(found[w])))) console.log(what.padEnd(28), whos.map((w) => String(found[w][what] ?? '-').padEnd(8)).join(''));

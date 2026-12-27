@@ -392,7 +392,7 @@ export class GmailPort implements Port {
     this.tools = { loop, inbox: this.inbox, ticks: this.ticks, answers: this.answers, behind: this.behind, menu: this.menu, inRow: new Set(), offInRow: new Set(), rests: new Rests(), last: (id) => this.lastMessage(id) };
     this.ownHead = new OwnHead(loop, this.tools, tick, () => this.homeView() !== null, (id) => this.noted(id));
     this.glance = new Glance(loop, this.inbox, this.answers, this.behind, tick);
-    this.ahead = new Ahead(loop, this.inbox, this.behind, () => this.isFree());
+    this.ahead = new Ahead(loop, this.inbox, this.behind, (fresh) => this.isFree(fresh));
     this.scans = new Scans(loop, this.inbox, this.ticks, new Sweeps(loop, this.inbox, this.answers, this.behind), () => this.searches.came, () => this.rowless());
     this.searches = new Searches(loop, this.inbox, this.ticks, this.behind);
   }
@@ -1000,7 +1000,7 @@ export class GmailPort implements Port {
     this.byHand.look();
     if (was && this.job?.type === 'open' && !this.job.sent) w = this.fromBehind(this.job, w);
     this.glance.step(!!this.job);
-    this.ahead.step();
+    this.ahead.step(w.at === 'list' && w.page === 1);
     if (!this.goesOn(w)) this.behind.tend(!!this.job && !this.behind.isFor(this.job));
     this.behind.box.tend(w);
     this.menu.tend();
@@ -1045,11 +1045,18 @@ export class GmailPort implements Port {
   /** Something the user did is not made yet, though nothing may be asked of Gmail for it this moment (Core.owes). Set by the app. */
   owes: () => boolean = () => false;
 
-  /** Nothing is asked of Gmail, and nothing waits for its inbox's list to be on show. (While its Undo is on offer the list stays as it is.) */
-  private isFree(): boolean {
+  /**
+   * Nothing is asked of Gmail, and nothing waits for its inbox's list to be on show. (While its Undo is on offer the
+   * list stays as it is.) `past`: nor does that count, or the Refresh that waits for it, once what it is for is seen to
+   * be made: mail that was to leave the list has left it.
+   */
+  private isFree(past = false): boolean {
     const { answers } = this;
-    if (this.owes() || this.job || this.going || this.want || this.redo || this.load || this.blocked || this.broken || this.glance.wants || this.arrival.now) return false;
-    return !this.labels.busy && !this.gmails.busy && !this.byHand.busy && !this.scans.pressing() && !this.ticks.leaving() && !this.stays.on && !answers.pending() && !answers.isParting() && !answers.offered();
+    if (this.owes()) return false;
+    const offer = answers.offered();
+    if (offer && !(past && (!changeOf(offer.op)?.gone || !ids(this.inbox.home?.rows ?? []).some((id) => offer.ids.includes(id))))) return false;
+    if (this.job || this.going || (this.want && !offer) || this.redo || this.load || this.blocked || this.broken || this.glance.wants || this.arrival.now) return false;
+    return !this.labels.busy && !this.gmails.busy && !this.byHand.busy && !this.scans.pressing() && !this.ticks.leaving() && !this.stays.on && !answers.pending() && !answers.isParting();
   }
 
   /** It has a row on the first page of the inbox, or is about to have one there. */
@@ -1302,7 +1309,9 @@ export class GmailPort implements Port {
     // What is new comes first: that is what the user waits for. (Gmail's notice stays up meanwhile, with its Undo.)
     if (!this.answers.pending() && !this.ticks.leaving() && this.glance.start()) return;
     if (this.rowsDue.late()) this.want = true;
-    if (!this.want) return this.ahead.go();
+    // (With a Refresh that has to wait, below, it is left for the next bundle all the same.)
+    if (!this.want || this.answers.offered()) this.ahead.go();
+    if (!this.want) return;
     // Refresh takes Gmail's notice away, and its Undo with it (live 2026-12-23): while its Undo for the last change
     // is on offer, the list is left as it is. And while Gmail has yet to answer a change: its notice is on its way.
     // (Pressed before the notice was up, Refresh left it alone the one time that was tried: not built on.)

@@ -10,12 +10,13 @@ import { appWorld, pageStarted, type AppWorld, type AppWorldOptions } from '../f
 import { mail } from '../sim/world';
 import { endErrand, ERRAND_NOTE } from '../app/errand';
 import { BEHIND, stageOf } from './column';
-import { FIRST_MS, REST_MS } from './ahead';
+import { FIRST_MS, REST_MS, SOON_MS, STEP_MS } from './ahead';
 
 const t = (n: number): ThreadId => 'thread-f:' + n;
 /** 60 mails on pages of 20. "Far" is on the second page, "Near" on the first, and the third page has no label at all. */
 const MAILS: Facts[] = Array.from({ length: 60 }, (_, i) => 60 - i).map((n) => mail(t(n), n > 50 ? ['Near'] : n > 20 && n <= 32 ? ['Far'] : n > 32 ? ['Other'] : []));
 const FAR = 'search/in%3Ainbox+label%3Afar';
+const NONE = 'search/in%3Ainbox+has%3Anouserlabels';
 
 const worlds: AppWorld[] = [];
 afterEach(() => worlds.splice(0).forEach((w) => w.dispose()));
@@ -55,11 +56,12 @@ const ours = (w: AppWorld): boolean => ['list', 'list-split'].includes(stageOf(w
 const inbox = (n: number): string => 'inbox/' + gmailLongId(t(n));
 
 describe('where Gmail stands while the user looks at a list', () => {
-  it('a bundle whose mail is on a further page: at its search, half a second after the click, and it stays', () => {
+  it('a bundle whose mail is on a further page: at its search, a moment after the click, and it stays', () => {
     const w = tab();
     goTo(w, labelView('Far'));
-    expect(watch(w, REST_MS - 20)).toEqual(['inbox']);
-    expect(watch(w, 60_000)).toEqual(['inbox', FAR]);
+    expect(watch(w, SOON_MS - 10)).toEqual(['inbox']);
+    expect(watch(w, 30)).toEqual(['inbox', FAR]);
+    expect(watch(w, 60_000)).toEqual([FAR]);
     expect([ours(w), w.app.core.view.key, w.app.engine.atHome()]).toEqual([true, labelView('Far'), true]);
     expect(w.gmail.preload.has(t(32))).toBe(true);
   });
@@ -176,18 +178,106 @@ describe('where Gmail stands while the user looks at a list', () => {
     expect(watch(w, 10_000).slice(-1)).toEqual([FAR]);
   });
 
-  it('it goes there once the hands are off, and from one bundle to the next without its inbox in between', () => {
+  it('keys that only move hold nothing up, and from one bundle it goes to the next without its inbox in between', () => {
     const w = tab();
     goTo(w, labelView('Far'));
-    for (let i = 0; i < 10; i++) {
-      expect(watch(w, 300)).toEqual(['inbox']);
-      key(w, 'Shift');
+    const at: string[] = [];
+    for (let i = 0; i < 6; i++) {
+      key(w, i === 5 ? 'k' : 'j');
+      at.push(...watch(w, 30));
     }
-    expect(watch(w, 5000)).toEqual(['inbox', FAR]);
+    expect([...new Set(at)]).toEqual(['inbox', FAR]);
+    expect(w.app.core.view.cursor).toBe(t(28));
+    w.sched.advance(3000);
     const steps = w.gmail.history.length;
     goTo(w, NO_LABEL);
-    expect(watch(w, 5000)).toEqual([FAR, 'search/in%3Ainbox+has%3Anouserlabels']);
+    expect(watch(w, 5000)).toEqual([FAR, NONE]);
     expect(w.gmail.history.length).toBe(steps);
+  });
+
+  it('an email that is opened right after the click goes first: from the inbox, or from the way to the search', () => {
+    const w = tab();
+    goTo(w, labelView('Far'));
+    w.sched.advance(SOON_MS - 20);
+    key(w, 'Enter');
+    expect(watch(w, 3000)).toEqual(['inbox', inbox(32)]);
+    const v = tab();
+    const steps = v.gmail.history.length;
+    goTo(v, labelView('Far'));
+    v.sched.advance(200);
+    key(v, 'j', 'Enter');
+    expect(watch(v, 3000)).toEqual([FAR, inbox(31)]);
+    expect([v.gmail.opened, v.gmail.history.length]).toEqual([t(31), steps]);
+  });
+
+  it('a bundle the user steps over in the panel is none they have come to: only the one they stay on', () => {
+    const w = tab({}, MAILS.map((f, i) => ({ ...f, labels: i < 20 ? [] : [['Aa', 'Bb', 'Cc', 'Dd'][i % 4]!] })));
+    goTo(w, INBOX);
+    key(w, 'ArrowLeft');
+    const at: string[] = [];
+    const over: string[] = [];
+    for (let i = 0; i < 5; i++) {
+      key(w, 'ArrowDown');
+      over.push(w.app.core.view.key);
+      at.push(...watch(w, STEP_MS - 20));
+    }
+    expect([new Set(over).size, [...new Set(at)]]).toEqual([5, ['inbox']]);
+    expect(watch(w, 5000)).toHaveLength(2);
+    // Enter on it: they have come to it.
+    key(w, 'ArrowUp');
+    w.sched.advance(20);
+    key(w, 'Enter');
+    const from = w.gmail.address;
+    expect(watch(w, SOON_MS + 10)[0]).toBe(from);
+    expect(w.gmail.address).not.toBe(from);
+  });
+
+  it('several clicks in a row: Gmail makes the search it was sent to first, and then the last one only', () => {
+    const w = tab({}, MAILS.map((f, i) => ({ ...f, labels: i < 20 ? [] : [['Aa', 'Bb', 'Cc', 'Dd'][i % 4]!] })));
+    const at: string[] = [];
+    for (const label of ['Aa', 'Bb', 'Cc', 'Dd']) {
+      goTo(w, labelView(label));
+      at.push(...watch(w, 100));
+    }
+    at.push(...watch(w, 5000));
+    expect([...new Set(at)]).toEqual(['inbox', 'search/in%3Ainbox+label%3Aaa', 'search/in%3Ainbox+label%3Add']);
+  });
+
+  it('a bundle whose next ten are there, and not those after them: at its search half a second later, and not where one is opened first', () => {
+    const mails = MAILS.map((f, i) => ({ ...f, labels: i < 14 || (i >= 25 && i < 30) ? ['Both'] : [] }));
+    const w = tab({}, mails);
+    goTo(w, labelView('Both'));
+    expect(watch(w, REST_MS - 100)).toEqual(['inbox']);
+    // (By a move of the cursor it is not put off.)
+    key(w, 'j');
+    expect(watch(w, 150)).toEqual(['inbox', 'search/in%3Ainbox+label%3Aboth']);
+    const v = tab({}, mails);
+    goTo(v, labelView('Both'));
+    v.sched.advance(300);
+    key(v, 'Enter');
+    expect(watch(v, 100)).toEqual(['inbox', inbox(60)]);
+    expect(up(v, t(60))).toBeLessThan(100);
+  });
+
+  it('in the first seconds of a tab the mail of the first page counts as missing too, as far as Gmail has not loaded it', () => {
+    const begun = (ms: number): AppWorld => {
+      const w = appWorld(MAILS.map((f, i) => ({ ...f, labels: i >= 8 && i < 18 ? ['Top'] : f.labels })), { page: 20, split: true, quirks: { bySelf: 0 } });
+      worlds.push(w);
+      w.gmail.loadsAhead = true;
+      w.sched.advance(ms);
+      goTo(w, labelView('Top'));
+      return w;
+    };
+    expect(watch(begun(5000), 10_000).at(-1)).toBe('search/in%3Ainbox+label%3Atop');
+    expect(watch(begun(20_000), 10_000)).toEqual(['inbox']);
+  });
+
+  it('so does what is below the 50th row of a page: Gmail loads no more than that ahead', () => {
+    const w = tab({ page: 100 }, MAILS.map((f, i) => ({ ...f, labels: i >= 52 ? ['Low'] : i < 5 ? ['High'] : [] })));
+    goTo(w, labelView('High'));
+    expect(watch(w, 5000)).toEqual(['inbox']);
+    goTo(w, labelView('Low'));
+    expect(watch(w, 5000)).toEqual(['inbox', 'search/in%3Ainbox+label%3Alow']);
   });
 });
 
@@ -219,6 +309,59 @@ describe('what the user does while it stands there', () => {
     const { address } = w.gmail;
     expect(watch(w, 20_000)).toEqual([address]);
     expect(menu()).toBe(true);
+  });
+
+  it('s, s, s or e, e, e on rows of the first page, with mail to load further down: Gmail does not leave between two of them', () => {
+    const w = tab({}, MAILS.map((f, i) => ({ ...f, unread: false, labels: i < 6 || (i >= 25 && i < 30) ? ['Both'] : [] })));
+    const both = 'search/in%3Ainbox+label%3Aboth';
+    goTo(w, labelView('Both'));
+    w.sched.advance(5000);
+    expect(w.gmail.address).toBe(both);
+    // (After e its Undo keeps Gmail there. A star has none.)
+    for (const press of ['s', 'e']) {
+      const at: string[] = [];
+      for (let i = 0; i < 3; i++) {
+        key(w, press);
+        if (press === 's') key(w, 'j');
+        for (const a of watch(w, 450)) if (at.at(-1) !== a) at.push(a);
+      }
+      expect([press, ...at]).toEqual([press, both, 'inbox']);
+      expect(watch(w, 20_000).at(-1)).toBe(both);
+    }
+  });
+
+  it('a bundle is cleared, and the next one comes: Gmail goes on to it once the change is made, with its Undo still on offer, and z finds that', () => {
+    const w = tab({}, MAILS.map((f, i) => ({ ...f, unread: false, labels: i < 3 ? ['Aa'] : f.labels })));
+    goTo(w, labelView('Aa'));
+    key(w, 'ArrowLeft');
+    w.sched.advance(300);
+    key(w, 'e');
+    expect(w.app.core.view.key).toBe(NO_LABEL);
+    let ms = 0;
+    for (; w.gmail.address === 'inbox' && ms < 5000; ms += 5) w.sched.advance(5);
+    expect([w.gmail.address, w.app.runner.idle(), [60, 59, 58].map((n) => w.gmail.box.get(t(n))!.inbox)]).toEqual([NONE, true, [false, false, false]]);
+    expect(ms).toBeLessThan(1000);
+    w.sched.advance(2000);
+    const did = w.gmail.did.length;
+    key(w, 'z');
+    w.sched.advance(3000);
+    expect([[60, 59, 58].map((n) => w.gmail.box.get(t(n))!.inbox), w.app.runner.idle()]).toEqual([[true, true, true], true]);
+    // (By Gmail's own Undo, in one press.)
+    expect(w.gmail.did.slice(did).map(({ cmd, op }) => [cmd, op.type])).toEqual([[0, 'inbox']]);
+  });
+
+  it("not before the mail has left Gmail's list, whatever its notice says", () => {
+    const w = tab({}, MAILS.map((f, i) => ({ ...f, unread: false, labels: i < 3 ? ['Aa'] : f.labels })));
+    const { gmail } = w;
+    gmail.noticeMs = [20, 20];
+    const follow = (gmail as unknown as { rowsFollow(ids: ThreadId[], ms?: number): void }).rowsFollow;
+    (gmail as unknown as { rowsFollow(ids: ThreadId[], ms?: number): void }).rowsFollow = (ids) => follow.call(gmail, ids, 1500);
+    goTo(w, labelView('Aa'));
+    key(w, 'ArrowLeft');
+    w.sched.advance(300);
+    key(w, 'e');
+    expect(watch(w, 1400)).toEqual(['inbox']);
+    expect(watch(w, 1000)).toEqual(['inbox', NONE]);
   });
 
   it('they write something: Gmail is not sent anywhere until they are done', () => {
@@ -478,7 +621,6 @@ describe('what Gmail does while it stands there', () => {
     goTo(a, labelView('Far'));
     goTo(b, NO_LABEL);
     a.sched.advance(3000);
-    const NONE = 'search/in%3Ainbox+has%3Anouserlabels';
     expect([a.gmail.address, b.gmail.address]).toEqual([FAR, NONE]);
     key(a, 'e');
     expect(watch(b, 5000)).toEqual([NONE]);

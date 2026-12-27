@@ -129,6 +129,8 @@ describe('an email whose address Gmail lets go by', () => {
     let again = 0;
     for (const seed of SEEDS) {
       const s = watchedTab(seed, 1);
+      // (Gmail is at its inbox when it is asked. Nobody touches a key here, so the Undo on offer would not keep it there: ahead.ts.)
+      s.w.app.engine.ahead.finds = null;
       // (On Home its row stays.)
       s.core.actOn([t(9)], { type: 'star', on: true });
       s.core.show(HOME, 'list');
