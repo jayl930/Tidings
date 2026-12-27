@@ -15,7 +15,7 @@
     "e e" on two mails under each other, in the list or from email to email; then the third one is up, by Enter or by itself; now and then Space, to be further down in it; then "z z", and in the same call one of: nothing for 3 s, j, k, Escape, or r and Escape twice (a reply box opened and closed, nothing typed in it).
     So of the conversations given two have to stand together, with one below them that may be opened, and better two (for j). What stands under such a pair and is not in `open` is not opened.
     As with "e z": what is asked for goes out in ONE call, at once. After "e e Enter" the third email has to come up, whatever the hurry.
-    What it judges then: the list as before the round; the email that is up is the one under the cursor; no other email in any frame, no place without one, no list of Gmail's; the picture of an email (#tidings-email-still) up for no longer than limits.picture ms, and never over an email that came up less than limits.fresh ms ago; the email the keys asked for up limits.comes ms after the last of them, or a picture until it is; what Gmail is owed (localStorage, tidings-owed:...) nothing any more limits.owed ms after the last key, though the email stays up; the email as far down as it was. Each has its own clock: Gmail may well be away from the email when another one runs out.
+    What it judges then: the list as before the round; the email that is up is the one under the cursor; no other email in any frame, no place without one, no list of Gmail's; the picture of an email (#tidings-email-still) up for no longer than limits.picture ms, and never over an email that came up less than limits.fresh ms ago; the email the keys asked for up limits.comes ms after the last of them, or a picture until it is; what Gmail is owed (localStorage, tidings-owed:...) nothing any more limits.owed ms after the last key, though the email stays up; the email as far down as it was, and one that was only just opened at its start. Each has its own clock: Gmail may well be away from the email when another one runs out.
     limits: { picture: 2000, fresh: 2000, comes: 3000, owed: 10000, empty: 100, opens: 800 } is what it goes by where nothing is said. They are what a user would bear, and not what the code does:
     - picture: it looks like the email and scrolls like it, but nobody can answer or label by what is in it. Two seconds are what a slow page is forgiven. (Two unread mails brought back take some 3 s in all: picture: 4000 for those.)
     - fresh: an email somebody has just got and is not through with the first lines of.
@@ -42,14 +42,16 @@
   /** What was sent, and what must be so once it has settled: null when it is, or words. `soon`: not so yet, but it may come. */
   const JUDGE = {
     steps: (a, b, keys) => { const by = keys.reduce((n, k) => n + (/^(j|ArrowDown)$/.test(k) ? 1 : -1), 0); let to = at(a); for (const k of keys) to = Math.max(0, Math.min(a.rows.length - 1, to + (/^(j|ArrowDown)$/.test(k) ? 1 : -1))); return at(b) === to ? null : `the cursor is on row ${at(b) + 1} and should be on ${to + 1} (${by})`; },
-    open: (a, b) => (b.email === a.cursor ? null : `the email up is ${b.email}, asked for was ${a.cursor}`),
-    next: (a, b, keys) => { const to = a.rows[at(a) + (/^(j|ArrowDown)$/.test(keys[0]) ? 1 : -1)]; return b.email === to && b.cursor === to ? null : `the email up is ${b.email}, the cursor on ${b.cursor}, both should be ${to}`; },
+    open: (a, b) => (b.email === a.cursor ? begins() : `the email up is ${b.email}, asked for was ${a.cursor}`),
+    next: (a, b, keys) => { const to = a.rows[at(a) + (/^(j|ArrowDown)$/.test(keys[0]) ? 1 : -1)]; return b.email === to && b.cursor === to ? begins() : `the email up is ${b.email}, the cursor on ${b.cursor}, both should be ${to}`; },
     close: (a, b) => (idle(b) && b.email === null && b.cursor === a.cursor ? null : `${b.stage}, the cursor on ${b.cursor}, was on ${a.cursor}`),
     pair: (a, b) => (b.cursor === a.cursor && known(b).join() === known(a).join() ? null : `the list is not as before: ${b.all.filter((r) => !a.all.includes(r)).concat(a.all.filter((r) => !b.all.includes(r)).map((r) => 'gone ' + r)).slice(0, 4).join('; ') || 'another order or cursor'}`),
   };
   // ---- mail brought back with an email open ----
   /** How far down the email is, px. */
   const down = () => { for (let el = document.querySelector('div.nH.bkK div[role="main"] h2.hP'); el; el = el.parentElement) if (el.scrollHeight > el.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(el).overflowY)) return Math.round(el.scrollTop); return 0; };
+  /** An email that was only just opened stands at its start. (Gmail goes to the first unread message of a longer conversation by itself: of those nothing is said.) */
+  const begins = () => (down() > 2 && document.querySelectorAll('div.nH.bkK div[role="main"] div[role="listitem"]').length < 2 ? `the email was only just opened, and stands ${down()} px down` : null);
   /** How many changes stand written down that Gmail was not told of. */
   const owed = () => Object.keys(localStorage).filter((k) => /^tidings-owed(:|$)/.test(k)).reduce((n, k) => { try { return n + JSON.parse(localStorage.getItem(k)).filter((o) => !o.unseen).length; } catch { return n; } }, 0);
   /** Every frame from the z's on. What is wrong is said once. */
@@ -97,7 +99,7 @@
   const lacks = (b) => { const { was, out, up } = state.round; const left = known(was).filter((r) => !out.includes(r.split(' ')[0])); return known(b).join() !== left.join() ? `the list is not what it was without ${out.join(' and ')}` : b.cursor !== up ? `the cursor is on ${b.cursor} and should be on ${up}` : null; };
   Object.assign(JUDGE, {
     out: (a, b) => lacks(b) ?? (idle(b) ? null : `${b.stage}, and nothing was opened`),
-    outOpen: (a, b) => lacks(b) ?? (b.email === state.round.up ? null : `the email up is ${b.email}, asked for was ${state.round.up}`),
+    outOpen: (a, b) => lacks(b) ?? (b.email === state.round.up ? begins() : `the email up is ${b.email}, asked for was ${state.round.up}`),
     down: (a, b) => (b.email === a.email && b.cursor === a.cursor ? null : `the email up is ${b.email}, was ${a.email}`),
     back: (a, b) => {
       const r = state.round;
