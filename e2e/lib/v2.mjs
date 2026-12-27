@@ -409,9 +409,12 @@ export async function toInbox(page) {
   await until(page, () => document.querySelector('#tidings-list > .tidings-head')?.shadowRoot?.querySelector('h1')?.textContent === 'Inbox');
 }
 
-/** What a tab asks of Gmail at its start is over: the inbox was read, the search for Home was made, and Gmail is back on its inbox. For whatever goes by where Gmail is, or by the length of the tab's history. */
+/** Gmail is where it is to be with nothing asked of it: at its inbox, or, behind our list, on the list the user looks at (lib/engine/ahead.ts), with that on show. In the page: `gmailRests()` (e2e/v2/gmail.ts). */
+export const resting = (page, ms) => until(page, () => window.gmailRests(), null, ms);
+
+/** What a tab asks of Gmail at its start is over: the inbox was read, the search for Home was made, and Gmail is where it is to be after that. For whatever goes by where Gmail is, or by the length of the tab's history. */
 export async function begun(page) {
-  const done = () => window.gmail?.presses > 0 && !window.gmail.refreshing && window.gmail.searched && window.gmail.onShow === 'home' && location.hash === '#inbox';
+  const done = () => window.gmail?.presses > 0 && !window.gmail.refreshing && window.gmail.searched && window.gmailRests();
   await until(page, done, null, 30_000);
   await page.waitForTimeout(300);
   await until(page, done);

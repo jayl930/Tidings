@@ -22,7 +22,7 @@ afterEach(() => {
 
 /** The app at rest, on a page whose title goes with the view Gmail shows. `titles`: every title there was since then. */
 function start(mails: readonly Facts[], o: AppWorldOptions = {}) {
-  const w = (world = appWorld(mails, { ahead: false, ...o, quirks: { bySelf: 0 } }));
+  const w = (world = appWorld(mails, { ...o, quirks: { bySelf: 0 } }));
   w.gmail.titles = true;
   w.sched.advance(10_000);
   // (The first title there is counts as news: the inbox is brought up to date for it once.)
@@ -52,10 +52,11 @@ describe("the tab's title while Gmail shows something else than its inbox", () =
     const s = start([m(9, { inbox: false, starred: true }), m(3, { unread: true }), m(2, { unread: true }), m(1)], { home: true });
     s.w.wake();
     s.w.sched.advance(5000);
-    expect([s.titles, s.freshened()]).toEqual([['Search results (7)', 'Inbox (2)'], 1]);
+    // (From the search Gmail stands on behind Home, by its inbox, to the search that says what is on Home, and back there: lib/engine/ahead.ts.)
+    expect([s.titles, s.freshened()]).toEqual([['Inbox (2)', 'Search results (7)', 'Inbox (2)', 'Search results (7)'], 1]);
     // (It asked for the next search itself, and that for the one after it, for as long as Home was on screen.)
     s.w.sched.advance(A_WHILE);
-    expect([s.titles.length, s.freshened()]).toEqual([2, 1]);
+    expect([s.titles.length, s.freshened()]).toEqual([4, 1]);
   });
 
   it('nor with an email up, whatever its subject says', () => {
@@ -111,7 +112,7 @@ describe('what the tab shows while Gmail is somewhere behind our list', () => {
     const s = start([m(9, { inbox: false, starred: true }), m(3, { unread: true }), m(2, { unread: true }), m(1)], { home: true });
     s.w.wake();
     const search = watched(s.w, 6000);
-    expect([search.behind, search.names]).toEqual([['search', 'inbox'], ['Inbox (2)']]);
+    expect([search.behind, search.names]).toEqual([['inbox', 'search', 'inbox', 'search'], ['Inbox (2)']]);
     s.w.app.core.show(INBOX);
     s.w.app.core.actOn(['thread-f:1'], { type: 'archive' });
     s.w.sched.advance(60_000);
@@ -125,7 +126,8 @@ describe('what the tab shows while Gmail is somewhere behind our list', () => {
     const s = start([m(9, { inbox: false, starred: true }), m(3, { unread: true }), m(1)], { home: true });
     s.w.gmail.menuSays('1,204');
     s.w.wake();
-    expect(watched(s.w, 6000).names).toEqual(['Inbox (1)', 'Inbox (1,204)', 'Inbox (1)']);
+    // (At its inbox Gmail's own title is left as it is.)
+    expect(watched(s.w, 6000).names).toEqual(['Inbox (1)', 'Inbox (1,204)', 'Inbox (1)', 'Inbox (1,204)']);
   });
 
   it('is the name of the email that was looked up there once the user reads it', () => {

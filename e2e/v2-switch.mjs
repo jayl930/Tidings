@@ -8,7 +8,7 @@
 // - switched on for the browser, a new tab runs the new structure, and a tab switched off stays as it was;
 // - a tab switched to neither runs nothing of ours at all: Gmail as it is, to measure against.
 import fs from 'node:fs';
-import { header, check, ELSEWHERE, fakeGmail, GMAIL, idOf, launch, mail, report, sight, stageIs, stages, switchTab, toInbox, until, V2_KEY } from './lib/v2.mjs';
+import { header, check, ELSEWHERE, fakeGmail, GMAIL, idOf, launch, mail, report, resting, sight, stageIs, stages, switchTab, toInbox, until, V2_KEY } from './lib/v2.mjs';
 
 const ext = process.argv[2];
 const inUse = fs.readFileSync(process.argv[3], 'utf8');
@@ -75,7 +75,7 @@ await until(page, () => location.hash.startsWith('#search/'));
 await page.reload();
 await stageIs(page, 'list');
 check('loaded again while Gmail was at a search of ours, it begins on Home, not at what was searched for', [(await header(page)).name, (await stages(page)).filter((s) => s !== null)], ['Home', ['boot', 'list']]);
-await until(page, () => window.gmail.onShow === 'home' && location.hash === '#inbox');
+await resting(page);
 
 // ---- another tab ----
 const other = await b.ctx.newPage();

@@ -19,7 +19,7 @@
 //   the same and stays there (live round 22). No painted frame shows it, nor a list of Gmail's, and the next one comes up;
 // - an inbox with nothing in it is Gmail's own list, with nothing of ours in front of it: what Gmail opens for us
 //   does not show there either.
-import { begun, boxes, check, ELSEWHERE, fakeGmail, forget, GMAIL, idOf, launch, mail, report, sight, stageIs, stages, switchTab, toInbox, until } from './lib/v2.mjs';
+import { begun, boxes, check, ELSEWHERE, fakeGmail, forget, GMAIL, idOf, launch, mail, report, resting, sight, stageIs, stages, switchTab, toInbox, until } from './lib/v2.mjs';
 import { eyes } from './lib/eyes.mjs';
 import { linesIn, record } from './lib/frames.mjs';
 
@@ -80,11 +80,11 @@ const archivedAre = (...ns) => until(page, (want) => JSON.stringify([...window.g
 const did = (from = 0) => page.evaluate((n) => window.gmail.did.slice(n).map((d) => `${d.op.type}${d.op.type === 'read' ? (d.op.on ? ' on' : ' off') : ''} ${d.ids.map((id) => Number(id.slice(9)) - 1000).join(' ')}`), from);
 /** Gmail is behind our list, at the conversation or on its way to it. */
 const away = () => until(page, () => location.hash.startsWith('#all/'));
-/** Gmail is on the inbox's own list again, and nothing more comes of what was asked of it. */
+/** Gmail is back where it is to be, and nothing more comes of what was asked of it. (All of the mail is on one page here: that is the inbox's own list, as the checks say.) */
 async function home() {
-  await until(page, () => location.hash === '#inbox' && window.gmail.opened === null);
+  await resting(page);
   await page.waitForTimeout(2500);
-  await until(page, () => location.hash === '#inbox' && window.gmail.opened === null);
+  await resting(page);
 }
 /** Gmail's notice is up, or gone. */
 const notice = (up) => until(page, (want) => !!document.querySelector('.b8.UC.bAp') === want, up);
@@ -124,7 +124,7 @@ let s = await sight(page);
 check('z long after the archive: the mail is back in our list at once, the cursor on it', [s.rows, s.cursor], [ALL, [idOf(7)]]);
 await away();
 await archivedAre();
-await until(page, () => location.hash === '#inbox' && window.gmail.opened === null);
+await resting(page);
 await page.waitForTimeout(600);
 await film.now();
 const frames = film.cut();
@@ -253,7 +253,7 @@ await press('e');
 await press('e');
 await until(page, () => document.documentElement.getAttribute('data-tidings-stage') === 'native');
 await archivedAre(7, 9);
-await until(page, () => location.hash === '#inbox' && window.gmail.opened === null);
+await resting(page);
 await page.waitForTimeout(600);
 await bare.now();
 const pictures = bare.cut();

@@ -10,7 +10,6 @@ import type { Facts } from '../core/types';
 import { gmailLongId } from '../fakepage/page';
 import { switchWorld, type SwitchWorld } from '../fakepage/switchWorld';
 import { mail } from '../sim/world';
-import { AHEAD_KEY } from './flag';
 
 // (Three pages of fifty rows, drawn in full: a scene takes a second or two of the machine.)
 vi.setConfig({ testTimeout: 30_000 });
@@ -26,8 +25,6 @@ function closed(split: boolean, seed: number, read: number): { w: SwitchWorld; w
   before.sched.advance(15_000);
   before.dispose();
   const w = switchWorld(MAILS, { page: 50, split, seed, beside: before, firstList: 1_300, at: 'inbox/' + gmailLongId(ON) });
-  // (Where Gmail goes once all of that is through: lib/engine/ahead.test.ts.)
-  w.gmail.doc.defaultView!.sessionStorage.setItem(AHEAD_KEY, '0');
   w.sched.advance(200);
   while (w.app.engine.showing() !== ON || w.app.engine.arriving) w.sched.advance(5);
   w.sched.advance(read);
@@ -53,9 +50,9 @@ describe('the row of an email of a further page that was closed', () => {
     while (w.app.core.mail.isAdrift(ON)) w.sched.advance(5);
     // (0.1 to 0.4s back to Gmail's list, and 1 to 1.9s for the page.)
     expect([w.sched.now - from < 2_400, went, w.gmail.presses - presses]).toEqual([true, ['inbox', 'inbox/p2', 'inbox/p3'], 0]);
-    // The rest of the inbox comes after it, with the first page fresh at the end, and Home after that.
+    // The rest of the inbox comes after it, with the first page fresh at the end, and Home after that. (And then Gmail stands on the page the cursor is on: lib/engine/ahead.ts.)
     w.sched.advance(20_000);
-    expect([went, w.gmail.presses - presses, w.app.core.rows('inbox').length, w.app.core.view.cursor]).toEqual([['inbox', 'inbox/p2', 'inbox/p3', 'inbox', 'search', 'inbox'], 1, 130, ON]);
+    expect([went, w.gmail.presses - presses, w.app.core.rows('inbox').length, w.app.core.view.cursor]).toEqual([['inbox', 'inbox/p2', 'inbox/p3', 'inbox', 'search', 'inbox', 'inbox/p2'], 1, 130, ON]);
     w.dispose();
   });
 

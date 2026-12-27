@@ -624,7 +624,7 @@ export class FakePage implements Truth {
   /** Each navigation gets a number: one that was overtaken by the next does nothing more. */
   private nav = 0;
   /** A Refresh is on its way. */
-  private refreshing = false;
+  refreshing = false;
   /** How many loads have "Loading…" up. */
   private loads = 0;
   /** The count last written over a list. */

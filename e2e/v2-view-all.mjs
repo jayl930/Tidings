@@ -14,7 +14,7 @@
 // - The option that turns the key off.
 // node e2e/v2-view-all.mjs <extension dir> <the old stand-in page> <out dir>
 import { COLORS, insight } from './lib/insight.mjs';
-import { ACCOUNT, begun, check, clickBundle, ELSEWHERE, fakeGmail, GMAIL, header, idOf, launch, mail, panel, report, sight, stageIs, switchTab, until } from './lib/v2.mjs';
+import { ACCOUNT, begun, check, clickBundle, ELSEWHERE, fakeGmail, GMAIL, header, idOf, launch, mail, panel, report, resting, sight, stageIs, switchTab, until } from './lib/v2.mjs';
 
 const ext = process.argv[2];
 const b = await launch(ext);
@@ -66,8 +66,8 @@ const asking = () =>
     window.addEventListener('hashchange', () => location.hash.startsWith('#search/') && window.__asked.push(decodeURIComponent(location.hash.slice(8)).replace(/\+/g, ' ')));
   });
 const asked = () => page.evaluate(() => window.__asked);
-/** Gmail is on its inbox again behind our list. */
-const home = () => until(page, () => window.gmail.onShow === 'home' && location.hash === '#inbox', null, 30_000);
+/** Gmail is where it is to be again behind our list. */
+const home = () => resting(page, 30_000);
 
 await b.keep(SETTINGS, { pinned: ['Work'] });
 

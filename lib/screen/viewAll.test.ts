@@ -87,9 +87,15 @@ function click(w: AppWorld, el: Element): void {
   const win = doc(w).defaultView!;
   for (const type of ['mousedown', 'mouseup', 'click']) el.dispatchEvent(new win.MouseEvent(type, { bubbles: true, cancelable: true, detail: 1 }) as unknown as Event);
 }
-/** The searches Gmail is sent to from now on, by what the address says after "search/". */
+/** The searches Gmail is sent to from now on to read them, by what the address says after "search/". (It is sent to one that was read once more, to stand on it behind our list: lib/engine/ahead.ts.) */
 function searches(w: AppWorld): string[] {
   const seen: string[] = [];
+  const { ahead } = w.app.engine;
+  const { tells } = ahead;
+  ahead.tells = (to) => {
+    if (to?.startsWith('search/')) seen.pop();
+    tells(to);
+  };
   const { env } = w.gmail;
   const { go } = env;
   env.go = (hash, ...more) => {
@@ -286,7 +292,7 @@ describe('v with a pinned bundle on screen', () => {
 
 describe('the further pages of a big label', () => {
   it('come in as the user nears the end of what is there, and none before. The numbers are as Gmail says them', () => {
-    const w = up(many(130), { page: 50, ahead: false });
+    const w = up(many(130), { page: 50 });
     const seen = searches(w);
     key(w, 'v');
     w.sched.advance(4000);
@@ -527,13 +533,16 @@ describe('while all mail of a bundle is on screen', () => {
     w.dispose();
   });
 
-  it('Gmail ends up on its inbox again behind it, whenever the user leaves', () => {
-    const w = up(MAILS, { ahead: false });
+  it('Gmail stands on that search behind it (lib/engine/ahead.ts), and ends up on its inbox again, whenever the user leaves', () => {
+    const w = up(MAILS);
     key(w, 'v');
     w.sched.advance(500);
     key(w, 'v');
     w.sched.advance(6000);
     expect([w.gmail.address, rows(w)]).toEqual(['inbox', '9* 5']);
+    key(w, 'v');
+    w.sched.advance(6000);
+    expect(w.gmail.address).toBe('search/label%3Awork');
     key(w, 'v');
     w.sched.advance(6000);
     expect(w.gmail.address).toBe('inbox');

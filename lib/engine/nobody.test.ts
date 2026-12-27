@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { gmailLongId } from '../fakepage/page';
 import { mouseDown, type } from '../fakepage/userHand';
 import { letGo, num, t, watchedTab } from '../fakepage/watchedTab';
-import { appWorld } from '../fakepage/world';
+import { appWorld, gmailRests } from '../fakepage/world';
 import { mail } from '../sim/world';
 import { STAGE } from './column';
 import { mainView } from './dom';
@@ -349,12 +349,12 @@ describe('never stuck', () => {
 
   it('an archived email that only a change was asked for comes up long after, as a view of its own: Escape leads to our list, and so does a while with nothing touched', () => {
     for (const how of ['Escape', 'nothing']) {
-      const s = watchedTab(1, 0, { ahead: false });
+      const s = watchedTab(1, 0);
       s.to(4);
       s.key('e');
       s.until(() => !s.gmail.box.get(t(4))!.inbox);
       s.pass(14_000);
-      expect(s.gmail.address).toBe('inbox');
+      expect(gmailRests(s.w)).toBe(true);
       s.seen();
       s.gone = true;
       s.gmail.tab.go('all/' + gmailLongId(t(4)), true, false);
@@ -362,7 +362,7 @@ describe('never stuck', () => {
       s.pass(200);
       if (how === 'Escape') s.key('Escape');
       s.pass(how === 'Escape' ? 600 : REST_MS + 1000);
-      expect([s.gmail.address, stage(s), s.core.view.guest], how).toEqual(['inbox', 'list', null]);
+      expect([gmailRests(s.w), stage(s), s.core.view.guest], how).toEqual([true, 'list', null]);
     }
   });
 

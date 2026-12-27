@@ -12,7 +12,6 @@ import { SECOND_MS, switchWorld, type SwitchOptions, type SwitchWorld } from '..
 import { ACCOUNT } from '../fakepage/world';
 import { ROW } from '../screen/list';
 import { mail } from '../sim/world';
-import { AHEAD_KEY } from './flag';
 import { HOME_WAIT_MS, PACE_MS, RULES_MOST_MS, RULES_MS } from './homeSearch';
 import { settingsKey } from './stored';
 
@@ -33,8 +32,6 @@ const OLD = [500, 499].map((n) => mail(t(n), [], { starred: true, inbox: false, 
 /** A tab on Gmail as it loads, and where Gmail was sent meanwhile, each with the time. */
 function tab(mails: Facts[], o: SwitchOptions = {}): { w: SwitchWorld; went: () => string[]; at: (address: RegExp) => number } {
   const w = switchWorld(mails, { page: 50, firstList: LIST, ...o });
-  // (That Gmail stands on Home's search later on, to load its mail ahead, is no part of this: lib/engine/ahead.test.ts.)
-  w.gmail.doc.defaultView!.sessionStorage.setItem(AHEAD_KEY, '0');
   const seen: [string, number][] = [];
   const name = (a: string): string => a.replace(/^search\/in%3Ainbox/, 'the inbox').replace(/^search\/.*/, 'the search');
   w.sched.onMoment = () => {
@@ -79,9 +76,11 @@ describe("Home's rows at the start of a tab", () => {
     w.sched.advance(5_000);
     expect([[...rows], home(w)]).toEqual([[first.join(' ')], first]);
     expect(num(w.app.core.rows(INBOX))).toEqual(num(box(130).map((f) => f.id)));
-    // And nothing more is asked for Home, also when the next search could be.
+    // And nothing more is asked for Home, also when the next search could be. (The second time Gmail goes to that search to
+    // stand on it, for the mail of Home that its first page does not have: lib/engine/ahead.ts. It stays there. Where the
+    // inbox says all that is on Home, that is the inbox's next page.)
     w.sched.advance(PACE_MS + 5_000);
-    expect(went().filter((a) => a === 'the search')).toHaveLength(1);
+    expect([went().filter((a) => a === 'the search').length, went().at(-1)]).toEqual(own ? [1, 'inbox/p2'] : [2, 'the search']);
     w.dispose();
   });
 
