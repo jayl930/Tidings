@@ -13,7 +13,7 @@ import { isOurs } from '../engine/press';
 import { CLICKED_MS, QUIET_MS } from '../engine/quiet';
 import { owedIn, owedNotesIn } from '../fakepage/neighbours';
 import { gmailLongId } from '../fakepage/page';
-import { AGAIN_MS, REST_MS } from '../screen/stay';
+import { REST_MS } from '../screen/stay';
 import { appWorld, type AppWorld, type AppWorldOptions } from '../fakepage/world';
 import { mail } from '../sim/world';
 
@@ -139,8 +139,7 @@ describe('what waits because an email is up', () => {
       let ms = 0;
       while (w.gmail.opened !== open && ms < 3000) (w.sched.advance(10), (ms += 10));
       took.push(ms);
-      // (Up to three trips, with the email up for a while before each: one for every mail that took Gmail long.)
-      w.sched.advance(14_000);
+      w.sched.advance(8000);
       expect([after, inbox(w).includes('6'), inbox(w).includes('5'), num(w.gmail.opened), still(w)]).toEqual([after, true, true, num(open), null]);
       expect(inbox(w).includes('4')).toBe(k !== 'e');
       w.dispose();
@@ -214,7 +213,7 @@ describe('what waits because an email is up', () => {
     expect(place(w)).toBe('3');
   });
 
-  it('what is left of it waits until the next email was up for a while, and goes in a trip or two then', () => {
+  it('what is left of it waits until the next email was up for a while, and goes in one trip then', () => {
     const w = broughtBack();
     for (let i = 0; i < 3000 && !still(w); i += 5) w.sched.advance(5);
     key(w, 'j');
@@ -227,7 +226,7 @@ describe('what waits because an email is up', () => {
     w.sched.advance(400);
     expect(still(w)).not.toBeNull();
     const opened = new Set<string>();
-    for (let i = 0; i < 7500; i += 5) (w.sched.advance(5), opened.add(num(w.gmail.opened)));
+    for (let i = 0; i < 4000; i += 5) (w.sched.advance(5), opened.add(num(w.gmail.opened)));
     expect([inbox(w), num(w.gmail.opened), still(w)]).toEqual([ALL, '3', null]);
     expect(sees(w, 10_000)).toBe('3');
   });
@@ -567,24 +566,5 @@ describe('mail archived and brought back at once, before Gmail took its row out'
       w.sched.advance(8_000);
       expect([noted(w), num(w.gmail.opened), w.gmail.box.get(t(6))!.starred, inbox(w)], `seed ${seed}`).toEqual([0, '5', false, ALL]);
     }
-  });
-});
-
-describe('a trip is short', () => {
-  it('with a slow server Gmail is told of one mail, and of the other once the user had the email for a while', () => {
-    const w = broughtBack();
-    // (Gmail's own times, but for a server that takes 0.9s and more.)
-    Object.assign(w.gmail, { newAfter: [500, 600], againAfter: 125, onAfter: [300, 500], allAfter: [900, 1000] });
-    const up: [from: number, to: number][] = [];
-    for (let ms = 0; ms < 2 * (REST_MS + 2500); ms += 5) {
-      w.sched.advance(5);
-      if (!still(w)) continue;
-      const last = up.at(-1);
-      if (last?.[1] === ms - 5) last[1] = ms;
-      else up.push([ms, ms]);
-    }
-    expect([inbox(w), num(w.gmail.opened), noted(w), up.length]).toEqual([ALL, '4', 0, 2]);
-    expect(Math.max(...up.map(([from, to]) => to - from))).toBeLessThan(2000);
-    expect(up[1]![0] - up[0]![1]).toBeGreaterThanOrEqual(AGAIN_MS);
   });
 });

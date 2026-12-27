@@ -139,8 +139,6 @@ export interface Asks {
   laidOut?(): void;
   /** The email that is up has been up for a while (`Screen.fresh`). */
   rested?(): void;
-  /** Gmail was away from the email that is up for long enough. */
-  homeward?(): void;
   /** Gmail's keyboard shortcuts: whether they are off, and the way to turn them on. Left out: nothing is said of them. */
   shortcuts?: Pick<Shortcuts, 'says' | 'turnOn'>;
 }
@@ -360,7 +358,7 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
   });
   /** Whether Gmail is on a trip: the email is up by itself again after it. */
   let away = (): boolean => false;
-  const stay = new Stay(env, { open: () => core.view.open, showing: () => engine.showing(), away: () => away() || engine.moving, mayLose: () => engine.mayLose }, () => asks.rested?.(), () => asks.homeward?.());
+  const stay = new Stay(env, { open: () => core.view.open, showing: () => engine.showing(), away: () => away() || engine.moving, mayLose: () => engine.mayLose }, () => asks.rested?.());
   const rebuilt = new Rebuilt(env, { open: () => core.view.open, showing: () => (engine.moving ? null : engine.showing()), changes: (id) => core.commands.open().some((c) => c.ids.includes(id)) });
   const reopen = new Reopen(env, core, () => (engine.moving ? null : engine.showing()), () => update());
   const unseen = new Unseen(env, core, {
@@ -904,7 +902,7 @@ export function startApp(env: Env, outside: Outside, kept: Kept, byHand = false,
     engine.start(!byHand);
     // (Before the keys of the screen, which let none of theirs go on: a trip is over before the key does its work.)
     quiet.start();
-    screen = startScreen(env, core, engine, { refresh, options: () => outside.options(account), laidOut: () => quiet.look(), rested: () => runner.wake(), homeward: () => runner.homeward(), shortcuts }, stored, byHand, notes);
+    screen = startScreen(env, core, engine, { refresh, options: () => outside.options(account), laidOut: () => quiet.look(), rested: () => runner.wake(), shortcuts }, stored, byHand, notes);
     who();
     refresh();
     every();

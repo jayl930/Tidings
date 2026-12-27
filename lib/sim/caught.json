@@ -470,8 +470,6 @@
     "a star put on again is off the screen while it waits for its second try, for something given later was told before it": "lib/core/putBack.test.ts 3 mail was made unread again before the two: a star",
     "random use takes keys for lost that the label picker gives back to the panel as it goes by itself": "lib/sim/lentKeys.test.ts 2 d from the panel: once it is gone they have to be back there",
     "random use takes the keys for well placed in the panel while the label picker is up": "lib/sim/lentKeys.test.ts 1 d from the panel: once it is gone they have to be back there",
-    "a trip goes on with one mail after the other, however long it takes": "lib/core/homeward.test.ts 17 es with the next one, which nobody has to touch anything for",
-    "in their long rest, and where nobody looks, a trip is as short as with the user there": "lib/core/homeward.test.ts 10 taken a while > takes as long as it takes in their long rest",
     "the missing mail of an inbox that is read again comes in, and as much is said to be missing as before": "lib/core/short.test.ts 3 as the missing ones come in, for it is read again by itself"
   },
   "engine": {
@@ -2960,9 +2958,6 @@
     "Enter behind v and a few letters takes a label nobody has seen lit": "lib/screen/replyKeys.test.ts 2 in the box, and Enter takes no label nobody has seen lit",
     "a click on a bundle turns Gmail back from an email it was sent to for a change: that is begun once more": "lib/app/bundleMeanwhile.test.ts 5 page: Gmail goes on, and the change is made on this very way",
     "the first key in the menu Move to is lost: Enter takes nothing": "lib/engine/act/far.test.ts 2 hears what is picked by that, and our list shows it all the same",
-    "nobody says that Gmail was away from the email for long enough": "lib/app/trip.test.ts 34 il, and of the other once the user had the email for a while",
-    "Gmail is back from a trip, and leaves the email for the rest at once": "lib/app/trip.test.ts 29 il, and of the other once the user had the email for a while",
-    "a mail an earlier tab left is looked at, and waits for a trip of its own to be told": "lib/app/trip.test.ts 38 anew on that very email, the next tab does it while it is up",
     "Gmail stays at what it has on show where it let the address of its inbox go by": "lib/app/homeAgain.test.ts 6 e: it is told once more, and the read is over a moment later",
     "Gmail is told to go to its inbox over and over where it has something on show that nobody knows": "lib/app/homeAgain.test.ts 6 s not know that is on show, it is left at that after a while",
     "a read of the inbox that came to nothing four times is not made again by itself": "lib/app/stoodStill.test.ts 6 onger waits each time, and the panel says that it is not all",

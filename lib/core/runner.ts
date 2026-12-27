@@ -91,15 +91,6 @@
  * change on its way does not get the moment any other gets to be told all
  * the same (`hurry`): Gmail is not on its way to anything they want.
  *
- * And a trip is short: the user reads, and as long as the picture stands there
- * they cannot answer, nor label by what is in the email. Gmail took up to 1.2s
- * for each mail it had not loaded, and the picture was up for 2.6s and more (on
- * the stand-in, for live round 26). So whoever has the clock says when it was
- * away for long enough (`homeward`, lib/screen/stay.ts): then Gmail is done with
- * the mail it is at, and begins with no other. What is left goes with the next
- * trip, once they had the email for a while. In their long rest, and where nobody
- * looks, a trip takes as long as it takes.
- *
  * A change Gmail never answered. What Gmail made of it only a look can tell,
  * and that was made once the email was closed. All that while whatever the
  * user does to that mail next waits behind it, and they may read for minutes.
@@ -254,9 +245,6 @@ export class Runner {
   private long = false;
   /** The email Gmail has left for a moment, to be told what waits, and shows again after that. */
   private trip: ThreadId | null = null;
-  /** On that trip nothing more is begun: see `homeward`. And the mail that was looked at last on it: what is to be told of that still goes. */
-  private late = false;
-  private lastSeen: ThreadId | null = null;
   /** Gmail is about to leave the email that is up for a trip, and still has it. False: it is not to. Whoever draws sets this. */
   leaves: () => boolean = () => true;
   private pumping = false;
@@ -349,13 +337,6 @@ export class Runner {
   /** They have touched nothing for so long that a trip nobody waits for is in nobody's way: see "Mail nobody has seen". */
   rested(): void {
     this.long = this.calm;
-    this.pump();
-  }
-
-  /** The trip has taken a while: nothing more is begun on it. (It is no matter to anybody who is away from the screen.) */
-  homeward(): void {
-    if (this.trip === null || this.long || this.unseen) return;
-    this.late = true;
     this.pump();
   }
 
@@ -619,7 +600,7 @@ export class Runner {
     if (next) return this.tell(...next);
     // Something more could be told right where Gmail is, but for its word on the change before.
     if (!reading && commands.awaits(near, (c) => this.slow.has(c.id))) return;
-    const other = reading ? undefined : commands.next(unkept((c, ids) => (this.away && (ids.includes(this.trip!) || (this.late && !ids.includes(this.lastSeen!))) ? [] : this.part(c, ids, opening))));
+    const other = reading ? undefined : commands.next(unkept((c, ids) => (this.away && ids.includes(this.trip!) ? [] : this.part(c, ids, opening))));
     if (other) return this.tell(...other);
     if (this.away) return this.goOn();
     if (this.last) return this.shows === up ? undefined : this.open(up);
@@ -676,21 +657,18 @@ export class Runner {
     const waits = () => this.core.commands.awaits((c) => !this.keeps(c), (c) => this.slow.has(c.id));
     if ((!due && !this.left().length && (waits() || !this.unsettled(up))) || !this.leaves()) return;
     this.trip = up;
-    this.late = false;
-    this.lastSeen = null;
     this.again = true;
   }
 
   /** On a trip, with nothing to be told this moment: it is over, but for what waits for Gmail's word on the change before, and for a look an earlier tab left to be made. */
   private goOn(): void {
     if (this.core.commands.awaits((c) => !this.keeps(c), (c) => this.slow.has(c.id))) return;
-    const [id] = this.late ? [] : this.left();
+    const [id] = this.left();
     if (id !== undefined) {
       this.look = this.look.filter((x) => x !== id);
-      this.lastSeen = id;
       return this.lookAt(id);
     }
-    const silent = this.late ? null : this.unsettled(this.trip!);
+    const silent = this.unsettled(this.trip!);
     if (silent) return this.settle(silent.c, silent.at);
     this.trip = null;
     this.again = true;

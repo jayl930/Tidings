@@ -10,13 +10,6 @@
  * the email up again it gives way to it with nothing moving
  * (lib/engine/giveWay.ts).
  *
- * They read on in the picture, scroll it, and any key of theirs ends the trip. But
- * they cannot answer in it, nor label by what they see. So Gmail begins with
- * nothing more that waits after ENOUGH_MS (`homeward` in lib/core/runner.ts), and once
- * it has the email up again the picture gives way 1.9s after it came at the latest
- * (giveWay.ts). The email is the user's for AGAIN_MS then, before Gmail leaves it for
- * what is left.
- *
  * The user goes on to another email meanwhile (e, j, a click). Gmail has none
  * up at that moment, or one of those it was sent out for, and the place was
  * empty for as long as the next one took: 0.75 to 1.35s (live round 23). So
@@ -51,11 +44,6 @@ import { scrollerOf } from '../engine/reader';
  */
 export const REST_MS = 3_000;
 
-/** So long after Gmail left the email it begins with nothing more that waits, ms. One mail takes it 0.3 to 0.7s, and up to 1.6 where the server is slow; the way back 0.3. */
-export const ENOUGH_MS = 700;
-/** So long the user has the email then, before Gmail leaves it for what is left, ms. (Not as long as one that has just come up: they are reading, and mail that was brought back is still missing on their phone.) */
-export const AGAIN_MS = 1_500;
-
 /** Gmail has an email up before all of it is there: what stands above its text comes some 50ms later (giveWay.ts). A picture made before this long is made once more, ms. */
 export const WHOLE_MS = 150;
 
@@ -78,17 +66,14 @@ export class Stay {
   private read: ThreadId | null = null;
   private since: number | null = null;
   private timer: (() => void) | null = null;
-  /** Takes back the word that Gmail was away for long enough. */
-  private word: (() => void) | null = null;
   /** The picture of the email that is up, for when Gmail loses it. */
   private spare: { id: ThreadId; taken: Taken } | null = null;
 
-  /** `rested`: the email has been up for long enough by now. `homeward`: Gmail was away from it for long enough. */
+  /** `rested`: the email has been up for long enough by now. */
   constructor(
     private env: Env,
     private at: Away,
     private rested: () => void = () => {},
-    private homeward: () => void = () => {},
   ) {
     this.picture = new EmailStill(env, () => this.look());
     env.doc.addEventListener('scroll', this.scrolled, { capture: true, passive: true });
@@ -102,7 +87,6 @@ export class Stay {
   /** The user goes on from the email: the picture is whoever's asks for it, and stands there until they take it away. Null: there is none, for Gmail is not away. */
   hand(): HTMLElement | null {
     this.id = null;
-    this.quiet();
     return this.picture.hand();
   }
 
@@ -123,14 +107,6 @@ export class Stay {
     this.stop();
     this.picture.show({ asRead: true, live: true });
     this.id = this.picture.on ? this.at.open() : null;
-    this.since = null;
-    if (this.id !== null) this.word = this.env.after(ENOUGH_MS, () => this.homeward());
-  }
-
-  /** Gmail is back, or the user went on. */
-  private quiet(): void {
-    this.word?.();
-    this.word = null;
   }
 
   /** The page is about to be laid out for how things stand now: an email that Gmail has lost has its picture there in the same step. */
@@ -173,19 +149,15 @@ export class Stay {
       this.read = open;
       this.since = null;
     }
-    // (Not from behind the picture on: they have it again once that is gone.)
-    if (open !== null && this.id === null && this.at.showing() === open) this.since ??= this.env.now();
+    if (open !== null && this.at.showing() === open) this.since ??= this.env.now();
     if (this.id === null) return;
     if (this.at.open() !== this.id) return this.stop();
     if (this.at.away() || this.at.showing() !== this.id) return this.picture.waits();
-    if (!this.picture.gives()) return;
-    this.stop();
-    this.since = this.env.now() - REST_MS + AGAIN_MS;
+    if (this.picture.gives()) this.stop();
   }
 
   stop(): void {
     this.id = null;
-    this.quiet();
     this.picture.drop();
   }
 
