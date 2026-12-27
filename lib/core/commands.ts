@@ -357,10 +357,11 @@ export class Commands {
    * Telling Gmail did not begin, and the user has taken the change back
    * meanwhile: what Gmail was not told it never is. What it made of the
    * parts before is the z's to take back. False: Gmail had heard of these
-   * very ones before, and there is no telling what it made of that.
+   * very ones before, and there is no telling what it made of that. (What was
+   * to make mail unread again that the user has read since is off all the same.)
    */
   callOff(c: Command): boolean {
-    if (c.state !== 'running' || c.undoneBy === undefined || c.tries > 1) return false;
+    if (c.state !== 'running' || c.undoneBy === undefined || (c.tries > 1 && c.undoneBy !== c.id)) return false;
     this.never(c, this.unmade(c));
     c.asked = [];
     c.later = [];
@@ -561,9 +562,11 @@ export class Commands {
    * now: that is the later word. A change of ours to the same thing that
    * Gmail had heard of before is over for them: no look can tell any more
    * whether Gmail made it, and told once more it would undo what the user
-   * did since. (One that Gmail never heard of comes after it.)
+   * did since. (One that Gmail never heard of comes after it.) Marked as
+   * read, it is not made unread again for having been opened behind our list.
    */
   overtaken(op: Op, ids: readonly ThreadId[]): void {
+    if (op.type === 'read' && op.on) for (const id of ids) this.reads(id);
     for (const c of this.open()) {
       if (c.hand !== undefined || c.mends || !c.heard || c.state === 'running' || aspect(c.op) !== aspect(op)) continue;
       for (const id of c.ids) if (ids.includes(id)) this.settle(c, id);

@@ -949,6 +949,8 @@ export class GmailPort implements Port {
     // Sent somewhere else by the user it does not get there, and our list stands: it is taken back. (Never from Chat or
     // Meet: those may be on show with the list still in the page, and our screen has given way to them.)
     if (this.visits.stranded(w.at === 'away' && this.atHome() && !isOtherApp(this.env.hash()))) return this.env.go('inbox');
+    // (What the user has just done with Gmail itself is said before anything is pressed: it can be the later word on the very thing.)
+    if (this.out.some((ev) => ev.type === 'theirs')) return void (this.again = true);
     const job = this.job;
     // Behind our list it is there for one request, and until it is back nothing else is asked of it. (What has not begun, and is hurried, ends before that.)
     if (w.at === 'behind' && !this.behind.isFor(job) && !this.gmails.out && !hastened(job)) return;
