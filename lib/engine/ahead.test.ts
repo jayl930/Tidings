@@ -297,6 +297,89 @@ describe('what the user does while it stands there', () => {
 });
 
 describe('what Gmail does while it stands there', () => {
+  it('a message is open in a window at the corner, made small: Gmail goes there and back, and the window stays with its words', () => {
+    const w = tab();
+    const { message } = w.gmail;
+    message.open();
+    message.text!.textContent = 'half a message';
+    message.small(true);
+    goTo(w, labelView('Far'));
+    expect(watch(w, 20_000)).toEqual(['inbox?compose=new', FAR + '?compose=new']);
+    expect([message.text?.textContent, ours(w), w.gmail.preload.has(t(32))]).toEqual(['half a message', true, true]);
+    // An email from there, and back to the list, and to another one for which it is at its inbox.
+    key(w, 'Enter');
+    expect(up(w, t(32))).toBeLessThan(200);
+    w.sched.advance(3000);
+    key(w, 'Escape');
+    expect(watch(w, 5000).at(-1)).toBe(FAR + '?compose=new');
+    goTo(w, labelView('Near'));
+    expect(watch(w, 5000).at(-1)).toBe('inbox?compose=new');
+    expect([message.text?.textContent, message.lost]).toEqual(['half a message', []]);
+  });
+
+  it('it is in front with the caret in it: Gmail stays where it is as they write, and what brings it home takes neither the caret nor a word', () => {
+    const w = tab();
+    const { gmail } = w;
+    const { message, doc } = gmail;
+    gmail.titles = true;
+    gmail.menuSays('');
+    gmail.retitle('Inbox - someone@example.com - Gmail');
+    message.open();
+    const field = message.text!;
+    w.app.core.show(labelView('Far'), 'list');
+    expect(watch(w, 20_000)).toEqual(['inbox?compose=new']);
+    // They look at the list, and Gmail goes there. Then they write on.
+    field.blur();
+    expect(watch(w, 3000)).toEqual(['inbox?compose=new', FAR + '?compose=new']);
+    field.focus();
+    field.textContent = 'and on';
+    expect(watch(w, 20_000)).toEqual([FAR + '?compose=new']);
+    // New mail: it is wanted at its inbox, and gives the focus to what it opens there.
+    gmail.arrive(mail(t(99), ['Far'], { unread: true }));
+    gmail.menuSays('1');
+    w.sched.advance(300);
+    (gmail as unknown as { touch(el: Node): void }).touch(doc.head);
+    const at = new Set<Element | null>();
+    for (let i = 0; i < 8000; i += 5) {
+      w.sched.advance(5);
+      at.add(doc.activeElement);
+    }
+    expect([...at]).toEqual([field]);
+    expect([w.app.core.rows()[0], gmail.address, field.isConnected, field.textContent, message.lost]).toEqual([t(99), 'inbox?compose=new', true, 'and on', []]);
+    field.blur();
+    expect(watch(w, 3000).at(-1)).toBe(FAR + '?compose=new');
+  });
+
+  it('a reply is half written as they go back to the list: it is saved before Gmail goes there, and is there again', () => {
+    const w = tab();
+    const { replies } = w.gmail;
+    replies.on = true;
+    goTo(w, labelView('Far'));
+    w.sched.advance(6000);
+    key(w, 'Enter');
+    expect(up(w, t(32))).toBeLessThan(200);
+    w.sched.advance(1500);
+    key(w, 'r');
+    w.sched.advance(500);
+    const editor = replies.editor!;
+    expect(w.gmail.doc.activeElement).toBe(editor);
+    const { Event: Told, KeyboardEvent: Key } = w.gmail.doc.defaultView! as unknown as { Event: typeof Event; KeyboardEvent: typeof KeyboardEvent };
+    editor.dispatchEvent(new Key('keydown', { key: 'y', bubbles: true, cancelable: true }));
+    editor.textContent = 'half a reply';
+    editor.dispatchEvent(new Told('input', { bubbles: true }));
+    // As long as they write Gmail stays with the email.
+    expect(watch(w, 1000)).toEqual([inbox(32)]);
+    // Escape takes the caret out of the box, and the next one closes the email.
+    editor.dispatchEvent(new Key('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    w.sched.advance(50);
+    key(w, 'Escape');
+    expect(watch(w, 12_000).at(-1)).toBe(FAR);
+    expect([ours(w), replies.lost, replies.blank, replies.saved.get(t(32))]).toEqual([true, [], 0, 'half a reply']);
+    key(w, 'Enter');
+    w.sched.advance(2000);
+    expect([w.gmail.opened, replies.text]).toEqual([t(32), 'half a reply']);
+  });
+
   it('new mail: the number in its menu brings it home, the inbox is loaded afresh, and it stands there again', () => {
     const w = tab();
     w.gmail.titles = true;

@@ -228,10 +228,12 @@ import { onlyInbox } from '../core/home';
 import { applyOp, CATEGORIES, inverse, isNoop } from '../core/ops';
 import type { PortEvent } from '../core/port';
 import { BY_ID, INBOX, SEARCH, type Facts, type ListKey, type Op, type ThreadId } from '../core/types';
+import { carried } from '../engine/browser';
 import type { Env } from '../engine/env';
 import type { Truth } from '../sim/truth';
 import { GmailsOwn } from './hands';
 import { LabelMenu, type MenuHabits, type MenuPage } from './labelMenu';
+import { MessageWindow } from './message';
 import { MoveMenu } from './moveMenu';
 import { addTabs, categoryAt, cutBy, gather, spread, type Parts } from './parts';
 import { OwnLists } from './ownLists';
@@ -617,6 +619,10 @@ export class FakePage implements Truth {
   readonly search: SearchBox;
   /** The box of a reply under the email in the reader. */
   readonly replies: ReplyBoxes;
+  /** Gmail's window for a new message, at the corner. */
+  readonly message: MessageWindow;
+  /** The address as Gmail went by it last. */
+  private written = '';
   private rewrites = false;
   /** Gmail's address was a conversation's, by its id, or the list of all mail it goes to from there, until the last step. */
   private far = false;
@@ -704,6 +710,7 @@ export class FakePage implements Truth {
     this.views.removeAttribute('id');
     this.views.addEventListener('click', (e) => this.beside(e));
     this.replies = new ReplyBoxes({ doc, after: (ms, fn) => this.sched.after(ms, fn), touch: (el) => this.touch(el), note: (words, undone) => this.note(words, { op: { type: 'read', on: true }, ids: [], ticked: false, undone }) });
+    this.message = new MessageWindow({ doc, at: () => this.address, write: (address) => this.tab.go(address, false, false) });
     this.search = new SearchBox(doc, (words) => this.go('search/' + encodeURIComponent(words).replace(/%20/g, '+'), true, false));
     // Gmail's own menu: a click on an entry goes there, and nowhere when Gmail is there already.
     doc.querySelector('.aeN')!.addEventListener('click', (e) => {
@@ -783,7 +790,8 @@ export class FakePage implements Truth {
       go: (hash, push, theirs) => {
         // (By a door of ours all the same: an entry of our menu, pressed with an email still on its way.)
         if (theirs) this.turnedAway();
-        this.go(hash, !!push, !theirs, true);
+        // (A message that is being written goes along, as in the engine's own way there: lib/engine/browser.ts.)
+        this.go(hash + carried(this.address), !!push, !theirs, true);
       },
       mine: () => this.tab.mine(),
       rewind: () => this.tab.rewind(),
@@ -1242,6 +1250,11 @@ export class FakePage implements Truth {
     if (departing && this.sched.now - departing.since < HOLD_MS && this.chance(0.75)) departing.held = true;
     else this.departing = null;
     for (const fn of this.hashers) this.sched.after(0, () => this.hashers.has(fn) && fn());
+    this.message.moved();
+    // A window for a new message was opened or closed over what is on show, and that is all.
+    const { written } = this;
+    this.written = this.address;
+    if (carried(written) !== carried(this.address) && cleanHash(written) === cleanHash(this.address)) return;
     this.route(false);
   }
 
