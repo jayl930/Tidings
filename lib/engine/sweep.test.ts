@@ -388,6 +388,8 @@ describe('a star that Gmail blinks off as the page of that search comes', () => 
     const came: [number, boolean][] = [];
     for (let gap = 700; gap <= 1_000; gap += 20) {
       const s = scene(box(4), { social: [3] }).begin();
+      // (It is read once its count is there, which comes a moment after its rows: search.ts. With both at once it was never read in the blink.)
+      s.gmail.countMs = [50, 50];
       s.engine.act(1, { type: 'star', on: true }, [t(2)], 100);
       s.until(() => s.said.some((ev) => ev.type === 'told'));
       const told = s.sched.now;
