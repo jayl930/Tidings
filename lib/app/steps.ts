@@ -54,6 +54,8 @@ export interface Held {
   key: ViewKey;
   cursor: ThreadId | null;
   holds: boolean;
+  /** It is that of an email Gmail has left by itself, for its list and by a step of its own on top: nobody comes back to it, until something is up on it again. */
+  left?: boolean;
 }
 export type Known = [step: string, is: Held][];
 
@@ -162,12 +164,16 @@ export class Steps {
       else this.goes();
     }
     // (An email the user came to by its address is a step of their own, until it is closed.)
-    if (!env.mine() && !env.held() && open === null && guest === null && pageOf(env.hash()) === 1) this.holds(false);
+    if (!env.mine() && !env.held() && open === null && guest === null && pageOf(env.hash()) === 1) {
+      if (env.by() === 'page') this.parted();
+      this.holds(false);
+    }
     this.note({ key, cursor: open ?? guest ?? cursor, holds: env.held() });
     const under = env.held() ? this.known.get(this.under() ?? '') : undefined;
     if (under?.holds && same(under.key, key) && pageOf(env.hash()) === 1) {
       env.steps.spares();
       this.note({ ...this.now!, holds: false });
+      this.parted();
     }
     this.notes.keep([...this.known]);
   }
@@ -194,6 +200,13 @@ export class Steps {
     // them the screens below were forgotten, with their steps still there, and Back to one changed nothing.)
     if (this.known.size > MAX_STEPS) for (const [step] of this.known) if (!this.env.steps.there(step)) this.known.delete(step);
     for (const [step] of this.known) if (this.known.size > MAX_STEPS && step !== at) this.known.delete(step);
+  }
+
+  /** Gmail has left the email of the step below by itself, where that is one of ours. (An email the user went to by its address keeps its place, and so does one they left themselves.) */
+  private parted(): void {
+    const { below, list } = this.env.steps;
+    const [step, is] = [below(), this.known.get(below() ?? '')];
+    if (is && step !== list()) this.known.set(step!, { ...is, left: true });
   }
 
   /** The step holds the screen from here on. */
@@ -261,6 +274,13 @@ export class Steps {
     const due = this.returns;
     this.returns = null;
     if (due !== null && due === env.steps.at()) return;
+    // (The step of an email that was archived, say. It goes with the one Gmail has put on top of it, but only once nothing is
+    // asked of Gmail any more, and until then Back brought that email up again. Gmail does not get to hear of its address.)
+    if (by < 0 && is?.left && this.home && open === null && guest === null) {
+      env.go('inbox');
+      env.steps.on(by);
+      return;
+    }
     if (is && !same(is.key, key)) {
       // (Asked for while Gmail was busy with something else, the email has no step yet: Back went over that of its list.)
       if (by > 0 || !this.bare || !this.reads()) return this.comes(is);

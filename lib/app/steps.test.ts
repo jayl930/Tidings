@@ -64,6 +64,27 @@ const until = (w: AppWorld, is: () => boolean): void => {
   }
 };
 
+/**
+ * Emails are archived from inside until Gmail has left one by a step of its own on top of that of the email (it does half of
+ * the times), and its list is in. Which. (There is more to be told Gmail then: with nothing else to do both steps are gone at once.)
+ */
+const leftByItsOwnStep = (w: AppWorld): ThreadId => {
+  for (let n = 0; n < 7; n++) {
+    press(w, 'Enter');
+    const id = w.app.core.view.open!;
+    press(w, 'e', 0);
+    if (w.app.core.view.open !== null) press(w, 'Escape', 0);
+    w.app.core.actOn([t(3)], { type: 'label', label: `X${n}`, on: true });
+    until(w, () => w.gmail.step === 1 || (w.gmail.step === 3 && (w.gmail.tab.spare() || w.gmail.tab.held())));
+    if (w.gmail.step === 3) {
+      expect(w.gmail.history[2]).toEqual({ hash: 'inbox/' + gmailLongId(id), ours: true });
+      return id;
+    }
+    w.sched.advance(15_000);
+  }
+  throw new Error('it never came to that');
+};
+
 describe.each([
   ['Gmail stands on the list ahead', undefined],
   ['Gmail stays at its inbox', false],
@@ -131,6 +152,26 @@ describe.each([
       press(w, 'Escape', 0);
       back(w);
       expect([at(w), w.gmail.step]).toEqual([HOME, 0]);
+    });
+
+    // (Random use, "2826,paged".)
+    it.each([
+      ['its list is in', 0],
+      ['it is at something else for us', 1],
+      ['another bundle was clicked', 2],
+    ])('never leads to an email that was archived, where Gmail has left it by a step of its own and %s', (_when, then) => {
+      const w = world();
+      pick(w, WORK!);
+      const id = leftByItsOwnStep(w);
+      if (then === 1) until(w, () => w.gmail.address.startsWith('all/'));
+      if (then === 2) pick(w, NEWS!, 0);
+      w.gmail.browserBack();
+      for (let ms = 0; ms < 4000; ms += 10) {
+        w.sched.advance(10);
+        expect([w.app.core.view.open, w.app.core.view.guest, stageOf(w.gmail.doc)?.slice(0, 4)], `${ms} ms after it`).toEqual([null, null, 'list']);
+      }
+      expect(at(w)).toBe(then === 2 ? WORK : HOME);
+      expect(w.gmail.box.get(id)!.inbox).toBe(false);
     });
 
     it('leads from a bundle that was clicked with an email up to the list the email was opened from', () => {
@@ -441,8 +482,9 @@ describe('Gmail sent behind our list', () => {
     errand(w, 3);
     back(w);
     expect([at(w), w.gmail.step]).toEqual([NEWS, 3]);
+    // (The email was closed: Back never leads to it, as where the bundle is clicked a moment later.)
     back(w);
-    expect(at(w)).toMatch(/^label:Work thread/);
+    expect([at(w), w.gmail.step]).toEqual([WORK, 1]);
   });
 
   it('an email opened in a bundle that was clicked with another one up, before Gmail is back from that', () => {
