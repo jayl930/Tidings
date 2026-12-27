@@ -1421,7 +1421,9 @@ export class FakePage implements Truth {
       this.searched = true;
       return this.sched.after(ms, () => {
         up();
-        if (me !== this.nav) return;
+        const late = this.overtaken && me > this.foundOn && searchWords(cleanHash(this.address)) !== null;
+        if (me !== this.nav && !late) return;
+        this.foundOn = me;
         const el = this.results(words, this.pageless ? 1 : searchPage(h));
         if (this.oneView && this.shown === 'other' && this.found?.isConnected) {
           this.sought = null;
@@ -1489,6 +1491,14 @@ export class FakePage implements Truth {
   /** How long this search takes, ms, by its number in this tab (from 1). Infinity: nothing comes of it, and nothing says so. Undefined, or left out: as measured. */
   searchAfter: ((n: number) => number | undefined) | null = null;
   private searches = 0;
+  /**
+   * The list of a search comes on show also where Gmail was sent on to another search before it was in, under the address
+   * of that one, and until that one is in. (In the browser that is so for the few ms until Gmail hears that its address
+   * changed: lib/engine/whichList.ts. Later than that it was not seen.)
+   */
+  overtaken = false;
+  /** The way (`nav`) that brought the search on show. */
+  private foundOn = 0;
   /** When the inbox's list comes in a tab that is opened on it, ms. Null: never (no network, and the page itself from the browser's cache). Left out: after 300 to 1500 ms. */
   firstList: number | null | undefined = undefined;
   /** The same where Gmail goes to the inbox for the first time from something else, ms. Left out: 200 to 400 ms (not measured yet). */
