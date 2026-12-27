@@ -68,6 +68,13 @@ export interface Env {
    */
   watch(node: Node, fn: () => void): () => void;
   /**
+   * The same, for whoever keeps what they have read under `node`: `fn` is
+   * told what changed. `latest`: what has changed that `fn` was not told
+   * yet, for whoever reads there before it is. It is not told again, but
+   * `fn` runs all the same, when it would have. (It may be told of nothing.)
+   */
+  follow(node: Node, fn: (changes: readonly Change[]) => void): { latest(): readonly Change[]; stop(): void };
+  /**
    * `fn` runs for every change of one attribute of `node`, with the value
    * it had before: each change is told, also one that was undone again
    * before anyone could have looked. Returns the call that stops it.
@@ -85,4 +92,12 @@ export interface Env {
    * step of its history. Returns the call that stops it.
    */
   onHash(fn: () => void): () => void;
+}
+
+/** One change under a node that is followed (Env.follow). */
+export interface Change {
+  /** What is marked or worded another way, or had something come or go right in it. */
+  readonly target: Node;
+  /** What came there, with all that is in it. */
+  readonly addedNodes: Iterable<Node>;
 }

@@ -152,7 +152,11 @@ export class DraftMark {
     this.changed();
   }
 
+  /** How often that was, of all of them. */
+  all = 0;
+
   private turn(id: ThreadId): void {
+    this.all++;
     this.turns.set(id, (this.turns.get(id) ?? 0) + 1);
   }
 

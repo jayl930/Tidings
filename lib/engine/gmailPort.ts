@@ -89,6 +89,7 @@ import { Glance } from './glance';
 import { ByHand } from './hands';
 import { HeadStar } from './headStar';
 import { facts, ids, Inbox } from './inbox';
+import { KeptRows } from './keptRows';
 import { Labels } from './labels';
 import { BACK_MS, OPEN_MS, START_MS, type Reader, type Turn, type Upkeep } from './loop';
 import { LabelMenu } from './menu';
@@ -446,6 +447,11 @@ export class GmailPort implements Port {
     const rev = this.inbox.rev(id);
     // (What is known of a draft in it is a number of its own, far from where the other counts.)
     return rev && rev + this.mark.rev(id) * 2 ** 32;
+  }
+
+  /** Another word whenever something of what our list is made of here may be another: a row, its number (`rev`), what Gmail says over a search that found nothing. */
+  get turn(): string {
+    return `${this.inbox.turn}|${this.mark.all}|${this.searches.says}`;
   }
 
   /** The last message of a conversation, as Gmail's row of it says, or, without one, as Gmail showed it when it was last looked at by its id. Null: nothing tells. */
@@ -1000,7 +1006,7 @@ export class GmailPort implements Port {
     this.unwatch?.();
     this.watched = box;
     this.dirty = true;
-    this.unwatch = this.env.watch(box, () => {
+    this.unwatch = KeptRows.in(this.env, box, () => {
       this.dirty = true;
       this.settle();
     });

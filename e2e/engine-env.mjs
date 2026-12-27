@@ -197,6 +197,24 @@ await theirs(() => document.getElementById('box').append('x'));
 await settle();
 check('not once stopped', await ours('seen'), 2);
 
+// ---- and what it was, for whoever keeps what they read there ----
+await ours(`globalThis.told = []; globalThis.follow = env.follow(document.getElementById('box'), (changes) => told.push(changes.map((c) => [c.target.id || c.target.nodeName, [...c.addedNodes].map((n) => n.nodeName)])))`);
+await theirs(() => {
+  const box = document.getElementById('box');
+  box.append(document.createElement('p'));
+  box.setAttribute('data-y', '1');
+});
+await settle();
+check('what changed, and what came, is told', await ours('told'), [[['box', ['P']], ['box', []]]]);
+await ours('told.length = 0');
+check('what nobody was told of yet is known at once', await ours("document.getElementById('box').setAttribute('data-y', '2'); [follow.latest().length, follow.latest().length, told.length]"), [1, 0, 0]);
+await settle();
+check('and it is told all the same that something changed', await ours('told'), [[]]);
+await ours('told.length = 0; follow.stop()');
+await theirs(() => document.getElementById('box').append('x'));
+await settle();
+check('nothing of it once stopped', await ours('told'), []);
+
 // ---- a size that changes is told, before it is painted, and an element that goes ----
 await ours("globalThis.sized = 0; globalThis.stopSizes = env.sizes([document.getElementById('notice')], () => sized++)");
 await settle();
