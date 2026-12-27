@@ -44,7 +44,7 @@
  * enough go on a second line, where that one puts them over the list.
  */
 import { STAGE, THEME } from './column';
-import { STILL_ID } from './dom';
+import { STILL_ID, STILLS } from './dom';
 import type { Env } from './env';
 import { apartAgain, keepOneLine, oneLineCss } from './oneLine';
 
@@ -89,7 +89,7 @@ const FOOT = HALF + CHIPS_BELOW_GAP + CHIPS_LINE;
 export const readerCss = (): string => `
 @keyframes tidings-acts { to { transform: translateY(-10000px); } }
 ${R} > div.nH { position: relative; timeline-scope: --tidings-read; }
-${R}:has(> #${STILL_ID}) { position: relative !important; }
+${R}:has(> ${STILLS}) { position: relative !important; }
 ${R} ${SCROLLER} { scroll-timeline: --tidings-read block; overscroll-behavior-y: none; will-change: scroll-position; }
 ${R} div[role="main"]:has(h2.hP) { box-sizing: border-box; padding-left: var(--tidings-inset, 0px) !important; }
 ${R} ${BAR} { position: absolute !important; z-index: 1; top: var(--tidings-acts-top, ${LINE - 10}px); right: var(--tidings-acts-right, 12px); width: max-content !important; max-width: calc(100% - ${PAD}px - var(--tidings-acts-right, 12px)); height: auto !important; min-height: 0 !important; margin: 0 !important; padding: 0 !important; animation: tidings-acts linear both; animation-timeline: --tidings-read; animation-range: 0px 10000px; }

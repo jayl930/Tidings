@@ -28,7 +28,9 @@
  * - Another email takes its place (it was archived): that one rises in, and
  *   begins with nothing to be seen of it. The picture stays over it for that
  *   moment (`lingers`), or the place was empty for a frame or two between
- *   the two.
+ *   the two. It has another id by then: whoever asks for the picture of the
+ *   email that is read finds none, and the place the user reads at is that
+ *   in the next one (emailPlace.ts).
  * - It is no email: a press on it does nothing, and does not reach what lies
  *   behind it, which is another email at that moment, or Gmail's list. But
  *   where it is of the very email the user is reading (`live`) its links open
@@ -37,6 +39,7 @@
 import type { ThreadId } from '../core/types';
 import type { Env } from './env';
 import { GiveWay } from './giveWay';
+import { LAST_ID } from './dom';
 import { BAR, CARD, STILL_ID, scrollsIn, turningIn } from './reader';
 import { StillHands } from './stillHands';
 
@@ -145,6 +148,7 @@ export class EmailStill {
 
   /** This picture, which was handed out, stays for `ms` more over the email that comes in behind it. A press goes to that one. `over`: it is gone. */
   lingers(el: HTMLElement, ms: number, over: () => void): void {
+    el.id = LAST_ID;
     el.style.setProperty('pointer-events', 'none', 'important');
     const late = this.env.after(ms, () => this.ends());
     this.last = () => {

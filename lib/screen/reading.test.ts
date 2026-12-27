@@ -381,6 +381,8 @@ describe('from one email to the next beside our list', () => {
 
   describe('an email that has left the list', () => {
     const still = (s: ReturnType<typeof reading>): HTMLElement | null => s.doc.getElementById('tidings-email-still');
+    /** That picture, with the next email up behind it. */
+    const last = (s: ReturnType<typeof reading>): HTMLElement | null => s.doc.getElementById('tidings-email-still-last');
     const subject = (s: ReturnType<typeof reading>): string | null => still(s)?.querySelector('h2.hP')?.textContent ?? null;
     /** What stands in the email's place in the next `ms`, each once: the picture, the email that is up, or nothing. */
     const seen = (s: ReturnType<typeof reading>, ms: number): string => {
@@ -412,25 +414,25 @@ describe('from one email to the next beside our list', () => {
       const pale = s.runs.filter((r) => r.on && still(s)!.contains(r.el));
       expect(pale.length).toBe(2);
       while (s.up() !== '5') s.w.sched.advance(1);
-      const el = still(s)!;
+      const el = last(s)!;
+      expect(still(s)).toBeNull();
       expect([el.style.pointerEvents, pale.every((r) => r.on), s.moves().filter((m) => !m.startsWith('cursor')).slice(-2)]).toEqual(['none', true, IN(18)]);
       s.w.sched.advance(SEEN_MS - 1);
-      expect(still(s)).toBe(el);
+      expect(last(s)).toBe(el);
       s.w.sched.advance(1);
-      expect(still(s)).toBeNull();
+      expect(last(s)).toBeNull();
       // Whatever comes next does not wait for it.
       for (const k of ['j', 'e', 'Escape']) {
         s.w.sched.advance(3000);
         const from = s.up();
         s.key('e');
         while (s.up() === from || s.up() === '-') s.w.sched.advance(1);
-        const old = still(s);
-        expect(!!old, k).toBe(true);
+        expect(!!last(s), k).toBe(true);
         s.key(k);
-        expect(still(s) === old, k).toBe(false);
+        expect(last(s), k).toBeNull();
         if (k === 'Escape') break;
         s.w.sched.advance(3000);
-        expect(s.doc.querySelectorAll('#tidings-email-still').length).toBe(0);
+        expect(s.doc.querySelectorAll('[id^="tidings-email-still"]').length).toBe(0);
       }
     });
 
