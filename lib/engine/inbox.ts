@@ -141,7 +141,8 @@ export interface Asked {
 
 export const facts = (rows: readonly Row[]): Facts[] => rows.map((r) => r.facts);
 export const ids = (rows: readonly Row[]): ThreadId[] => rows.map((r) => r.id);
-const same = (a: Facts, b: Facts): boolean => JSON.stringify(a) === JSON.stringify(b);
+/** (A row that was not read anew has the very same ones: keptRows.ts.) */
+const same = (a: Facts, b: Facts): boolean => a === b || JSON.stringify(a) === JSON.stringify(b);
 
 /**
  * What changed between two readings of the first page of the inbox.
@@ -220,6 +221,8 @@ export class Inbox implements Pages, Parts, Found, Asked {
   /** New conversations its list showed, for which the search was asked for once. */
   private wondered = new Set<ThreadId>();
   home: Home | null = null;
+  /** Which conversations are in these rows of it. */
+  private here: { rows: readonly Row[]; ids: ReadonlySet<ThreadId> } = { rows: [], ids: new Set() };
   homeAt = 0;
   aside: Page | null = null;
   /** Gmail's count over the first page was said. (It is written a moment after the rows.) */
@@ -367,7 +370,14 @@ export class Inbox implements Pages, Parts, Found, Asked {
 
   /** The first page holds the whole inbox, and this one is not there. (Not while rows left that page with no telling why, nor one that is being brought back: its row may be late.) */
   private isMissing(id: ThreadId): boolean {
-    return !!this.home?.whole && !this.unsure.size && !this.returning.has(id) && !this.home.rows.some((r) => r.id === id);
+    return !!this.home?.whole && !this.unsure.size && !this.returning.has(id) && !this.isHere(id);
+  }
+
+  /** It has a row on the first page. (Asked of every row of our list at each draw: gone through one by one it would be all of them times all.) */
+  private isHere(id: ThreadId): boolean {
+    const rows = this.home?.rows ?? [];
+    if (this.here.rows !== rows) this.here = { rows, ids: new Set(ids(rows)) };
+    return this.here.ids.has(id);
   }
 
   // ---- reading ----

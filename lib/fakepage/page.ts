@@ -796,6 +796,25 @@ export class FakePage implements Truth {
         this.watchers.add(w);
         return () => this.watchers.delete(w);
       },
+      // (What changed is told by the page's own document, as in a browser. When it is told is as for `watch`.)
+      follow: (node, fn) => {
+        const seen = new doc.defaultView!.MutationObserver((changes) => void heard.push(...changes));
+        let heard: MutationRecord[] = [];
+        const latest = (): MutationRecord[] => {
+          const now = [...heard, ...seen.takeRecords()];
+          heard = [];
+          return now;
+        };
+        seen.observe(node, { childList: true, subtree: true, attributes: true, characterData: true });
+        const stop = this.env.watch(node, () => fn(latest()));
+        return {
+          latest,
+          stop: () => {
+            seen.disconnect();
+            stop();
+          },
+        };
+      },
       attr: (node, name, fn) => {
         const a = { node, name, fn };
         this.attrs.add(a);

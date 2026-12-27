@@ -87,6 +87,7 @@ import { Glance } from './glance';
 import { ByHand } from './hands';
 import { HeadStar } from './headStar';
 import { facts, ids, Inbox } from './inbox';
+import { KeptRows } from './keptRows';
 import { Labels } from './labels';
 import { BACK_MS, OPEN_MS, START_MS, type Reader, type Turn, type Upkeep } from './loop';
 import { LabelMenu } from './menu';
@@ -982,7 +983,7 @@ export class GmailPort implements Port {
     this.unwatch?.();
     this.watched = box;
     this.dirty = true;
-    this.unwatch = this.env.watch(box, () => {
+    this.unwatch = KeptRows.in(this.env, box, () => {
       this.dirty = true;
       this.settle();
     });

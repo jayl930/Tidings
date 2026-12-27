@@ -89,7 +89,7 @@ export const boxOf = (at: EventTarget | null): HTMLElement | null => {
   const box = (at as Element | null)?.closest?.<HTMLElement>('.M9') ?? null;
   return box?.closest('[role="dialog"]') ? null : box;
 };
-export const boxesIn = (view: HTMLElement): HTMLElement[] => [...view.querySelectorAll<HTMLElement>('.M9')].filter((box) => box.querySelector(EDITOR) && !box.closest('[role="dialog"]'));
+export const boxesIn = (view: HTMLElement): HTMLElement[] => [...(view.getElementsByClassName('M9') as HTMLCollectionOf<HTMLElement>)].filter((box) => box.querySelector(EDITOR) && !box.closest('[role="dialog"]'));
 
 /** Files were chosen, or dropped here. */
 const hasFiles = (e: Event): boolean => e.type !== 'mousedown' && !!((e as DragEvent).dataTransfer ?? (e.target as HTMLInputElement | null))?.files?.length;

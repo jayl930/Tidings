@@ -132,6 +132,23 @@ export function browserEnv(win: Tab): Env {
       seen.observe(node, { childList: true, subtree: true, attributes: true, characterData: true });
       return () => seen.disconnect();
     },
+    follow(node, fn) {
+      let on = true;
+      const seen = new win.MutationObserver((changes) => fn(changes));
+      seen.observe(node, { childList: true, subtree: true, attributes: true, characterData: true });
+      return {
+        latest() {
+          const early = seen.takeRecords();
+          // (Taken, they are told by nobody any more.)
+          if (early.length) win.queueMicrotask(() => on && fn([]));
+          return early;
+        },
+        stop() {
+          on = false;
+          seen.disconnect();
+        },
+      };
+    },
     attr(node, name, fn) {
       const seen = new win.MutationObserver((changes) => {
         for (const c of changes) fn(c.oldValue);
