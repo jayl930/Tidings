@@ -34,8 +34,7 @@ async function open(mode) {
   b.serve('<!doctype html><title>Gmail</title>');
   await page.goto(ELSEWHERE);
   await switchTab(page, mode);
-  // (A notice of Gmail's that has faded takes no room there, as in Gmail: this script deletes, and measures after it.)
-  b.serve(await fakeGmail({ mails: MAILS, quirks: { bySelf: 0 } }, 'div.tVu25 { position: absolute; }'));
+  b.serve(await fakeGmail({ mails: MAILS, quirks: { bySelf: 0 } }));
   await page.goto(GMAIL + '#inbox');
   await until(page, () => !!window.gmail);
   await page.evaluate(() => void (window.gmail.keys = true));
