@@ -209,13 +209,15 @@ describe('the place of the email, with mail that takes 3 seconds', () => {
     expect([u.empty, u.wrong, num(u.w.app.core.view.open)]).toEqual([0, [], '10']);
   });
 
-  it('opened, and archived before it was there, twice: our list stands until the one they are on is up', () => {
+  // (Gmail is told of what was archived once the next one is up. What was deleted goes first: the email it is about comes up for that.)
+  it.each([['archived', 'e'], ['deleted', 'd']])('opened, and %s before it was there, twice: our list stands until the one they are on is up', (_, key) => {
     for (const view of ['inbox', 'label:Work']) {
       const u = user({ view });
-      for (const what of 'Enter 700 e 700 e 9000'.split(' ')) u.do(what);
+      for (const what of `Enter 700 ${key} 700 ${key} 9000`.split(' ')) u.do(what);
       const on = num(u.w.app.core.view.open);
-      // (With it up for three seconds Gmail leaves it, to be told of the second one, and its picture stands there.)
-      expect([u.empty, u.wrong, u.seen.flatMap((x) => (/^\d+: /.test(x) ? [x.replace(/^\d+: /, '')] : [])).filter((x, i, all) => x !== all[i - 1])]).toEqual([0, [], ['list', on, `${on} (picture)`, on]]);
+      // (With it up for three seconds Gmail leaves it, to be told of what was archived, and its picture stands there.)
+      const then = key === 'e' ? [`${on} (picture)`, on] : [];
+      expect([u.empty, u.wrong, u.seen.flatMap((x) => (/^\d+: /.test(x) ? [x.replace(/^\d+: /, '')] : [])).filter((x, i, all) => x !== all[i - 1])]).toEqual([0, [], ['list', on, ...then]]);
       u.w.dispose();
       world = null;
     }
