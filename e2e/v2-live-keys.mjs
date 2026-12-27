@@ -5,6 +5,8 @@
 //   said, and the mailbox is as before but for what was read.
 // - It does notice: a picture that is up for longer than it is told, an email that is not where it was, another email in
 //   its place, a change Gmail is never told of.
+// - Something it found by itself (seed 41): an email that was read far down is closed, and the next one opened stands at
+//   its start.
 // More of it: LIVE_KEYS="<seed>,<keys>" node e2e/v2-live-keys.mjs <extension dir>. LIVE_SAY=1 says every round, LIVE_OWN=1
 // goes by the tool's own limits.
 import { execFileSync } from 'node:child_process';
@@ -85,6 +87,19 @@ for (const [what, options, js, says] of BROKEN) {
   await begin();
   const is = await drive({ seed: SEED, keys: 120, trips: 1, limits: { ...WIDE, ...options.limits } }, js);
   check(`it says so where ${what}`, says.test(why(is)) || why(is), true);
+}
+// (Only in a browser: it gives a part that scrolls again its old place back, lib/engine/emailScroll.ts.)
+await begin();
+{
+  const at = () => page.evaluate(() => { const h = document.querySelector('div.nH.bkK div[role="main"] h2.hP'); return [h?.getAttribute('data-thread-perm-id') ?? null, Math.round(h?.closest('div.Tm').scrollTop ?? -1), document.documentElement.getAttribute('data-tidings-stage')]; });
+  const rests = async (key, ms = 1500) => (await page.keyboard.press(key), await page.waitForTimeout(ms), at());
+  for (const key of ['j', 'j', 'j']) await page.keyboard.press(key);
+  const opened = await rests('Enter');
+  const down = await rests('Space');
+  await rests('u');
+  await page.keyboard.press('j');
+  const next = await rests('Enter');
+  check('an email is read far down and closed: the next one stands at its start', [opened, down[1] > 300, next], [[ALL[3], 0, 'read-split'], true, [ALL[4], 0, 'read-split']]);
 }
 report(b.errs);
 await b.close();

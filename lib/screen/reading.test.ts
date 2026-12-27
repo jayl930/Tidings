@@ -825,6 +825,8 @@ describe('through the email that is up', () => {
       return el.scrollTop;
     };
     expect([next(200), next(700), next(300)]).toEqual([200, 700, 0]);
+    // (The browser gave it its old place back, and its head is higher or lower than the one before had: Chromium, 640 and then 654.)
+    expect([next(314), next(272)]).toEqual([0, 0]);
     Object.defineProperty(proto!, 'scrollHeight', { configurable: true, get: () => 700 });
     expect(next(100)).toBe(0);
     scroll.stop();

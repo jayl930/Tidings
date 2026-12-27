@@ -13,6 +13,11 @@
  *   scrolls. Another email starts at its top, not as far down as the one
  *   before was read. Where Gmail itself scrolled to another place in it (to
  *   the first unread message of a long conversation), it stays there.
+ * - With Gmail's list in between that part may not scroll at all. The browser
+ *   gives it back its old place the moment it scrolls again, and holds the
+ *   text where it is while the head comes to its height. So an email read down
+ *   to 640, closed, and the next one opened: that stood at 654 (e2e/v2-live-keys.mjs).
+ *   A place so near the old one is nobody's choice (LEFT_NEAR).
  * - From then on the place is the user's, whatever Gmail does with that email
  *   (emailPlace.ts).
  */
@@ -28,6 +33,8 @@ export const STEP = 96;
 export const KEPT = 80;
 /** A press this long after the last one, ms, goes by where the email is, not by where it was sent. */
 const GOING_MS = 450;
+/** An email that comes up this near to where the one before was read stands there by that alone, px: their heads differ by a row or two of labels, 28px each. */
+export const LEFT_NEAR = 90;
 /** What the browser does something with when Space is pressed on it. */
 const PRESSED = 'button, a[href], summary, [role="button"], [role="link"], [role="checkbox"], [role="tab"], [role="option"], [role="menuitem"]';
 
@@ -88,7 +95,7 @@ export class EmailScroll {
     if (!el) return;
     const at = el.scrollTop;
     // As far down as the email before was, or as far as this one goes where it is shorter: nobody has sent it there.
-    const left = at === this.stood || (at < this.stood && at >= el.scrollHeight - el.clientHeight - 1);
+    const left = (this.stood > 0 && Math.abs(at - this.stood) <= LEFT_NEAR) || (at < this.stood && at >= el.scrollHeight - el.clientHeight - 1);
     if (at > 0 && left) el.scrollTop = 0;
     this.stood = el.scrollTop;
     this.place.fresh(id);
