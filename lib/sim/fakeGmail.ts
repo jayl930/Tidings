@@ -197,6 +197,8 @@ export class FakeGmail implements Port, Truth {
         // An email nobody is reading any more is left for it. (Also the very email it is about, where only its row has a way.)
         if (this.opened !== null) this.leave(false);
         if (this.kept(ids).length !== ids.length) {
+          // (Mail that came in above has pushed a row off the page as the list came back: of several all have to be there, act/several.ts.)
+          if (ids.length > 1) return this.emit({ type: 'refused', cmd });
           this.joins = op.type === 'inbox' ? { id: ids[0]!, cmd: null } : null;
           this.peek(ids[0]!, stamp, false, byItself(op));
           if (byItself(op)) return this.readThere(cmd, op, ids[0]!);
