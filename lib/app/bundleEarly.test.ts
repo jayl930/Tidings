@@ -60,6 +60,10 @@ function until(ids: readonly ThreadId[], most = 40_000): number {
   return Infinity;
 }
 const having = (label: string, mails = inbox(26)): ThreadId[] => mails.filter((f) => f.labels.includes(label)).map((f) => f.id);
+function press(key: string): void {
+  const win = w.gmail.doc.defaultView!;
+  for (const type of ['keydown', 'keyup']) w.gmail.doc.body.dispatchEvent(new win.KeyboardEvent(type, { key, code: key, bubbles: true, cancelable: true }) as unknown as Event);
+}
 
 /** What Gmail may do, and how much later the rows may be there than when all goes well, ms. */
 const WAYS: [name: string, late: number, gmail: Tab['gmail']][] = [
@@ -109,5 +113,38 @@ describe('a bundle clicked in the first seconds of a tab', () => {
       expect([rows().length > 0, rows().filter((id) => !starred.has(id))], `Home after ${at} ms`).toEqual([true, []]);
       w.dispose();
     }
+  });
+
+  it('a key pressed before the rows are there is kept for them: j and Enter open the second one, and nothing else is opened or changed', () => {
+    for (const [at, pause] of [[900, 40], [1_400, 40], [1_400, 300], [2_600, 500]] as const) {
+      tab(at);
+      click(FAR);
+      w.sched.advance(pause);
+      press('j');
+      press('Enter');
+      w.sched.advance(4_000);
+      expect([w.app.core.view.key, w.app.core.view.open, w.app.engine.showing()], `clicked after ${at} ms, ${pause} ms before the keys`).toEqual([FAR, having('Far')[1], having('Far')[1]]);
+      expect(w.app.core.commands.failures).toEqual([]);
+      w.dispose();
+    }
+  });
+
+  it('one that changes mail does nothing before that, nor does what is pressed after it', () => {
+    tab(1_400);
+    click(FAR);
+    press('e');
+    press('Enter');
+    w.sched.advance(4_000);
+    expect([rows(), w.app.core.view.open]).toEqual([having('Far'), null]);
+    expect(having('Far').every((id) => w.gmail.box.get(id)!.inbox)).toBe(true);
+  });
+
+  it('gone on to another bundle, they are not done there', () => {
+    tab(1_400);
+    click(FAR);
+    press('Enter');
+    click('label:Mixed');
+    w.sched.advance(4_000);
+    expect([rows(), w.app.core.view.open]).toEqual([having('Mixed'), null]);
   });
 });

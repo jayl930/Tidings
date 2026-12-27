@@ -62,7 +62,7 @@ describe('the table of keys', () => {
       // The first moment of a tab: our list has no rows yet.
       starting: [
         'j Down: the next row, once there are rows, on and on while held down',
-        'Shift+J Shift+K Shift+O u Esc Shift+Y [ ] i Shift+S Shift+X * Shift+L Shift+Z p v b ! m t . + = - _ , r Shift+\\ a Backspace Delete: stops here',
+        'Shift+J Shift+K Shift+O u Esc Shift+Y [ ] i Shift+S Shift+X * Shift+L Shift+Z p Shift+V b ! m t . + = - _ , r Shift+\\ a Backspace Delete: stops here',
         'k Up: the row above, once there are rows, on and on while held down',
         "o Enter Right: opens the row's email, once there are rows",
         'Shift+U y Shift+I s: nothing: nobody has seen the row yet; what is pressed after it does not count either until there are rows',
@@ -74,6 +74,7 @@ describe('the table of keys', () => {
         'l: nothing: nobody has seen the row yet; what is pressed after it does not count either until there are rows (label)',
         'z: takes the last change back, if there is one',
         "Home End Space Tab ? / c g F5: Gmail's",
+        'v: shows every conversation with the label of the pinned bundle (viewAll)',
         '\\: folds the panel, or unfolds it (collapse)',
       ],
       // Our list, with the email that was just closed under the keys and no row of it there yet: what goes from row to row waits for that.

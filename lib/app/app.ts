@@ -441,8 +441,8 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
     // Everyone who draws by the core draws once more: our list with what is around it, the label picker.
     if (stage.dark !== was) core.update(() => {});
   };
-  /** Our list has no rows yet: it is only about to be there, or it is not known yet what is on Home. */
-  const starting = (): boolean => soon(doc) || (core.view.key === HOME && core.waiting);
+  /** Our list has no rows yet: it is only about to be there, or it is not known yet what is on Home, or those of the bundle on screen are on their way. */
+  const starting = (): boolean => soon(doc) || (core.view.key === HOME && core.waiting) || core.bundleComes;
   /** The keys are still the first script's: until it is known which of them the user has turned off. */
   let early = true;
   /** What the user asked for before there were any, and the screen they asked it on. */

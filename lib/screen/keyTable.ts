@@ -36,6 +36,9 @@
  *   after one of them until there are rows: it would be about another row
  *   than the one meant. Gmail gets none of all these: its list may be there
  *   already, out of sight.
+ *   The same in a bundle the user goes to before its rows are there, in the
+ *   first seconds of a tab (lib/core/bundleFirst.ts): the arrows down and up
+ *   handed the keys to the panel there, and Enter did nothing.
  * - The keys that change mail are Gmail's own for it: e archives, #
  *   deletes, Shift+I marks as read, Shift+U as unread. They act on what is
  *   under the keys at that moment (the ticked rows, else the email being
@@ -410,6 +413,7 @@ export const KEYS: readonly KeyEntry[] = [
   { keys: ['v'], in: ['list', 'panel', 'empty'], off: 'viewAll', what: "moves the ticked rows, by Gmail's own menu, or shows every conversation with the label of the pinned bundle, or the bundle again", does: (h) => (h.core.view.picked.length ? h.gmails('move') : h.core.viewAll()) },
   { keys: ['Escape'], in: ['list', 'empty'], shift: 'any', what: 'in "View all" leads back to the bundle, with no row ticked', does: (h) => h.core.leaveAll() },
   // (Turned off, the key still is Gmail's own for the ticked rows.)
+  { keys: ['v'], in: ['starting'], off: 'viewAll', what: 'shows every conversation with the label of the pinned bundle', does: (h) => h.core.viewAll() },
   { keys: ['v'], in: ['list'], what: "moves the ticked rows, by Gmail's own menu", does: (h) => h.gmails('move') },
   { keys: ['b'], in: ['list'], what: "snoozes the ticked rows, or the cursor's, by Gmail's own menu", does: (h) => h.gmails('snooze') },
   { keys: ['!'], in: ['list'], shift: 'any', what: 'reports the ticked rows as spam', does: (h) => h.gmails('spam') },
