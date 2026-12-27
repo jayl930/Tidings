@@ -85,7 +85,8 @@
  * - l opens the label picker for the same mail, wherever the keys are, with
  *   an email up too: Gmail does not hear of it then, or its own label menu
  *   would come up as well. From there on every key is the picker's
- *   (picker.ts), until it closes.
+ *   (picker.ts), until it closes. Where it does not open, for the row was not
+ *   seen yet, the letters behind it are no keys of the list: a label was meant.
  * - v is Gmail's "Move to", for the rows that are ticked: its menu opens at
  *   our button for it, as by a click. With an email up Gmail gets the key
  *   itself. With nothing ticked Gmail has nothing for it to do either (the
@@ -250,6 +251,8 @@ export interface Hands {
   pin(): void;
   /** The label picker opens for the mail under the keys. False: there is none. */
   label(): boolean;
+  /** The picker was asked for and does not open. What is typed right behind that key was for it, and does nothing until there is a pause (replyKeys.ts). */
+  unopened(): void;
   /** Gmail does one of its own things to the ticked rows, by its own menu where it has one. Snooze: to the cursor's row where none is ticked. False: there is nothing it could be about. */
   gmails(act: KnownAct | KeyAct): boolean;
   /** The browser's focus goes to the toolbar over our list. False: there is none. */
@@ -400,7 +403,7 @@ export const KEYS: readonly KeyEntry[] = [
   { keys: ['x'], in: ROWS, what: 'ticks the row, or unticks it', does: (h) => tick(h) },
   { keys: ['*'], in: TICKING, shift: 'any', what: 'and a letter after it: ticks all rows, none, or those of one kind', does: () => {} },
   { keys: ['x'], in: ['panel', 'changing', 'reading'], what: 'nothing: no row is in sight for it', does: () => {} },
-  { keys: ['l'], in: ['panel', ...KNOWN], off: 'label', what: 'opens the label picker', does: (h) => h.unseen() || h.label() },
+  { keys: ['l'], in: ['panel', ...KNOWN], off: 'label', what: 'opens the label picker', does: (h) => (h.unseen() ? h.unopened() : h.label()) },
   { keys: ['z'], in: ['starting', 'panel', ...KNOWN, 'empty'], what: 'takes the last change back, if there is one', does: (h) => h.core.undo() !== null },
 
   // ---- the panel of bundles ----
@@ -492,7 +495,7 @@ export const KEYS: readonly KeyEntry[] = [
   { keys: ['#'], in: ['starting'], shift: 'any', off: 'deleteRow', what: UNSEEN, does: (h) => h.later(null) },
   { keys: ['i', 'u'], in: ['starting'], shift: 'with', what: UNSEEN, does: (h) => h.later(null) },
   { keys: ['s', 'y'], in: ['starting'], what: UNSEEN, does: (h) => h.later(null) },
-  { keys: ['l'], in: ['starting'], off: 'label', what: UNSEEN, does: (h) => h.later(null) },
+  { keys: ['l'], in: ['starting'], off: 'label', what: UNSEEN, does: (h) => (h.later(null), h.unopened()) },
 ];
 
 /** The keys go to the panel. Folded to its rail it unfolds: there would be no names to go by. */

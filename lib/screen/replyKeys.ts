@@ -32,6 +32,11 @@
  * before that is for the box. (How long Gmail takes was not looked up.) Enter does
  * nothing where Gmail does not take it from a script: the words stand there.
  *
+ * Our label picker has the keys from the l on, in the same step. Where it does not
+ * open (nobody has seen the row yet: keyTable.ts) the name of the label was typed at
+ * our list, and "e" in it archived the mail that had just come there. It does nothing
+ * up to the first pause.
+ *
  * With Shift r, a, f and c open a window of the browser's own. What is typed until
  * that is in front goes nowhere, for no box of this page gets the caret, and does
  * nothing to mail. It is over as soon as the browser's window here is no longer the
@@ -90,10 +95,10 @@ interface Up {
   keysOff(): boolean;
 }
 
-/** What has a box that is still to come: a reply to the email that is up, a new message, or a search, whose box is there and has the caret in a moment. */
-type What = 'reply' | 'message' | 'search';
+/** What has a box that is still to come: a reply to the email that is up, a new message, or a search, whose box is there and has the caret in a moment. Or nothing: what was asked for does not come. */
+type What = 'reply' | 'message' | 'search' | 'nothing';
 /** The caret is in that box. */
-const IS_IN: Record<What, (at: Element | null) => boolean> = { reply: isWriting, message: inMessage, search: inSearch };
+const IS_IN: Record<What, (at: Element | null) => boolean> = { reply: isWriting, message: inMessage, search: inSearch, nothing: () => false };
 
 export class ReplyKeys {
   /** What is asked for. Null: nothing is. */
@@ -163,6 +168,11 @@ export class ReplyKeys {
   newMessage(apart = false): void {
     this.awaits('message', WINDOW_MS);
     this.apart = apart;
+  }
+
+  /** The label picker was asked for and does not open: what is typed right behind that was for its box. */
+  unopened(): void {
+    this.awaits('nothing', PAUSE_MS);
   }
 
   /** From now on what is typed is for this, which has nothing to do with the email that is up. */

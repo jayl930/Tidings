@@ -10,6 +10,7 @@ import { STILL_ID } from '../engine/emailStill';
 import { appWorld, type AppWorld, type AppWorldOptions } from '../fakepage/world';
 import { mail } from '../sim/world';
 import { ROW } from './list';
+import { PICKER_ID } from './picker';
 import { COMES_MS, PAUSE_MS, SEARCH_MS, WINDOW_MS } from './replyKeys';
 
 const t = (n: number): ThreadId => 'thread-f:' + n;
@@ -446,5 +447,32 @@ describe("before Gmail's search box has the caret", () => {
     w.sched.advance(SEARCH_MS);
     key(w, 'j');
     expect([num(w.app.core.view.cursor), boxIs(w), did(w)]).toEqual(['4', ['', false], '']);
+  });
+});
+
+describe('where l does not open the label picker, for nobody has seen the row yet', () => {
+  const picker = (w: AppWorld): HTMLElement | null => w.gmail.doc.getElementById(PICKER_ID);
+
+  // (Before the first rows of a tab: lib/app/firstMoment.test.ts.)
+  it('as the next bundle comes by itself after the last mail of one: the same', () => {
+    const w = tab();
+    w.app.core.show('label:Work');
+    w.sched.advance(3000);
+    for (let i = 0; i < 3; i++) {
+      key(w, 'e');
+      if (i < 2) w.sched.advance(400);
+    }
+    w.sched.advance(20);
+    key(w, 'l');
+    expect(picker(w)).toBe(null);
+    types(w, 'e'.repeat(20), 60);
+    w.sched.advance(5000);
+    expect([w.app.core.view.key === 'label:Work', inbox(w)]).toEqual([false, '6 4 2']);
+    key(w, 'l');
+    expect(picker(w)).not.toBe(null);
+    // (Open, it has every key from there on.)
+    types(w, 'ed', 0);
+    w.sched.advance(3000);
+    expect([inbox(w), picker(w)?.isConnected]).toEqual(['6 4 2', true]);
   });
 });

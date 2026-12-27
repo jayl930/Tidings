@@ -382,6 +382,8 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
   const nobodys = (k: ShownKey): boolean => {
     if (core.view.zone === 'panel' || !changesMail(k) || !engine.withholds()) return false;
     engine.onWords?.(NOT_DONE);
+    // (What is typed behind it was for the box of the picker, or of Gmail's menu.)
+    if (k.key === 'l' || k.key === 'v') reply.unopened();
     return true;
   };
   /** An email is seen and not known yet: a key that is about one is kept for it, and what is pressed after that with it. */
@@ -531,6 +533,7 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
     refresh,
     pin: () => around.pin(core.view.key),
     label: () => picker.open(),
+    unopened: () => reply.unopened(),
     gmails: (act) => bar.gmails(act),
     toolbar: () => bar.enter(),
     tick: (which) => bar.tickThose(which),

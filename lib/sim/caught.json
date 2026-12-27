@@ -2907,6 +2907,8 @@
     "what is typed behind a Tab is written into the box before it": "lib/screen/replyKeys.test.ts 2 at who the message goes to, and does nothing to mail",
     "e right behind Shift+R archives the email: its reply comes in a window of the browser's own": "lib/screen/replyKeys.test.ts 2 what is typed before it is in front does nothing to mail",
     "back from the browser's own window with a message in it the keys do nothing for a while": "lib/screen/replyKeys.test.ts 2 what is typed before it is in front does nothing to mail",
-    "e right behind / archives the mail under the cursor: Gmail's search box has not the caret yet": "lib/screen/replyKeys.test.ts 2 they are in the box, and nothing is done to mail"
+    "e right behind / archives the mail under the cursor: Gmail's search box has not the caret yet": "lib/screen/replyKeys.test.ts 2 they are in the box, and nothing is done to mail",
+    "l before the first rows are there, and the name of a label: an e in it archives the mail that comes up": "lib/app/firstMoment.test.ts 2 anything to the rows that come meanwhile, up to the first pause",
+    "l on a bundle nobody has seen yet, and the name of a label: an e in it archives mail there": "lib/screen/replyKeys.test.ts 2 e next bundle comes by itself after the last mail of one: the same"
   }
 }
