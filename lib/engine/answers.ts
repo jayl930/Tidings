@@ -86,6 +86,7 @@ import type { Op, ThreadId } from '../core/types';
 import { cleanHash, notice, undoLink, type Where } from './dom';
 import type { Drawn } from './inbox';
 import type { Reader, Turn, Upkeep } from './loop';
+import { longId } from './token';
 
 /** How long Gmail gets to show that it made a change it was told of: the row itself (0.05-0.3s), its notice (0.13-0.4s). */
 export const HEARD_MS = 4_000;
@@ -532,9 +533,10 @@ export class Answers {
     this.parting = p;
   }
 
-  /** Gmail is yet to leave it. */
-  isParting(): boolean {
-    return this.parting !== null;
+  /** Gmail is yet to leave it. `from`: and it is to be at the email of this name (null: at none). It leaves no other for what it was told of that one. */
+  isParting(from: string | null = null): boolean {
+    const { parting } = this;
+    return parting !== null && (from === null || from === (longId(parting.id) ?? from));
   }
 
   /** The user has just pressed what takes Gmail to its list: that it leaves the email from here on shows nothing of what it was told. */

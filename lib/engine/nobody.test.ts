@@ -190,7 +190,7 @@ describe('a list nobody asked for', () => {
   it.each([
     ["the browser's Back", (s: Tab) => s.gmail.browserBack(), 'inbox'],
     ['a click on it in the menu', (s: Tab) => s.gmail.visit('sent'), 'sent'],
-    ['a press on something else of Gmail\'s, and Gmail takes its time', (s: Tab) => (mouseDown(s.doc.querySelector('.aeH')!), s.pass(LIST_MS - 200), wanders(s, 'all')), 'all'],
+    ['a press on something else of Gmail\'s, and Gmail takes its time', (s: Tab) => (mouseDown(s.doc.querySelector('.aeH')!), s.pass(LIST_MS - 200), wanders(s, 'label/Work')), 'label/Work'],
     ["Gmail's own keys for it", (s: Tab) => (keysOn(s), s.key('g', 't'), wanders(s, 'sent')), 'sent'],
     ["Gmail's own keys for all of its mail", (s: Tab) => (keysOn(s), s.key('g', 'a'), wanders(s, 'all')), 'all'],
     ['words typed in the search box', (s: Tab) => (type(s.doc.querySelector('input[name="q"]')!, 'Enter'), wanders(s, 'search/x')), 'search/x'],

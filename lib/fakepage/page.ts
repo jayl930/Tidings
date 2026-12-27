@@ -943,10 +943,11 @@ export class FakePage implements Truth {
   }
   private onceMore = false;
 
-  /** The user leaves the reader with Gmail's own Back button, or the browser's where that leads to the list. */
-  back(): void {
+  /** The user leaves the reader with Gmail's own Back button, or the browser's where that leads to the list. `byItself`: Gmail does, and no hand is on its page. */
+  back(byItself = false): void {
     if (this.shown !== 'reader') return;
-    this.hand();
+    if (byItself) this.went = this.sched.now;
+    else this.hand();
     if (this.from !== null) return this.go(this.from, true, false);
     const below = this.tab.below();
     if (below !== null && cleanHash(below) === 'inbox' && this.rand() < 0.5) this.browserBack();
@@ -1025,16 +1026,16 @@ export class FakePage implements Truth {
   /** Gmail is sent somewhere by its own controls (a link in its sidebar, its Back button): a new step in the history. */
   visit(hash: string): void {
     this.turnedAway();
-    this.hand();
+    this.hand(hash);
     // (Another email that was asked for is not what they are to read any more: up late, it is up for nobody.)
     this.wanted = [...this.box.keys()].find((id) => hash.endsWith('/' + gmailLongId(id))) ?? this.wanted;
     this.go(hash, true, false);
   }
 
-  /** The mouse goes down on something of Gmail's that leads somewhere, as it does for all of that. */
-  private hand(): void {
+  /** The mouse goes down on something of Gmail's that leads somewhere, as it does for all of that: on the link to it in the menu, where that has one. */
+  private hand(to = 'inbox'): void {
     this.went = this.sched.now;
-    mouseDown(this.doc.querySelector('.aeN a')!);
+    mouseDown(this.doc.querySelector(`.aeN a[href$="#${to}"]`) ?? this.doc.querySelector('.aeN')!);
   }
 
   /** When the user last did something with Gmail itself, or with the browser's own Back or Forward. */
@@ -2443,7 +2444,7 @@ export class FakePage implements Truth {
       this.parts = false;
       if (this.shown !== 'reader') return;
       if (this.opened === id) this.signs.add(cmd);
-      this.back();
+      this.back(true);
     });
   }
 
