@@ -547,6 +547,9 @@ export class GmailPort implements Port {
   private home(step = false): void {
     this.leaveFor(() => {
       this.strays.over();
+      // (The list it was on its way to can still come up for a moment, under the inbox's address by then: the user
+      // pressed g a, and then a bundle in the panel. Taken for the inbox's, its archived mail was back in the inbox.)
+      this.behind.beware();
       this.env.go('inbox', step, step);
     });
   }
