@@ -456,9 +456,9 @@ export class Runner {
           this.byId.add(c.id);
           return this.core.update(() => cs.unstart(c));
         }
-        // (No trip either, before the user has done something there.)
-        if (ev.held) this.calm = false;
-        if (ev.held) this.trip = null;
+        // (No trip either, before the user has done something there. But a star that has to rest for some seconds is no matter of the email that is up: the trip goes on with the others, and one more sets out once it can go.)
+        if (ev.held && !ev.rests) this.calm = false;
+        if (ev.held && !ev.rests) this.trip = null;
         // The email that is up could not be left for it: it waits for that as it did before, however often this happens. (Or it is never told, where z came meanwhile.)
         if (ev.held && was?.hurried) this.aside.add(c.id);
         if (ev.held) return this.core.update(() => void (cs.callOff(c) || cs.unstart(c)));

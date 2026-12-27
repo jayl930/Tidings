@@ -406,6 +406,7 @@
     "Gmail leaves the email for each mail of a big change it never answered": "lib/core/unanswered.test.ts 3 t for one to more mail than a few, or to mail that is unread",
     "a star Gmail was told of as often as it is is given up with nobody having looked": "lib/core/commands.test.ts 4 else by telling Gmail once more, but for the last time",
     "random use lets a conversation be looked at on a trip as often as one likes": "lib/sim/tripLooks.test.ts 3 is made once for each, where it showed the mail",
+    "after a star that had to rest no trip sets out before the user touches something": "lib/core/unanswered.test.ts 3 only had to rest: nobody has to touch anything for that",
     "mail that is unread is opened to see what became of a change to it": "lib/core/unanswered.test.ts 3 t for one to more mail than a few, or to mail that is unread",
     "the mail of a change Gmail never answered is opened where its row could have told": "lib/core/unanswered.test.ts 3 to its list first, and what a row says there is all it takes"
   },

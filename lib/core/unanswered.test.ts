@@ -82,3 +82,28 @@ describe('a trip for a change Gmail never answered', () => {
     expect(calls).toEqual(['close', 'act star']);
   });
 });
+
+describe('a change Gmail could not be told of on a trip', () => {
+  it('goes as soon as it can where it only had to rest: nobody has to touch anything for that', () => {
+    const { runner, calls, c, say } = silent({ type: 'star', on: true }, 1, false);
+    runner.quiet(true);
+    expect(calls.splice(0)).toEqual(['act star']);
+    say({ type: 'opened', id: null, asked: false });
+    say({ type: 'refused', cmd: c.id, held: true, rests: true });
+    expect(calls.splice(0)).toEqual(['open t1']);
+    say({ type: 'opened', id: 't1', asked: true });
+    expect(calls).toEqual([]);
+    say({ type: 'rested', cmd: c.id });
+    expect(calls).toEqual(['act star']);
+  });
+
+  it('waits until the user has touched something where the email that is up cannot be left', () => {
+    const { runner, calls, c, say } = silent({ type: 'star', on: true }, 1, false);
+    runner.quiet(true);
+    say({ type: 'refused', cmd: c.id, held: true });
+    expect(calls.splice(0)).toEqual(['act star']);
+    runner.quiet(false);
+    runner.quiet(true);
+    expect(calls).toEqual(['act star']);
+  });
+});
