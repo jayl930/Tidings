@@ -30,6 +30,7 @@ import { allOf, allView, BY_ID, bundleOf, HOME, INBOX, labelView, NO_LABEL, type
 import { atHand } from './atHand';
 import { rng, type Sched } from './sched';
 import type { Truth } from './truth';
+import { stillUp, takenIn } from './unseen';
 import { mail, type Call } from './world';
 
 /** How many of the last steps a failure prints. */
@@ -493,7 +494,7 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
       if (byIds) {
         expect(call.ids.length, 'by id one conversation goes at a time').toBe(1);
         // One that takes a second or more does not stand between a key and the email it opens, unless it is about that email.
-        if (core.view.open !== null && !runner.away) expect(call.ids, 'the email that was asked for goes first').toEqual([core.view.open]);
+        if (core.view.open !== null && !runner.away && !stillUp(call.ids[0]!, runner.showing(), sched.now, handAt)) expect(call.ids, 'the email that was asked for goes first').toEqual([core.view.open]);
         byId[call.op.type] = (byId[call.op.type] ?? 0) + 1;
       }
     } else if (call.type === 'undo') {
@@ -1052,7 +1053,7 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
 
   /** Time passes. Whatever comes back from Gmail, the cursor and the ticks only move when their row leaves. */
   function pass(ms: number): void {
-    const { cursor, picked, key, zone } = core.view;
+    const { cursor, picked, key, zone, guest } = core.view;
     const was = [...picked];
     const before = core.rows();
     usedUp.clear();
@@ -1087,7 +1088,7 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
     // later, and the screen does not go back for it.)
     if (core.view.key !== key) expect(goesOn ? (behind ?? core.rows(key)) : 'going on is turned off', `the screen left ${key} by itself`).toEqual([]);
     if (!(zone === 'panel' && came)) expect(core.view.zone, 'the keys stay where they are').toBe(zone);
-    if (left) return;
+    if (left || takenIn(guest, core.view)) return;
     if (cursor !== null) expect(core.view.cursor, 'the cursor stays on its row').toBe(cursor);
     expect(core.view.picked, 'the ticks stay').toEqual(was.filter((id) => !usedUp.has(id)));
   }
