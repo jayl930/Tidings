@@ -423,7 +423,7 @@ export class Runner {
           return;
         }
         // A fresh read was what the commands Gmail could not be told were waiting for.
-        cs.recheck([...this.looked]);
+        if (cs.recheck([...this.looked], ev.list === INBOX)) this.verify = true;
         cs.distrust([...this.looked], ev.list === INBOX && ev.complete);
       });
     }

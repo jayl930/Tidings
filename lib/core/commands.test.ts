@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { mail } from '../sim/world';
 import { DEFAULT_GROUPING, inView } from './bundles';
-import { Commands, MAX_TRIES, MEND_TRIES } from './commands';
+import { Commands, MAX_READS, MAX_TRIES, MEND_TRIES } from './commands';
 import { Mail } from './mail';
 import { byId, INBOX, type Command, type Facts, type Op, type ThreadId } from './types';
 
@@ -624,6 +624,56 @@ describe('when no look can tell what Gmail did', () => {
     // What would change it is told as ever.
     const c = cs.add(READ, ['t1'])!;
     expect(cs.next(always)).toEqual([c, ['t1'], []]);
+  });
+});
+
+describe('a star Gmail was told of and said nothing about, and could not be told of once more', () => {
+  const STAR: Op = { type: 'star', on: true };
+  /** Gmail has that star: told again there was nothing left to press. */
+  function refusedAgain() {
+    const { m, cs, rows } = setup();
+    const c = cs.add(STAR, ['t1'])!;
+    tell(cs);
+    cs.check(c);
+    cs.distrust([], true);
+    const [, ids] = cs.next(always)!;
+    cs.start(c, ids);
+    cs.refused(c);
+    expect(c).toMatchObject({ state: 'checking', told: false, tries: MAX_TRIES });
+    return { m, cs, c, rows };
+  }
+
+  it('is not given up for a look at other mail, nor for a read that does not show its mail: once a row shows the star it is done', () => {
+    const { m, cs, c, rows } = refusedAgain();
+    cs.evidence(m.observe(byId(['t2']), m.tick(), [rows[1]!], false));
+    expect(cs.recheck(['t2'])).toBe(true);
+    cs.evidence(m.observe(INBOX, m.tick(), [], false));
+    expect(cs.recheck([], true)).toBe(true);
+    expect([c.state, m.shown('t1')!.starred]).toEqual(['checking', true]);
+    cs.evidence(m.observe(INBOX, m.tick(), [{ ...rows[0]!, starred: true }], false));
+    expect(cs.recheck([], true)).toBe(false);
+    expect([c.state, cs.failures]).toEqual(['done', []]);
+  });
+
+  it('is given up at once where a row shows its mail without it', () => {
+    const { m, cs, c, rows } = refusedAgain();
+    cs.evidence(m.observe(INBOX, m.tick(), [rows[0]!], false));
+    expect(cs.recheck([], true)).toBe(false);
+    expect([c.state, cs.failures]).toEqual(['failed', [c]]);
+  });
+
+  it('comes to an end where no read ever shows its mail', () => {
+    const { cs, c } = refusedAgain();
+    for (let i = 1; i < MAX_READS; i++) expect(cs.recheck([], true), `read ${i}`).toBe(true);
+    expect(cs.recheck([], true)).toBe(false);
+    expect([c.state, cs.failures]).toEqual(['failed', [c]]);
+  });
+
+  it('and where all of the inbox was read without it', () => {
+    const { m, cs, c, rows } = refusedAgain();
+    cs.evidence(m.observe(INBOX, m.tick(), rows.slice(1), true));
+    expect(cs.recheck([], true)).toBe(false);
+    expect([c.state, cs.failures]).toEqual(['failed', [c]]);
   });
 });
 

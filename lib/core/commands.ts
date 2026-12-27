@@ -23,6 +23,8 @@ import type { Command, Evidence, Labelled, Op, ThreadId } from './types';
 export const MAX_TRIES = 2;
 /** And before mail that was unread is left read: nobody would be told of that. */
 export const MEND_TRIES = 6;
+/** How many reads of the inbox that do not show its mail a command is waited with before it is given up for good (`recheck`). */
+export const MAX_READS = 4;
 
 const READ: Op = { type: 'read', on: true };
 const UNREAD: Op = { type: 'read', on: false };
@@ -719,13 +721,43 @@ export class Commands {
    * without a word, and could not find the mail again because of it. Where
    * the read could not tell whether it did, a look at the conversation
    * itself has to (`looked`: those there was one at).
+   *
+   * No such look tells of a star, or of read and unread: only a row does.
+   * So one of those that Gmail heard of before is not given up after a read
+   * that did not show its mail (`hidden`). `inbox`: it was the inbox that was
+   * read. True: it is to be read once more for that.
    */
-  recheck(looked: readonly ThreadId[] = []): void {
+  recheck(looked: readonly ThreadId[] = [], inbox = false): boolean {
+    let more = false;
     for (const c of this.open()) {
       if (c.state !== 'checking' || c.told) continue;
       if (!this.targets(c).length) this.skip(c);
-      else if (this.unknown(c).every((id) => looked.includes(id))) this.retry(c);
+      else if (this.unknown(c).every((id) => looked.includes(id))) {
+        if (this.hidden(c, inbox)) more = true;
+        else this.retry(c);
+      }
     }
+    return more;
+  }
+
+  /**
+   * It would be given up now, and nothing has shown yet what Gmail made of it.
+   * Gmail was told of a star, put it on and said nothing. Told once more it
+   * could not: there was nothing left to press. Then a read that was cut
+   * short, or a look at another email, showed nothing of that mail, and the
+   * user was told that the star could not be put on (seeds 700087 and
+   * "700262,paged" of lib/sim).
+   *
+   * But this comes to an end. Mail that is not in the inbox is in no read of
+   * it: all of it was read without that mail, or it was archived. And reads
+   * that come out incomplete are waited for MAX_READS times.
+   */
+  private hidden(c: Command, inbox: boolean): boolean {
+    const last = c.tries >= (c.mends ? MEND_TRIES : MAX_TRIES) && c.undoneBy === undefined;
+    if (!last || !c.heard || tells(c)) return false;
+    if (!this.unmade(c).some((id) => this.mail.doubted(id, c.op) && this.mail.believed(id)?.inbox)) return false;
+    if (inbox) c.unshown = (c.unshown ?? 0) + 1;
+    return (c.unshown ?? 0) < MAX_READS;
   }
 
   /** Those of a command in 'checking' of which a look at the conversation itself could tell whether Gmail made the change, and nothing else has. */
