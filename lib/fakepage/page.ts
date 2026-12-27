@@ -1430,9 +1430,12 @@ export class FakePage implements Truth {
   /**
    * What stands between the head of an email and its text, 88px high, comes this long after the email is up, ms: until
    * then the text stands that much too high. (Live rounds 21 and 22: 50ms for an email that was up before, 73 to 162 for
-   * the one a tab was opened on. What it is was not seen.) Null: an email has nothing there.
+   * the one a tab was opened on. What it is was not seen.) Null: an email has nothing there. It is an element that is
+   * there with the email, and gets its height later.
    */
   headAfter: number | null = null;
+  /** The text of an email comes this long after its head, ms (what stands above it is late from then on). 0: with it. */
+  textAfter = 0;
   /** Gmail builds the email it has up anew (rebuilt.ts). */
   readonly rebuilds = new Rebuilds({
     up: () => (this.shown === 'reader' && !this.replies.writing ? this.reader : null),
@@ -1745,7 +1748,8 @@ export class FakePage implements Truth {
     if (this.straight) this.chipsAt = this.sched.now + this.chipsAfter;
     this.straight = false;
     if (this.sched.now < this.chipsAt) this.chipsLate(el, id);
-    if (this.headAfter !== null) this.headLate(el, this.headAfter);
+    if (this.textAfter) this.textLate(el, this.textAfter);
+    if (this.headAfter !== null) this.headLate(el, this.textAfter + this.headAfter);
     this.show('reader');
     this.entitle(f.subject);
     this.afar = afar;
@@ -1781,11 +1785,23 @@ export class FakePage implements Truth {
 
   /** What stands above the text of this email is not there yet. */
   private headLate(el: HTMLElement, ms: number): void {
+    const part = this.doc.createElement('div');
+    part.className = LATE;
+    el.querySelector('div.bh')?.before(part);
     this.sched.after(ms, () => {
-      const part = this.doc.createElement('div');
-      part.className = LATE;
-      part.style.height = '88px';
-      el.querySelector('div.bh')!.before(part);
+      // (Not the one from above where Gmail has built the email anew since.)
+      const now = el.querySelector<HTMLElement>('.' + LATE);
+      if (now) now.style.height = '88px';
+      this.touch(el);
+    });
+  }
+
+  /** The text of this email is not there yet. */
+  private textLate(el: HTMLElement, ms: number): void {
+    const shown = (display: string): void => el.querySelectorAll<HTMLElement>('div.a3s').forEach((text) => (text.style.display = display));
+    shown('none');
+    this.sched.after(ms, () => {
+      shown('');
       this.touch(el);
     });
   }
@@ -2387,6 +2403,7 @@ export class FakePage implements Truth {
    * hidden was not looked at.)
    */
   private paint(tr: HTMLElement, f: Facts, ...system: (string | undefined)[]): void {
+    this.drew.add(f.id);
     tr.className = `zA ${f.unread ? 'zE' : 'yO'}`;
     tr.setAttribute('role', 'row');
     const star = `<span class="${starClass(f.starred, f)}" aria-label="${esc(this.starCalled.get(f.id) ?? starName(f))}" role="button"></span>`;
@@ -2403,7 +2420,6 @@ export class FakePage implements Truth {
     tr.innerHTML = `
       <td class="PF xY"></td>
       <td class="oZ-x3 xY"><div class="oZ-jc T-Jo J-J5-Ji" role="checkbox" aria-checked="false"></div></td>
-    this.drew.add(f.id);
       <td class="apU xY">${star}</td>
       <td class="WA xY">${marker}</td>
       <td class="yX xY"><div class="yW"><span class="bA4">${senders}</span>${this.replies?.saved.has(f.id) ? ', <span class="boq">Draft</span>' : ''}</div></td>
@@ -3023,6 +3039,7 @@ export class FakePage implements Truth {
         this.behind.delete(id);
         this.shows(id);
       } else if (!tr && f && this.listed(f) && !this.out.has(id)) {
+        if (!this.newRows && !this.drew.has(id)) continue;
         total++;
         // Where it belongs: before the first row that is older than it. After the last row only on a page with room left.
         const next = v.order.find((x) => at(x) > at(id));
@@ -3039,7 +3056,6 @@ export class FakePage implements Truth {
         this.shows(id);
       }
     }
-        if (!this.newRows && !this.drew.has(id)) continue;
     // (A row that had not left yet when its change was taken back just stays, ticked or not.)
     for (const id of ids) this.backTicked.delete(id);
     // Over its size, the page loses its last rows; under it, it is filled up from the conversations that come next.

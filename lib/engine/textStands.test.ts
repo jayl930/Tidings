@@ -2,8 +2,7 @@
 import { Window } from 'happy-dom';
 import { describe, expect, it } from 'vitest';
 import { Sched } from '../sim/sched';
-import { LATE_MS } from './emailPlace';
-import { TextStands } from './textStands';
+import { HEAD_MS, TEXT_MS, TextStands } from './textStands';
 
 /** The email came up just now. `at`: so far down the window its text stands (null: it is not there), `email`: and its subject. Returns when it was said to stand where it stays, ms. */
 function page(at: number | null, then: [ms: number, at: number, email?: number][] = []): number {
@@ -37,15 +36,27 @@ describe('the text of an email that has just come up', () => {
   });
 
   it('is seen as it is where nothing comes, or where it is not there itself', () => {
-    for (const at of [200, null]) {
-      expect(page(at)).toBeGreaterThanOrEqual(LATE_MS);
-      expect(page(at)).toBeLessThan(LATE_MS + 20);
+    for (const [at, ms] of [[200, TEXT_MS], [null, HEAD_MS]] as const) {
+      expect(page(at)).toBeGreaterThanOrEqual(ms);
+      expect(page(at)).toBeLessThan(ms + 20);
     }
-    // (A text that is late itself has nowhere it stood before.)
-    expect(page(null, [[40, 288]])).toBeGreaterThanOrEqual(LATE_MS);
   });
 
-  it('has not come to its place where all of the email moves', () => {
-    expect(page(200, [[30, 264, 164]])).toBeGreaterThanOrEqual(LATE_MS);
+  it('is waited for from when it is there, and not from the head of the email on, which comes before it (live round 24)', () => {
+    // (Out of sight a text is at the top of the window.)
+    for (const before of [null, 0]) {
+      const came = page(before, [[120, 200], [220, 288]]);
+      expect(came).toBeGreaterThanOrEqual(220);
+      expect(came).toBeLessThanOrEqual(240);
+      // (A text that is late itself has nowhere it stood before.)
+      expect(page(before, [[40, 288]])).toBeGreaterThanOrEqual(40 + TEXT_MS);
+    }
+  });
+
+  it('has not come to its place where all of the email moves, or where only its label chips have come', () => {
+    expect(page(200, [[30, 264, 164]])).toBeGreaterThanOrEqual(TEXT_MS);
+    const came = page(200, [[30, 266], [90, 354]]);
+    expect(came).toBeGreaterThanOrEqual(90);
+    expect(came).toBeLessThanOrEqual(110);
   });
 });

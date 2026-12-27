@@ -13,18 +13,30 @@
  *   moment too, for as long as the picture stands.
  * - Its label chips are not there yet, nor are they when the email is back. Room
  *   is kept for them in both (reader.ts, `awaits`).
+ * - Its text is where the email has it. What stands above that may be nothing a
+ *   copy can have (what would run or be loaded anew is left out): the picture
+ *   has as much room there then.
+ * - It ends where our list beside it ends. Gmail gives the part that scrolls its
+ *   height by a script, and at that moment still for an email with the toolbar
+ *   over it: its card was 48px less high than a moment later, and the buttons
+ *   for a reply moved by that much as the picture went (live round 24, C3).
  * - Where it is not known how the tab looks, there is none: nobody could say in
  *   which place it belongs.
  */
 import type { ThreadId } from '../core/types';
-import { firstOf, STAGE } from './column';
+import { firstOf, HOST_ID, STAGE } from './column';
 import { EmailStill, STILL_ID } from './emailStill';
 import type { Env } from './env';
-import { readerCss, type ReaderFit } from './reader';
+import { CARD, readerCss, scrollsIn, type ReaderFit } from './reader';
 
 const STYLE_ID = 'tidings-first-email';
 const AT = `html[${STAGE}] #${STILL_ID}`;
 const CSS = `${AT}, ${AT} > * { visibility: visible !important; animation: none !important; }`;
+
+/** No more than the line of Gmail's toolbar can be missing, px. */
+const LINE = 60;
+
+const topOf = (el: Element): number => el.getBoundingClientRect().top;
 
 export class FirstEmail {
   private still: EmailStill;
@@ -57,14 +69,38 @@ export class FirstEmail {
     st.id = STYLE_ID;
     st.textContent = CSS + (first === 'email' ? '' : readerCss().replaceAll(`[${STAGE}="read-split"]`, `[${STAGE}="boot"]`));
     (doc.head ?? doc.documentElement).append(st);
-    if (first === 'email') return void still.show({ apart: true });
+    if (first === 'email') return this.take();
     const root = doc.documentElement;
     const was = root.getAttribute(STAGE)!;
     root.setAttribute(STAGE, 'read-split');
     this.reader.update(true);
-    still.show({ apart: true });
+    this.take();
+    this.tall();
     this.reader.update(false);
     root.setAttribute(STAGE, was);
+  }
+
+  private take(): void {
+    this.still.show({ apart: true });
+    const [its, to] = [CARD, '#' + STILL_ID].map((x) => this.doc.querySelector<HTMLElement>(`${x} div.a3s`));
+    const by = its && to ? Math.round(topOf(its) - topOf(to)) : 0;
+    if (by < 1) return;
+    const room = this.doc.createElement('div');
+    room.style.height = `${by}px`;
+    to!.before(room);
+  }
+
+  /** The picture is as high as the card of our list. */
+  private tall(): void {
+    const [still, ours] = [STILL_ID, HOST_ID].map((id) => this.doc.getElementById(id));
+    if (!still || !ours) return;
+    const { bottom, height } = still.getBoundingClientRect();
+    const by = Math.round(ours.getBoundingClientRect().bottom - bottom);
+    if (by < 1 || by > LINE) return;
+    still.style.setProperty('height', `${height + by}px`, 'important');
+    const scrolls = scrollsIn(still);
+    const its = parseFloat(scrolls?.style.height ?? '');
+    if (its) scrolls!.style.height = `${its + by}px`;
   }
 
   /** The page was laid out with this email on show, or with none: the picture goes, but only once the email itself, where it is that one, stands there just so (giveWay.ts). */
