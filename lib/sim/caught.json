@@ -1263,7 +1263,10 @@
     "asked for once more, it is taken for left as Gmail is at its inbox in between": "lib/engine/saidAgain.test.ts 12 nce more, and nothing else is asked of Gmail before it is up",
     "an email that was closed meanwhile is asked for once more": "lib/engine/saidAgain.test.ts 14 or gone on by then: it never comes up, and stays unread",
     "an email Gmail is slow over is asked for once more also where it was asked for from a list": "lib/engine/saidAgain.test.ts 6 for from a list is waited for: from there none was ever lost",
-    "an email that is not in the inbox counts as a view of Gmail's own once it was asked for once more": "lib/engine/saidAgain.test.ts 5 where the one Gmail was sent on from has come up in between"
+    "an email that is not in the inbox counts as a view of Gmail's own once it was asked for once more": "lib/engine/saidAgain.test.ts 5 where the one Gmail was sent on from has come up in between",
+    "nobody hears that the rows are drawn at another height": "lib/engine/rowHigh.test.ts 1 ones have another height, and not for a list that got longer",
+    "one row that is another by itself has the whole list counted by it": "lib/engine/rowHigh.test.ts 1 that is another by itself, nor by rows that are not on show",
+    "rows a tenth of a pixel higher, at another zoom, are taken for as high as they were": "lib/engine/rowHigh.test.ts 1 ones have another height, and not for a list that got longer"
   },
   "screen": {
     "Gmail's column comes on show the moment an email is asked for, with whatever Gmail has in it": "lib/screen/screen.test.ts 15 ch it comes up there, and left as Gmail has it anywhere else",
@@ -2688,6 +2691,9 @@
     "rows without a count over them are waited for until the time is up": "lib/app/bundleEarly.test.ts 4 also where it has no count over what it found",
     "a bundle whose search came to nothing is not asked for again": "lib/core/bundleFirst.test.ts 2 is not read to its end either: it is made again after that",
     "a key pressed in a bundle before its rows are there is lost": "lib/app/bundleEarly.test.ts 3 second one, and nothing else is opened or changed",
-    "it is lost where that was before Gmail had its list there": "lib/app/bundleEarly.test.ts 3 second one, and nothing else is opened or changed"
+    "it is lost where that was before Gmail had its list there": "lib/app/bundleEarly.test.ts 3 second one, and nothing else is opened or changed",
+    "another density: the rows out of sight are counted as high as they were": "lib/screen/screen.test.ts 5 ist is counted by that, and the cursor stays where it stands",
+    "another density: the row of the cursor goes elsewhere": "lib/screen/screen.test.ts 5 ist is counted by that, and the cursor stays where it stands",
+    "another density: what is in sight goes elsewhere, with the cursor out of sight": "lib/screen/screen.test.ts 5 ist is counted by that, and the cursor stays where it stands"
   }
 }

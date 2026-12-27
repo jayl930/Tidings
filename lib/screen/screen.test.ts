@@ -109,11 +109,13 @@ const SIGHT = 400;
  * the list was scrolled to (all as tried in Chromium, 2026-12-24). The
  * first row of a card has the room above it that the style sheet gives it.
  */
-function layout(w: AppWorld): { at(n: number): number | null; scrolled(): number } {
+function layout(w: AppWorld): { at(n: number): number | null; scrolled(): number; dense(px: number): void } {
+  /** So much less high than that. */
+  let less = 0;
   const proto = doc(w).defaultView!.HTMLElement.prototype as unknown as HTMLElement;
   const onShow = (): boolean => ['list', 'list-split', 'read-split'].includes(stage(w) ?? '');
   const scroller = (): HTMLElement | null => host(w)?.querySelector<HTMLElement>('.tf') ?? null;
-  const high = (): number => (narrow(w) ? 80 : 40);
+  const high = (): number => (narrow(w) ? 80 : 40) - less;
   const kept = new WeakMap<Element, number>();
   const room = (r: HTMLElement): number => ({ top: 44, next: 68 })[r.getAttribute(FIRST) ?? ''] ?? 0;
   /** How far down our list a row of it stands. The one after the last: how long the list is. */
@@ -148,6 +150,11 @@ function layout(w: AppWorld): { at(n: number): number | null; scrolled(): number
       return row && onShow() ? row.getBoundingClientRect().top - 100 : null;
     },
     scrolled: () => scroller()?.scrollTop ?? 0,
+    /** Gmail's rows are `px` less high from now on, narrow or not: another density. */
+    dense(px) {
+      less = px;
+      w.gmail.resized();
+    },
   };
 }
 
@@ -4888,6 +4895,33 @@ describe('our list in cards', () => {
     expect([stage(w), narrow(w), high(), g.at(24)]).toEqual(['read-split', true, '80px', at]);
     key(w, 'u');
     expect([narrow(w), high(), g.at(24)]).toEqual([false, '40px', at]);
+    w.dispose();
+  });
+
+  it('Gmail draws its rows at another height while the tab is open (another density): the list is counted by that, and the cursor stays where it stands', () => {
+    const w = up(box(60));
+    cut(w, 41, 21, 1);
+    const g = layout(w);
+    const high = (): string => host(w).querySelector<HTMLElement>('.tidings-carded')!.style.getPropertyValue(ROW_HIGH);
+    // At the top of the list nothing is scrolled: only the rows are others.
+    key(w, 'j');
+    g.dense(12);
+    expect([high(), counted(w), g.scrolled(), near(w)]).toEqual(['28px', '28px', 0, '60 to 45']);
+    g.dense(0);
+    expect([high(), g.scrolled(), near(w)]).toEqual(['40px', 0, '60 to 49']);
+    // Further down: the row the cursor is on, in sight, stays there.
+    for (let i = 0; i < 30; i++) key(w, 'j');
+    for (let i = 0; i < 3; i++) key(w, 'k');
+    w.sched.advance(300);
+    const at = g.at(32);
+    expect([cursorAt(w), at! > 40, at! < SIGHT - 40]).toEqual(['32', true, true]);
+    g.dense(12);
+    expect([high(), g.at(32)]).toEqual(['28px', at]);
+    // Scrolled away from the cursor: what is in sight stays, by the first row there.
+    host(w).querySelector<HTMLElement>('.tf')!.scrollTop = 44 + 28 * 5;
+    expect([g.at(55), g.at(32)! > SIGHT]).toEqual([0, true]);
+    g.dense(4);
+    expect([high(), g.at(55)]).toEqual(['36px', 0]);
     w.dispose();
   });
 
