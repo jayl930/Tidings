@@ -1304,7 +1304,9 @@
     "after a bundle was cleared Gmail waits for its own Undo to go before it is sent to the next one's mail": "lib/engine/ahead.test.ts 27 ange is made, with its Undo still on offer, and z finds that",
     "it is sent there and called back at once, for that Undo": "lib/engine/ahead.test.ts 23 ange is made, with its Undo still on offer, and z finds that",
     "it is sent there with the mail that was archived still in its list": "lib/engine/ahead.test.ts 25 ore the mail has left Gmail's list, whatever its notice says",
-    "after the browser's Back and Forward Gmail stays at its inbox until the user does something": "lib/engine/ahead.test.ts 11 st of whichever screen is on show, without a step of its own"
+    "after the browser's Back and Forward Gmail stays at its inbox until the user does something": "lib/engine/ahead.test.ts 11 st of whichever screen is on show, without a step of its own",
+    "on its way back over such a step Gmail counts as being on it still": "lib/engine/browser.test.ts 3 and what it is sent to meanwhile is written there",
+    "a second step back is asked for with one on its way: two are made": "lib/engine/browser.test.ts 3 and what it is sent to meanwhile is written there"
   },
   "screen": {
     "Gmail's column comes on show the moment an email is asked for, with whatever Gmail has in it": "lib/screen/screen.test.ts 15 ch it comes up there, and left as Gmail has it anywhere else",
@@ -2791,6 +2793,8 @@
     "what is pressed on the picture of the email that only Gmail can answer for is lost": "lib/app/trip.test.ts 5 nce that is there again: Reply, a button over it, an address",
     "what was pressed on the picture of an email is pressed though the user has gone on from it": "lib/app/trip.test.ts 5 or does it go to another email: the user has gone on by then",
     "what was pressed on the picture goes to the first thing of its kind in the email": "lib/engine/heldPress.test.ts 5 is found by its name, and by which of its kind it is",
-    "Space while Gmail is away from the email does nothing": "lib/app/trip.test.ts 5 er the picture archives that email, and Space reads on in it"
+    "Space while Gmail is away from the email does nothing": "lib/app/trip.test.ts 5 er the picture archives that email, and Space reads on in it",
+    "Gmail is sent back over a step it added by itself: Back leads to where it was for us behind our list": "lib/app/steps.test.ts 5 by a step of its own: an email after that",
+    "Gmail is taken back past the step the user went to by themselves": "lib/app/steps.test.ts 5 Gmail goes from it to one they had asked for before"
   }
 }

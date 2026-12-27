@@ -36,6 +36,17 @@ export interface Env {
    */
   rewind(): boolean;
   /**
+   * Gmail went off by itself, by a step of its own, and is to be at `hash` as
+   * before: back over that step, and there. Written over that step (`go`) the
+   * address would stand in the tab's history twice, with nobody to go by the
+   * upper one: whatever came on top of it, Back led to where Gmail had been for
+   * us behind our list. The address counts as the new one at once, and is a
+   * moment after the call. `step`: the one Gmail was seen on last where it was to
+   * be (TabSteps.at); a step of ours on top of that is it, too. False, and nothing
+   * done: Gmail wrote over the step it was on.
+   */
+  takeBack(hash: string, step: string | null): boolean;
+  /**
    * Someone else added the step Gmail is on, on top of the one `go` added
    * last, and `rewind` would go back past both. It is so until that is
    * done, which is a moment after the call, also where the address is the

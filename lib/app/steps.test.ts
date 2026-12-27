@@ -259,6 +259,41 @@ describe('Gmail sent behind our list', () => {
     expect([at(w), w.gmail.step]).toEqual([HOME, 0]);
   });
 
+  // (Random use, 313, 11, 20 and 2405: Gmail goes off by itself while it is at something for us, by a step of its own. Sent
+  // back over that, it had been there twice, and only the lower one of the two is our screen's.)
+  it.each(['a view of Gmail\'s own', 'an email'])('nor does Back lead there where Gmail had gone off from it by a step of its own: %s after that', (what) => {
+    const w = up({ ahead: false });
+    pick(w, WORK!);
+    w.app.core.actOn([t(3)], { type: 'label', label: 'X', on: true });
+    until(w, () => w.gmail.address.startsWith('all/'));
+    const there = w.gmail.address;
+    for (let n = 0; n < 2; n++) {
+      w.gmail.tab.go('all', true, false);
+      w.sched.advance(1);
+      expect([w.gmail.address, w.gmail.step], 'sent back, over the step of our screen').toEqual([there, 1]);
+    }
+    if (what === 'an email') w.app.core.open(t(6));
+    else w.gmail.visit('starred');
+    w.sched.advance(4000);
+    expect(at(w)).toBe(what === 'an email' ? `${WORK} ${t(6)}` : 'starred');
+    expect(backAll(w)).toEqual([WORK, HOME]);
+  });
+
+  it('an email the user went to by its address keeps its step where Gmail goes from it to one they had asked for before', () => {
+    const w = up({ split: true, ahead: false });
+    pick(w, WORK!);
+    w.app.core.open(t(6));
+    w.sched.advance(5);
+    w.gmail.visit('inbox/' + gmailLongId(t(23)));
+    w.sched.advance(50);
+    const step = [w.gmail.address, w.gmail.step];
+    w.gmail.tab.go('inbox/' + gmailLongId(t(6)), true, false);
+    w.sched.advance(1);
+    expect([w.gmail.address, w.gmail.step]).toEqual(step);
+    w.sched.advance(4000);
+    expect(at(w)).toBe(`inbox ${t(23)}`);
+  });
+
   it('an email opened in a bundle that was clicked with another one up, before Gmail is back from that', () => {
     const w = up({ split: true });
     pick(w, WORK!);

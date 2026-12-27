@@ -117,7 +117,9 @@ function browserTab() {
   const press = (by: number): void => ((due = at + by), arrive(true));
   /** Gmail's own code goes there. */
   const itself = (by: number): void => ((due = at + by), arrive());
-  return { env: browserEnv(win as unknown as Parameters<typeof browserEnv>[0]), arrive, press, itself, all: () => steps.map((s, i) => (i === at ? '>' : '') + s.hash) };
+  /** It goes to this address by a step of its own. */
+  const gmails = (to: string): void => add('#' + to);
+  return { env: browserEnv(win as unknown as Parameters<typeof browserEnv>[0]), arrive, press, itself, gmails, all: () => steps.map((s, i) => (i === at ? '>' : '') + s.hash) };
 }
 
 describe('the steps that hold screens of ours', () => {
@@ -149,6 +151,35 @@ describe('the steps that hold screens of ours', () => {
     expect([env.hash(), env.mine(), env.held(), all()]).toEqual(['inbox/BBB', true, false, ['#inbox', '>#inbox']]);
     arrive();
     expect([env.hash(), env.mine(), env.by(), all()]).toEqual(['inbox/BBB', true, 'us', ['#inbox', '>#inbox/BBB']]);
+  });
+
+  it('a step Gmail added by itself is gone back over, to the one it was on, and what it is sent to meanwhile is written there', () => {
+    const { env, arrive, gmails, all } = browserTab();
+    env.steps.hold(false);
+    env.steps.hold(true);
+    env.go('all/AAA');
+    const was = env.steps.at();
+    expect(env.takeBack('all/AAA', was), 'nothing was added').toBe(false);
+    for (const [to, end] of [['all/AAA', 'all/AAA'], ['all/AAA', 'inbox']] as const) {
+      gmails('all');
+      gmails('sent');
+      expect([env.takeBack(to, was), env.hash(), env.held(), env.mine(), env.steps.at() === was], 'at once').toEqual([true, to, true, false, true]);
+      // (It comes home before it is there. One step back is on its way, and is the only one.)
+      if (end !== to) {
+        expect(env.rewind()).toBe(false);
+        env.go(end);
+      }
+      expect([env.hash(), all()]).toEqual([end, ['#inbox', '#all/AAA', '#all', '>#sent']]);
+      arrive();
+      expect([env.hash(), env.held(), env.by(), all()]).toEqual([end, true, 'us', ['#inbox', `>#${end}`, '#all', '#sent']]);
+    }
+    // On a step of the user's own: that one, not the last of ours.
+    gmails('inbox/BBB');
+    const theirs = env.steps.at();
+    gmails('all');
+    env.takeBack('inbox/BBB', theirs);
+    arrive();
+    expect([all(), env.held(), env.mine()]).toEqual([['#inbox', '#inbox', '>#inbox/BBB', '#all'], false, false]);
   });
 
   it("Gmail's own way back in the history is not the user's Back, and a way that goes on is", () => {

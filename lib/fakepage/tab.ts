@@ -28,6 +28,8 @@ export interface Tab {
   mine(): boolean;
   /** Back to the step below the one last added through the engine's own door, as the engine asks for it (Env.rewind). False: not done. A real tab cannot tell. */
   rewind(): boolean;
+  /** Back over the step Gmail has added by itself, and at `hash` there (Env.takeBack). False: not done, and always in a real tab. */
+  takeBack(hash: string, step: string | null): boolean;
   /** On a step someone else added on top of the engine's last one, with the inbox's list below that (Env.atop). A real tab cannot tell. */
   atop(): boolean;
   /** What the engine and the app ask of the steps themselves (Env.held, spare, parts, steps). A real tab cannot tell. */
@@ -192,6 +194,19 @@ export class ModelTab implements Tab {
     const to = this.past();
     if (to === null) return false;
     this.come(to, 'us');
+    this.moved();
+    return true;
+  }
+
+  takeBack(hash: string, step: string | null): boolean {
+    const was = (i: number): boolean => this.keys[i] === step || this.history[i]!.ours || this.holds(i);
+    let to = this.step;
+    if (was(to)) return false;
+    while (to >= 0 && !was(to)) to--;
+    if (to < 0) return false;
+    this.come(to, 'us');
+    this.history[to]!.hash = hash;
+    this.byUs[to] = this.meant[to] !== hash;
     this.moved();
     return true;
   }

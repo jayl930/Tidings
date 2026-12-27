@@ -185,6 +185,8 @@ export class Strays {
   private gone = new Map<string, Gone>();
   /** Where Gmail is to be: where we sent it last, or the user took it. */
   private meant: string;
+  /** The step of the tab's history it was last seen on there. */
+  private step: string | null = null;
   /** Its address as it was last seen, or written. */
   private was: string;
   /** The view such an email is up in. */
@@ -360,6 +362,7 @@ export class Strays {
 
   private note(): void {
     this.was = this.at;
+    if (this.was === this.meant) this.step = this.env.steps.at();
   }
 
   /** Which address the email on show came up under. With the next one on its way that is Gmail's address no more. */
@@ -498,10 +501,15 @@ export class Strays {
     }
     // (At once each time: for as long as it stood there, whatever Gmail was sent off for would count as left.)
     list.last = this.sentAt = this.env.now();
-    this.env.go(this.meant);
+    this.again();
     this.sentBack();
     // (Asked for twice, it can come up twice: once more after Gmail was sent on.)
     this.twice = emailAt(this.meant);
+  }
+
+  /** Gmail is to be where it was before it went off by itself: on the step it was on, where it has added one of its own. */
+  private again(): void {
+    if (!this.env.takeBack(this.meant, this.step)) this.env.go(this.meant);
   }
 
   /** Gmail is at this address, and nobody asked for it. Null: it is where someone wants it. */
@@ -535,7 +543,7 @@ export class Strays {
     }
     gone.next = now + APART_MS;
     if (gone.tries > 1) env.after(APART_MS, this.settle);
-    env.go(this.meant);
+    this.again();
     this.twice = emailAt(this.meant);
     this.awaits(this.twice);
   }

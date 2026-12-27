@@ -98,6 +98,7 @@ const tab: Tab = {
   // Whose step it is and what is below it only the browser knows: the engine asks it itself.
   mine: () => false,
   rewind: () => false,
+  takeBack: () => false,
   atop: () => false,
   held: () => false,
   spare: () => false,

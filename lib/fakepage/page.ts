@@ -829,6 +829,7 @@ export class FakePage implements Truth {
       },
       mine: () => this.tab.mine(),
       rewind: () => this.tab.rewind(),
+      takeBack: (hash, step) => this.tab.takeBack(hash + carried(this.address), step),
       atop: () => this.tab.atop(),
       held: () => this.tab.held(),
       spare: () => this.tab.spare(),

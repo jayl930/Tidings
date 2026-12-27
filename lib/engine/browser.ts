@@ -78,16 +78,17 @@ export function browserEnv(win: Tab): Env {
   const ours = new Set<string>();
   /** Those that hold a screen of ours (Env.held). */
   const held = new Set<string>();
-  const key = (): string | null => win.navigation?.currentEntry?.key || null;
   const steps = (): Step[] => win.navigation?.entries?.() ?? [];
   const index = (): number => win.navigation?.currentEntry?.index ?? -1;
+  /** The step the tab is on. While a step back is on its way that Gmail is to be somewhere on: that one. */
+  const key = (): string | null => (walking && next && !next.push ? steps()[walking.to]?.key : win.navigation?.currentEntry?.key) || null;
   const isInbox = (url: string | null | undefined): boolean => !!url && /^[^#]*(#(inbox)?(\?.*)?)?$/.test(url);
   /** Who had the tab go to the address it is at (Env.by), whether `go` is at it now, and whether the user is behind the next one. */
   let by: ReturnType<Env['by']> = null;
   let going = false;
   let user = false;
-  /** A step back or forward that was asked for here is on its way: whether it is a way of the user's that goes on (`on`), and the call that ends the wait. And what Gmail is sent to once it is made. */
-  let walking: { theirs: boolean; stop(): void } | null = null;
+  /** A step back or forward that was asked for here is on its way: whether it is a way of the user's that goes on (`on`), which step it leads to, and the call that ends the wait. And what Gmail is sent to once it is made. */
+  let walking: { theirs: boolean; to: number; stop(): void } | null = null;
   let next: { hash: string; to: string; push: boolean; theirs: boolean } | null = null;
   let walked: ((by: -1 | 1) => void) | null = null;
   let coming = false;
@@ -116,7 +117,7 @@ export function browserEnv(win: Tab): Env {
   const walk = (by: number, theirs: boolean): void => {
     walking?.stop();
     const timer = win.setTimeout(arrived, WALK_MS);
-    walking = { theirs, stop: () => win.clearTimeout(timer) };
+    walking = { theirs, to: index() + by, stop: () => win.clearTimeout(timer) };
     win.history.go(by);
   };
   win.navigation?.addEventListener?.('navigate', (e) => void (user = !!(e as Event & { userInitiated?: boolean }).userInitiated));
@@ -186,20 +187,30 @@ export function browserEnv(win: Tab): Env {
       else write(to, !!push, !!theirs);
     },
     by: () => by,
-    mine() {
-      const k = key();
-      return next ? next.push && !next.theirs : k !== null && ours.has(k);
-    },
-    held: () => (next ? !next.push : held.has(key() ?? '')),
+    mine: () => (next?.push ? !next.theirs : ours.has(key() ?? '')),
+    held: () => !next?.push && held.has(key() ?? ''),
     spare: () => !walking && ours.has(key() ?? '') && isInbox(win.location.href) && held.has(under()?.key ?? '') && past() !== null,
     parts() {
       more();
       mark(ours, held);
     },
     rewind() {
-      const by = past();
+      // (On its way back already, and to be somewhere there: it is sent elsewhere from that.)
+      const by = next ? null : past();
       if (by === null) return false;
       walk(by, false);
+      return true;
+    },
+    takeBack(hash, step) {
+      const all = steps();
+      const was = (s?: Step): boolean => !!s && (s.key === step || ours.has(s.key) || held.has(s.key));
+      let i = index();
+      if (walking || was(all[i])) return false;
+      while (i >= 0 && !was(all[i])) i--;
+      if (!all[i]?.sameDocument) return false;
+      const to = hash + carried(written());
+      walk(i - index(), false);
+      next = { hash, to, push: false, theirs: false };
       return true;
     },
     atop() {
