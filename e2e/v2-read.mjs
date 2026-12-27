@@ -106,8 +106,11 @@ check('our list did not show in between', await stages(page), ['read']);
 check("the tab's history is no longer for it", s.steps, steps + 2);
 check('Gmail heard none of those keys', await heard(), []);
 // A key of Gmail's own is Gmail's while the email being read is up.
-await press('r');
-check("a key of Gmail's own reaches Gmail while the email is up", await heard(), ['r']);
+// (Not r: what comes behind that is for the reply's box, e2e/v2-reply-keys.mjs. And not at once: mail that was on show
+// for less than 0.3s is told to be unread again, and Gmail leaves it by itself for that, by a step of its own.)
+await page.waitForTimeout(400);
+await press(';');
+check("a key of Gmail's own reaches Gmail while the email is up", await heard(), [';']);
 
 // Close: our list is there at once, before Gmail is back on its own.
 await press('u');

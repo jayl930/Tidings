@@ -76,8 +76,9 @@ for (const by of ['r', 'a click on Reply']) {
   await until(page, () => !!document.getElementById('tidings-email-still') && !document.querySelector('div[role="main"] h2.hP'));
   if (by === 'r') await press('r');
   else await page.click('#tidings-email-still .ams.bkH');
-  await page.keyboard.type('dear #ed', { delay: 20 });
+  // (As it was asked for. The picture may be gone by the last letter: that takes 0.2s.)
   const early = await page.evaluate(() => [!!document.getElementById('tidings-email-still'), window.gmail.replies.text]);
+  await page.keyboard.type('dear #ed', { delay: 20 });
   await until(page, () => window.gmail.replies.text?.length === 8);
   check(`${by} while Gmail is away from the email, and a few words at once: the box opens as it is back, with the words in it`, [early, (await boxes()).text, await typing(), await page.evaluate(() => window.gmail.opened)], [[true, null], 'dear #ed', true, idOf(6)]);
   await press('Escape');
