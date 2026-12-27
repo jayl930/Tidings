@@ -422,10 +422,11 @@ describe('Gmail sent behind our list', () => {
   it('a click on Gmail\'s "Inbox" meanwhile, over the step of an email: Gmail is back at once, and does what is asked of it next', () => {
     const w = leftByInbox();
     errand(w, 3);
-    const { presses } = w.gmail;
     w.gmail.visit('inbox');
-    w.sched.advance(1000);
-    expect(w.gmail.presses, 'it goes on with its inbox').toBeGreaterThan(presses);
+    // (The click broke off the label Gmail was on its way for: it sets out for that once more, at once.)
+    let after = 0;
+    while (!w.gmail.address.startsWith('all/') && after < 1000) w.sched.advance(10), (after += 10);
+    expect(after, 'it goes on').toBeLessThan(1000);
     w.app.core.actOn([t(24)], { type: 'archive' });
     for (let ms = 0; ms < 8000; ms += 20) {
       w.sched.advance(20);

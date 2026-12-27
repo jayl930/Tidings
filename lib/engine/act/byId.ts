@@ -50,7 +50,7 @@ import { atList, bringUp, seenIn } from '../peek';
 import { isFurther } from './further';
 import { holds, mayJoin, pressAlso } from './pair';
 import { byItself } from './reader';
-import { putOff, refused, type Act, type Change, type Tools } from './way';
+import { later, putOff, refused, type Act, type Change, type Tools } from './way';
 
 /** How long a row that is on its way back into Gmail's list is waited for (0.2s), before its conversation is looked for by its id. */
 export const ROW_MS = 700;
@@ -85,7 +85,7 @@ export function byId(job: Act, w: Where, change: Change, tools: Tools): void {
   // (A star may have been pressed there by then.)
   const left = !!job.trip?.left && !job.trip.late && !job.pressed;
   const view = bringUp(job, id, tools);
-  if (view === false && !left && job.trip?.over && !job.trip.late && tools.taken(at.out)) return putOff(job, change, tools);
+  if (view === false && !left && !job.pressed && job.trip?.over && !job.trip.late && tools.taken(at.out)) return loop.over(later(job));
   if (!view) return view === false ? loop.over({ type: 'refused', cmd: job.cmd, ...(left && { left }) }) : undefined;
   if (at.up === undefined) {
     at.up = now;
