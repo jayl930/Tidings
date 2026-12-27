@@ -6,8 +6,8 @@
  *   comes back from there, 0.4 to 0.7s on the stand-in, and that long the
  *   place was empty where the email had been a moment ago (e2e/v2-hammer.mjs,
  *   seed 3).
- * - The email was archived or deleted, or left the list by a label. Gmail
- *   leaves it by itself 0.13s after that, and the next one takes 0.2s and
+ * - The user went on from it, and the next one is still to come. After e
+ *   Gmail leaves it by itself after 0.13s, and the next one takes 0.2s and
  *   more: the place was empty for 0.5 to 0.9s (live 2026-12-26).
  * - It was closed, and is opened again in the next moment (lib/screen/reopen.ts).
  * The structure in use keeps such a picture for the same reasons
@@ -164,11 +164,20 @@ export class EmailStill {
     this.last = null;
   }
 
-  /** The other side of `hand`. Returns what of it is to move as the email would. */
-  adopt(el: HTMLElement): HTMLElement[] {
+  /** The other side of `hand`. */
+  adopt(el: HTMLElement): void {
     this.drop();
     this.el = el;
-    return turningIn(el);
+  }
+
+  /** The user reads on in it, or goes on from it: what a press on it does goes by that. */
+  lives(is: boolean): void {
+    if (this.el) this.hands.on(this.el, is);
+  }
+
+  /** What of the picture is to move as the email would. */
+  get parts(): HTMLElement[] {
+    return this.el ? turningIn(this.el) : [];
   }
 
   /** Gmail has this very email up, behind the picture. True: that can go, for the email stands there just as it does. */

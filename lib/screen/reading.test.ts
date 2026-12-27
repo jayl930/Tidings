@@ -133,10 +133,11 @@ function press(el: Element): void {
 }
 
 const both = (says: string): string[] => ['email', 'buttons'].map((x) => `${x}: ${says}`);
-const OUT = (by: number): string[] => both(`0 0px 1 > 0 ${by}px 0, 110 ease-in forwards`);
 const IN = (by: number): string[] => both(`0 ${by}px 0 > 0 0px 1, 220 cubic-bezier(.2,0,0,1) none`);
-/** One that has left the list goes no further than pale. */
+/** The one that was up goes no further than pale. */
 const PALE = (by: number): string[] => both(`0 0px 1 > 0 ${by}px 0.4, 110 ease-in forwards`);
+/** The user is back at it. */
+const BACK = (by: number): string[] => both(`0 ${by}px 0.4 > 0 0px 1, 150 ease-out none`);
 const NUDGE = (by: number): string[] => both(`0 0px > 0 ${by}px > 0 0px, 260 ease-out none`);
 const CURSOR = 'cursor: translateY(0px) > none, 150 cubic-bezier(.2,0,0,1) none';
 
@@ -145,12 +146,20 @@ describe('from one email to the next beside our list', () => {
     const s = reading();
     const still = (): HTMLElement | null => s.doc.getElementById('tidings-email-still');
     s.key('j');
-    // Gmail was sent to the next one, and shows the first one still, which has faded out.
+    // Gmail was sent to the next one, and shows the first one still. What is seen of it is its picture, pale.
     s.w.sched.advance(200);
-    expect([s.up(), still()]).toEqual(['6', null]);
+    const pale = (): number => [...still()!.querySelectorAll<HTMLElement>('*')].filter((el) => el.style.opacity === '0.4').length;
+    /** A press on its text is for nobody: not while it is on its way out. */
+    const dead = (): boolean => {
+      const press = new (s.doc.defaultView!.MouseEvent)('click', { bubbles: true, cancelable: true });
+      still()!.querySelector('div.a3s')!.dispatchEvent(press as unknown as Event);
+      return press.defaultPrevented;
+    };
+    expect([s.up(), pale(), dead()]).toEqual(['6', 2, true]);
     s.key('k');
+    expect([pale(), dead()]).toEqual([0, false]);
     expect([num(s.core.view.open), still()?.querySelector('h2.hP')?.textContent]).toEqual(['6', s.doc.querySelector('div[role="main"] h2.hP')!.textContent]);
-    expect(s.runs.filter((r) => r.on && still()!.contains(r.el)).map((r) => r.says)).toEqual(IN(-18).map((x) => x.slice(x.indexOf(':') + 2)));
+    expect(s.runs.filter((r) => r.on && still()!.contains(r.el)).map((r) => r.says)).toEqual(BACK(-10).map((x) => x.slice(x.indexOf(':') + 2)));
     // Nothing on it is found for Gmail's own, and no press on it reaches what is behind it.
     expect(still()!.querySelectorAll('[role="main"], [act], [gh], [data-thread-perm-id], [id]')).toHaveLength(0);
     const press = new (s.doc.defaultView!.MouseEvent)('click', { bubbles: true, cancelable: true });
@@ -193,28 +202,32 @@ describe('from one email to the next beside our list', () => {
     }
   });
 
-  it('gone on from it once more, or closed, the picture is gone', () => {
+  it('gone on from it once more the picture is pale again, and closed it is gone', () => {
     for (const k of ['j', 'Escape']) {
       const s = reading();
+      const still = (): HTMLElement | null => s.doc.getElementById('tidings-email-still');
       s.key('j');
       s.w.sched.advance(200);
       s.key('k');
       s.w.sched.advance(k === 'j' ? 155 : 20);
-      expect([k, !!s.doc.getElementById('tidings-email-still')]).toEqual([k, true]);
+      const el = still();
+      expect([k, !!el]).toEqual([k, true]);
       s.key(k);
-      expect([k, !!s.doc.getElementById('tidings-email-still')]).toEqual([k, false]);
+      expect([k, still() === (k === 'j' ? el : null), s.moves().filter((x) => !x.startsWith('cursor'))]).toEqual([k, true, k === 'j' ? PALE(-10) : []]);
+      s.w.sched.advance(4000);
+      expect([k, still(), s.stage()]).toEqual([k, null, k === 'j' ? 'read-split' : 'list']);
       s.w.dispose();
       world = null;
     }
   });
 
-  it('the cursor glides, the email that is up fades out upwards, and the next one rises in from below once Gmail has it', () => {
+  it('the cursor glides, the email that is up goes pale on its way up, and the next one rises in from below once Gmail has it', () => {
     for (const k of ['j', 'ArrowDown']) {
       const s = reading();
       expect([s.stage(), s.up()]).toEqual(['read-split', '6']);
       s.key(k);
       expect([num(s.core.view.open), num(s.core.view.cursor)]).toEqual(['5', '5']);
-      expect(s.moves()).toEqual([...OUT(-10), CURSOR]);
+      expect(s.moves()).toEqual([...PALE(-10), CURSOR]);
       // (The new row's own colour waits for the copy that glides there.)
       expect(s.doc.querySelectorAll('.tidings-cursor-glides')).toHaveLength(1);
       // Gmail holds the page up as it opens an email: it is asked once the first frame of this was painted.
@@ -222,11 +235,11 @@ describe('from one email to the next beside our list', () => {
       s.w.sched.advance(20);
       expect(s.core.passing).toBe(false);
       while (s.up() === '6') {
-        expect(s.moves().slice(0, 2)).toEqual(OUT(-10));
+        expect(s.moves().slice(0, 2)).toEqual(PALE(-10));
         s.w.sched.advance(5);
       }
       expect([s.up(), s.stage()]).toEqual(['5', 'read-split']);
-      s.w.sched.advance(5);
+      s.w.sched.advance(SEEN_MS);
       expect(s.moves().filter((m) => !m.startsWith('cursor'))).toEqual(IN(18));
       world!.dispose();
     }
@@ -238,7 +251,7 @@ describe('from one email to the next beside our list', () => {
     s.w.sched.advance(4000);
     s.runs.length = 0;
     s.key('k');
-    expect(s.moves()).toEqual([...OUT(10), CURSOR]);
+    expect(s.moves()).toEqual([...PALE(10), CURSOR]);
     s.w.sched.advance(4000);
     expect(s.up()).toBe('6');
     expect(s.moves().filter((m) => !m.startsWith('cursor'))).toEqual(IN(-18));
@@ -278,30 +291,35 @@ describe('from one email to the next beside our list', () => {
     expect(s.runs).toEqual([]);
   });
 
-  it('no other email comes: the one that left is there again, softly, 2.5s after a step and 1.2s after a key that took it away', () => {
+  it('the next email takes its time: the one before stays there, pale, however long that is, and whatever took it away', () => {
     const s = reading();
     // (Gmail takes longer than anyone waits: the steps are tried on its page as it stands.)
     const w = started([mail('a'), mail('b'), mail('c')]);
-    const env = clock(w, s.doc);
-    const r = new Reading(env, w.core, { step: (go) => go() }, { showing: () => 'a', moving: () => true, beside: () => true, mayLeave: () => true });
+    let up: string | null = 'a';
+    const r = new Reading(clock(w, s.doc), w.core, { step: (go) => go() }, { showing: () => up, moving: () => true, beside: () => true, mayLeave: () => true });
     w.core.open('a');
     r.look();
-    const back = both('0 0px 0 > 0 0px 1, 150 ease-out none');
     r.step(1, false);
+    for (const is of ['a', null] as const) {
+      up = is;
+      r.look();
+      w.sched.advance(10_000);
+      expect([r.pictured, s.moves()]).toEqual([true, PALE(-10)]);
+    }
+    up = 'b';
     r.look();
-    w.sched.advance(2490);
-    expect(s.moves()).toEqual(OUT(-10));
-    w.sched.advance(20);
-    expect(s.moves()).toEqual(back);
-    r.changed('x');
-    w.sched.advance(1190);
-    expect(s.moves()).toEqual(OUT(-10));
-    w.sched.advance(20);
-    expect(s.moves()).toEqual(back);
+    expect([r.pictured, s.moves().slice(-2)]).toEqual([false, IN(18)]);
+    w.sched.advance(1000);
+    w.core.act({ type: 'archive' }, 'next');
+    r.changed('b');
+    r.look();
+    w.sched.advance(10_000);
+    expect([w.core.view.open, r.pictured, s.moves()]).toEqual(['c', true, PALE(-10)]);
     r.stop();
+    expect([r.pictured, s.moves()]).toEqual([false, []]);
   });
 
-  it('back to the email that is still up: a picture of it comes in at once, and gives way to it once Gmail is not on its way to the other one', () => {
+  it('back to the email that is still up: its picture is all there at once, and gives way to it once Gmail is not on its way to the other one', () => {
     const s = reading();
     const w = started([mail('a'), mail('b'), mail('c')]);
     let moving = true;
@@ -314,14 +332,14 @@ describe('from one email to the next beside our list', () => {
       w.sched.advance(300);
     }
     const pictures = (): number => s.doc.querySelectorAll('#tidings-email-still').length;
-    expect([w.core.view.open, s.moves(), pictures()]).toEqual(['a', IN(-18), 1]);
+    expect([w.core.view.open, s.moves(), pictures()]).toEqual(['a', BACK(-10), 1]);
     moving = false;
     r.look();
     expect([s.moves(), pictures()]).toEqual([[], 0]);
     r.stop();
   });
 
-  it('back at the email that Gmail could not be sent on from: that one itself is there again, softly, with no picture over it', () => {
+  it('back at the email that Gmail could not be sent on from: that one itself is there again, with no picture over it', () => {
     const s = reading();
     const w = started([mail('a'), mail('b'), mail('c')]);
     const r = new Reading(clock(w, s.doc), w.core, { step: (go) => go() }, { showing: () => 'a', moving: () => false, beside: () => true, mayLeave: () => false });
@@ -330,10 +348,12 @@ describe('from one email to the next beside our list', () => {
     r.step(1, false);
     r.look();
     w.sched.advance(300);
-    expect([w.core.view.open, s.moves()]).toEqual(['b', OUT(-10)]);
+    expect([w.core.view.open, s.moves()]).toEqual(['b', PALE(-10)]);
     r.step(-1, false);
+    // (On the page the picture first comes to its place: giveWay.ts.)
+    expect(s.moves()).toEqual(BACK(-10));
     r.look();
-    expect([w.core.view.open, s.moves(), s.doc.querySelectorAll('#tidings-email-still').length]).toEqual(['a', both('0 0px 0 > 0 0px 1, 150 ease-out none'), 0]);
+    expect([w.core.view.open, s.moves(), s.doc.querySelectorAll('#tidings-email-still').length]).toEqual(['a', [], 0]);
     r.stop();
   });
 
@@ -351,11 +371,57 @@ describe('from one email to the next beside our list', () => {
     }
     up = 'b';
     r.look();
-    expect([w.core.view.open, s.moves()]).toEqual(['c', OUT(-10)]);
+    expect([w.core.view.open, r.pictured, s.moves()]).toEqual(['c', true, PALE(-10)]);
     up = 'c';
     r.look();
+    w.sched.advance(SEEN_MS);
     expect(s.moves()).toEqual(IN(18));
     r.stop();
+  });
+
+  it('back at one that came up as they had gone on from it: a picture of that comes in at once, and gives way to it once Gmail has it again', () => {
+    const s = reading();
+    const w = started([mail('a'), mail('b'), mail('c')]);
+    let up = 'a';
+    const r = new Reading(clock(w, s.doc), w.core, { step: (go) => go() }, { showing: () => up, moving: () => true, beside: () => true, mayLeave: () => true });
+    w.core.open('a');
+    r.look();
+    for (const [way, is] of [[1, 'a'], [1, 'b'], [-1, 'b']] as const) {
+      r.step(way, false);
+      up = is;
+      r.look();
+      w.sched.advance(300);
+    }
+    expect([w.core.view.open, r.pictured, s.moves()]).toEqual(['b', true, IN(-18)]);
+    up = 'c';
+    r.look();
+    expect(r.pictured).toBe(true);
+    up = 'b';
+    r.look();
+    expect([r.pictured, s.moves()]).toEqual([false, []]);
+    r.stop();
+  });
+
+  it('k, and e on the one above at once: the email they came from is there again at once, and stays', () => {
+    const s = reading();
+    s.key('j');
+    s.w.sched.advance(4000);
+    const still = (): HTMLElement | null => s.doc.getElementById('tidings-email-still');
+    for (const gap of [100, 200]) {
+      expect(s.up()).toBe(gap === 100 ? '5' : '4');
+      s.key('k');
+      s.w.sched.advance(gap);
+      const el = still();
+      s.key('e');
+      expect([num(s.core.view.open), !!el, still() === el, s.moves().filter((m) => !m.startsWith('cursor'))]).toEqual([gap === 100 ? '5' : '4', true, true, BACK(10)]);
+      for (let i = 0; i < 6000; i += 5) {
+        s.w.sched.advance(5);
+        expect([s.stage(), !!still() || s.up() === num(s.core.view.open)]).toEqual(['read-split', true]);
+      }
+      expect(still()).toBeNull();
+      if (gap === 100) s.key('j');
+      s.w.sched.advance(6000);
+    }
   });
 
   it('there and back before Gmail was asked: the email that is up is there again at once', () => {
@@ -489,29 +555,20 @@ describe('from one email to the next beside our list', () => {
       }
       expect([t.core.view.open, still(t)]).toEqual([null, null]);
     });
-
-    it('no other email comes, and Gmail has it up still: it is there as it was after 1.2s', () => {
-      const s = reading();
-      const w = started([mail('a'), mail('b'), mail('c')]);
-      const r = new Reading(clock(w, s.doc), w.core, { step: (go) => go() }, { showing: () => 'a', moving: () => true, beside: () => true, mayLeave: () => true });
-      w.core.open('a');
-      r.look();
-      w.core.act({ type: 'archive' }, 'next');
-      r.changed('a');
-      w.sched.advance(1190);
-      expect(r.pictured).toBe(true);
-      w.sched.advance(20);
-      expect([r.pictured, s.moves()]).toEqual([false, []]);
-      r.stop();
-    });
   });
 
-  it('a key that leaves the email where it is moves nothing, and neither does a click on another row', () => {
+  it('a key that leaves the email where it is moves nothing. A click on another row has it pale where it is until the next one is up, which just shows', () => {
     const s = reading();
     s.key('s');
+    expect([s.moves(), s.doc.getElementById('tidings-email-still')]).toEqual([[], null]);
     s.core.open(t(3));
-    s.w.sched.advance(4000);
-    expect([s.up(), s.moves()]).toEqual(['3', []]);
+    expect(s.moves()).toEqual(PALE(0));
+    while (s.up() !== '3') {
+      expect([s.stage(), !!s.doc.getElementById('tidings-email-still')]).toEqual(['read-split', true]);
+      s.w.sched.advance(1);
+    }
+    s.w.sched.advance(1);
+    expect([s.stage(), s.moves(), s.doc.querySelectorAll('[id^="tidings-email-still"]').length]).toEqual(['read-split', [], 0]);
   });
 
   it('closed on the way: nothing of the motion is left', () => {
@@ -565,8 +622,8 @@ describe('quick steps', () => {
       s.key('ArrowDown', { repeat: true });
       s.w.sched.advance(30);
       expect([s.stage(), s.up()]).toEqual(['read-split', '5']);
-      // Nothing of it moves.
-      expect(s.moves().filter((m) => !m.startsWith('cursor') && s.runs.length > 5)).toEqual([]);
+      // Nothing of it moves: it is pale where it stands.
+      expect(s.moves().filter((m) => !m.startsWith('cursor'))).toEqual(PALE(0));
     }
     expect(s.ups(4000)).toBe('5 1');
     // (Nobody has seen 5, either.)
@@ -616,13 +673,14 @@ describe('quick steps', () => {
     }
   });
 
-  it('have no motion: the email that was fading out is there again, and the one the keys rest on just shows', () => {
+  it('have no motion: the email that was going pale is so, and the one the keys rest on just shows', () => {
     const s = reading();
     s.key('j');
     s.w.sched.advance(60);
-    expect(s.moves().slice(0, 2)).toEqual(OUT(-10));
+    expect(s.moves().slice(0, 2)).toEqual(PALE(-10));
+    const runs = s.runs.length;
     s.key('j');
-    expect(s.moves().filter((m) => m.startsWith('email') || m.startsWith('buttons'))).toEqual([]);
+    expect(s.runs.slice(runs).filter((r) => !r.el.closest('.tidings-cursor-layer'))).toEqual([]);
     s.w.sched.advance(4000);
     expect([s.up(), s.moves().filter((m) => !m.startsWith('cursor'))]).toEqual(['4', []]);
   });

@@ -135,7 +135,78 @@ function user(o: { split?: boolean; view?: string } = {}) {
   return u;
 }
 
+/** Two are archived, and brought back once Gmail's own Undo for them is gone: Gmail has to leave the email that is up for that. */
+const BACK = 'e 7000 e 60000 z 100 z';
+
+/** From an email that is up for good: what the user does, with the pauses between, ms. */
+const WAYS: Record<string, string> = {
+  j: 'j',
+  k: 'j 7000 k',
+  'j, and k at once': 'j 200 k',
+  'k where the one above is slow': 'Escape 500 j j j Enter 7000 k',
+  'j j': 'j 700 j',
+  'j j j, quick': 'j 90 j 90 j',
+  'j j, and k': 'j 700 j 700 k',
+  e: 'e',
+  'e e': 'e 700 e',
+  'e e, quick': 'e 100 e',
+  'j, and e at once': 'j 150 e',
+  'k, and e 0.1s later': 'Escape 500 j j Enter 7000 k 100 e',
+  'k, and e 0.2s later': 'Escape 500 j j Enter 7000 k 200 e',
+  'k k, and e': 'Escape 500 j j j Enter 7000 k 200 k 200 e',
+  'j, and e e': 'j 150 e 150 e',
+  '#': '#',
+  '[': '[',
+  ']': 'j 7000 ]',
+  'a click on a row': 'click 9',
+  'two clicks': 'click 9 400 click 10',
+  'e, and z': 'e 300 z',
+  'e, z once the next one is up': 'e 7000 z',
+  'e e, z z, and j': 'e 700 e 700 z 200 z 200 j',
+  'Escape and Enter': 'Escape 300 Enter',
+  'on to page 2': 'Escape 500 j j j j j Enter 7000 j 7000 j',
+  'a click on page 2': 'click 5 7000 click 3',
+  'j in the middle of a trip': `${BACK} TRIP j`,
+  'k in the middle of a trip': `j 7000 ${BACK} TRIP k`,
+  'e in the middle of a trip': `${BACK} TRIP e`,
+  'a click in the middle of a trip': `${BACK} TRIP click 8`,
+  'z in the middle of a trip': `${BACK} TRIP z`,
+  'j as a trip is over': `${BACK} TRIP 400 j`,
+};
+
+/** The time goes on until the email they are on is up, and Gmail has left it for what is owed. */
+function toTrip(u: ReturnType<typeof user>): void {
+  const { core, engine } = u.w.app;
+  const pictured = (): boolean => u.doc.getElementById(STILL_ID) !== null;
+  const until = (ms: number, is: () => boolean): void => {
+    for (let i = 0; i < ms && !is(); i += 5) u.pass(5);
+  };
+  until(12_000, () => engine.showing() === core.view.open && !pictured());
+  until(12_000, () => engine.showing() !== core.view.open && pictured());
+  expect([pictured(), core.commands.open().length > 0], 'a trip').toEqual([true, true]);
+  u.pass(50);
+}
+
+function walk(way: string, o: Parameters<typeof user>[0] = {}): ReturnType<typeof user> {
+  const u = user(o);
+  for (const what of `Enter 7000 ${way}`.match(/(click|label) \w+|\S+/g)!) what === 'TRIP' ? toTrip(u) : u.do(what);
+  u.pass(9000);
+  if (process.env.TIDINGS_SAY) console.log(`${o.view ?? 'inbox'}${o.split === false ? ', alone' : ''} | ${way} | empty ${u.empty} | wrong ${u.wrong.length ? u.wrong[0] : 'none'}\n      ${u.seen.join('  ')}`);
+  return u;
+}
+
 describe('the place of the email, with mail that takes 3 seconds', () => {
+  it.each(Object.entries(WAYS))('is never empty and never has the wrong one in it: %s', (_, way) => {
+    const u = walk(way);
+    expect([u.empty, u.wrong]).toEqual([0, []]);
+    expect(num(u.w.gmail.opened)).toBe(num(u.w.app.core.view.open));
+  });
+
+  it('nor with a label that takes the email out of the bundle', () => {
+    const u = walk('label Work', { view: 'label:Work' });
+    expect([u.empty, u.wrong, num(u.w.app.core.view.open)]).toEqual([0, [], '10']);
+  });
+
   it('opened, and archived before it was there, twice: our list stands until the one they are on is up', () => {
     for (const view of ['inbox', 'label:Work']) {
       const u = user({ view });
@@ -145,5 +216,10 @@ describe('the place of the email, with mail that takes 3 seconds', () => {
       u.w.dispose();
       world = null;
     }
+  });
+
+  it.each(['j', 'j 7000 k', 'j 700 j', 'e'])('up alone: %s', (way) => {
+    const u = walk(way, { split: false });
+    expect([u.empty, u.wrong]).toEqual([0, []]);
   });
 });
