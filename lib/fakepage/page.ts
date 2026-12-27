@@ -776,7 +776,11 @@ export class FakePage implements Truth {
     this.env = {
       doc,
       hash: () => this.address,
-      go: (hash, push, theirs) => this.go(hash, !!push, !theirs, true),
+      go: (hash, push, theirs) => {
+        // (By a door of ours all the same: an entry of our menu, pressed with an email still on its way.)
+        if (theirs) this.turnedAway();
+        this.go(hash, !!push, !theirs, true);
+      },
       mine: () => this.tab.mine(),
       rewind: () => this.tab.rewind(),
       atop: () => this.tab.atop(),
