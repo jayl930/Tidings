@@ -1334,7 +1334,8 @@
     "a label's number of a thousand and more is none": "lib/engine/numbers.test.ts 1 n Gmail's menu > the inbox, and each label by its whole path",
     "a label's address that cannot be read ends the engine's look": "lib/engine/numbers.test.ts 2 in Gmail's menu > an address that cannot be read is left out",
     "what the user pressed on the picture of an email counts as a press of ours": "lib/engine/press.test.ts 2 ail opens by it keeps the focus. Any other made here is ours",
-    "an email that came up on the way to another one stays read for as long as that one is up, for its row still says \"unread\"": "lib/engine/strays.test.ts 50 stays on comes to be seen, and the others are unread"
+    "an email that came up on the way to another one stays read for as long as that one is up, for its row still says \"unread\"": "lib/engine/strays.test.ts 50 stays on comes to be seen, and the others are unread",
+    "the stand-in marks an email as read up to 3s after it came up, also with the times of real Gmail": "lib/fakepage/passedBy.test.ts 13 d in Gmail and in our list, all else is unread in both, and nothing is owed"
   },
   "screen": {
     "Gmail's column comes on show the moment an email is asked for, with whatever Gmail has in it": "lib/screen/screen.test.ts 15 ch it comes up there, and left as Gmail has it anywhere else",
