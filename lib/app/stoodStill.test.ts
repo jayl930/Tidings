@@ -137,6 +137,20 @@ it('taken somewhere else in the middle of it time after time, the inbox is read 
   expect(rows(w)).toBe(8);
 });
 
+it('an inbox in tabs is read once the user is out of the search box, however long they were in it', () => {
+  const { w } = tab({ divided: 'tabs' });
+  until(w, () => w.gmail.onShow === 'home');
+  const box = w.gmail.doc.querySelector<HTMLInputElement>('input[name="q"]')!;
+  box.focus();
+  w.sched.advance(200_000);
+  expect(whole(w)).toBe(false);
+  box.blur();
+  // (With no word from the tab's own timer, which has it read every other minute.)
+  w.shown = false;
+  until(w, () => whole(w), RETRY_MOST_MS + 20_000);
+  expect(rows(w)).toBe(8);
+});
+
 it('where nothing gets lost nothing is asked twice, in a tab that is out of sight neither', () => {
   for (const shown of [true, false]) {
     const { w, went } = tab();

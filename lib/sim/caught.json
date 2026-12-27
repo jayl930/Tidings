@@ -469,7 +469,8 @@
     "what is for the email Gmail has right now waits for a quiet moment too": "lib/core/runner.test.ts 3 or it, and nothing asked of Gmail while the email is read on",
     "a star put on again is off the screen while it waits for its second try, for something given later was told before it": "lib/core/putBack.test.ts 3 mail was made unread again before the two: a star",
     "random use takes keys for lost that the label picker gives back to the panel as it goes by itself": "lib/sim/lentKeys.test.ts 2 d from the panel: once it is gone they have to be back there",
-    "random use takes the keys for well placed in the panel while the label picker is up": "lib/sim/lentKeys.test.ts 1 d from the panel: once it is gone they have to be back there"
+    "random use takes the keys for well placed in the panel while the label picker is up": "lib/sim/lentKeys.test.ts 1 d from the panel: once it is gone they have to be back there",
+    "the missing mail of an inbox that is read again comes in, and as much is said to be missing as before": "lib/core/short.test.ts 3 as the missing ones come in, for it is read again by itself"
   },
   "engine": {
     "a list Gmail still has on show from somewhere else is taken for the inbox as soon as the address says inbox": "lib/engine/gmailPort.test.ts 9 for what it is though the user left it the moment it came up",
@@ -490,7 +491,7 @@
     "a row Gmail made anew that says the same is not told: the mail it stands for may have left and come back": "lib/engine/labels.test.ts 15 it was told to take out by then, and has yet to, is no news",
     "Gmail's count moving with no row on the page changing does not have the inbox read again": "lib/engine/gmailPort.test.ts 12 e page went: Gmail's count does, and the inbox is read again",
     "the inbox is read again the moment Gmail's count and its rows differ, though they only move a moment apart": "lib/engine/gmailPort.test.ts 8 nce the reader is left: the kept list is not kept up to date",
-    "a read that cannot come out whole is made again for ever": "lib/engine/gmailPort.test.ts 12 in full, tried again three times, and then left until asked",
+    "a read that cannot come out whole is made again every few seconds for ever": "lib/engine/gmailPort.test.ts 12 again for as long as it takes, after a longer wait each time",
     "a read that could not tell the whole inbox is never made again by itself": "lib/engine/gmailPort.test.ts 10 l is told as not read in full, and read again a little later",
     "Gmail is taken out of what the user went to (the settings, another list) to read the inbox": "lib/engine/gmailPort.test.ts 18 se: the read waits there, and goes on when the inbox is back",
     "the inbox is read again after a read that waited for Gmail to come back to it": "lib/engine/gmailPort.test.ts 8 for what it is though the user left it the moment it came up",
@@ -983,7 +984,7 @@
     "a first page that has stood for a while counts as just loaded": "lib/engine/search.test.ts 8 is loaded afresh first all the same, and so is the only one",
     "every first read of a tab leaves the Refresh out": "lib/engine/gmailPort.test.ts 17 e screen as it comes, and the answer is all of them in order",
     "nobody hears that an inbox was too long to be read to its end": "lib/engine/gmailPort.test.ts 10 nd no further: told as not read in full, and not tried again",
-    "a read that is made again by itself is said to be the last one": "lib/engine/sweep.test.ts 14 in full, tried again a few times, and then left until asked",
+    "a read that is made again in a moment is said to be all there is": "lib/engine/gmailPort.test.ts 12 again for as long as it takes, after a longer wait each time",
     "of an inbox in tabs that is too long nobody hears how long it is": "lib/engine/sweep.test.ts 8 nd no further: told as not read in full, and not tried again",
     "the focus Gmail gives its menu within the press is put back: no key does anything in Move to, Escape neither": "lib/engine/act/gmails.test.ts 10 whatever Gmail writes on it, and its filter box has the keys",
     "Gmail writes its own place on its menu once more, and it is seen there until the next look": "lib/engine/act/gmails.test.ts 8 whatever Gmail writes on it, and its filter box has the keys",
@@ -2952,6 +2953,15 @@
     "a menu that takes longer than a pause is not waited for: the name of the label is lost": "lib/screen/replyKeys.test.ts 2 something else, for longer than a pause between two letters",
     "Enter behind v and a few letters takes a label nobody has seen lit": "lib/screen/replyKeys.test.ts 2 in the box, and Enter takes no label nobody has seen lit",
     "a click on a bundle turns Gmail back from an email it was sent to for a change: that is begun once more": "lib/app/bundleMeanwhile.test.ts 5 page: Gmail goes on, and the change is made on this very way",
-    "the first key in the menu Move to is lost: Enter takes nothing": "lib/engine/act/far.test.ts 2 hears what is picked by that, and our list shows it all the same"
+    "the first key in the menu Move to is lost: Enter takes nothing": "lib/engine/act/far.test.ts 2 hears what is picked by that, and our list shows it all the same",
+    "Gmail stays at what it has on show where it let the address of its inbox go by": "lib/app/homeAgain.test.ts 6 e: it is told once more, and the read is over a moment later",
+    "Gmail is told to go to its inbox over and over where it has something on show that nobody knows": "lib/app/homeAgain.test.ts 6 s not know that is on show, it is left at that after a while",
+    "a read of the inbox that came to nothing four times is not made again by itself": "lib/app/stoodStill.test.ts 6 onger waits each time, and the panel says that it is not all",
+    "the wait for the next read of an inbox that does not come gets longer without end": "lib/app/stoodStill.test.ts 6 onger waits each time, and the panel says that it is not all",
+    "a read that nobody waits for is made again under the user's hand": "lib/app/stoodStill.test.ts 6 s their hand in the tab, and are as soon as they have let go",
+    "cut short by the user a few times, the inbox is not read again": "lib/app/stoodStill.test.ts 6 user is out of the search box, however long they were in it",
+    "a page of the inbox that Gmail is still loading is given up, and asked for again from the beginning": "lib/app/stoodStill.test.ts 6 any did, with Gmail saying that it is loading, is waited for",
+    "the bundle the user goes to waits for its missing rows as long as a tab nobody looks at": "lib/app/stoodStill.test.ts 6 t once when the user goes to a bundle, or to the whole inbox",
+    "asked for by the user, a read that comes to nothing is made again only after the long wait it had come to": "lib/app/stoodStill.test.ts 6 and soon again where they do not come then either"
   }
 }

@@ -15,6 +15,7 @@ import { OWED_KEY } from '../app/owedNotes';
 import { HOME, INBOX, labelView, type Facts, type ThreadId } from '../core/types';
 import { rng } from '../sim/sched';
 import { mail } from '../sim/world';
+import { type } from './userHand';
 import { appWorld, type AppWorld } from './world';
 
 /** So long after the last thing that got in the way the whole inbox is there. */
@@ -128,8 +129,7 @@ export function randomStart(seed: number, watch: (w: AppWorld) => void = () => {
     },
     () => {
       const begin = from();
-      const { doc } = gmail;
-      for (let ms = 0; ms < 8_000; ms += 400) at(begin + ms, 'j', () => doc.body.dispatchEvent(new (doc.defaultView!.KeyboardEvent)('keydown', { key: 'j', code: 'KeyJ', bubbles: true, cancelable: true }) as unknown as Event));
+      for (let ms = 0; ms < 8_000; ms += 400) at(begin + ms, 'j', () => type(gmail.doc.body, 'j'));
     },
     () => at(from(), 'to a bundle', () => app.core.show(labelView('Work'))),
     () => at(from(), 'home', () => app.core.show(HOME)),
