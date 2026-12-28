@@ -1061,6 +1061,7 @@ export class GmailPort implements Port {
     this.homeward();
     const was = this.behind.on;
     let w = this.where();
+    if (this.load && !this.load.fresh.done && this.view() !== this.inbox.home?.view) this.load.fresh.left = true;
     const came = this.upBehind.look(this.view(), w.at === 'behind');
     if (came !== null) this.say({ type: 'peeked', id: came });
     this.draft.tend(this.view());
@@ -1429,10 +1430,10 @@ export class GmailPort implements Port {
     const { stamp, fresh } = this.load!;
     this.load = null;
     const { home } = this.inbox;
-    // (The list was left for something behind it: Refresh is pressed again when that is on show.)
-    if (this.behind.on) this.want = true;
+    // (The list was left, for something behind it or by Gmail itself: Refresh is pressed again when that is on show.)
+    if (this.behind.on || fresh.left) this.want = true;
     // Gmail did not come back, or has another view on show by now (an email that was opened meanwhile): nothing to go by.
-    if (fresh.late || !home || this.view() !== home.view) return;
+    if (fresh.late || fresh.left || !home || this.view() !== home.view) return;
     this.lost(home.rows.length === 0 && saysMore(home.view));
     this.blocked = false;
     this.inbox.loaded(stamp, fresh.at);
