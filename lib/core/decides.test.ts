@@ -79,3 +79,97 @@ describe('a change that was to say whether mail opened behind our list is read',
     expect(mends(cs)).toEqual([]);
   });
 });
+
+/**
+ * Three emails are marked in one go. Gmail has made it for the first, whose row
+ * has shown it, and is being told of the second (seed 3529 of lib/fakepage).
+ */
+function firstMade(on = false): { m: Mail; cs: Commands; c: Command; rest: () => void } {
+  const m = new Mail((v, f) => inView(v, f, DEFAULT_GROUPING));
+  const row = (id: ThreadId, unread: boolean) => m.observe(INBOX, m.tick(), [mail(id, [], { unread })], false);
+  m.observe(INBOX, m.tick(), ['t1', 't2', 't3'].map((id) => mail(id, [], { unread: on })), true);
+  const cs = new Commands(m);
+  const c = cs.add({ type: 'read', on }, ['t1', 't2', 't3'])!;
+  const part = (id: ThreadId): void => {
+    const [next, ids, later] = cs.next((x, all) => (x === c ? all.slice(0, 1) : []))!;
+    expect([next, ids]).toEqual([c, [id]]);
+    cs.start(next, ids, later);
+  };
+  const made = (id: ThreadId): void => {
+    cs.told(c);
+    cs.evidence(row(id, !on));
+  };
+  part('t1');
+  made('t1');
+  part('t2');
+  expect([c.state, c.told, c.proven]).toEqual(['running', false, ['t1']]);
+  return { m, cs, c, rest: () => (made('t2'), part('t3'), made('t3')) };
+}
+
+describe('mail that comes up in Gmail after its own part of such a change was made', () => {
+  const ways: [string, (cs: Commands) => void][] = [
+    ['late, as the user had gone on from it', (cs) => cs.peeked('t1', true)],
+    ['behind our list', (cs) => cs.peeked('t1')],
+    ['for the user, who went on before they had seen it', (cs) => cs.passedBy(['t1'])],
+  ];
+  it.each(ways)('%s: it is made unread again, for that change says nothing of it any more', (_, up) => {
+    const { m, cs, c, rest } = firstMade();
+    up(cs);
+    if (cs.owes()) cs.mend();
+    expect([mends(cs), m.shown('t1')!.unread]).toEqual([['t1'], true]);
+    rest();
+    expect([c.state, mends(cs), m.shown('t1')!.unread]).toEqual(['done', ['t1'], true]);
+  });
+
+  it('is left to that change where its own part is still to come', () => {
+    const { m, cs, c, rest } = firstMade();
+    m.observe(INBOX, m.tick(), [mail('t3', [], { unread: true })], false);
+    cs.peeked('t3');
+    expect(cs.owes()).toBe(false);
+    rest();
+    if (cs.owes()) cs.mend();
+    expect([c.state, mends(cs), m.shown('t3')!.unread]).toEqual(['done', [], true]);
+  });
+
+  it('stays read where the user has marked it as read since: that is their last word', () => {
+    const { m, cs, rest } = firstMade();
+    cs.add(READ, ['t1']);
+    cs.peeked('t1', true);
+    expect(cs.owes()).toBe(false);
+    rest();
+    if (cs.owes()) cs.mend();
+    expect([mends(cs), m.shown('t1')!.unread]).toEqual([[], false]);
+  });
+
+  it('stays read where they take the change back with z after it came up', () => {
+    const { m, cs, c } = firstMade();
+    cs.peeked('t1', true);
+    cs.mend();
+    const back = cs.undo()!;
+    expect(back.op).toEqual(READ);
+    expect(back.ids).toContain('t1');
+    expect(m.shown('t1')!.unread).toBe(false);
+    cs.told(c);
+    cs.acked(c);
+    // Whatever goes to Gmail, in its order: the last word on it is z's.
+    let last: Op | null = null;
+    for (let n = 0; n < 9 && cs.open().length; n++) {
+      if (cs.owes()) cs.mend();
+      const go = cs.next((_, ids) => ids);
+      if (!go) break;
+      cs.start(...go);
+      if (go[1].includes('t1')) last = go[0].op;
+      if (go[1].length) cs.told(go[0]), cs.acked(go[0]);
+      else cs.skip(go[0]);
+    }
+    expect([cs.open().length, last === null || (last as Op & { on: boolean }).on, m.shown('t1')!.unread]).toEqual([0, true, false]);
+  });
+
+  it('stays read where they had marked all of them as read, and it was gone from Gmail before they saw it', () => {
+    const { m, cs, c, rest } = firstMade(true);
+    cs.passedBy(['t1']);
+    rest();
+    if (cs.owes()) cs.mend();
+    expect([c.state, mends(cs), m.shown('t1')!.unread]).toEqual(['done', [], false]);
+  });
+});

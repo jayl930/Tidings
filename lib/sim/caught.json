@@ -483,7 +483,9 @@
     "of three words with OR between them the last is one all mail has to hold": "lib/core/home.test.ts 3 on's search > are what they were, for any search and any row",
     "mail with the plain star is found by no search for the yellow one": "lib/core/home.test.ts 2 s of a section's search > find these mails, search by search",
     "mail two sections find is in the last of them": "lib/core/home.test.ts 2 he first one that finds it, and one search finds all of them",
-    "what the head of a mail says is believed over a row of it that came since it was asked": "lib/core/mail.test.ts 2 le the look was on its way is believed, not the chips that say how it was before"
+    "what the head of a mail says is believed over a row of it that came since it was asked": "lib/core/mail.test.ts 2 le the look was on its way is believed, not the chips that say how it was before",
+    "mail marked as unread with others, that comes up in Gmail before those are through, stays read for good": "lib/core/decides.test.ts 2 r had gone on from it: it is made unread again, for that change says nothing of it any more",
+    "mail the user marked as read with others is made unread again, as it was gone before they had seen it": "lib/core/decides.test.ts 2 ad marked all of them as read, and it was gone from Gmail before they saw it"
   },
   "engine": {
     "a list Gmail still has on show from somewhere else is taken for the inbox as soon as the address says inbox": "lib/engine/gmailPort.test.ts 9 for what it is though the user left it the moment it came up",
