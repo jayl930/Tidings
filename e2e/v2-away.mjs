@@ -1,7 +1,7 @@
-// Mail that stands in none of Gmail's lists at hand, changed by its id in the new structure (lib/app): Gmail is sent
-// somewhere behind our list, to that conversation, and back (lib/engine/away.ts, lib/engine/act/byId.ts). In a real
-// browser with the extension loaded and the tab switched to it: real keys, the tab's own address and history, the
-// frames that were painted. Gmail's page is the stand-in of the unit tests in a real tab (e2e/lib/v2.mjs).
+// Mail that stands in none of Gmail's lists at hand, changed by its id (lib/app): Gmail is sent somewhere behind our
+// list, to that conversation, and back (lib/engine/away.ts, lib/engine/act/byId.ts). In a real browser with the
+// extension loaded: real keys, the tab's own address and history, the frames that were painted. Gmail's page is the
+// stand-in of the unit tests in a real tab (e2e/lib/v2.mjs).
 // - z when Gmail's notice, and its Undo with it, is long gone: the mail is back in our list at once, in Gmail's
 //   mailbox a moment later, and stays;
 // - our list, the header above it and the panel stand still meanwhile, in every frame the browser painted, and
@@ -21,7 +21,7 @@
 //   the same and stays there (live round 22). No painted frame shows it, nor a list of Gmail's, and the next one comes up;
 // - an inbox with nothing in it is Gmail's own list, with nothing of ours in front of it: what Gmail opens for us
 //   does not show there either.
-import { begun, boxes, check, ELSEWHERE, fakeGmail, forget, GMAIL, idOf, launch, mail, report, resting, sight, stageIs, stages, switchTab, toInbox, until } from './lib/v2.mjs';
+import { begun, boxes, check, ELSEWHERE, fakeGmail, forget, GMAIL, idOf, launch, mail, report, resting, sight, stageIs, stages, toInbox, until } from './lib/v2.mjs';
 import { eyes } from './lib/eyes.mjs';
 import { linesIn, record } from './lib/frames.mjs';
 
@@ -33,11 +33,10 @@ const MAILS = [8, 7, 6, 5, 4, 3, 2, 1].map((n) => mail(n, n % 2 ? { unread: fals
 const ALL = MAILS.map((m) => m.id);
 const but = (...ns) => ALL.filter((id) => !ns.map(idOf).includes(id));
 
-/** A tab on Gmail's page, switched to the new structure, the whole inbox in our list, and what the tab asks of Gmail at its start over: until then nothing is told Gmail. Which step of its history the tab was on before that. */
+/** A tab on Gmail's page, the whole inbox in our list, and what the tab asks of Gmail at its start over: until then nothing is told Gmail. Which step of its history the tab was on before that. */
 async function open(setup = {}, css) {
   b.serve('<!doctype html><title>Gmail</title>');
   await page.goto(ELSEWHERE);
-  await switchTab(page, '1');
   b.serve(await fakeGmail({ mails: MAILS, quirks: { bySelf: 0 }, ...setup }, css));
   await page.goto(GMAIL + '#inbox');
   const first = await steps();
@@ -279,7 +278,6 @@ check("and then Gmail's own words are there, with everything as the keys left it
 // ---- another view of Gmail's, clicked while Home's search is made at the tab's start ----
 b.serve('<!doctype html><title>Gmail</title>');
 await page.goto(ELSEWHERE);
-await switchTab(page, '1');
 b.serve(await fakeGmail({ mails: MAILS, quirks: { bySelf: 0 } }));
 await page.goto(GMAIL + '#inbox');
 await until(page, () => location.hash.startsWith('#search/'));
@@ -299,7 +297,6 @@ await late.addInitScript(eyes);
 for (const [seed, gap] of [[2, 40], [3, 90]]) {
   b.serve('<!doctype html><title>Gmail</title>');
   await late.goto(ELSEWHERE);
-  await switchTab(late, '1');
   b.serve(await fakeGmail({ mails: MAILS, split: true, page: 4, seed, quirks: { bySelf: 0, comesLate: 1 } }));
   await late.goto(GMAIL + '#inbox');
   await toInbox(late);

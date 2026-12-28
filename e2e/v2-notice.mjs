@@ -1,7 +1,7 @@
-// The word that a change could not be made, in the new structure (lib/screen/notice.ts, lib/engine/notice.ts),
-// in a real browser with the extension loaded and the tab switched to it, on the stand-in of the unit tests in
-// a real tab (e2e/lib/v2.mjs), made to take no press of its buttons where a change is to fail. (Where it stands with
-// the panel folded, beside an email and over a notice of Gmail's: v2-notice-place.mjs.)
+// The word that a change could not be made (lib/screen/notice.ts, lib/engine/notice.ts), in a real browser with the
+// extension loaded, on the stand-in of the unit tests in a real tab (e2e/lib/v2.mjs), made to take no press of its
+// buttons where a change is to fail. (Where it stands with the panel folded, beside an email and over a notice of
+// Gmail's: v2-notice-place.mjs.)
 // - e, and Gmail does not take it: the row leaves our list at once, comes back, and our notice says so, in
 //   Gmail's own notice area, announced as Gmail's is;
 // - a later archive that works brings Gmail's own notice, and ours is gone;
@@ -52,7 +52,7 @@ n = await notices();
 check("plain: Gmail's own button takes Gmail's notice away", [n.gmails.up, n.gmails.box], [false, null]);
 
 // ---- e, and Gmail does not take it ----
-await open('1');
+await open('ours');
 await taken(false);
 await press('e');
 let s = await sight(page);
@@ -83,7 +83,7 @@ note('panel wide', "Gmail's", n.gmails);
 
 // ---- the button that closes ours ----
 // (No rule of Gmail's for it reaches ours here: the shade under the pointer is ours to give.)
-await open('1', {}, 'div.b8[data-tidings-notice] div.bBe::before { content: none; background: none; }');
+await open('ours', {}, 'div.b8[data-tidings-notice] div.bBe::before { content: none; background: none; }');
 await taken(false);
 const sent = () => page.evaluate(() => [document.activeElement === document.body, window.gmail.opened, document.documentElement.getAttribute('data-tidings-stage')]);
 await press('e');

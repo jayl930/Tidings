@@ -1,11 +1,10 @@
-// The options page beside a tab of the new structure, in the extension as everybody gets it (day.mjs), and the user's mouse
-// on it: for the scripts that go through it control by control (v2-every-option.mjs, v2-option-keys.mjs).
-import { dayBuild } from './day.mjs';
+// The options page beside a tab of Gmail's, and the user's mouse on it: for the scripts that go through it control by
+// control (v2-every-option.mjs, v2-option-keys.mjs).
 import { ACCOUNT, begun, check, fakeGmail, GMAIL, launch, mail, stageIs, until } from './v2.mjs';
 
 const read = { unread: false };
 const MAILS = [mail(9, { labels: ['Work'], starred: true }), mail(8, { labels: ['News'], ...read }), mail(7, { labels: ['Work'] }), mail(6, { labels: ['Clients/Acme'], ...read }), mail(5, { labels: ['News'], ...read }), mail(4, { labels: ['Pay'], ...read }), mail(3, { important: true, ...read }), mail(2, { labels: ['Clients/Bolt'], ...read }), mail(1, read)];
-export const b = await launch(dayBuild());
+export const b = await launch(process.argv[2]);
 b.serve(await fakeGmail({ mails: MAILS, split: true, account: ACCOUNT, bar: true, labels: ['Later'], quirks: { bySelf: 0 } }));
 export const page = await b.ctx.newPage();
 await page.goto(GMAIL + '#inbox');

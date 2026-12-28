@@ -8,7 +8,7 @@
 // How high Gmail's rows are in the two other densities is not known: the numbers here are made up, and none of them is in
 // our code.
 // node e2e/v2-row-heights.mjs <extension dir>
-import { ACCOUNT, check, ELSEWHERE, fakeGmail, GMAIL, launch, mail, report, stageIs, switchTab, toInbox, until } from './lib/v2.mjs';
+import { ACCOUNT, check, ELSEWHERE, fakeGmail, GMAIL, launch, mail, report, stageIs, toInbox, until } from './lib/v2.mjs';
 
 const b = await launch(process.argv[2]);
 const page = await b.ctx.newPage();
@@ -21,7 +21,6 @@ const CSS = Object.entries(DENSITY).map(([c, px]) => (c ? `.${c} tr.zA { padding
 async function open(split, density) {
   b.serve('<!doctype html><title>Gmail</title>');
   await page.goto(ELSEWHERE);
-  await switchTab(page, '1');
   b.serve((await fakeGmail({ mails: MAILS, split, quirks: { bySelf: 0 } }, CSS)).replace('<body>', `<body class="${density}">`));
   await page.goto(GMAIL + '#inbox');
   await until(page, () => document.querySelectorAll('#tidings-list [data-tidings-row]').length > 5, null, 30_000);

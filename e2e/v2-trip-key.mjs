@@ -1,4 +1,4 @@
-// A user who reads on while Gmail is away from the email that is up (the new structure: a trip, lib/core/runner.ts and
+// A user who reads on while Gmail is away from the email that is up (a trip, lib/core/runner.ts and
 // lib/screen/stay.ts), with the times real Gmail takes. Live round 23: after j, e and a click the place of the email was
 // empty for 0.75 to 1.35 s, once the email of before stood in it with the cursor on the next, and no sooner was the next
 // one there than a picture covered it again. Every frame that is painted is looked at (e2e/lib/pane.mjs), for a key right
@@ -10,7 +10,7 @@
 // SAY=1 says all that was seen.
 // node e2e/v2-trip-key.mjs <extension dir>
 import { asReal, film, seen } from './lib/pane.mjs';
-import { check, ELSEWHERE, fakeGmail, GMAIL, idOf, launch, mail, report, switchTab, toInbox, until } from './lib/v2.mjs';
+import { check, ELSEWHERE, fakeGmail, GMAIL, idOf, launch, mail, report, toInbox, until } from './lib/v2.mjs';
 
 const b = await launch(process.argv[2]);
 const page = await b.ctx.newPage();
@@ -31,7 +31,6 @@ const click = async (n) => {
 async function away(then = async () => {}) {
   b.serve('<!doctype html><title>Gmail</title>');
   await page.goto(ELSEWHERE);
-  await switchTab(page, '1');
   b.serve(await fakeGmail({ mails: MAILS, quirks: { bySelf: 0 }, split: true }));
   await page.goto(GMAIL + '#inbox');
   await toInbox(page);

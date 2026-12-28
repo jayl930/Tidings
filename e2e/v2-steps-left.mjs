@@ -1,10 +1,10 @@
-// The browser's Back right after an email was archived from inside, in a real browser (the new structure: lib/app/steps.ts).
-// Gmail leaves such an email by itself for its list, half of the times by a step of its own on top of that of the email. The
-// two steps are gone once nothing is asked of Gmail any more. Back pressed before that brought the email up again. So:
-// emails are archived until Gmail has left one that way, and the browser's own Back is pressed while both steps are there.
-// It leads to the screen before the list, and in no frame painted on the way is an email on show.
+// The browser's Back right after an email was archived from inside, in a real browser (lib/app/steps.ts). Gmail leaves
+// such an email by itself for its list, half of the times by a step of its own on top of that of the email. The two
+// steps are gone once nothing is asked of Gmail any more. Back pressed before that brought the email up again. So:
+// emails are archived until Gmail has left one that way, and the browser's own Back is pressed while both steps are
+// there. It leads to the screen before the list, and in no frame painted on the way is an email on show.
 // node e2e/v2-steps-left.mjs <extension dir>
-import { begun, check, clickBundle, ELSEWHERE, fakeGmail, GMAIL, launch, mail, report, resting, stageIs, switchTab, until } from './lib/v2.mjs';
+import { begun, check, clickBundle, ELSEWHERE, fakeGmail, GMAIL, launch, mail, report, resting, stageIs, until } from './lib/v2.mjs';
 
 const b = await launch(process.argv[2]);
 const page = await b.ctx.newPage();
@@ -16,7 +16,6 @@ const index = () => page.evaluate(() => navigation.currentEntry.index);
 
 b.serve('<!doctype html><title>Gmail</title>');
 await page.goto(ELSEWHERE);
-await switchTab(page, '1');
 b.serve(await fakeGmail({ mails: MAILS, split: false, page: 10, labels: ['A', 'B'] }));
 await page.goto(GMAIL + '#inbox');
 await stageIs(page, 'list');

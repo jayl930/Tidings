@@ -1,5 +1,5 @@
-// What the user looks at in an email stays where it is through all of this with hands off: Enter, e e, Space, the trip for
-// what waits; z z, Gmail building the email anew after its own Undo, the trip for that (the new structure). The exact keys of live
+// What the user looks at in an email stays where it is through all of this with hands off: Enter, e e, Space, the trip
+// for what waits; z z, Gmail building the email anew after its own Undo, the trip for that. The exact keys of live
 // round 26, STOP 1, where the text was 304px further up after each of them: 751, 1055, 1359, 1663. The rule and its
 // reasons: lib/engine/line.ts, giveWay.ts, lib/screen/stay.ts. Every painted frame is looked at, after its layout.
 // - The pictures in the mail are <img>s, and get their height one by one after the text is there: 0.7 to 1.6 s, or the
@@ -8,7 +8,7 @@
 //   as high yet as it was says nothing.) What stands further down in the window has two seconds, and is in its place at the end.
 // More of it: SCENES=<email>[:<when its pictures come>[:<how often Space>]],... with the names in TEXTS and COMES below; FILM=1 says every change.
 // node e2e/v2-place-holds.mjs <extension dir>
-import { check, ELSEWHERE, fakeGmail, GMAIL, idOf, launch, mail, report, switchTab, toInbox, until } from './lib/v2.mjs';
+import { check, ELSEWHERE, fakeGmail, GMAIL, idOf, launch, mail, report, toInbox, until } from './lib/v2.mjs';
 const b = await launch(process.argv[2]);
 const page = await b.ctx.newPage();
 await page.setViewportSize({ width: 1274, height: 911 });
@@ -83,7 +83,6 @@ for (const scene of wanted) {
   b.serve('<!doctype html><title>Gmail</title>');
   await page.goto(ELSEWHERE);
   await page.evaluate(() => localStorage.clear());
-  await switchTab(page, '1');
   b.serve(await fakeGmail({ mails: MAILS, split: true, quirks: { bySelf: 0 }, headAfter: 60, texts: Object.fromEntries(MAILS.map((m) => [m.id, TEXTS[text]])), pictures: COMES[ways] }, 'div.a3s{min-height:0}'));
   await page.goto(GMAIL + '#inbox');
   await toInbox(page);

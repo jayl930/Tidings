@@ -1,5 +1,4 @@
-// F5 in the new structure (lib/app/lastView.ts), frame by frame: the tab comes up on the screen it was on, as in the
-// structure in use, where Gmail's own address is that of the bundle.
+// F5 (lib/app/lastView.ts), frame by frame: the tab comes up on the screen it was on.
 // - On a bundle: its name stands over our list from the first frame that has a header, there is no card of Home in any,
 //   and the cursor is on the mail it was on, in sight, though that is far down.
 // - With an email of the bundle up in the split layout: the bundle stands beside it.
@@ -20,7 +19,7 @@ const names = (all) => uniq(all.filter((f) => f.header), (f) => f.header.split('
 for (const split of [false, true]) {
   const where = split ? 'split layout' : 'alone';
   const o = { split };
-  const page = await known('1', o);
+  const page = await known(o);
   await page.setViewportSize({ width: 1400, height: 420 });
   await clickBundle(page, 'label:Work');
   await page.waitForTimeout(600);

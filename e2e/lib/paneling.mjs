@@ -1,6 +1,6 @@
 // What the browser tests of the panel of bundles have in common (e2e/v2-panel.mjs, e2e/v2-panel-acts.mjs): an inbox with
 // four labels, a tab on it with the panel there, and what is waited for in that panel and in our list.
-import { ACCOUNT, ELSEWHERE, fakeGmail, GMAIL, idOf, mail, stageIs, switchTab, until } from './v2.mjs';
+import { ACCOUNT, ELSEWHERE, fakeGmail, GMAIL, idOf, mail, stageIs, until } from './v2.mjs';
 
 // Fourteen conversations: five under Work, two under Alpha, three under Newsletters, two under Receipts, two
 // with no label; four of them unread. One has a star, that one and another are important. Newsletters has Gmail's
@@ -43,11 +43,10 @@ export function paneling(b, page) {
       },
       [key, rows, name],
     );
-  /** A tab on Gmail's page, switched to the new structure, the panel there with all its bundles. */
+  /** A tab on Gmail's page, the panel there with all its bundles. */
   async function open(setup = {}, entries = ORDER) {
     b.serve('<!doctype html><title>Gmail</title>');
     await page.goto(ELSEWHERE);
-    await switchTab(page, '1');
     b.serve(await fakeGmail({ mails: MAILS, quirks: { bySelf: 0 }, ...setup }));
     await page.goto(GMAIL + '#inbox');
     await stageIs(page, 'list');

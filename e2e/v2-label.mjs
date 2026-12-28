@@ -1,7 +1,7 @@
-// Labelling in the new structure (lib/app), in a real browser with the extension loaded and the tab switched to
-// it: real keys at full speed on our own list, and Gmail's own label menu worked for them by the engine, on the
-// stand-in of the unit tests in a real tab (e2e/lib/v2.mjs, e2e/lib/labeling.mjs). On the email being read:
-// v2-label-email.mjs. The picker's look is v2-picker.mjs's.
+// Labelling (lib/app), in a real browser with the extension loaded: real keys at full speed on our own list, and
+// Gmail's own label menu worked for them by the engine, on the stand-in of the unit tests in a real tab
+// (e2e/lib/v2.mjs, e2e/lib/labeling.mjs). On the email being read: v2-label-email.mjs. The picker's look is
+// v2-picker.mjs's.
 // - l, letters, Enter, Esc on the cursor's row, and e right behind: that very mail has its label and is
 //   archived, and no other; z takes back the archive, z again the label;
 // - the same on ticked rows: one change for all of them, and what they had stays;

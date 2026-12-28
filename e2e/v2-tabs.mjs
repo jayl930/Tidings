@@ -1,7 +1,7 @@
-// An inbox that Gmail splits into category tabs, in the new structure (lib/app): Gmail's own list has the mail of Primary,
-// ours has all of it (lib/engine/parted.ts, sweep.ts, glance.ts). In a real browser with the extension loaded and the tab
-// switched to it: real keys, the tab's own address and history, every frame's list. Gmail's page is the stand-in of the
-// unit tests in a real tab (e2e/lib/v2.mjs, lib/fakepage/parts.ts).
+// An inbox that Gmail splits into category tabs (lib/app): Gmail's own list has the mail of Primary, ours has all of it
+// (lib/engine/parted.ts, sweep.ts, glance.ts). In a real browser with the extension loaded: real keys, the tab's own
+// address and history, every frame's list. Gmail's page is the stand-in of the unit tests in a real tab
+// (e2e/lib/v2.mjs, lib/fakepage/parts.ts).
 // - The tab starts: the rows of the other tabs join those of Primary, each in its place, and none of Gmail's own lists is
 //   in sight at any moment. Gmail is back on its inbox, and the browser's Back does not lead to the search.
 // - New mail in another tab is in our list once the browser's tab is looked at again. No row on screen moves in the frames
@@ -10,8 +10,8 @@
 // - A bundle with mail in three tabs is cleared with e from the panel's bundle: all of it goes, and nothing else.
 // - A mail of another tab opens with Enter, under the inbox's address, and closes with Esc.
 // - Where Primary is empty, our list has the mail of the others, and Gmail's own empty list never shows.
-// node e2e/v2-tabs.mjs <extension dir> <the old stand-in page> <out dir>
-import { begun, check, clickBundle, ELSEWHERE, fakeGmail, GMAIL, idOf, launch, mail, report, resting, stageIs, stages, switchTab, toInbox, until } from './lib/v2.mjs';
+// node e2e/v2-tabs.mjs <extension dir>
+import { begun, check, clickBundle, ELSEWHERE, fakeGmail, GMAIL, idOf, launch, mail, report, resting, stageIs, stages, toInbox, until } from './lib/v2.mjs';
 
 const b = await launch(process.argv[2]);
 const page = await b.ctx.newPage();
@@ -31,7 +31,6 @@ const address = () => page.evaluate(() => location.hash.slice(1));
 async function open(setup = {}) {
   b.serve('<!doctype html><title>Gmail</title>');
   await page.goto(ELSEWHERE);
-  await switchTab(page, '1');
   b.serve(await fakeGmail({ mails: MAILS, divided: 'tabs', categories: CATEGORIES, quirks: { bySelf: 0 }, ...setup }));
   await page.goto(GMAIL + '#inbox');
   await page.evaluate(() => {

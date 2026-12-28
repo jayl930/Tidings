@@ -1,13 +1,13 @@
-// An email the user goes to by one of Gmail's own ways, in the new structure (lib/engine/visits.ts), in a real browser
-// with the extension loaded and the tab switched to it, on the stand-in of the unit tests in a real tab
-// (e2e/lib/v2.mjs). In both layouts, and looked at frame by frame as the browser painted them:
+// An email the user goes to by one of Gmail's own ways (lib/engine/visits.ts), in a real browser with the extension
+// loaded, on the stand-in of the unit tests in a real tab (e2e/lib/v2.mjs). In both layouts, and looked at frame by
+// frame as the browser painted them:
 // - a reload while an email is read (which is a tab opened on that email's address): once the email is there it is in
 //   every frame, with no list of Gmail's and no empty page in any of them; it is the email being read, with our panel
 //   beside it, and in the split layout our list, which may be there a moment before the email is;
 // - closed with Esc, our list is there with the cursor on the email's row, and until then the email: no frame is empty;
 // - the browser's Forward after its Back, with the tab's own history: the email is the one being read, and j goes on;
 // - mail that is not in the inbox: Gmail's own view of it stays, with our panel beside it, until Esc.
-import { begun, check, ELSEWHERE, fakeGmail, GMAIL, idOf, launch, mail, report, stageIs, switchTab, toInbox, until } from './lib/v2.mjs';
+import { begun, check, ELSEWHERE, fakeGmail, GMAIL, idOf, launch, mail, report, stageIs, toInbox, until } from './lib/v2.mjs';
 import { filmed } from './lib/failing.mjs';
 import { record } from './lib/frames.mjs';
 
@@ -55,7 +55,6 @@ for (const split of [false, true]) {
   const beside = split ? 'email and our rows' : 'email';
   b.serve('<!doctype html><title>Gmail</title>');
   await page.goto(ELSEWHERE);
-  await switchTab(page, '1');
   b.serve(await fakeGmail({ mails: MAILS, quirks: { bySelf: 0 }, split }, COLORS));
   await page.goto(GMAIL + '#inbox');
   await toInbox(page);

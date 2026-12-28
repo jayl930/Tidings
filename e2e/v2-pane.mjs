@@ -1,11 +1,11 @@
-// What stands in the email's place beside our list, in every frame, between one email and the next (the new structure,
-// on Gmail's page as it was seen live: e2e/lib/v2.mjs). The rules are in lib/screen/reading.ts, the picture in
-// lib/engine/emailStill.ts, their scenes in lib/screen/reading.test.ts. Here, with Gmail as quick as the real one:
+// What stands in the email's place beside our list, in every frame, between one email and the next (on Gmail's page as
+// it was seen live: e2e/lib/v2.mjs). The rules are in lib/screen/reading.ts, the picture in lib/engine/emailStill.ts,
+// their scenes in lib/screen/reading.test.ts. Here, with Gmail as quick as the real one:
 // - An email that was archived or deleted, or that lost the bundle's label by one of Gmail's own means, stays to be
 //   seen, pale, until the next one is there: no frame has an empty place, and none has Gmail's own list. It stands where
 //   it stood, as far down as it was read, and is as strong as it is to be.
 // node e2e/v2-pane.mjs <extension dir>
-import { check, clickBundle, ELSEWHERE, fakeGmail, GMAIL, idOf, launch, mail, report, switchTab, until } from './lib/v2.mjs';
+import { check, clickBundle, ELSEWHERE, fakeGmail, GMAIL, idOf, launch, mail, report, until } from './lib/v2.mjs';
 
 const b = await launch(process.argv[2]);
 const page = await b.ctx.newPage();
@@ -17,7 +17,6 @@ const rest = (ms = 700) => page.waitForTimeout(ms);
 async function open() {
   b.serve('<!doctype html><title>Gmail</title>');
   await page.goto(ELSEWHERE);
-  await switchTab(page, '1');
   b.serve(await fakeGmail({ mails: MAILS, split: true, quirks: { bySelf: 0 } }));
   await page.goto(GMAIL + '#inbox');
   await until(page, () => /^list/.test(document.documentElement.getAttribute('data-tidings-stage') ?? ''), null, 30_000);

@@ -1,6 +1,6 @@
 // What the browser tests of a whole bundle cleared in one go have in common (e2e/v2-clear.mjs, e2e/v2-clear-ends.mjs):
 // an inbox of bundles, a tab opened on one of them, and what is said of it on our screen and in Gmail.
-import { ACCOUNT, clickBundle, ELSEWHERE, fakeGmail, GMAIL, header, mail, panel, sight, stageIs, switchTab, until } from './v2.mjs';
+import { ACCOUNT, clickBundle, ELSEWHERE, fakeGmail, GMAIL, header, mail, panel, sight, stageIs, until } from './v2.mjs';
 
 /** Work: 20 to 16. News: 15 to 12. Club: 11 to 9. No label: 8 and 7. (A conversation of one bundle stands in no other.) */
 export const LABELS = { Work: [20, 19, 18, 17, 16], News: [15, 14, 13, 12], Club: [11, 10, 9] };
@@ -16,16 +16,14 @@ const NO_NOTICE = 'div.b8 { opacity: 0 !important; }';
 export function clearing(b, page, css = '') {
   const press = (key) => page.keyboard.press(key);
   const wait = (ms) => page.waitForTimeout(ms);
-  /** Gmail's page in the tab, which is switched to `mode`. */
-  async function load({ mode = '1', css: rules = css, ...setup } = {}) {
+  /** Gmail's page in the tab. */
+  async function load({ css: rules = css, ...setup } = {}) {
     b.serve('<!doctype html><title>Gmail</title>');
     await page.goto(ELSEWHERE);
-    await switchTab(page, mode);
     // (Each of these inboxes is one of its own: the panel is not to start with the bundles that the tab before noted down.)
     await b.ctx.serviceWorkers()[0].evaluate((key) => chrome.storage.local.remove(key), 'inbox:' + ACCOUNT);
     b.serve(await fakeGmail({ mails: MAILS, quirks: { bySelf: 0 }, ...setup }, rules + NO_NOTICE));
     await page.goto(GMAIL + '#inbox');
-    if (mode !== '1') return;
     await stageIs(page, 'list');
     await until(page, () => document.documentElement.getAttribute('data-tidings-panel') === 'wide');
   }
@@ -36,7 +34,6 @@ export function clearing(b, page, css = '') {
     /** The same with a bundle on screen, the keys in the panel or in the list. */
     async open(bundle = 'Work', zone = 'panel', setup = {}) {
       await load(setup);
-      if (setup.mode && setup.mode !== '1') return;
       await clickBundle(page, 'label:' + bundle);
       if (zone === 'panel') await press('ArrowLeft');
       await wait(700);

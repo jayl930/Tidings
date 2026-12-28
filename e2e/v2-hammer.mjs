@@ -1,4 +1,4 @@
-// A user in a hurry, in a real browser (the new structure, on Gmail's page as it was seen live: e2e/lib/v2.mjs). Random
+// A user in a hurry, in a real browser (on Gmail's page as it was seen live: e2e/lib/v2.mjs). Random
 // use of the whole stack (lib/fakepage/random.test.ts) runs in a page without layout: it cannot see a blank frame, two
 // lists, a cursor out of sight, a list that moves by itself. Here a dice picks what the user does, the way people do it:
 // runs of j and k, some held down, an email opened and closed, or gone through with the keys, e and z right behind it,
@@ -23,7 +23,7 @@ import { barLook } from './lib/bar.mjs';
 import { eyes } from './lib/eyes.mjs';
 import { asReal } from './lib/pane.mjs';
 import { BEAR, round, Said, tripEyes } from './lib/trips.mjs';
-import { check, ELSEWHERE, fakeGmail, GMAIL, launch, mail, report, switchTab, toInbox, until } from './lib/v2.mjs';
+import { check, ELSEWHERE, fakeGmail, GMAIL, launch, mail, report, toInbox, until } from './lib/v2.mjs';
 
 const RUNS = (process.env.HAMMER ?? '3,140,split,paged').split(' ').map((one) => {
   const [seed, keys, ...how] = one.split(',');
@@ -91,7 +91,6 @@ async function run({ seed, keys, split, paged, menus, also }) {
   const MAILS = mailsOf(paged ? 95 : 42);
   b.serve('<!doctype html><title>Gmail</title>');
   await page.goto(ELSEWHERE);
-  await switchTab(page, '1');
   const gmail = (mails) => fakeGmail({ mails, quirks: { bySelf: 0, comesLate: also.includes('late') ? 0.5 : 0, wanders: also.includes('late') ? 0.3 : 0 }, split, page: paged ? 25 : 0, seed, labels: LABELS, replies: trips }, barLook());
   /** The list is there, and Gmail takes its times from here on. */
   const comes = async () => {

@@ -1,8 +1,7 @@
-// "View all" of a pinned bundle in the new structure, in a real browser with the extension loaded and the tab switched
-// to it, on Gmail's page as it was seen live (e2e/lib/v2.mjs). The label has 130 conversations, two of them in the inbox,
-// and Gmail has 50 on a page. (What the structure in use does there: e2e/view-all.mjs.)
-// - The icon in the header stands and looks as in the structure in use, at rest, with the mouse on it and lit, and its
-//   words are the same.
+// "View all" of a pinned bundle, in a real browser with the extension loaded, on Gmail's page as it was seen live
+// (e2e/lib/v2.mjs). The label has 130 conversations, two of them in the inbox, and Gmail has 50 on a page.
+// - The icon in the header stands and looks as it was approved (e2e/lib/approved.mjs), at rest, with the mouse on it
+//   and lit, and so do its words.
 // - v shows all of the label's mail, and v again the bundle. What is known of it stands there from the first frame, no frame
 //   is without rows, and none has anything of Gmail's own in it while Gmail is on its search behind our list.
 // - The next page comes in as the wheel or the keys near the end of what is there, below it: nothing in sight moves. The
@@ -12,9 +11,10 @@
 // - The tab's history is no longer than before, and Gmail stands on its inbox in the end.
 // - A label whose name has a space, a slash, quotes or other letters in it.
 // - The option that turns the key off.
-// node e2e/v2-view-all.mjs <extension dir> <the old stand-in page> <out dir>
+// node e2e/v2-view-all.mjs <extension dir>
+import { unlike } from './lib/approved.mjs';
 import { COLORS, insight } from './lib/insight.mjs';
-import { ACCOUNT, begun, check, clickBundle, ELSEWHERE, fakeGmail, GMAIL, header, idOf, launch, mail, panel, report, resting, sight, stageIs, switchTab, until } from './lib/v2.mjs';
+import { ACCOUNT, begun, check, clickBundle, ELSEWHERE, fakeGmail, GMAIL, header, idOf, launch, mail, panel, report, resting, sight, stageIs, until } from './lib/v2.mjs';
 
 const ext = process.argv[2];
 const b = await launch(ext);
@@ -28,14 +28,12 @@ const old = { inbox: false, unread: false, trash: false };
 const many = (n, label = 'Work') => [...Array.from({ length: n }, (_, i) => mail(n + 1 - i, { labels: [label], ...(i < 2 ? {} : old) })), mail(1)];
 const MANY = many(130);
 
-/** Gmail's page in the tab, which is switched to `mode`, with the bundle of the label on screen. */
-async function open({ mode = '1', label = 'Work', css = '', ...setup } = {}) {
+/** Gmail's page in the tab, with the bundle of the label on screen. */
+async function open({ label = 'Work', css = '', ...setup } = {}) {
   b.serve('<!doctype html><title>Gmail</title>');
   await page.goto(ELSEWHERE);
-  await switchTab(page, mode);
   b.serve(await fakeGmail({ mails: MANY, page: 50, quirks: { bySelf: 0 }, ...setup }, css + 'div.b8 { opacity: 0 !important; }'));
   await page.goto(GMAIL + '#inbox');
-  if (mode !== '1') return;
   await stageIs(page, 'list');
   await until(page, () => document.documentElement.getAttribute('data-tidings-panel') === 'wide');
   await begun(page);
@@ -78,16 +76,12 @@ const home = () => resting(page, 30_000);
 
 await b.keep(SETTINGS, { pinned: ['Work'] });
 
-// ---- the icon, beside the one of the structure in use ----
-const look = (host) =>
-  page.evaluate((host) => {
-    const e = [...document.querySelector(host).shadowRoot.querySelectorAll('.bh-acts > button')].at(-1);
-    // (Its place is that in the header: on the stand-in the page of the structure in use is scrolled by the height of the top bar once its list is long.)
-    const from = e.getRootNode().querySelector('section').getBoundingClientRect();
-    const box = (x) => {
-      const r = x.getBoundingClientRect();
-      return [r.right - from.right, r.top - from.top, r.width, r.height].map(Math.round);
-    };
+// ---- the icon ----
+const look = () =>
+  page.evaluate(() => {
+    const e = [...document.querySelector('#tidings-list > .tidings-head').shadowRoot.querySelectorAll('.bh-acts > button')].at(-1);
+    // (Its place is that in the header.)
+    const box = (x) => window.at(x, e.getRootNode().querySelector('section')).map(Math.round);
     const pick = (s, names) => Object.fromEntries(names.map((n) => [n, s.getPropertyValue(n)]));
     const tip = getComputedStyle(e, '::after');
     return {
@@ -98,38 +92,27 @@ const look = (host) =>
       words: tip.content === 'none' ? null : pick(tip, ['content', 'color', 'background-color', 'font-size', 'font-weight', 'right', 'top', 'width', 'height', 'animation-delay', 'transform']),
       says: e.getRootNode().querySelector('.bh-new')?.textContent ?? null,
     };
-  }, host);
-const looks = {};
-for (const mode of ['0', '1']) {
-  const host = mode === '1' ? '#tidings-list > .tidings-head' : 'gmail-bundles-header';
-  await open({ mode });
-  if (mode === '0') {
-    // (`inUse` of lib/v2.mjs waits for the two buttons of a bundle that is not pinned.)
-    await until(page, () => document.body.classList.contains('gb-in-bundle') && !!document.querySelector('gmail-bundles-header')?.offsetWidth, null, 30_000);
-    await page.locator('gmail-bundles-panel .bun[data-key="label:Work"]').click();
-    await until(page, () => document.querySelector('gmail-bundles-header')?.shadowRoot?.querySelectorAll('.bh-acts > button').length === 3, null, 30_000);
-    await wait(1500);
-  }
-  const steps = (looks[mode] = []);
-  const at = await page.locator(`${host} .bh-acts > button`).last().boundingBox();
-  const [away, over] = [() => page.mouse.move(400, 700), () => page.mouse.move(at.x + at.width / 2, at.y + at.height / 2)];
-  await away();
-  await wait(300);
-  steps.push(await look(host));
-  await over();
-  await wait(700);
-  steps.push(await look(host));
-  await page.mouse.down();
-  await page.mouse.up();
-  await until(page, (h) => document.querySelector(h)?.shadowRoot?.querySelectorAll('.bh-acts > button').length === 1, host, 30_000);
-  await wait(mode === '0' ? 2500 : 700);
-  steps.push(await look(host));
-  await away();
-  await wait(300);
-  steps.push(await look(host));
-}
+  });
+await open();
+const looks = [];
+const icon = await page.locator('#tidings-list > .tidings-head .bh-acts > button').last().boundingBox();
+const [away, over] = [() => page.mouse.move(400, 700), () => page.mouse.move(icon.x + icon.width / 2, icon.y + icon.height / 2)];
+await away();
+await wait(300);
+looks.push(await look());
+await over();
+await wait(700);
+looks.push(await look());
+await page.mouse.down();
+await page.mouse.up();
+await until(page, () => document.querySelector('#tidings-list > .tidings-head').shadowRoot.querySelectorAll('.bh-acts > button').length === 1, null, 30_000);
+await wait(700);
+looks.push(await look());
+await away();
+await wait(300);
+looks.push(await look());
 if (process.env.BOXES) console.log(JSON.stringify(looks, null, 1));
-for (const [i, when] of ['at rest', 'with the mouse on it', 'lit, with the mouse on it', 'lit'].entries()) check(`the icon, ${when}: it stands, looks and says what it does in the structure in use`, looks['1'][i], looks['0'][i]);
+for (const [i, when] of ['at rest', 'with the mouse on it', 'lit, with the mouse on it', 'lit'].entries()) check(`the icon, ${when}: it stands, looks and says what was approved`, unlike(`the icon, ${when}`, looks[i]), []);
 
 // ---- v ----
 await open({ css: COLORS });

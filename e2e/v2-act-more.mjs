@@ -1,4 +1,4 @@
-// The other half of e2e/v2-act.mjs: changing mail in the new structure (lib/app), in a real browser, by real keys and
+// The other half of e2e/v2-act.mjs: changing mail (lib/app), in a real browser, by real keys and
 // the mouse, on the stand-in of the unit tests in a real tab (e2e/lib/v2.mjs, e2e/lib/acting.mjs). Delete, stars, and
 // the buttons of the row under the mouse:
 // - d and # delete what e would archive, in our list, with an email up alone and with one beside our list, never

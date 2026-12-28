@@ -1,13 +1,13 @@
-// The line the user reads in an email with pictures stays where it is on the screen, though Gmail builds the email anew and
-// its pictures get their height later than the text is there (the new structure; the rule and its reasons: lib/engine/line.ts,
-// giveWay.ts, emailPlace.ts). Seen on real Gmail in live round 26: read down by Space twice, e e, z z, and the text stood
-// 304px, then 262px too high for 0.4 to 0.5s, though the email was scrolled as far as before. Every frame that is painted is
-// looked at, after its layout:
+// The line the user reads in an email with pictures stays where it is on the screen, though Gmail builds the email anew
+// and its pictures get their height later than the text is there (the rule and its reasons: lib/engine/line.ts,
+// giveWay.ts, emailPlace.ts). Seen on real Gmail in live round 26: read down by Space twice, e e, z z, and the text
+// stood 304px, then 262px too high for 0.4 to 0.5s, though the email was scrolled as far as before. Every frame that is
+// painted is looked at, after its layout:
 // - z z, read down and at the top; after a trip with hands off; a picture that takes longer than anybody waits; F5 on an
 //   email read down; a label put on (one more line of chips).
 // - The user's own hand in that time wins at once: Space, the wheel, j and the arrow.
 // node e2e/v2-late-pictures.mjs <extension dir>
-import { check, ELSEWHERE, fakeGmail, GMAIL, idOf, launch, mail, report, switchTab, toInbox, until } from './lib/v2.mjs';
+import { check, ELSEWHERE, fakeGmail, GMAIL, idOf, launch, mail, report, toInbox, until } from './lib/v2.mjs';
 
 const b = await launch(process.argv[2]);
 const page = await b.ctx.newPage();
@@ -68,7 +68,6 @@ const readDown = async (times = 2) => {
 const start = async (hash = '#inbox') => {
   b.serve('<!doctype html><title>Gmail</title>');
   await page.goto(ELSEWHERE);
-  await switchTab(page, '1');
   b.serve(await fakeGmail({ mails: MAILS, split: true, quirks: { bySelf: 0 }, headAfter: 60, texts: TEXTS }));
   await page.goto(GMAIL + hash);
   await toInbox(page);

@@ -1,26 +1,20 @@
-// The extension is updated while Gmail is open. The browser puts the new one's scripts into tabs that are loaded from then
-// on; one that is open keeps the old ones, cut off from the extension: no storage, no word to the options page.
-// Such a tab, of the new structure and of the one before it, goes on as before until it is loaded anew, with no error to be
-// seen, neither on the page nor in the console: bundles can be switched off and on in it too, whole each time. "Settings" in
-// its menu does nothing: there is no extension left that it could ask.
-// (One of the extension's own pages has it loaded again here: for the tab that is the same. In this browser it does not
-// come back by itself after that, so each structure has a browser of its own, and the tab loaded anew is not looked at.)
-import { check, fakeGmail, GMAIL, idOf, launch, mail, report, sight, stageIs, switchTab, toInbox, until } from './lib/v2.mjs';
+// The extension is updated while Gmail is open. The browser puts the new one's scripts into tabs that are loaded from
+// then on; one that is open keeps the old ones, cut off from the extension: no storage, no word to the options page.
+// Such a tab goes on as before until it is loaded anew, with no error to be seen, neither on the page nor in the
+// console: bundles can be switched off and on in it too, whole each time. "Settings" in its menu does nothing: there is
+// no extension left that it could ask. (One of the extension's own pages has it loaded again here: for the tab that is
+// the same. In this browser it does not come back by itself after that, so the tab loaded anew is not looked at. What
+// the next version finds of the one before it: e2e/v2-moved.mjs.)
+import { check, fakeGmail, GMAIL, idOf, launch, mail, report, sight, stageIs, toInbox, until } from './lib/v2.mjs';
 
 const gmail = await fakeGmail({ mails: [6, 5, 4, 3, 2, 1].map((n) => mail(n, { labels: n % 2 ? ['Work'] : ['News'] })), labels: ['Work', 'News', 'Later'], quirks: { bySelf: 0 } });
-/** A browser with a tab of that structure ('1' the new one, '0' the one before it), and what is said in its console. */
-async function open(which) {
-  const b = await launch(process.argv[2]);
-  const page = await b.ctx.newPage();
-  const loud = [];
-  page.on('console', (m) => void (/^(error|warning)$/.test(m.type()) && !/ERR_|Failed to load resource/.test(m.text()) && loud.push(m.text())));
-  b.serve(gmail);
-  await page.goto(GMAIL + '#inbox');
-  await switchTab(page, which);
-  await page.reload();
-  return { b, page, loud };
-}
-let { b, page, loud } = await open('1');
+const b = await launch(process.argv[2]);
+const page = await b.ctx.newPage();
+/** What is said in its console. */
+const loud = [];
+page.on('console', (m) => void (/^(error|warning)$/.test(m.type()) && !/ERR_|Failed to load resource/.test(m.text()) && loud.push(m.text())));
+b.serve(gmail);
+await page.goto(GMAIL + '#inbox');
 const press = async (...keys) => {
   for (const key of keys) {
     await page.keyboard.press(key);
@@ -41,7 +35,6 @@ const updated = async () => {
 const box = () => page.evaluate(() => window.gmail.order.filter((id) => window.gmail.box.get(id).inbox));
 const stars = () => page.evaluate(() => [...window.gmail.box].filter(([, f]) => f.starred).map(([id]) => id));
 
-// ---- the new structure ----
 await stageIs(page, 'list');
 await toInbox(page);
 await page.waitForTimeout(1500);
@@ -72,27 +65,6 @@ await stageIs(page, 'list');
 await toInbox(page);
 check('bundles go off and on again', (await sight(page)).rows, [6, 5, 4, 3, 2, 1].map(idOf));
 check('nothing is said in the console', loud, []);
-const wrong = [...b.errs];
-await b.ctx.close();
 
-// ---- the one before it ----
-({ b, page, loud } = await open('0'));
-await until(page, () => document.querySelector('gmail-bundles-panel')?.shadowRoot?.querySelector('.bun'));
-await page.waitForTimeout(2500);
-await press('ArrowLeft', 'j', 'ArrowRight');
-await until(page, () => document.querySelectorAll('div[role="main"] tr.zA').length === 3);
-loud.length = 0;
-await updated();
-const subjects = () => page.evaluate(() => [...document.querySelectorAll('div[role="main"] tr.zA .bog')].map((el) => el.textContent.trim()));
-check('the structure before it stands as it did after the update', await subjects(), ['Subject 6', 'Subject 4', 'Subject 2']);
-// (Its e is not looked at: this stand-in does not do what it takes, with or without an update.)
-await press('ArrowLeft', 'j', 'ArrowRight');
-await until(page, () => /Subject 5/.test(document.querySelector('div[role="main"] tr.zA .bog')?.textContent ?? ''));
-check('its panel goes to the next bundle', await subjects(), ['Subject 5', 'Subject 3', 'Subject 1']);
-await press('Shift+Backslash');
-await page.waitForTimeout(500);
-check('bundles off there: its panel is gone', await page.evaluate(() => !!document.querySelector('gmail-bundles-panel')?.shadowRoot?.querySelector('.bun')), false);
-check('nothing is said in the console there', loud, []);
-
-report([...wrong, ...b.errs]);
+report(b.errs);
 await b.close();

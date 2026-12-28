@@ -1,11 +1,10 @@
-// The motion of our own list, as it is painted (the new structure, on Gmail's page as it was seen live:
-// e2e/lib/v2.mjs): a row that leaves fades aside while the rows below it glide up over its place, and a row
-// that comes back has them make room. What the page says of itself is where the rows stand, which is where
-// they end up from the first moment on; where they show is read from the frames (e2e/lib/frames.mjs). Each of
-// our rows carries a small patch in a colour of its own, put there by the test, so that a frame tells which row
-// shows where. An undrawn row has no patch: a frame with an empty row in it is one with a patch missing.
-// For e and z in the wide list, in the narrow one beside an email, at the end of a list scrolled all the way
-// down, for several rows at once, and for a second key in the middle of a motion:
+// The motion of our own list, as it is painted (on Gmail's page as it was seen live: e2e/lib/v2.mjs): a row that leaves
+// fades aside while the rows below it glide up over its place, and a row that comes back has them make room. What the
+// page says of itself is where the rows stand, which is where they end up from the first moment on; where they show is
+// read from the frames (e2e/lib/frames.mjs). Each of our rows carries a small patch in a colour of its own, put there
+// by the test, so that a frame tells which row shows where. An undrawn row has no patch: a frame with an empty row in
+// it is one with a patch missing. For e and z in the wide list, in the narrow one beside an email, at the end of a list
+// scrolled all the way down, for several rows at once, and for a second key in the middle of a motion:
 // - in every frame each row is at its old place, at its new one, or between them, and goes one way only;
 // - in every frame the rows fill the list as far as it did before and does after, with no row missing and no
 //   gap but the place the leaving row gives up;
@@ -15,11 +14,11 @@
 // And z while the row is still on its way out turns it round where it shows: it does not go first and then come in.
 // (What the email beside the list shows meanwhile: v2-motion-email.mjs.)
 // Nothing here goes by how long a motion takes: a busy machine paints fewer frames of it, and hands on fewer still.
-// node e2e/v2-motion.mjs <extension dir> <the old stand-in page> <out dir>
+// node e2e/v2-motion.mjs <extension dir>
 import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { decodePng, encodePng, record } from './lib/frames.mjs';
-import { check, ELSEWHERE, fakeGmail, GMAIL, idOf, launch, mail, report, stageIs, switchTab, toInbox, until } from './lib/v2.mjs';
+import { check, ELSEWHERE, fakeGmail, GMAIL, idOf, launch, mail, report, stageIs, toInbox, until } from './lib/v2.mjs';
 
 const ext = process.argv[2];
 const out = process.argv[4] ?? '.';
@@ -53,7 +52,6 @@ const rest = () => page.waitForTimeout(700);
 async function open(setup = {}) {
   b.serve('<!doctype html><title>Gmail</title>');
   await page.goto(ELSEWHERE);
-  await switchTab(page, '1');
   b.serve(await fakeGmail({ mails: MAILS, quirks: { bySelf: 0 }, ...setup }, CSS));
   await page.goto(GMAIL + '#inbox');
   await toInbox(page);

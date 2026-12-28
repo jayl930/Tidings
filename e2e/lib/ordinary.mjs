@@ -1,9 +1,9 @@
-// The most ordinary five minutes with the new structure, in one of Gmail's layouts (e2e/v2-ordinary.mjs and
+// The most ordinary five minutes with Tidings, in one of Gmail's layouts (e2e/v2-ordinary.mjs and
 // e2e/v2-ordinary-split.mjs, which say what is looked at): the steps, and how each of them is read.
 import { filmed } from './failing.mjs';
 import { record } from './frames.mjs';
 import { COLORS, partsIn } from './insight.mjs';
-import { check, ELSEWHERE, fakeGmail, GMAIL, idOf, launch, mail, report, stageIs, switchTab, until } from './v2.mjs';
+import { check, ELSEWHERE, fakeGmail, GMAIL, idOf, launch, mail, report, stageIs, until } from './v2.mjs';
 
 // Two bundles, two conversations with no label, and Home: one with a star, one that is important and in no bundle.
 const LABEL = { 10: 'Work', 9: 'Work', 8: 'Receipts', 7: 'Work', 6: 'Receipts', 5: 'Work', 3: 'Receipts', 2: 'Work' };
@@ -218,7 +218,6 @@ export async function ordinary(split) {
   // ---- the first frame of a tab ----
   b.serve('<!doctype html><title>Gmail</title>');
   await page.goto(ELSEWHERE);
-  await switchTab(page, '1');
   b.serve(await fakeGmail({ mails: MAILS, quirks: { bySelf: 0 }, split }, CSS));
   film.cut();
   await page.goto(GMAIL + '#inbox');

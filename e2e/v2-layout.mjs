@@ -1,7 +1,6 @@
-// Where our own things stand on Gmail's page in the new structure (lib/engine/column.ts), to the pixel, in a
-// real browser with the extension loaded. Gmail's page is the stand-in of the unit tests, laid out as Gmail
-// lays its own out (e2e/lib/v2.mjs). Each tab is measured against the same page without anything of ours on
-// it (a tab switched to run neither structure):
+// Where our own things stand on Gmail's page (lib/engine/column.ts), to the pixel, in a real browser with the extension
+// loaded. Gmail's page is the stand-in of the unit tests, laid out as Gmail lays its own out (e2e/lib/v2.mjs). Each tab
+// is measured against the same page without anything of ours on it (a tab that is Gmail without us):
 // - the panel of bundles stands right after Gmail's menu, as high as Gmail's card; our list stands from the
 //   panel to where Gmail's card ends, with its header, a band and then the rows; the page is never higher
 //   than the window, however long the list is;
@@ -15,7 +14,7 @@
 //   shares follow Gmail's divider;
 // - a tab opened with no address at all starts on our list like any other.
 // What is in the panel and the header, and what the keys and clicks do there: e2e/v2-panel.mjs.
-import { begun, boxes, check, ELSEWHERE, fakeGmail, GMAIL, idOf, launch, mail, report, sight, stageIs, stages, switchTab, toInbox, until } from './lib/v2.mjs';
+import { begun, boxes, check, ELSEWHERE, fakeGmail, GMAIL, idOf, launch, mail, report, sight, stageIs, stages, toInbox, until, withoutUs } from './lib/v2.mjs';
 
 const ext = process.argv[2];
 const b = await launch(ext);
@@ -26,11 +25,11 @@ const MAILS = Array.from({ length: N }, (_, i) => mail(N - i, { unread: false })
 const W = 1280;
 const H = 800;
 
-/** A tab on Gmail's page: switched to the new structure ('1') or to neither ('none'). */
+/** Gmail's page, with us ('ours') or without ('none'). */
 async function open(mode, setup = {}, address = '#inbox') {
   b.serve('<!doctype html><title>Gmail</title>');
   await page.goto(ELSEWHERE);
-  await switchTab(page, mode);
+  await withoutUs(page, mode === 'none');
   b.serve(await fakeGmail({ mails: MAILS, quirks: { bySelf: 0 }, ...setup }));
   await page.goto(GMAIL + address);
   if (mode === 'none') await until(page, (n) => document.querySelectorAll('div[role="main"] tr.zA').length === n, N);
@@ -63,13 +62,13 @@ check('plain: nothing of ours is on the page', [await page.evaluate(() => docume
 
 // Where ours stand, from that: the panel right after Gmail's menu, as high as Gmail's card, 264 wide or 64
 // as its rail; our list (or Gmail's column, when that is on show) from the panel to where Gmail's card ends.
-// In our list the header (60), a band (38), then the rows: as in the structure in use (measured live).
+// In our list the header (60), a band (38), then the rows: as it was approved.
 const PANEL = 264;
 const RAIL = 64;
 const HEAD = 60;
 const BAND = 38;
 // The rows stand 8px in from both sides of our list, and the divider beside a pane is 3px (Gmail's own
-// without its two borders): as in the structure in use.
+// without its two borders): as it was approved.
 const INSET = 8;
 const DIVIDE = 3;
 const [, top, , tall] = plain.card;
@@ -87,7 +86,7 @@ await until(page, () => window.gmail.onShow === 'other');
 const plainSent = await boxes(page);
 
 // ---- our list, in Gmail's usual layout ----
-await open('1');
+await open('ours');
 await stageIs(page, 'list');
 let x = await boxes(page);
 check("the panel stands right after Gmail's menu, as high as Gmail's card, round on its left", [x.panelWord, x.panel, x.panelCorners], ['wide', panelAt(PANEL), '16px 0px 0px 16px']);
@@ -185,7 +184,7 @@ check('plain split: list, divider and pane share the width by the ratio on them'
 check('plain split: the rows are the narrow ones', split.gRow[3], 80);
 
 // ---- our list in the split layout: the whole width until an email is up ----
-await open('1', { split: true });
+await open('ours', { split: true });
 await stageIs(page, 'list');
 x = await boxes(page);
 check('split: with no email up our list has the whole width, its rows on one line, the panel wide', [x.host, x.firstRow, x.divide, x.pane, x.column[2], x.panelWord, x.panel], [listAt(PANEL), firstRowAt(PANEL), null, null, 0, 'wide', panelAt(PANEL)]);
@@ -237,7 +236,7 @@ check('split, empty pane kept: the email comes up in place of the empty pane, th
 await press('Escape');
 await stageIs(page, 'list-split');
 // A tab opened after that starts with it: no other layout shows on the way.
-await open('1', { split: true });
+await open('ours', { split: true });
 await stageIs(page, 'list-split');
 check('split, empty pane kept: a new tab starts in that layout, with nothing else on the way', (await stages(page)).filter((s) => s !== null), ['boot', 'list-split']);
 await b.keep('prefs', { hideEmptyPane: true });
@@ -246,7 +245,7 @@ await stageIs(page, 'list');
 // ---- a tab opened with no address at all ----
 // (It starts on Home, which has the newest conversation, the one with a star. Gmail is asked for Home's mail once, and
 // goes back to its inbox from there: from then on the address says so.)
-await open('1', { mails: MAILS.map((f, i) => ({ ...f, starred: !i })) }, '');
+await open('ours', { mails: MAILS.map((f, i) => ({ ...f, starred: !i })) }, '');
 await until(page, () => document.querySelectorAll('#tidings-list [data-tidings-row]').length === 1);
 await stageIs(page, 'list');
 await begun(page);

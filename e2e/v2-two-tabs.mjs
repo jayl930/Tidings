@@ -1,12 +1,12 @@
-// Two tabs of one mailbox in one browser (the new structure): what Gmail was not told of in one of them stands written
+// Two tabs of one mailbox in one browser: what Gmail was not told of in one of them stands written
 // down for that one alone (lib/app/owedNotes.ts), and which tabs are there is known by the browser's own locks
 // (lib/app/tabs.ts). Both pages have the browser's storage and its locks together, as two tabs of the user's have.
 // - e e z z in the one, with an email up that Gmail cannot leave. The other is loaded meanwhile: it touches nothing.
 // - The first is closed: the other brings both mails back, once, and nothing is written down any more.
 // - The same, but the first is loaded anew: it does it itself, and the other one does nothing.
 // (Each page has a mailbox of its own, made as the other one's is at that moment: two pages cannot share one here.)
-// node e2e/v2-two-tabs.mjs <extension dir> <the old stand-in page> <out dir>
-import { check, ELSEWHERE, fakeGmail, GMAIL, idOf, launch, mail, report, switchTab, toInbox, until } from './lib/v2.mjs';
+// node e2e/v2-two-tabs.mjs <extension dir>
+import { check, ELSEWHERE, fakeGmail, GMAIL, idOf, launch, mail, report, toInbox, until } from './lib/v2.mjs';
 
 const b = await launch(process.argv[2]);
 const N = 12;
@@ -23,14 +23,13 @@ const notes = (page) =>
 const did = (page) => page.evaluate(() => window.gmail.did.map((d) => `${d.op.type} ${d.ids.map((id) => Number(id.split(':')[1]) - 1000)}`));
 const inGmail = (page) => page.evaluate(() => window.gmail.query('inbox').length);
 
-/** A tab of the new structure on the mailbox as it is by now. `as`: the tab whose mailbox that is. */
+/** A tab on the mailbox as it is by now. `as`: the tab whose mailbox that is. */
 async function tab(as) {
   const page = await b.ctx.newPage();
   await page.setViewportSize({ width: 1274, height: 911 });
   const mails = as ? await as.evaluate(() => window.gmail.order.map((id) => window.gmail.box.get(id))) : MAILS;
   if (!as) b.serve('<!doctype html><title>Gmail</title>');
   await page.goto(ELSEWHERE);
-  await switchTab(page, '1');
   b.serve(await fakeGmail({ ...SETUP, mails }), { same: !!as });
   await page.goto(GMAIL + '#inbox');
   await toInbox(page);

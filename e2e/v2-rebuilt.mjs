@@ -1,4 +1,4 @@
-// The place the user reads at in an email while Gmail builds that email anew under their eyes (the new structure; the
+// The place the user reads at in an email while Gmail builds that email anew under their eyes (the
 // rule and its reasons: lib/engine/emailPlace.ts, its cases in emailPlace.test.ts). Seen on real Gmail in live round 23:
 // 200px down in an email, z z for two others, and it was at its top for good. Every frame that is painted is looked at,
 // after its layout:
@@ -11,7 +11,7 @@
 //   which of its words comes before the paint.
 // - A reply that comes in moves nothing. The wheel wins at once. So does a Space right before the z, or right behind it.
 // node e2e/v2-rebuilt.mjs <extension dir>
-import { check, ELSEWHERE, fakeGmail, GMAIL, idOf, launch, mail, report, switchTab, toInbox, until } from './lib/v2.mjs';
+import { check, ELSEWHERE, fakeGmail, GMAIL, idOf, launch, mail, report, toInbox, until } from './lib/v2.mjs';
 
 const b = await launch(process.argv[2]);
 const page = await b.ctx.newPage();
@@ -50,7 +50,6 @@ const title = (n) => MAILS.find((m) => m.id === idOf(n)).subject;
 
 b.serve('<!doctype html><title>Gmail</title>');
 await page.goto(ELSEWHERE);
-await switchTab(page, '1');
 b.serve(await fakeGmail({ mails: MAILS, split: true, quirks: { bySelf: 0 }, headAfter: 60 }));
 await page.goto(GMAIL + '#inbox');
 await toInbox(page);

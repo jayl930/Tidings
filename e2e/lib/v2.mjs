@@ -1,11 +1,10 @@
-// The new structure in a real browser. Gmail's page is the stand-in the unit tests run against
-// (lib/fakepage/page.ts), bundled for the tab (e2e/v2/gmail.ts) and answered at Gmail's address; the
-// extension is loaded beside it and switched to the new structure for the tab, the way it is for a
-// live check: sessionStorage 'tidings-v2' = '1', then a reload.
+// Tidings in a real browser. Gmail's page is the stand-in the unit tests run against (lib/fakepage/page.ts), bundled
+// for the tab (e2e/v2/gmail.ts) and answered at Gmail's address; the extension is loaded beside it.
 import { build } from 'esbuild';
 import { chromium } from 'playwright';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { letters, plainLetters, reading } from './approved.mjs';
 import { closeWelcome } from './close-welcome.mjs';
 import { folder, show, taken, watched } from './failing.mjs';
 
@@ -13,7 +12,8 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 export const GMAIL = 'https://mail.google.com/mail/u/0/';
 /** A page of Gmail's site that is not its app: none of our scripts does anything there. */
 export const ELSEWHERE = 'https://mail.google.com/elsewhere';
-export const V2_KEY = 'tidings-v2';
+/** The word a tab can be told, to be Gmail as it is without us (lib/app/flag.ts). */
+export const PLAIN_KEY = 'tidings-v2';
 
 const bundled = new Map();
 /** Gmail's page as one script for the tab: a file of e2e/v2. */
@@ -30,7 +30,7 @@ async function script(file) {
 // width by the ratio Gmail writes on them. Nothing of the page itself scrolls.
 // The toolbar over a list is one line, 20px high: from the left the select-all box with its arrow, 40px wide, 24px in from
 // the edge of a bundle's list, and the buttons; at the right end the count with its two arrows and the button for the split
-// layout (measured by the structure in use; what is drawn on them is in e2e/lib/bar.mjs).
+// layout (what is drawn on them is in e2e/lib/bar.mjs).
 // A row is a flex box as high as what is in it: its cells, 20px, with 10px above and below. A conversation with
 // attachments has their chips under its subject, which makes its row 80px; in the narrow list (.Zs) the subject
 // has a line of its own and every row is 80px. Before the date is a cell of 28px for Gmail's clip, which is hidden where
@@ -172,14 +172,14 @@ export const idOf = (n) => 'thread-f:' + (1000 + n);
  */
 export async function fakeGmail(setup, css = '', file = 'gmail.ts') {
   const data = JSON.stringify({ account: ACCOUNT, ...setup }).replace(/</g, '\\u003c');
-  return `<!doctype html><html><head><meta charset="utf-8"><style>${LAYOUT}${css}</style></head><body><script>window.tidingsSetup = ${data};</script><script>${await script(file)}</script></body></html>`;
+  return letters(`<!doctype html><html><head><meta charset="utf-8"><style>${LAYOUT}${css}</style></head><body><script>window.tidingsSetup = ${data};</script><script>${await script(file)}</script></body></html>`);
 }
 
 /**
  * What every browser of these tests is started with: letters are smoothed in grey. Where the machine smooths them in
  * colour (GitHub's does, and so may a screen of few pixels), the browser does so only for what is not on a layer of its
- * own at that moment: the same words look otherwise in the one structure than in the other, and otherwise in the last
- * frame of a motion than in the next one, with nothing else about them different. (A Mac has no such letters at all.)
+ * own at that moment: the same words look otherwise in our list than in Gmail's, and otherwise in the last frame of a
+ * motion than in the next one, with nothing else about them different. (A Mac has no such letters at all.)
  */
 export const GREY = '--disable-lcd-text';
 
@@ -187,18 +187,19 @@ export const GREY = '--disable-lcd-text';
  * A browser with the extension in it. What Gmail's address answers with is the test's to say (`serve(html)`:
  * every page loaded from then on: a mailbox nobody has touched, so nothing that was written down about the one
  * before is left in the browser). Each tab keeps a record of every word the stage was at, from before
- * anything of the page ran (`stages(page)`).
+ * anything of the page ran (`stages(page)`). `profile`: the folder of a browser that is to be opened again.
  */
-export async function launch(ext) {
-  const ctx = await chromium.launchPersistentContext('', {
+export async function launch(ext, profile = '') {
+  const ctx = await chromium.launchPersistentContext(profile, {
     headless: true,
     channel: 'chromium',
     args: [`--disable-extensions-except=${ext}`, `--load-extension=${ext}`, GREY],
     viewport: { width: 1280, height: 800 },
   });
-  closeWelcome(ctx, { runs: null });
+  closeWelcome(ctx);
   let body = '<!doctype html><title>Gmail</title>';
   await ctx.route('https://mail.google.com/**', (r) => r.fulfill({ contentType: 'text/html', body }));
+  await ctx.addInitScript(reading);
   // What the stage was at, each time it came to be something else by the time anyone could have looked, and
   // the email Gmail had up at that moment.
   await ctx.addInitScript(() => {
@@ -223,9 +224,11 @@ export async function launch(ext) {
     page.on('pageerror', (e) => errs.push(String(e)));
     // (Told to this page alone: told to all of them it fails while another one is closing, as the welcome page is at the start.)
     let told = 0;
+    const written = plainLetters(page).catch(() => {}); // (The welcome page may be closed by then.)
     for (const way of ['goto', 'reload']) {
       const go = page[way];
       page[way] = async (...how) => {
+        await written;
         if (told !== mailboxes) await page.addInitScript(anew, (told = mailboxes));
         return go.apply(page, how);
       };
@@ -259,11 +262,8 @@ export async function launch(ext) {
   };
 }
 
-/**
- * The tab is switched to the new structure ('1'), away from it ('0'), or left to what the browser says (null).
- * (E2E_ASK=nothing: nobody asks for the new structure by name. For an extension in which everybody gets it: e2e/lib/day.mjs.)
- */
-export const switchTab = (page, to) => to === '1' && process.env.E2E_ASK === 'nothing' ? switchTab(page, null) : page.evaluate(([key, v]) => (v === null ? sessionStorage.removeItem(key) : sessionStorage.setItem(key, v)), [V2_KEY, to]);
+/** The tab is Gmail as it is without us from its next page on, through reloads (or, with `yes` false, it is not any more). */
+export const withoutUs = (page, yes = true) => page.evaluate(([key, on]) => (on ? sessionStorage.setItem(key, 'none') : sessionStorage.removeItem(key)), [PLAIN_KEY, yes]);
 
 /** Every word the stage was at since the tab's page began, in order. */
 export const stages = (page) => page.evaluate(() => window.__stages.map(([s]) => s));
@@ -423,22 +423,6 @@ export async function begun(page) {
   await until(page, done, null, 30_000);
   await page.waitForTimeout(300);
   await until(page, done);
-}
-
-/** The same for the structure in use, to hold ours against it: the bundle of the label `name` is on screen there, with its header and the buttons in it, and at rest. (It starts on Home as well, which is a search of Gmail's there.) */
-export async function inUse(page, name) {
-  await until(page, () => document.body.classList.contains('gb-in-bundle') && !!document.querySelector('gmail-bundles-header')?.offsetWidth, null, 30_000);
-  await page.locator(`gmail-bundles-panel .bun[data-key="label:${name}"]`).click();
-  await until(
-    page,
-    (want) => {
-      const root = document.querySelector('gmail-bundles-header')?.shadowRoot;
-      return root?.querySelector('h1')?.textContent === want && root.querySelectorAll('.bh-acts > button').length === 2;
-    },
-    name,
-    30_000,
-  );
-  await page.waitForTimeout(1500);
 }
 
 /** A click on the bundle `key` in the panel, with the mouse, in the middle of its row. */

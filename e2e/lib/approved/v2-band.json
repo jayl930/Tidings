@@ -1,0 +1,148 @@
+{
+ "words": [
+  "Toggle split pane mode",
+  "color: rgb(31, 31, 31); font-family: sans-serif; font-size: 12px; font-weight: 400; line-height: 20px",
+  "color: rgb(227, 227, 227); font-family: sans-serif; font-size: 12px; font-weight: 400; line-height: 20px"
+ ],
+ "approved": {
+  "light, home": {
+   "band": [332,124,1112],
+   "buttons": [
+    ["Select",[24,2,40,20,1048]],
+    ["Refresh",[84,2,20,20,1008]],
+    ["More",[124,2,20,20,968]],
+    ["=0",[924,2,20,20,168]],
+    ["",[968,2,20,20,124]],
+    ["Input tools",[1012,2,20,20,80]],
+    ["Select input tool",[1056,2,20,20,36]]
+   ],
+   "count": null,
+   "letters": null,
+   "tab": ["Select","Refresh","More","=0","","Input tools","Select input tool"],
+   "box": "J-J5-Ji T-Jo false"
+  },
+  "light, work": {
+   "band": [332,124,1112],
+   "buttons": [
+    ["Select",[24,2,40,20,1048]],
+    ["Refresh",[84,2,20,20,1008]],
+    ["More",[124,2,20,20,968]],
+    ["Newer",[836,2,20,20,256]],
+    ["Older",[880,2,20,20,212]],
+    ["=0",[924,2,20,20,168]],
+    ["",[968,2,20,20,124]],
+    ["Input tools",[1012,2,20,20,80]],
+    ["Select input tool",[1056,2,20,20,36]]
+   ],
+   "count": "1–7 of 7",
+   "letters": "=1",
+   "tab": ["Select","Refresh","More","=0","","Input tools","Select input tool"],
+   "box": "J-J5-Ji T-Jo false"
+  },
+  "light, all": {
+   "band": [332,124,1112],
+   "buttons": [
+    ["Select",[24,2,40,20,1048]],
+    ["Refresh",[84,2,20,20,1008]],
+    ["More",[124,2,20,20,968]],
+    ["Newer",[836,2,20,20,256]],
+    ["Older",[880,2,20,20,212]],
+    ["=0",[924,2,20,20,168]],
+    ["",[968,2,20,20,124]],
+    ["Input tools",[1012,2,20,20,80]],
+    ["Select input tool",[1056,2,20,20,36]]
+   ],
+   "count": "1–9 of 9",
+   "letters": "=1",
+   "tab": ["Select","Refresh","More","=0","","Input tools","Select input tool"],
+   "box": "J-J5-Ji T-Jo false"
+  },
+  "light, bare": {
+   "band": [332,124,1112],
+   "buttons": [
+    ["Select",[24,2,40,20,1048]],
+    ["Refresh",[84,2,20,20,1008]],
+    ["More",[124,2,20,20,968]],
+    ["=0",[924,2,20,20,168]],
+    ["",[968,2,20,20,124]],
+    ["Input tools",[1012,2,20,20,80]],
+    ["Select input tool",[1056,2,20,20,36]]
+   ],
+   "count": null,
+   "letters": null,
+   "tab": ["Select","Refresh","More","=0","","Input tools","Select input tool"],
+   "box": "J-J5-Ji T-Jo false"
+  },
+  "dark, home": {
+   "band": [332,124,1112],
+   "buttons": [
+    ["Select",[24,2,40,20,1048]],
+    ["Refresh",[84,2,20,20,1008]],
+    ["More",[124,2,20,20,968]],
+    ["=0",[924,2,20,20,168]],
+    ["",[968,2,20,20,124]],
+    ["Input tools",[1012,2,20,20,80]],
+    ["Select input tool",[1056,2,20,20,36]]
+   ],
+   "count": null,
+   "letters": null,
+   "tab": ["Select","Refresh","More","=0","","Input tools","Select input tool"],
+   "box": "J-J5-Ji T-Jo false"
+  },
+  "dark, work": {
+   "band": [332,124,1112],
+   "buttons": [
+    ["Select",[24,2,40,20,1048]],
+    ["Refresh",[84,2,20,20,1008]],
+    ["More",[124,2,20,20,968]],
+    ["Newer",[836,2,20,20,256]],
+    ["Older",[880,2,20,20,212]],
+    ["=0",[924,2,20,20,168]],
+    ["",[968,2,20,20,124]],
+    ["Input tools",[1012,2,20,20,80]],
+    ["Select input tool",[1056,2,20,20,36]]
+   ],
+   "count": "1–7 of 7",
+   "letters": "=2",
+   "tab": ["Select","Refresh","More","=0","","Input tools","Select input tool"],
+   "box": "J-J5-Ji T-Jo false"
+  },
+  "dark, all": {
+   "band": [332,124,1112],
+   "buttons": [
+    ["Select",[24,2,40,20,1048]],
+    ["Refresh",[84,2,20,20,1008]],
+    ["More",[124,2,20,20,968]],
+    ["Newer",[836,2,20,20,256]],
+    ["Older",[880,2,20,20,212]],
+    ["=0",[924,2,20,20,168]],
+    ["",[968,2,20,20,124]],
+    ["Input tools",[1012,2,20,20,80]],
+    ["Select input tool",[1056,2,20,20,36]]
+   ],
+   "count": "1–9 of 9",
+   "letters": "=2",
+   "tab": ["Select","Refresh","More","=0","","Input tools","Select input tool"],
+   "box": "J-J5-Ji T-Jo false"
+  },
+  "dark, bare": {
+   "band": [332,124,1112],
+   "buttons": [
+    ["Select",[24,2,40,20,1048]],
+    ["Refresh",[84,2,20,20,1008]],
+    ["More",[124,2,20,20,968]],
+    ["=0",[924,2,20,20,168]],
+    ["",[968,2,20,20,124]],
+    ["Input tools",[1012,2,20,20,80]],
+    ["Select input tool",[1056,2,20,20,36]]
+   ],
+   "count": null,
+   "letters": null,
+   "tab": ["Select","Refresh","More","=0","","Input tools","Select input tool"],
+   "box": "J-J5-Ji T-Jo false"
+  },
+  "work, at the right": [["1–7 of 7","Newer","Older","=0","Input tools","Select input tool"],[]],
+  "home, at the right": [["=0","Input tools","Select input tool"],[]],
+  "inbox, at the right": [["1–7 of 7","Newer","Older","=0","Input tools","Select input tool"],["1–7 of 7","Newer","Older","=0","Input tools","Select input tool"]]
+ }
+}

@@ -1,23 +1,20 @@
-// Home in the new structure beside Home in the structure in use, which is the approved one: the same mail, in the same
-// window, on Gmail's page as it was seen live (e2e/lib/v2.mjs). Everything the user sees of Home is read off the page in
-// every frame, from the first one of the tab on, the same way in both (e2e/lib/home.mjs).
+// Home, on Gmail's page as it was seen live (e2e/lib/v2.mjs), beside what was approved (e2e/lib/approved.mjs). Everything
+// the user sees of Home is read off the page in every frame, from the first one of the tab on (e2e/lib/home.mjs).
 // - A tab starts on Home. Until Gmail has said what is on it, its cards stand there in grey (lib/widgets/skeleton.ts):
-//   at the first start ever with the names of the sections, after that as they were last time. It is the same picture in
-//   both, light and dark. Then the rows come in under them, all in one frame, each where it stays. So it is with an
-//   empty inbox too, when there is mail outside it that is on Home.
+//   at the first start ever with the names of the sections, after that as they were last time. How they look is
+//   compared piece by piece, light and dark. Then the rows come in under them, all in one frame, each where it stays.
+//   So it is with an empty inbox too, when there is mail outside it that is on Home.
 // - The sections in their order, with their headings and all of their rows, and what the panel counts of them.
 // - The keys: a star taken off and e leave the row where it is, without its star or its Inbox chip, d takes it out, z has
 //   it back. With one list, and beside an empty pane.
-// How the cards look is in e2e/v2-cards.mjs, to the pixel. Opening mail from Home: e2e/v2-home-mail.mjs.
+// How the cards look is in e2e/v2-cards.mjs. Opening mail from Home: e2e/v2-home-mail.mjs.
 // With SHOW=1 everything that was seen is printed.
-// node e2e/v2-home.mjs <extension dir> <the old stand-in page> <out dir>
-import { decodePng } from './lib/frames.mjs';
-import { bare, DARK, homes, NAMES } from './lib/home.mjs';
-import { apart, cutOut, keeper } from './lib/pictures.mjs';
+// node e2e/v2-home.mjs <extension dir>
+import { unlike } from './lib/approved.mjs';
+import { bare, DARK, homes } from './lib/home.mjs';
 import { check, mail, report, until } from './lib/v2.mjs';
 
-const save = keeper(process.argv[4] ?? '.');
-const { b, page, see, press, film, cut, calm, open, isIn, both } = await homes(process.argv[2]);
+const { b, page, see, press, film, cut, calm, open, isIn } = await homes(process.argv[2]);
 const uniq = (list) => [...new Set(list.map((x) => JSON.stringify(x)))].map((x) => JSON.parse(x));
 /** One of the scenes below: one that comes to nothing does not keep the others from being looked at. */
 async function scene(what, run) {
@@ -30,16 +27,13 @@ async function scene(what, run) {
 
 // ---- a tab starts ----
 
-/** The grey cards as a picture, once they are there: from the upper edge of the first to 16px under the last. */
+/** The grey cards, once they are there: where they stand, and each piece of them, where in them and how it looks. */
 async function greyCards() {
   await until(page, () => window.see().grey.length > 0, null, 40_000);
-  const png = decodePng(await page.screenshot());
-  const at = await page.evaluate(() => {
-    const cards = document.querySelector('#gb-skel .s-cards') ?? [...document.querySelectorAll('.tidings-band > [aria-hidden]')].map((e) => e.shadowRoot.querySelector('.cards')).find(Boolean);
-    const r = cards.getBoundingClientRect();
-    return [r.left, r.top, r.width, r.height + 16].map(Math.round);
+  return page.evaluate(() => {
+    const cards = [...document.querySelectorAll('.tidings-band > [aria-hidden]')].map((e) => e.shadowRoot.querySelector('.cards')).find(Boolean);
+    return { at: window.at(cards).slice(0, 6), look: window.lookOf(cards), pieces: window.drawn(cards, cards) };
   });
-  return { at, pic: cutOut(png, ...at) };
 }
 const STARTS = [
   ['the first start ever', { first: true }],
@@ -50,33 +44,25 @@ const STARTS = [
 ];
 for (const [what, how] of STARTS) {
   await scene(what, async () => {
-    const one = async (mode) => {
-      await open(mode, how);
-      // (They are drawn in the colours of the theme that was seen last, and ours also in the layout that was seen last: one list, or a narrow one beside a pane.)
-      if (how.css || how.split) {
-        await isIn();
-        await calm();
-        await open(mode, how);
-      }
-      const grey = await greyCards();
-      save(`${what} ${NAMES[mode]}`, grey.pic);
+    await open(how);
+    // (They are drawn in the colours of the theme that was seen last, and in the layout that was seen last: one list, or a narrow one beside a pane.)
+    if (how.css || how.split) {
       await isIn();
       await calm();
-      return { grey, end: await see(), film: await film() };
-    };
-    // (Beside an empty pane the structure in use draws the grey cards over the pane too, with rows half as high as the ones that come. Ours stand where the rows will.)
-    const got = how.split ? { 1: await one('1') } : await both(one);
-    for (const [mode, { film }] of Object.entries(got)) for (const [t, s] of process.env.SHOW ? film : []) console.log(`     ${what}, ${NAMES[mode]}, ${t} ms: ${JSON.stringify(s)}`);
-    const is = got[1];
-    const greys = (mode) => uniq(got[mode].film.map(([, s]) => s.grey).filter((g) => g.length));
-    check(`${what}: the grey cards never change`, greys(1).length, 1);
-    if (!how.split) {
-      check(`${what}: they have the names, the numbers and the rows they have in the structure in use, in the same places`, [is.grey.at, greys(1).at(-1)], [got[0].grey.at, greys(0).at(-1)]);
-      check(`${what}: they are the same picture`, apart(got[0].grey.pic, is.grey.pic), '');
-      check(`${what}: the rows that come are those of the structure in use, and so is all else about Home`, bare(is.end), bare(got[0].end));
+      await open(how);
     }
+    const grey = await greyCards();
+    await isIn();
+    await calm();
+    const is = { end: await see(), film: await film() };
+    for (const [t, s] of process.env.SHOW ? is.film : []) console.log(`     ${what}, ${t} ms: ${JSON.stringify(s)}`);
+    const greys = uniq(is.film.map(([, s]) => s.grey).filter((g) => g.length));
+    check(`${what}: the grey cards never change`, greys.length, 1);
+    check(`${what}: they have the names, the numbers and the rows that were approved, in the same places`, unlike(`${what}: the grey cards`, greys.at(-1)), []);
+    check(`${what}: and look so, piece by piece`, unlike(`${what}: their look`, grey), []);
+    check(`${what}: the rows that come are the approved ones, and so is all else about Home`, unlike(`${what}: Home`, bare(is.end)), []);
     if (!how.first) {
-      check(`${what}: they are the cards that come`, greys(1).at(-1).map(([name, n, , top]) => [name, n, top]), is.end.heads);
+      check(`${what}: they are the cards that come`, greys.at(-1).map(([name, n, , top]) => [name, n, top]), is.end.heads);
       check(`${what}: the panel has the number of Home from the start`, uniq(is.film.map(([, s]) => s.count).filter((c) => c !== null)), [is.end.count]);
     }
     const rows = uniq(is.film.map(([, s]) => s.rows.map(([n, top]) => [n, top])).filter((r) => r.length));
@@ -101,10 +87,8 @@ function laid(cards, high) {
 const HOME = () => [['Starred', [[22, 'unread star Inbox'], [14, 'star'], [9, 'star Inbox'], [3, 'star']]], ['Important', [[24, 'Inbox'], [18, 'Inbox'], [12, 'unread Inbox'], [6, 'Inbox']]]];
 /**
  * What the keys do, one after the other: [what, the keys, the row the cursor is on then, the number of Home in the
- * panel, what becomes of the cards]. As the structure in use has it: a row whose star is taken off stays in its card
- * (e2e/home-star-stays.mjs) and is not counted any more (home-count-star.mjs), an archived one stays with the cursor on
- * it and only its Inbox chip goes (home.mjs, lib/keys/archiveInPlace.ts). (That one cannot be asked on this page: it has
- * Gmail do these things by Gmail's own keys, and the stand-in takes none on a search.)
+ * panel, what becomes of the cards]. A row whose star is taken off stays in its card and is not counted any more, an
+ * archived one stays with the cursor on it and only its Inbox chip goes.
  */
 const KEYS = [
   ['at the start', '', 22, '8', () => {}],
@@ -118,7 +102,7 @@ const KEYS = [
 for (const split of [false, true]) {
   const how = split ? 'beside an empty pane' : 'one list';
   await scene(`the keys, ${how}`, async () => {
-    await open('1', { split });
+    await open({ split });
     await isIn();
     const cards = HOME();
     for (const [what, keys, cursor, count, change] of KEYS) {

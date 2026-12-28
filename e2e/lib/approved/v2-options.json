@@ -1,0 +1,24 @@
+{
+ "words": [],
+ "approved": {
+  "the shortcuts are off": {
+   "words": ["Keyboard shortcuts are off","Tidings keys (e, d, arrows) need Gmail's shortcuts on.","Turn on"],
+   "left": 10,
+   "right": 10,
+   "above": 6,
+   "size": [244,111.5],
+   "look": [
+    "rgb(255, 255, 255)",
+    "rgb(68, 71, 70)",
+    "12px",
+    "\"Google Sans Text\", \"Google Sans\", Roboto, system-ui, -apple-system, \"Segoe UI\", sans-serif",
+    "16.8px",
+    "10px",
+    "rgb(227, 230, 234) 0px 0px 0px 1px",
+    "10px 12px"
+   ],
+   "title": ["rgb(31, 31, 31)","12.5px","600"],
+   "button": ["rgb(11, 87, 208)","rgb(255, 255, 255)","12px","500","16px","6px 14px","pointer",26.4]
+  }
+ }
+}

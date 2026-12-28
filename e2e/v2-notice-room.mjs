@@ -1,5 +1,5 @@
-// Nothing of the page moves for a notice, in the new structure (lib/engine/notice.ts), in a real browser with the
-// extension loaded and the tab switched to it, on the stand-in of the unit tests in a real tab (e2e/lib/v2.mjs). The
+// Nothing of the page moves for a notice (lib/engine/notice.ts), in a real browser with the
+// extension loaded, on the stand-in of the unit tests in a real tab (e2e/lib/v2.mjs). The
 // element Gmail's notice stands in is a line of the page above the row our list is in, 18px high: with display:none on
 // it the whole list went up by as much for the ten seconds of a notice we keep from the user (live, round 26). In every
 // frame the panel, our list with its header, its toolbar and its rows, Gmail's card and the open email start where they
@@ -74,7 +74,7 @@ const allRows = () => until(page, () => document.querySelectorAll('#tidings-list
 
 // ---- the page as it is without a notice ----
 // (Gmail is at its inbox here with nothing asked of it: where it stands on page 2 already it opens nothing there.)
-await open('1', { mails: MAILS, page: 3, ahead: false });
+await open('ours', { mails: MAILS, page: 3, ahead: false });
 await allRows();
 check('the element of the notice is a line of the page, 18px high', await page.evaluate(() => document.querySelector('div.b8.UC').getBoundingClientRect().height), 18);
 
@@ -123,7 +123,7 @@ s = await seen();
 check('"Loading..." comes and goes, and nothing moves for it', [s.notices.includes('Loading'), stood(s.tops)], [true, stood(LIST)]);
 
 // ---- our own notice ----
-await open('1');
+await open('ours');
 await taken(false);
 await watch();
 await press('e');
@@ -148,7 +148,7 @@ await frames(20);
 check('nor alone', await page.evaluate(() => document.querySelector('#tidings-list').getBoundingClientRect().top), 64);
 
 // ---- an email open beside our list ----
-await open('1', { split: true });
+await open('ours', { split: true });
 await press('Enter');
 await stageIs(page, 'read-split');
 await page.waitForTimeout(800);

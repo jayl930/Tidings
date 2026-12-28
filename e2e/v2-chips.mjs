@@ -1,12 +1,12 @@
-// The label chips on our own rows in the new structure (lib/engine/chips.ts), in a real browser with the extension
-// loaded and the tab switched to it, on the stand-in of the unit tests in a real tab (e2e/lib/v2.mjs):
+// The label chips on our own rows (lib/engine/chips.ts), in a real browser with the extension
+// loaded, on the stand-in of the unit tests in a real tab (e2e/lib/v2.mjs):
 // - the chip is on our row in the first frame after the key that puts the label on, in the label's own colours, and
 //   gone in the first frame after the key that takes it off;
 // - nothing about the row changes when Gmail draws its own a moment later (with an email open: once that is closed);
 // - every row stays as high as it was and stands where it stood, with wide rows and with the narrow ones beside an
 //   email.
 // It says how long both take, from the key. (What the picker and Gmail's menu do meanwhile is v2-label.mjs's.)
-import { begun, check, ELSEWHERE, fakeGmail, GMAIL, idOf, launch, mail, report, stageIs, switchTab, toInbox, until } from './lib/v2.mjs';
+import { begun, check, ELSEWHERE, fakeGmail, GMAIL, idOf, launch, mail, report, stageIs, toInbox, until } from './lib/v2.mjs';
 
 const b = await launch(process.argv[2]);
 await b.ctx.addInitScript(() => window.addEventListener('keydown', (e) => window.__enter?.(e), true));
@@ -19,11 +19,10 @@ const GREEN = ['rgb(22, 167, 101)', 'rgb(4, 80, 46)'];
 const BLUE = ['rgb(73, 134, 231)', 'rgb(255, 255, 255)'];
 const GREY = ['rgb(221, 221, 221)', 'rgb(102, 102, 102)'];
 
-/** A tab on Gmail's page with these settings, switched to the new structure, our list up and the inbox read. */
+/** A tab on Gmail's page with these settings, our list up and the inbox read. */
 async function open(setup) {
   b.serve('<!doctype html><title>Gmail</title>');
   await page.goto(ELSEWHERE);
-  await switchTab(page, '1');
   b.serve(await fakeGmail({ mails: MAILS, quirks: { bySelf: 0 }, tints: TINTS, labels: ['Projects/Atlas'], ...setup }));
   await page.goto(GMAIL + '#inbox');
   await toInbox(page);

@@ -1,54 +1,19 @@
-// The switch between the structure in use and the new one (lib/app/flag.ts), in a real browser with the
-// extension loaded:
-// - with nothing switched, a tab runs the one that everybody gets (the word in lib/app/flag.ts) and nothing of the other;
-// - switched on for one tab (its own storage, as a live check does it), that tab runs the new structure alone:
-//   Gmail's column is out of sight before Gmail has built anything, our own list is the first list to show,
-//   and nothing of the structure in use is on the page; the tab stays switched through a reload;
-// - another tab is not switched by that;
-// - switched on for the browser, a new tab runs the new structure, and a tab switched off stays as it was;
-// - a tab switched to neither runs nothing of ours at all: Gmail as it is, to measure against.
-import fs from 'node:fs';
-import { header, check, clickBundle, ELSEWHERE, fakeGmail, GMAIL, idOf, launch, mail, report, resting, sight, stageIs, stages, switchTab, toInbox, until, V2_KEY } from './lib/v2.mjs';
+// The extension begins in a tab, in a real browser with the extension loaded:
+// - Gmail's column is out of sight before Gmail has built anything, our own list is the first list to show, on Home;
+// - loaded again while Gmail is at a search of ours behind the list, the tab is on the screen it was on;
+// - a tab that was told to be Gmail without us (lib/app/flag.ts) runs nothing of ours at all, to measure against, through
+//   reloads, and another tab is not told by that.
+import { check, clickBundle, ELSEWHERE, fakeGmail, GMAIL, header, idOf, launch, mail, report, resting, sight, stageIs, stages, toInbox, until, withoutUs } from './lib/v2.mjs';
 
-const ext = process.argv[2];
-const inUse = fs.readFileSync(process.argv[3], 'utf8');
-const fresh = await fakeGmail({ mails: [5, 4, 3, 2, 1].map((n) => mail(n)), lateMs: 500, quirks: { bySelf: 0 } });
-const b = await launch(ext);
+const b = await launch(process.argv[2]);
+b.serve(await fakeGmail({ mails: [5, 4, 3, 2, 1].map((n) => mail(n)), lateMs: 500, quirks: { bySelf: 0 } }));
 const page = await b.ctx.newPage();
 
-/** What each structure puts on the page. */
-const marks = (p) =>
-  p.evaluate(() => ({
-    panel: !!document.querySelector('gmail-bundles-panel'),
-    firstLoad: !!document.getElementById('gmail-bundles-first-load'),
-    stage: document.documentElement.getAttribute('data-tidings-stage'),
-    list: !!document.getElementById('tidings-list'),
-  }));
-const panelUp = (p) => until(p, () => !!document.querySelector('gmail-bundles-panel'));
-const OLD = { panel: true, firstLoad: true, stage: null, list: false };
-/** The tab is loaded anew, on Gmail's inbox. (Loaded again where it is, it would start on a search: the structure in use has its Home there.) */
-const anew = async (p) => {
-  await p.goto(ELSEWHERE);
-  await p.goto(GMAIL + '#inbox');
-};
+/** What of ours is on the page. */
+const marks = (p) => p.evaluate(() => ({ stage: document.documentElement.getAttribute('data-tidings-stage'), panel: !!document.getElementById('tidings-panel'), list: !!document.getElementById('tidings-list') }));
+const OURS = { stage: 'list', panel: true, list: true };
 
-const NEW = { panel: false, firstLoad: false, stage: 'list', list: true };
-const everybody = /const EVERYBODY: 'old' \| 'new' = '(old|new)';/.exec(fs.readFileSync(new URL('../lib/app/flag.ts', import.meta.url), 'utf8'))[1];
-/** A tab that nobody switched is loaded. */
-const plain = async (p) => {
-  b.serve(everybody === 'new' ? fresh : inUse);
-  await p.goto(GMAIL + '#inbox');
-  await (everybody === 'new' ? stageIs(p, 'list') : panelUp(p));
-};
-
-// ---- nothing switched ----
-await plain(page);
-check('with nothing switched the tab runs what everybody gets', await marks(page), everybody === 'new' ? NEW : OLD);
-
-// ---- switched on for this tab ----
-await switchTab(page, '1');
-b.serve(fresh);
-await page.reload({ waitUntil: 'commit' });
+await page.goto(GMAIL + '#inbox', { waitUntil: 'commit' });
 // Gmail builds its page half a second after the document is there: its column is out of sight before that.
 const early = await until(page, () => document.documentElement.getAttribute('data-tidings-stage') === 'boot' && !window.gmail, null, 3000).then(
   () => true,
@@ -57,8 +22,7 @@ const early = await until(page, () => document.documentElement.getAttribute('dat
 check("Gmail's column is kept out of sight before Gmail has built anything", early, true);
 await stageIs(page, 'list');
 check('the stage went from the first moment to our list, with nothing in between', (await stages(page)).filter((s) => s !== null), ['boot', 'list']);
-check('the tab runs the new structure alone', await marks(page), NEW);
-check('nothing marks the page as the structure in use does', await page.evaluate(() => document.documentElement.hasAttribute('data-gb-ready')), false);
+check('our panel and our list are there', await marks(page), OURS);
 check('it starts on Home', (await header(page)).name, 'Home');
 await toInbox(page);
 const s = await sight(page);
@@ -69,7 +33,6 @@ check("Gmail's column has given way to it", [s.list > 0, s.column], [true, 0]);
 // ---- through a reload ----
 await page.reload();
 await stageIs(page, 'list');
-check('the tab stays switched through a reload', (await marks(page)).panel, false);
 // Gmail is behind our list for us, at the search for Home: the tab is loaded again at that very address. It comes up on
 // the screen it was on (lib/app/lastView.ts), and that is the whole inbox here: they went there, not to a search.
 const amid = async () => {
@@ -87,40 +50,29 @@ await stageIs(page, 'list');
 check('and on Home it begins on Home', (await amid()).slice(0, 2), ['Home', ['boot', 'list']]);
 await resting(page);
 
-// ---- another tab ----
+// ---- Gmail without us, for one tab ----
+await withoutUs(page);
+await page.goto(ELSEWHERE);
+await page.goto(GMAIL + '#inbox');
+for (const when of ['', ', loaded again too']) {
+  if (when) await page.reload();
+  await until(page, () => document.querySelectorAll('div[role="main"] tr.zA').length === 5);
+  await page.waitForTimeout(1000);
+  check(`a tab that is to be Gmail without us runs nothing of ours${when}`, await marks(page), { stage: null, panel: false, list: false });
+  check(`nothing was ever said about what is on show there${when}`, await stages(page), [null]);
+  check(
+    `Gmail's own list is in sight there${when}`,
+    await page.evaluate(() => {
+      const column = document.querySelector('div.nH.bkK');
+      return [getComputedStyle(column).visibility, column.getBoundingClientRect().width > 0];
+    }),
+    ['visible', true],
+  );
+}
 const other = await b.ctx.newPage();
-await plain(other);
-check('another tab is not switched by it', await marks(other), everybody === 'new' ? NEW : OLD);
-
-// ---- switched on for the browser ----
-await other.evaluate((key) => localStorage.setItem(key, '1'), V2_KEY);
-b.serve(fresh);
-await anew(other);
+await other.goto(GMAIL + '#inbox');
 await stageIs(other, 'list');
-check('switched on for the browser, a tab runs the new structure', await marks(other), NEW);
-// A tab switched off stays with the structure in use.
-await switchTab(page, '0');
-b.serve(inUse);
-await page.reload();
-await panelUp(page);
-check('a tab switched off runs the structure in use, whatever the browser says', await marks(page), OLD);
-await other.evaluate((key) => localStorage.removeItem(key), V2_KEY);
-
-// ---- neither, for one tab ----
-await switchTab(page, 'none');
-b.serve(fresh);
-await anew(page);
-await until(page, () => document.querySelectorAll('div[role="main"] tr.zA').length === 5);
-check('a tab switched to neither runs nothing of ours', await marks(page), { panel: false, firstLoad: false, stage: null, list: false });
-check('nothing was ever said about what is on show there', await stages(page), [null]);
-check(
-  "Gmail's own list is in sight there",
-  await page.evaluate(() => {
-    const column = document.querySelector('div.nH.bkK');
-    return [getComputedStyle(column).visibility, column.getBoundingClientRect().width > 0];
-  }),
-  ['visible', true],
-);
+check('another tab is as every tab is', await marks(other), OURS);
 
 report(b.errs);
 await b.close();

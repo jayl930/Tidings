@@ -1,4 +1,4 @@
-// An email the user waits for goes before a read of the inbox, in a real browser (the new structure): asked for in the
+// An email the user waits for goes before a read of the inbox, in a real browser: asked for in the
 // middle of a read of three pages it is up as fast as without one, also with Gmail on a further page at that moment.
 // The page starts the app itself, so that the reads begin when the test says so (e2e/lib/by-page.mjs).
 // node e2e/v2-hurry.mjs

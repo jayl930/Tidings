@@ -1,17 +1,18 @@
-// Where clearing a bundle begins and ends in the new structure, in a real browser with the extension loaded and the tab
-// switched to it (the key itself, its motion and z: v2-clear.mjs).
+// Where clearing a bundle begins and ends, in a real browser with the extension loaded (the key itself, its motion and
+// z: v2-clear.mjs).
 // - From Home, where a tab starts: the left arrow takes the keys to the panel, down goes to the first bundle, e clears
 //   it and the next one is lit. On Home itself e is about no bundle and does nothing. Mail of the cleared bundle that
 //   Home has too stays there. z from there brings the bundle back to its place in the panel, and the screen stays.
 // - After the last bundle the whole inbox comes on screen: with the mail the panel does not list, which no key has
 //   touched; or empty, as Gmail's own list with what Gmail says there (what is in sight until then: v2-last-out.mjs).
-// - "Archive all" and "Trash all" in the header stand where they stand in the structure in use and look the same, their
-//   words too. A double click is about one bundle.
+// - "Archive all" and "Trash all" in the header stand and look as it was approved (e2e/lib/approved.mjs), their words
+//   too. A double click is about one bundle.
 // With BOXES=1 what was measured is printed.
 // node e2e/v2-clear-ends.mjs <extension dir>
+import { unlike } from './lib/approved.mjs';
 import { at, clearing, LABELS, mailsOf, MAILS } from './lib/clearing.mjs';
 import { COLORS, insight } from './lib/insight.mjs';
-import { ACCOUNT, begun, check, idOf, inUse, launch, report, sight, until } from './lib/v2.mjs';
+import { ACCOUNT, begun, check, idOf, launch, report, sight, until } from './lib/v2.mjs';
 
 const b = await launch(process.argv[2]);
 const page = await b.ctx.newPage();
@@ -103,13 +104,10 @@ check('and says itself that there is nothing, with Home alone in the panel', [aw
 
 // ---- the header's buttons ----
 /** The two buttons as they stand and look; with the mouse on one of them its words too. */
-const buttons = (host) =>
-  page.evaluate((host) => {
-    const root = document.querySelector(host).shadowRoot;
-    const box = (e) => {
-      const r = e.getBoundingClientRect();
-      return [r.left, r.top, r.width, r.height].map(Math.round);
-    };
+const buttons = () =>
+  page.evaluate(() => {
+    const root = document.querySelector('#tidings-list > .tidings-head').shadowRoot;
+    const box = (e) => window.at(e).map(Math.round);
     return [...root.querySelectorAll('.bh-acts > button')].map((e) => {
       const [c, tip] = [getComputedStyle(e), getComputedStyle(e, '::after')];
       const pick = (s, names) => Object.fromEntries(names.map((n) => [n, s.getPropertyValue(n)]));
@@ -121,25 +119,20 @@ const buttons = (host) =>
         words: tip.content === 'none' ? null : pick(tip, ['content', 'color', 'background-color', 'font-size', 'font-weight', 'line-height', 'padding-left', 'padding-top', 'border-radius', 'top', 'width', 'height', 'animation-duration', 'animation-delay', 'transform']),
       };
     });
-  }, host);
-const looks = {};
-for (const mode of ['0', '1']) {
-  const host = mode === '1' ? '#tidings-list > .tidings-head' : 'gmail-bundles-header';
-  await open('Work', 'list', { mode, css: '' });
-  if (mode === '0') await inUse(page, 'Work');
-  await page.mouse.move(400, 700);
-  await wait(300);
-  looks[mode] = [await buttons(host)];
-  for (const i of [0, 1]) {
-    const [x, y, w, h] = looks[mode][0][i].box;
-    await page.mouse.move(x + w / 2, y + h / 2);
-    await wait(700);
-    looks[mode].push(await buttons(host));
-  }
+  });
+await open('Work', 'list', { css: '' });
+await page.mouse.move(400, 700);
+await wait(300);
+const looks = [await buttons()];
+for (const i of [0, 1]) {
+  const [x, y, w, h] = looks[0][i].box;
+  await page.mouse.move(x + w / 2, y + h / 2);
+  await wait(700);
+  looks.push(await buttons());
 }
 if (process.env.BOXES) console.log(JSON.stringify(looks, null, 1));
-check('the buttons stand and look as in the structure in use, at rest and with the mouse on each', looks['1'], looks['0']);
-check('there are two of them', looks['1'][0].map((x) => x.name), ['Archive all', 'Trash all']);
+check('the buttons stand and look as it was approved, at rest and with the mouse on each', unlike('the buttons', looks), []);
+check('there are two of them', looks[0].map((x) => x.name), ['Archive all', 'Trash all']);
 
 for (const [name, type] of [['Archive all', 'archive'], ['Trash all', 'trash']]) {
   for (const zone of ['panel', 'list']) {

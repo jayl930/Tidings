@@ -1,7 +1,6 @@
-// A big bundle that stands all over Gmail's inbox cleared in one go, in a real browser with the extension loaded and the
-// tab switched to the new structure: 80 of 240 emails, five pages of the inbox. Gmail archives them from the list of a
-// search for the bundle's label, in two goes of a page each (lib/engine/act/gather.ts). (A bundle that stands together:
-// v2-clear.mjs.)
+// A big bundle that stands all over Gmail's inbox cleared in one go, in a real browser with the extension loaded: 80 of
+// 240 emails, five pages of the inbox. Gmail archives them from the list of a search for the bundle's label, in two
+// goes of a page each (lib/engine/act/gather.ts). (A bundle that stands together: v2-clear.mjs.)
 // - It is off our screen from one frame to the next, and nothing but our rows is in sight while Gmail does it, though
 //   Gmail stands on another list for that time.
 // - z right after it: Gmail was told nothing yet, and never is. z in the middle: what it was told comes back.

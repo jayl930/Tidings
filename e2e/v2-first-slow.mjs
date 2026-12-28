@@ -1,4 +1,4 @@
-// The first seconds of a tab in the new structure while there is no row yet (e2e/lib/first.mjs; how Home comes is in
+// The first seconds of a tab while there is no row yet (e2e/lib/first.mjs; how Home comes is in
 // e2e/v2-first-frame.mjs, what is pressed meanwhile in e2e/v2-first-keys.mjs): lib/screen/stage.ts.
 // - Gmail slow, and no list at all: the grey cards for a while, then Gmail's own page beside the panel; what Gmail
 //   says of it is in sight the whole time.
@@ -9,10 +9,10 @@ await b.keep('prefs', PLAIN);
 
 // ---- Gmail is slow, and Gmail is offline ----
 for (const [name, listMs] of [['slow', 8_000], ['no list at all', null]]) {
-  const page = await known('1');
+  const page = await known();
   // What Gmail says of it stands over the page, at its top.
   const says = `window.addEventListener('DOMContentLoaded', () => document.documentElement.insertAdjacentHTML('beforeend', '<div id="says" class="vY">Loading...</div>'))`;
-  const frames = await load(page, {}, (p) => (listMs ? there(p, '1') : p.waitForTimeout(15_000)), { html: (await gmail({ listMs })).replace('<body>', `<body><script>${says}</script>`) });
+  const frames = await load(page, {}, (p) => (listMs ? there(p) : p.waitForTimeout(15_000)), { html: (await gmail({ listMs })).replace('<body>', `<body><script>${says}</script>`) });
   const seen = await page.evaluate(() => {
     const el = document.getElementById('says');
     const r = el.getBoundingClientRect();

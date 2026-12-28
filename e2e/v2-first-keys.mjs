@@ -1,4 +1,4 @@
-// What is pressed in the first seconds of a tab in the new structure (e2e/lib/first.mjs): lib/screen/earlyKeys.ts,
+// What is pressed in the first seconds of a tab (e2e/lib/first.mjs): lib/screen/earlyKeys.ts,
 // lib/engine/keysStay.ts. (A Gmail that is slow or has no list is in e2e/v2-first-slow.mjs.)
 // - What is typed before there is a row is not lost, and does nothing to Gmail's list behind ours. Gmail is asked for
 //   an email as soon as there are rows; how long it takes to have it up is its own affair (0.3 to 1.6 s in the stand-in).
@@ -13,7 +13,7 @@ await b.keep('prefs', PLAIN);
 
 // ---- what is pressed before there is a row ----
 {
-  const page = await known('1');
+  const page = await known();
   const press = async (keys, when, listMs = 1500) => {
     b.serve(await gmail({ listMs }));
     await page.goto(ELSEWHERE);
@@ -21,7 +21,7 @@ await b.keep('prefs', PLAIN);
     await page.waitForFunction(when, null, { polling: 'raf' });
     for (const key of keys) await page.keyboard.press(key);
     const early = await page.evaluate(() => !document.querySelector('#tidings-list [data-tidings-row]'));
-    await there(page, '1');
+    await there(page);
     await page.waitForTimeout(700);
     return { early, ...(await page.evaluate(() => ({ at: [...document.querySelectorAll('#tidings-list [data-tidings-row]')].findIndex((r) => r.classList.contains('btb')), asked: /^#inbox\/./.test(location.hash), up: window.gmail.opened, did: window.gmail.did.length }))) };
   };
@@ -45,7 +45,7 @@ await b.keep('prefs', PLAIN);
 
 // ---- what is pressed with rows there, and Gmail still on its way to the bundle ----
 {
-  const page = await known('1');
+  const page = await known();
   // (As Google has them: another host's page, which says nothing to the one around it.)
   await page.route('https://chat.google.com/**', (r) => r.fulfill({ contentType: 'text/html', body: '<!doctype html><body style="margin:0"><input style="width:80px;height:40px" id="i"><script>addEventListener("message", () => { window.focus(); document.getElementById("i").focus(); });</script>' }));
   const FRAME = '<iframe id="chat" src="https://chat.google.com/x" style="position:fixed;right:0;bottom:0;width:90px;height:60px;z-index:9"></iframe>';
