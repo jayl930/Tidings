@@ -482,7 +482,8 @@
     "of two bundles with as much unread the one with less mail can stand first": "lib/core/panel.test.ts 2 s to by another way of counting, for any labels and settings",
     "of three words with OR between them the last is one all mail has to hold": "lib/core/home.test.ts 3 on's search > are what they were, for any search and any row",
     "mail with the plain star is found by no search for the yellow one": "lib/core/home.test.ts 2 s of a section's search > find these mails, search by search",
-    "mail two sections find is in the last of them": "lib/core/home.test.ts 2 he first one that finds it, and one search finds all of them"
+    "mail two sections find is in the last of them": "lib/core/home.test.ts 2 he first one that finds it, and one search finds all of them",
+    "what the head of a mail says is believed over a row of it that came since it was asked": "lib/core/mail.test.ts 2 le the look was on its way is believed, not the chips that say how it was before"
   },
   "engine": {
     "a list Gmail still has on show from somewhere else is taken for the inbox as soon as the address says inbox": "lib/engine/gmailPort.test.ts 9 for what it is though the user left it the moment it came up",
