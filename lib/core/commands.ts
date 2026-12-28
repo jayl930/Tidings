@@ -127,7 +127,7 @@ export class Commands {
    * old as that then: of two of theirs that are told late the later one is the
    * newer (two labels within a moment: z took back the first).
    */
-  enter(op: Op, ids: ThreadId[], more: Pick<Command, 'hand' | 'only' | 'undoes' | 'out'>, stamp = Infinity): Command {
+  enter(op: Op, ids: ThreadId[], more: Pick<Command, 'hand' | 'only' | 'unnamed' | 'undoes' | 'out'>, stamp = Infinity): Command {
     const c = this.join(op, ids, more);
     this.all.set(c.hand!, c);
     const later = (x: Command): boolean => x.given > stamp || (x.given === stamp && x.hand === undefined);
@@ -193,7 +193,7 @@ export class Commands {
   }
 
   /** A new command, last in the queue, its change on screen. */
-  private join(op: Op, ids: ThreadId[], more: Pick<Command, 'undoes' | 'mends' | 'unseen' | 'hand' | 'only' | 'out'>): Command {
+  private join(op: Op, ids: ThreadId[], more: Pick<Command, 'undoes' | 'mends' | 'unseen' | 'hand' | 'only' | 'unnamed' | 'out'>): Command {
     const c: Command = { id: ++this.seq, op, ids, state: 'queued', given: this.mail.now(), tries: 0, told: false, heard: false, asked: [], later: [], proven: [], ...more };
     this.all.set(c.id, c);
     this.live.push(c);
@@ -210,19 +210,19 @@ export class Commands {
    * added, null when there is nothing to take back.
    */
   undo(): Command | null {
+    // What was about no mail that is known, and is past taking back: z is for the change before it. Only where there is none that is said.
+    let past: Command | null = null;
     for (;;) {
       const id = this.undoable.pop();
-      if (id === undefined) return null;
+      if (id === undefined) return past && this.byGmail(past);
       const c = this.all.get(id)!;
       // One that could not be done left nothing to take back: z goes to the change before it.
       if (c.state === 'cancelled' || c.state === 'failed') continue;
-      if (c.only) {
-        const back = this.join(inverse(c.op), this.returned(c, c.ids), { undoes: c.id });
-        c.undoneBy = back.id;
-        // Known already: it is said at once, and no row comes back for a moment.
-        if (c.lapsed || this.lastTold !== c.id) this.fail(back);
-        return back;
+      if (c.only && c.unnamed && !this.isOffered(c)) {
+        past ??= c;
+        continue;
       }
+      if (c.only) return this.byGmail(c);
       // (None of its mail had come to be known: nothing is left of it.)
       if (!c.ids.length) return (c.state = 'cancelled'), c;
       if (c.state === 'queued') {
@@ -239,6 +239,20 @@ export class Commands {
       if (back) c.undoneBy = back.id;
       return back ?? (c.state === 'cancelled' ? c : null);
     }
+  }
+
+  /** As far as is known Gmail's own Undo for this one can still be pressed. */
+  private isOffered(c: Command): boolean {
+    return !c.lapsed && this.lastTold === c.id;
+  }
+
+  /** What only Gmail's own Undo takes back is to be taken back. */
+  private byGmail(c: Command): Command {
+    const back = this.join(inverse(c.op), this.returned(c, c.ids), { undoes: c.id });
+    c.undoneBy = back.id;
+    // Known already: it is said at once, and no row comes back for a moment.
+    if (!this.isOffered(c)) this.fail(back);
+    return back;
   }
 
   // ---- telling Gmail ----

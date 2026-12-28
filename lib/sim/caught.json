@@ -470,7 +470,12 @@
     "a star put on again is off the screen while it waits for its second try, for something given later was told before it": "lib/core/putBack.test.ts 3 mail was made unread again before the two: a star",
     "random use takes keys for lost that the label picker gives back to the panel as it goes by itself": "lib/sim/lentKeys.test.ts 2 d from the panel: once it is gone they have to be back there",
     "random use takes the keys for well placed in the panel while the label picker is up": "lib/sim/lentKeys.test.ts 1 d from the panel: once it is gone they have to be back there",
-    "the missing mail of an inbox that is read again comes in, and as much is said to be missing as before": "lib/core/short.test.ts 3 as the missing ones come in, for it is read again by itself"
+    "the missing mail of an inbox that is read again comes in, and as much is said to be missing as before": "lib/core/short.test.ts 3 as the missing ones come in, for it is read again by itself",
+    "z is spent on a draft that was discarded, long after Gmail's Undo for that is gone": "lib/core/byHand.test.ts 4 once that is gone: z brings back the mail archived before it",
+    "z passes over a draft that was discarded while Gmail's Undo for it is there to be pressed": "lib/core/byHand.test.ts 5  was > is the newest for z all the same, by Gmail's own Undo",
+    "z passes over mail the user muted, and brings back older mail without a word": "lib/core/byHand.test.ts 5 the mail it changed: what was so before is not put back by z",
+    "a change Gmail's notice came for before its mail was known counts as one about no mail for good": "lib/core/byHand.test.ts 3 ame to be known after its notice: z says that this one stays",
+    "z with nothing left but a draft that was discarded long ago does nothing without a word": "lib/core/byHand.test.ts 5 nothing before it, z says that it cannot be taken back, once"
   },
   "engine": {
     "a list Gmail still has on show from somewhere else is taken for the inbox as soon as the address says inbox": "lib/engine/gmailPort.test.ts 9 for what it is though the user left it the moment it came up",
@@ -3000,6 +3005,9 @@
     "a window of Gmail's that nobody sees has all the keys": "lib/engine/keysStay.test.ts 4 keeps no key from our list, and one that is seen does",
     "the whole list goes up by 18px while a notice of Gmail's is kept from the user, and while ours stands over one": "lib/engine/notice.test.ts 3 moves up by a line without it, and takes no line for itself",
     "what Gmail's notice says is seen where a rule of Gmail's shows it by name": "lib/engine/notice.test.ts 2 moves up by a line without it, and takes no line for itself",
-    "the whole list goes down by 18px while our own notice is up": "lib/engine/notice.test.ts 2 moves up by a line without it, and takes no line for itself"
+    "the whole list goes down by 18px while our own notice is up": "lib/engine/notice.test.ts 2 moves up by a line without it, and takes no line for itself",
+    "Gmail's Undo for a discarded draft is taken for that of an archive Gmail gave no notice for: z says the mail is back, and it is not": "lib/screen/otherUndo.test.ts 6 s Undo is for the draft, and the next z brings the mail back",
+    "the Undo of a change of ours that comes right after a Discard is taken for that of the draft": "lib/screen/otherUndo.test.ts 6 e of the two is taken for the other, and z z takes ours back",
+    "z right behind a Discard, before Gmail has said so, is for older mail": "lib/screen/otherUndo.test.ts 6 n, and z is pressed before Gmail says so: z is for the draft"
   }
 }

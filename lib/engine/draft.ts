@@ -107,6 +107,17 @@ const textOf = (box: HTMLElement): string => box.querySelector(EDITOR)?.innerHTM
 /** Nothing is in it that anyone could miss (an empty line, say). */
 const isBlank = (html: string): boolean => !html.replace(/<\/?(br|div|p|span)\b[^>]*>|&nbsp;|\s/gi, '');
 
+/** The user throws away what is written, by the Discard button of its box or by the key for that, and there is something in it: Gmail has a notice for it then, with an Undo. (An empty one goes without a word.) */
+export function throwsAway(e: Event): boolean {
+  const at = isOurs(e) ? null : (e.target as Element | null);
+  const box = at?.closest?.<HTMLElement>('.M9');
+  if (!box || isBlank(textOf(box))) return false;
+  const onButton = !!at!.closest(DISCARD);
+  if (e.type === 'click') return onButton;
+  const { key, ctrlKey, metaKey, shiftKey } = e as KeyboardEvent;
+  return (onButton && (key === 'Enter' || key === ' ')) || ((ctrlKey || metaKey) && shiftKey && letterOf(e as KeyboardEvent) === 'd');
+}
+
 /** What Gmail puts in a new box by itself: the user's signature, and the email that is forwarded. */
 const GIVEN = '.gmail_signature, .gmail_signature_prefix, .gmail_quote, .gmail_quote_container';
 /** There is anything else in it. */

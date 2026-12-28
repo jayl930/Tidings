@@ -25,6 +25,10 @@
  * that comes on offer for something nobody heard is a change of theirs all
  * the same, of which it is not known what mail it is about (answers.ts).
  *
+ * A draft that is thrown away is no change to mail, but it has a notice with an
+ * Undo as well. It is heard for that alone: that Undo is not to be taken for one
+ * of a change of ours that still waits for its own (answers.ts).
+ *
  * The presses the engine makes for a change of ours are not the user's.
  * Those it makes for a key of theirs in a view of Gmail's own (theirs.ts)
  * are: they are made outside of the engine's loop.
@@ -36,6 +40,7 @@ import { changeOf } from './act/changes';
 import type { Ticks } from './act/ticks';
 import { SLOW_MS, type Answers, type Deed, type Offer, type Told } from './answers';
 import { buttonAt, dialogUp, emailIn, headOf, headStars, isList, isOn, isTicked, itemCheck, itemLabel, notice, readRows, starOf, systemNames, undoLink } from './dom';
+import { throwsAway } from './draft';
 import type { Asked } from './inbox';
 import type { Reader, Turn } from './loop';
 import { isOurs } from './press';
@@ -59,6 +64,8 @@ interface Doing extends Deed {
   label?: LabelOp;
   /** Pressed twice. */
   again: boolean;
+  /** See Pressed. */
+  soon?: true;
   /** Gmail's Undo for it came before the labels at the subject were other ones: it is told already, and which label it was comes later. */
   told?: Told;
 }
@@ -169,8 +176,8 @@ export class ByHand {
       this.down = null;
       if (at && !e.button && this.pressable(e.target) === at) this.pressed(at);
     });
-    hear<MouseEvent>('click', (e) => this.clicked(e.target as Element));
-    hear<KeyboardEvent>('keydown', (e) => this.typed(e));
+    hear<MouseEvent>('click', (e) => (this.thrownAway(e), this.clicked(e.target as Element)));
+    hear<KeyboardEvent>('keydown', (e) => (this.thrownAway(e), this.typed(e)));
     const { answers, loop } = this.parts;
     answers.whose = () => this.heard();
     answers.begun = () => this.doing !== null && loop.env.now() - this.doing.at < SLOW_MS;
@@ -274,6 +281,13 @@ export class ByHand {
     if (id === null || !view.contains(at)) return;
     if (at.closest('.hO')) this.unlabelled(id, at);
     else if (headStars(view).some((star) => star.contains(at))) this.starred(id, headStars(view));
+  }
+
+  /** Something that is written, and no mail (see above). */
+  private thrownAway(e: Event): void {
+    if (!throwsAway(e)) return;
+    this.begin({ op: AWAY, ids: [], only: true });
+    this.doing!.soon = true;
   }
 
   /** The x of a label at the subject. (That of the inbox stands there too, or of a category: those are no labels.) */

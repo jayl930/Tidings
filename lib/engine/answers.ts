@@ -50,6 +50,11 @@
  * - An Undo on offer that nothing told here waits for is for something the
  *   user did that nobody heard (a menu, a message they sent). It is the
  *   newest change there is, whatever mail it was.
+ * - Of a draft they discard Gmail says so within 0.07s (live round 14). An Undo
+ *   that comes as soon after that is for the draft, also where a change of ours
+ *   still waits for a notice, unless that was told so shortly before that its own
+ *   may be on its way. Taken for ours, z brought the draft back, and the mail was
+ *   said to be back and stayed archived.
  *
  * Two of ours are told in one step where mail is brought back and made unread
  * again (act/pair.ts). Whether Gmail gives a notice for each of them then was
@@ -119,6 +124,8 @@ export interface Shows {
 export interface Pressed {
   at: number;
   ids: readonly ThreadId[];
+  /** Gmail says at once that it did it, with an Undo, and is known to: there by SLOW_MS. */
+  soon?: true;
 }
 
 /** A change Gmail was told of, until Gmail has answered or its time for that is up. */
@@ -463,7 +470,8 @@ export class Answers {
 
   /** Gmail's Undo has come on offer: whose it is. */
   private came(link: HTMLElement): void {
-    const [first, ...more] = this.waiting();
+    const theirs = this.surely();
+    const [first, ...more] = theirs ? [] : this.waiting();
     if (first && (more.length || this.untold())) {
       first.passed = true;
       if (first.with && more.includes(first.with)) first.half = first.with.half = true;
@@ -471,10 +479,10 @@ export class Answers {
       if (this.either.untold) this.open = this.either;
       return this.lapse(first.cmd);
     }
-    const second = first ? undefined : this.second();
+    const second = first || theirs ? undefined : this.second();
     // (It may be the notice nobody waits for any more, of a change whose time was up, or one that is about no mail.)
-    if (!first && !second && this.loop.env.now() < this.overdue) return void (this.overdue = -Infinity);
-    const t = first ?? second ?? this.whose() ?? this.byHand({ op: AWAY, ids: [], only: true });
+    if (!first && !second && !theirs && this.loop.env.now() < this.overdue) return void (this.overdue = -Infinity);
+    const t = theirs ?? first ?? second ?? this.whose() ?? this.byHand({ op: AWAY, ids: [], only: true });
     // (The notice before this one was for the other of the two then.)
     if (first?.with && this.told.includes(first.with)) {
       this.forget(first.with);
@@ -483,6 +491,13 @@ export class Answers {
     this.offer = { cmd: t.cmd, op: t.op, ids: t.ids, link, ...(t.only ? { only: t.only } : {}) };
     this.forget(t);
     this.made(t, true);
+  }
+
+  /** What the user pressed a moment ago, where the Undo that has come can be for nothing else. */
+  private surely(): Told | null {
+    const p = this.untold();
+    if (!p?.soon || this.loop.env.now() - p.at > SLOW_MS || this.waiting().some((t) => p.at - t.at <= SLOW_MS)) return null;
+    return this.whose();
   }
 
   /**
