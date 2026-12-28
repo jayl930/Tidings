@@ -1,13 +1,14 @@
 /**
  * Which structure a tab runs. A browser where nobody said anything runs the
- * one named by EVERYBODY: the day everybody gets the new one is that one
- * word. Whoever asks for one by name gets that:
+ * one named by EVERYBODY: the new one, which everybody gets. (The one before
+ * it is what most of the code calls "the structure in use".) Whoever asks for
+ * one by name gets that:
  * - for one tab, in that tab's own storage (it lasts while the tab does,
- *   through reloads): '1' the new one, '0' the one in use whatever the
+ *   through reloads): '1' the new one, '0' the earlier one whatever the
  *   browser's setting says, 'none' neither of them: Gmail as it is without
  *   us in that tab, to measure against;
- * - for the browser, in the site's storage: '1' the new one, '0' the one in
- *   use. The user's own way to that '0' is a line in the settings
+ * - for the browser, in the site's storage: '1' the new one, '0' the earlier
+ *   one. The user's own way to that '0' is a line in the settings
  *   (earlier.ts).
  *
  * A tab stays with what it began with until it is loaded anew: the script
@@ -23,11 +24,11 @@ export const V2_KEY = 'tidings-v2';
  */
 export const AHEAD_KEY = 'tidings-ahead';
 
-/** What a tab runs: the structure in use, the new one, or nothing of ours. */
+/** What a tab runs: the earlier structure, the new one, or nothing of ours. */
 export type TabMode = 'old' | 'new' | 'none';
 
 /** What a browser runs that was not told otherwise. */
-const EVERYBODY: 'old' | 'new' = 'old';
+const EVERYBODY: 'old' | 'new' = 'new';
 /** (A build can be made to try the other word before it is changed: `npx wxt build --mode runs-new`, or runs-old. It goes to a folder of its own.) */
 const trial = import.meta.env.MODE;
 export const WITHOUT_WORD: 'old' | 'new' = trial === 'runs-new' ? 'new' : trial === 'runs-old' ? 'old' : EVERYBODY;
