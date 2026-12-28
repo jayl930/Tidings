@@ -3,10 +3,11 @@
  * Gmail's page and real Gmail's times (lib/screen/unseen.ts, and "Mail nobody
  * has seen" in lib/core/runner.ts).
  */
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Facts, ThreadId } from '../core/types';
 import { STILL_ID } from '../engine/emailStill';
 import { QUIET_MS } from '../engine/quiet';
+import { GO_MS } from '../engine/strays';
 import { readersButton } from '../fakepage/hands';
 import { owedIn } from '../fakepage/neighbours';
 import { gmailLongId } from '../fakepage/page';
@@ -271,16 +272,60 @@ describe('an email that was left before it was up, and that Gmail is at for us a
     expect(late.size).toBeGreaterThan(0);
   }, 60_000);
 
-  it('is theirs where they go to it themselves by then: it is up, and read', () => {
-    for (const seed of [1, 2, 3, 4]) {
-      const w = scene(seed, 900, 's');
-      for (let i = 0; i < 4000 && w.gmail.address !== 'all/' + gmailLongId(X); i++) w.sched.advance(1);
-      expect(w.gmail.address).toBe('all/' + gmailLongId(X));
-      w.gmail.visit('inbox/' + gmailLongId(X));
-      // (What we had sent Gmail to does not come up late in its turn.)
-      w.gmail.quirks.comesLate = 0;
-      w.sched.advance(20_000);
-      expect([w.app.engine.showing(), w.gmail.box.get(X)!.starred, w.gmail.box.get(X)!.unread], `seed ${seed}`).toEqual([X, true, false]);
-    }
+  /** With Gmail on its way to it for us since `ms` the user goes to it themselves, by a hand of theirs on Gmail's page. */
+  function theirs(seed: number, ms: number) {
+    const w = scene(seed, 900, 's');
+    for (let i = 0; i < 4000 && w.gmail.address !== 'all/' + gmailLongId(X); i++) w.sched.advance(1);
+    w.sched.advance(ms);
+    expect(w.gmail.address).toBe('all/' + gmailLongId(X));
+    w.gmail.visit('inbox/' + gmailLongId(X));
+    return w;
+  }
+
+  it('is theirs where they go to it themselves by then: it is up beside our list, and read, though ours comes up late in its turn', () => {
+    const wrote: number[] = [];
+    for (const ms of [0, 300, 600])
+      for (const seed of [1, 2, 3, 4]) {
+        const w = theirs(seed, ms);
+        const since = w.sched.now;
+        const go = w.gmail.tab.go.bind(w.gmail.tab);
+        vi.spyOn(w.gmail.tab, 'go').mockImplementation((hash, push, ours, door) => {
+          if (!ours && hash === 'all/' + gmailLongId(X)) wrote.push(w.sched.now - since);
+          go(hash, push, ours, door);
+        });
+        w.sched.advance(5000);
+        const is = () => [w.gmail.address, w.app.core.view.open, w.app.engine.showing(), w.gmail.box.get(X)!.starred, w.gmail.box.get(X)!.unread, w.app.core.commands.open().length];
+        // (What they had pressed before that is told: it waited for good with Gmail's own view of the email on show.)
+        expect(is(), `seed ${seed}, ${ms}ms`).toEqual(['inbox/' + gmailLongId(X), X, X, true, false, 0]);
+        w.sched.advance(300_000);
+        expect(is(), `seed ${seed}, ${ms}ms, later`).toEqual(['inbox/' + gmailLongId(X), X, X, true, false, 0]);
+      }
+    // (So soon after their hand that it could be taken for what that led to, and later.)
+    expect([Math.min(...wrote) < GO_MS, Math.max(...wrote) > GO_MS]).toEqual([true, true]);
+  }, 60_000);
+
+  it('and what Gmail writes for an email we never sent it to is left as it is', () => {
+    const w = appWorld([3, 2, 1].map((n) => mail(t(n))), { split: true, quirks: { bySelf: 0 } });
+    worlds.push(w);
+    w.sched.advance(15_000);
+    w.gmail.visit('inbox/' + gmailLongId(X));
+    w.sched.advance(5000);
+    expect(w.app.engine.showing()).toBe(X);
+    w.gmail.tab.go('all/' + gmailLongId(X), false, false);
+    w.sched.advance(5000);
+    expect(w.gmail.address).toBe('all/' + gmailLongId(X));
+  });
+
+  it('and where it is the address of ours they go to, by the browser, Gmail stays at that', () => {
+    const w = theirs(1, 0);
+    w.gmail.quirks.comesLate = 0;
+    w.sched.advance(5000);
+    // (An address typed in: the browser says that it was the user.)
+    const by = vi.spyOn(w.gmail.env, 'by').mockReturnValue('user');
+    w.gmail.tab.go('all/' + gmailLongId(X), true, false);
+    w.sched.advance(100);
+    by.mockRestore();
+    w.sched.advance(5000);
+    expect([w.gmail.address, w.gmail.onShow, w.gmail.opened ?? w.gmail.visited]).toEqual(['all/' + gmailLongId(X), 'reader', X]);
   });
 });
