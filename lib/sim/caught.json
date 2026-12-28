@@ -1433,7 +1433,9 @@
     "of three words with OR between them the last is one all mail has to hold, on the page made for tests": "lib/fakepage/search.test.ts 2 rms put together in any way, what the two find by themselves",
     "a minus before a word of a search means nothing on the page made for tests": "lib/fakepage/search.test.ts 2 s by what stands before the colon, by OR, brackets and minus",
     "{ } is no \"or\" on the page made for tests": "lib/fakepage/search.test.ts 1 s by what stands before the colon, by OR, brackets and minus",
-    "the picture an email gives way to in the step it comes up in says nothing of where the user reads, and Gmail has it at its top 70ms later": "lib/engine/emailPlace.test.ts 3 he email is there again, and Gmail builds that anew after it"
+    "the picture an email gives way to in the step it comes up in says nothing of where the user reads, and Gmail has it at its top 70ms later": "lib/engine/emailPlace.test.ts 3 he email is there again, and Gmail builds that anew after it",
+    "Gmail is sent out over a step of ours with none of our screens below it, the user goes to Gmail's Starred meanwhile, and Back leads to where it was for us": "lib/engine/away.test.ts 2 is no place to come back to where the user goes on to a view of Gmail's own meanwhile, however it stands below",
+    "the step Gmail was sent out over is not ours any more once it is back": "lib/engine/away.test.ts 2 goes there and comes back: our screen stands all the while, and nothing is told of it"
   },
   "screen": {
     "Gmail's column comes on show the moment an email is asked for, with whatever Gmail has in it": "lib/screen/screen.test.ts 15 ch it comes up there, and left as Gmail has it anywhere else",
@@ -3040,8 +3042,6 @@
     "so it does where ours comes up right after their hand on Gmail's page": "lib/app/unseen.test.ts 2 is theirs where they go to it themselves by then: it is up beside our list, and read, though ours comes up late in its turn",
     "the user types the address of an email Gmail was sent to for us, and is taken away from it": "lib/app/unseen.test.ts 2 and where it is the address of ours they go to, by the browser, Gmail stays at that",
     "Gmail writes the address of an email it was never sent to for us over the user's, and is sent back from it": "lib/app/unseen.test.ts 2 and what Gmail writes for an email we never sent it to is left as it is",
-    "Gmail is sent out over a step of ours with none of our screens below it, the user goes to Gmail's Starred meanwhile, and Back leads to where it was for us": "lib/engine/away.test.ts 2 is no place to come back to where the user goes on to a view of Gmail's own meanwhile, however it stands below",
-    "the step Gmail was sent out over is not ours any more once it is back": "lib/engine/away.test.ts 2 goes there and comes back: our screen stands all the while, and nothing is told of it",
     "Gmail's Undo for a discarded draft is taken for that of an archive Gmail gave no notice for: z says the mail is back, and it is not": "lib/screen/otherUndo.test.ts 6 s Undo is for the draft, and the next z brings the mail back",
     "the Undo of a change of ours that comes right after a Discard is taken for that of the draft": "lib/screen/otherUndo.test.ts 6 e of the two is taken for the other, and z z takes ours back",
     "z right behind a Discard, before Gmail has said so, is for older mail": "lib/screen/otherUndo.test.ts 6 n, and z is pressed before Gmail says so: z is for the draft",
@@ -3106,6 +3106,8 @@
     "how long the email before stays in full is counted from the last step, so that a steady walk never has it pale": "lib/screen/reading.test.ts 15  stays out of sight as it comes, and the wanted one rises in",
     "the next email starts as far down as the one before was read, whose picture stood over it": "lib/app/trip.test.ts 140 ail is up > the email is as far down after it as it was read",
     "nobody says that the picture over the next email is of the one before, and the place in that is taken for its own": "lib/app/trip.test.ts 207 ail is up > the email is as far down after it as it was read",
-    "an email that comes in after a picture counts from a frame too late": "lib/app/unseen.test.ts 9 l counts as read > and its row shows it as read from then on"
+    "an email that comes in after a picture counts from a frame too late": "lib/app/unseen.test.ts 9 l counts as read > and its row shows it as read from then on",
+    "an email with an attachment alone comes up only after all the time its text may take": "lib/screen/reading.test.ts 3 an email with an attachment alone comes up as soon as it is laid out, and not where Gmail only has its text hidden yet",
+    "an email whose text Gmail has hidden for a frame before all is laid out counts as one without a text": "lib/screen/reading.test.ts 3 an email with an attachment alone comes up as soon as it is laid out, and not where Gmail only has its text hidden yet"
   }
 }

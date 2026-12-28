@@ -312,6 +312,30 @@ describe('from one email to the next beside our list', () => {
     expect(s.email()).toEqual([...OUT(-10, 0.4), ...IN(18)]);
   });
 
+  it('an email with an attachment alone comes up as soon as it is laid out, and not where Gmail only has its text hidden yet', () => {
+    for (const laid of [true, false]) {
+      const s = reading();
+      s.w.gmail.newAfter = [40, 40];
+      // (Hidden from its first moment on.)
+      s.doc.head.append(Object.assign(s.doc.createElement('style'), { textContent: 'div.a3s { display: none }' }));
+      const at = s.doc.defaultView!.HTMLElement.prototype;
+      const [own, boxes] = [at.getBoundingClientRect, at.getClientRects];
+      vi.spyOn(at, 'getClientRects').mockImplementation(function (this: HTMLElement) {
+        return this.matches('div.a3s') ? ([] as unknown as DOMRectList) : boxes.call(this);
+      });
+      vi.spyOn(at, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+        return this.matches('div.adn') ? ({ ...own.call(this), top: 200, height: laid ? 197 : 0 } as DOMRect) : own.call(this);
+      });
+      s.key('j');
+      while (s.up() !== '5') s.w.sched.advance(1);
+      s.w.sched.advance(50);
+      expect(s.email(), `laid out: ${laid}`).toEqual(laid ? [...OUT(-10), ...IN(18)] : []);
+      s.w.dispose();
+      world = null;
+      vi.restoreAllMocks();
+    }
+  });
+
   it('a step in the middle of the motion goes on from what is seen: the email there is more of stays', () => {
     for (const [out, comes, stays] of [['0.7', '0.2', '6'], ['0.1', '0.8', '5']] as const) {
       const s = reading();

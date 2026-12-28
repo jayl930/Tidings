@@ -1926,9 +1926,9 @@ export class FakePage implements Truth {
     });
   }
 
-  /** The text of this email is not there yet. */
+  /** The text of this email is not there yet: its messages are not laid out. */
   private textLate(el: HTMLElement, ms: number): void {
-    const shown = (display: string): void => el.querySelectorAll<HTMLElement>('div.a3s').forEach((text) => (text.style.display = display));
+    const shown = (display: string): void => el.querySelectorAll<HTMLElement>('div.adn').forEach((message) => (message.style.display = display));
     shown('none');
     this.sched.after(ms, () => {
       shown('');

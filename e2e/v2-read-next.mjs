@@ -218,7 +218,7 @@ await page.evaluate(() => {
   const had = new WeakSet();
   window.__busy = 0;
   window.__held = new MutationObserver((all) => {
-    if (!all.some(({ target: el }) => el.matches?.('div.a3s') && !el.closest('[id^="tidings-email-still"]') && el.style.display === '' && !had.has(el) && had.add(el))) return;
+    if (!all.some(({ target: el }) => el.matches?.('div.adn') && !el.closest('[id^="tidings-email-still"]') && el.style.display === '' && !had.has(el) && had.add(el))) return;
     window.__busy++;
     for (const till = performance.now() + 120; performance.now() < till; );
   });
