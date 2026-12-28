@@ -6,6 +6,8 @@
 //   for much of it: it stands on the page the user is on (lib/engine/ahead.ts), as it will on the real one.
 // - It does notice: a picture that is up for longer than it is told, an email that is not where it was, or its text (by where
 //   that stands, not by how far the email is scrolled), another email in its place, a change Gmail is never told of.
+// - Asked again at once, it sends the z's while the email is still rising into its place, or right behind a Space: that
+//   motion, and the rest of that scroll, are no fault (live, 1.0.476: 18 and 44 px). A text that stands 18px off is.
 // - Something it found by itself (seed 41): an email that was read far down is closed, and the next one opened stands at
 //   its start.
 // - The picture that stands over an email for the frames in which Gmail builds it anew after its own Undo
@@ -64,15 +66,15 @@ async function begin(more = {}) {
   await page.waitForTimeout(1500);
   check('the tool, pasted into the page, is ready', /^ready/.test(await page.evaluate(TOOL)), true);
 }
-/** What it asks for is sent, until it is done or stops. `breaks`: done to the page right before the first z's are sent. */
-async function drive(options, breaks = '', most = 400) {
+/** What it asks for is sent, until it is done or stops. `breaks`: done to the page right before the first z's are sent. `quick`: it is asked again at once, however long it says to wait. */
+async function drive(options, breaks = '', { most = 400, quick = false } = {}) {
   const said = await page.evaluate(([ids, o]) => window.hammer.start(ids, o), [MINE, options]);
   if (!said.ready) return said;
   for (let i = 0; i < most; i++) {
     const to = await page.evaluate(() => window.hammer.next());
     if (to.stop || to.done) return to;
-    if (breaks && to.send?.startsWith('z z')) await page.evaluate(`{ ${breaks} }`), (breaks = '');
-    if (to.wait) await page.waitForTimeout(to.wait);
+    if (breaks && (quick ? to.send === 'z z' : to.send?.startsWith('z z'))) await page.evaluate(`{ ${breaks} }`), (breaks = '');
+    if (to.wait) await page.waitForTimeout(quick ? 10 : to.wait);
     else for (const key of to.send.split(' ')) await page.keyboard.press(key, { delay: 5 });
   }
   return { stop: 'it goes on for ever' };
@@ -110,6 +112,40 @@ for (const [what, options, js, says] of process.env.LIVE_ONLY ? [] : BROKEN) {
   await begin(options.texts && { texts: options.texts });
   const is = await drive({ seed: options.seed ?? SEED, keys: 120, trips: 1, limits: { ...WIDE, ...options.limits } }, js);
   check(`it says so where ${what}`, says.test(why(is)) || why(is), true);
+}
+// ---- the z's in the middle of a motion ----
+if (!process.env.LIVE_ONLY) {
+  /** An email comes up some 0.45 s after it was asked for: right when the tool looks. */
+  const soon = () => page.evaluate(() => {
+    Object.assign(window.gmail, { newAfter: [420, 480], onAfter: [20, 60] });
+    window.__rose = 0;
+    const next = window.hammer.next;
+    window.hammer.next = () => {
+      const to = next();
+      const part = document.querySelector('div.nH.bkK div.Tm:has(h2.hP)')?.firstElementChild;
+      if (to.send === 'z z' && part?.getAnimations().length) window.__rose++;
+      return to;
+    };
+  });
+  // (With lines in it: there is something to read further down as well.)
+  const texts = Object.fromEntries(MAILS.map((m) => [m.id, lines(60)]));
+  const quick = async (space, breaks = '') => {
+    await begin({ texts });
+    await soon();
+    return drive({ seed: SEED, keys: 40, trips: 1, limits: { ...WIDE, moves: 100 }, only: { how: 'email to email', then: 'nothing', space } }, breaks, { most: 20_000, quick: true });
+  };
+  const seen = () => page.evaluate(() => ({ rose: window.__rose, trips: window.hammer.report().trips }));
+  check('z z while the email still rises: nothing wrong is said', why(await quick(false)), 'done');
+  const rose = await seen();
+  check('some of them did come in that motion', [rose.rose > 0, rose.trips.every((t) => t.moved && t.down === 0)], [true, true]);
+  // (So high a window that the way of a Space, 777 px, takes longer than the 400 ms after which the tool goes on.)
+  await page.setViewportSize({ width: 1280, height: 937 });
+  check('z z as soon as may be behind a Space: nothing wrong is said', why(await quick(true)), 'done');
+  const { trips } = await seen();
+  check('and each was as far down as a Space goes', [trips.length > 1, new Set(trips.map((t) => t.down)).size, trips.every((t) => t.moved && t.down > 300)], [true, 1, true]);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const off = why(await quick(false, "document.head.appendChild(document.createElement('style')).textContent = 'div.a3s { transform: translateY(18px); }';"));
+  check('it says so where the text goes 18px down for good', /what is read in the email stood 1[789] px from its place/.test(off) || off, true);
 }
 // (Only in a browser: it gives a part that scrolls again its old place back, lib/engine/emailScroll.ts.)
 if (!process.env.LIVE_ONLY) {
