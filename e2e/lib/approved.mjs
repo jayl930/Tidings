@@ -18,6 +18,8 @@ const script = path.basename(process.argv[1] ?? '', '.mjs');
 const FILE = new URL(`./approved/${script}.json`, import.meta.url);
 const how = process.env.APPROVE;
 export const LETTERS = '~';
+/** So far off may a painted colour be, of 255, in each of its three parts: a machine rounds what is half clear in its own way. (What a tint adds is four times that and more.) */
+export const PAINT = 3;
 const isMap = (v) => typeof v === 'object' && v !== null && !Array.isArray(v);
 
 /** (A long word that comes more than once, a font or a shadow say, stands in the file once: '=3' is the one at 3 in `words`.) */
@@ -43,11 +45,11 @@ function save() {
   fs.writeFileSync(FILE, lines({ words, approved: pack(mine) }, '') + '\n');
 }
 
-/** What tells the two apart, each as "where: is, approved: was". Numbers may be `by` off. */
+/** What tells the two apart, each as "where: is, approved: was". Numbers may be `by` off, and what is `painted` PAINT. */
 export function against(was, is, by = 0, at = '') {
   if (was === LETTERS) return [];
   if (Array.isArray(was) && Array.isArray(is) && was.length === is.length) return was.flatMap((x, i) => against(x, is[i], by, `${at}[${i}]`));
-  if (isMap(was) && isMap(is)) return [...new Set([...Object.keys(was), ...Object.keys(is)])].flatMap((k) => against(was[k], is[k], by, at ? `${at}, ${k}` : k));
+  if (isMap(was) && isMap(is)) return [...new Set([...Object.keys(was), ...Object.keys(is)])].flatMap((k) => against(was[k], is[k], k === 'painted' ? PAINT : by, at ? `${at}, ${k}` : k));
   if (typeof was === 'number' && typeof is === 'number' && Math.abs(was - is) <= by + 1e-6) return [];
   return JSON.stringify(was) === JSON.stringify(is) ? [] : [`${at}: ${JSON.stringify(is) ?? 'not there'}, approved: ${JSON.stringify(was) ?? 'nothing there'}`];
 }

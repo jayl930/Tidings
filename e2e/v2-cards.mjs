@@ -7,7 +7,7 @@
 // - The row the user is on stays where it stands when an email comes up beside the list. A click on a heading or
 //   between two cards does nothing.
 // node e2e/v2-cards.mjs <extension dir>
-import { unlike } from './lib/approved.mjs';
+import { PAINT, unlike } from './lib/approved.mjs';
 import { decodePng } from './lib/frames.mjs';
 import { edgesOf } from './lib/pictures.mjs';
 import { ACCOUNT, check, ELSEWHERE, fakeGmail, GMAIL, idOf, launch, mail, report, stageIs, until } from './lib/v2.mjs';
@@ -86,7 +86,7 @@ for (const [theme, css] of [['light', ''], ['dark', DARK]]) {
       check(`${what}, marks ${i}: every card, heading and row stands and is drawn as it was approved`, unlike(`${what}, marks ${i}`, await standing()), []);
       const png = await shot();
       const cards = await page.evaluate(() => [...document.querySelectorAll('.tidings-card')].map((c) => window.at(c)));
-      check(`${what}, marks ${i}: and is painted so along its edges`, unlike(`${what}, marks ${i}: painted`, [...cards, ...rows].map((at) => edgesOf(png, at)), 3), []);
+      check(`${what}, marks ${i}: and is painted so along its edges`, unlike(`${what}, marks ${i}: painted`, [...cards, ...rows].map((at) => edgesOf(png, at)), PAINT), []);
     }
   }
 }

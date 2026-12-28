@@ -407,7 +407,16 @@ export const header = (page) =>
 export async function toInbox(page) {
   await until(page, () => /^list/.test(document.documentElement.getAttribute('data-tidings-stage') ?? ''), null, 30_000);
   const at = await page.locator('div.aeN a[href$="#inbox"]').boundingBox();
-  await page.mouse.click(at.x + at.width / 2, at.y + at.height / 2);
+  // (On a slow machine a click in the first moments of a tab once never came to the page: the tab stood as if nobody had
+  // clicked, with no step more in its history. Then it is made once more. One that did come is not: what becomes of it is
+  // for our code to show.)
+  await page.evaluate(() => addEventListener('click', () => (window.__came = true), { capture: true, once: true }));
+  for (let i = 0; i < 3 && !(await page.evaluate(() => !!window.__came)); i++) {
+    if (i) console.log('     (the click on Inbox did not come to the page: once more)');
+    await page.mouse.click(at.x + at.width / 2, at.y + at.height / 2);
+    await page.waitForFunction(() => window.__came, null, { timeout: 1000, polling: 20 }).catch(() => {});
+  }
+  await page.evaluate(() => delete window.__came);
   await page.mouse.move(0, 0);
   // (Nor does the link keep the focus the click gave it.)
   await page.evaluate(() => document.activeElement?.blur());
