@@ -3061,6 +3061,6 @@
     "a change Gmail was never given is over after two minutes: the archive of a tab that was closed is lost": "lib/app/told.test.ts 20 ght back: the moment it was given stands in the note at once",
     "a change Gmail refused keeps the time of the try before, and is not made hours later": "lib/app/told.test.ts 21 s a time of its own, and given up nothing stays written down",
     "a change that stays open for minutes in a tab that is there keeps the time of its press, and is lost when that tab is loaded anew": "lib/app/told.test.ts 3 tab that was there all the while is made by the next one, loaded at once",
-    "a tab in which nothing happens does not say that it is still there: a change that stayed open in it for minutes is lost with it": "lib/app/told.test.ts 3 tab that was there all the while is made by the next one, loaded at once"
+    "a tab in which nothing happens does not say that it is still there: a change that stayed open in it for minutes is lost with it": "lib/app/told.test.ts 1 note is never older than half a minute, also between two reads of the inbox"
   }
 }

@@ -248,6 +248,19 @@ describe('what Gmail was given, and has not shown yet to have made, as the page 
     expect(did(next(w, was, 1000))).toBe(`${op.type} 3`);
   });
 
+  it('while it is open the note is never older than half a minute, also between two reads of the inbox', () => {
+    const w = before(ARCHIVE);
+    given(w, ARCHIVE);
+    const [from, since] = [notes(w)[0]!, w.sched.now];
+    w.app.runner.handle = () => {};
+    let oldest = 0;
+    for (let s = 0; s < 300; s += 5) {
+      w.sched.advance(5000);
+      oldest = Math.max(oldest, from + (w.sched.now - since) - notes(w)[0]!);
+    }
+    expect(oldest).toBeLessThanOrEqual(30_000);
+  });
+
   it.each(OPS)('%s that stayed open for minutes is left alone two minutes after that tab went', (_, op) => {
     const { w, was } = unanswered(op);
     const n = next(w, was, HELD_MS + 1000);
