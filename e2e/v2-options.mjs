@@ -25,6 +25,8 @@ const page = await b.ctx.newPage();
 async function open(setup, to = '1') {
   b.serve(await fakeGmail({ mails: MAILS, ...setup }));
   await page.goto(GMAIL + '#inbox');
+  // (A tab younger than two seconds that finds itself switched is begun again by the extension, right into the reload below: lib/app/earlier.ts.)
+  await page.waitForFunction(() => performance.now() > 2100);
   await switchTab(page, to);
   await page.reload();
   await page.bringToFront();

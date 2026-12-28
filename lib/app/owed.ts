@@ -16,7 +16,8 @@
  * behind our list and is to be unread again counts as well.
  *
  * What Gmail has done may be lost yet as well: it stays written down for two
- * minutes more (told.ts).
+ * minutes more (told.ts). And what it was given and has not shown to be done is
+ * written down with the time of that, and is for the next tab as long.
  *
  * Not mail that was deleted. Done by a later tab, with nobody looking, that
  * would be the wrong kind of surprise. Nothing worse comes of its being lost
@@ -76,7 +77,7 @@ import type { Runner } from '../core/runner';
 import { aspect, isNoop } from '../core/ops';
 import { byId, INBOX, type Command, type Facts, type Op, type ThreadId } from '../core/types';
 import type { OwedNotes, Owing } from './owedNotes';
-import { fresh, HELD_MS, Told } from './told';
+import { fresh, HELD_MS, RENEW_MS, Told } from './told';
 
 /** What an earlier tab left. `late`: it went while this one was there. `after`: what this tab knew of the mail by then (the counter's value, Mail.tick) says nothing of it. */
 type Left = Owing & { late?: true; after?: number };
@@ -88,6 +89,8 @@ interface Given {
   last: string | null;
   newest?: string;
   at: number;
+  /** When Gmail was given it, on this try. */
+  told?: number;
 }
 
 const thing = (id: ThreadId, op: Op): string => `${id} ${aspect(op)}`;
@@ -124,6 +127,9 @@ export class Owed {
   private said = new Map<string, number>();
   /** The inbox was read here, or a part of it. */
   private begun = false;
+  /** The time in the note is made new by this, while Gmail has something it has not shown to have made. */
+  private renews: (() => void) | null = null;
+  private stopped = false;
 
   /**
    * `last`: the last message of a conversation, as its row says, or what
@@ -151,6 +157,9 @@ export class Owed {
   }
 
   stop(): void {
+    this.renews?.();
+    this.renews = null;
+    this.stopped = true;
     this.told.stop();
     this.notes.stop();
   }
@@ -219,6 +228,10 @@ export class Owed {
         // (Not known at the key, its row says it as soon as it has one, unless that came since.)
         const last = g.last ? null : this.last(id);
         if (last !== null && stoodThen(last, g.newest)) g.last = last;
+        // (Refused, or to be tried again: Gmail has not made it, and it waits as it did before.)
+        if (!c.told || c.later.includes(id)) delete g.told;
+        // (As long as this tab is there it sees for itself what becomes of it: the time counts from when it was last here, told.ts.)
+        else if (g.told === undefined || this.clock.now() - g.told >= RENEW_MS) g.told = this.clock.now();
         given.set(key, g);
         // (What this tab does of itself is no word of the user's.)
         if (!had && !c.mends) this.said.set(thing(id, c.op), g.at);
@@ -349,8 +362,8 @@ export class Owed {
           continue;
         }
         const f = this.core.facts(id);
-        const { last, newest, at } = this.given.get(`${c.id} ${id}`)!;
-        all.set(it, { id, last: last ?? '', newest, op: c.op, at, unread: !!f?.unread, starred: !!f?.starred, ...(c.unseen ? { unseen: true } : {}) });
+        const { last, newest, at, told } = this.given.get(`${c.id} ${id}`)!;
+        all.set(it, { id, last: last ?? '', newest, op: c.op, at, unread: !!f?.unread, starred: !!f?.starred, ...(told === undefined ? {} : { given: told }), ...(c.unseen ? { unseen: true } : {}) });
       }
     }
     return [...all.values()];
@@ -369,5 +382,11 @@ export class Owed {
       },
     );
     this.notes.write([...told, ...this.left, ...this.mine()]);
+    // (Nothing may happen here for minutes, and the note has to say all the same that this tab is still there.)
+    if (this.renews || this.stopped || ![...this.given.values()].some((g) => g.told !== undefined)) return;
+    this.renews = this.clock.after(RENEW_MS, () => {
+      this.renews = null;
+      this.write();
+    });
   }
 }

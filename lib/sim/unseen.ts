@@ -4,7 +4,7 @@
  * ask of it about mail nobody has seen.
  */
 import type { View } from '../core/view';
-import type { ThreadId } from '../core/types';
+import type { Facts, Op, ThreadId } from '../core/types';
 
 /** What the user pressed in Gmail is seen after this long at the latest. */
 const SEEN_MS = 200;
@@ -35,6 +35,17 @@ export const takenIn = (guest: ThreadId | null, { open, cursor }: Pick<View, 'op
  */
 export const onItsWayOut = (address: string, names: readonly string[]): boolean => !/^inbox(\/p\d+)?$/.test(address) && !names.some((name) => address.endsWith('/' + name));
 
+/**
+ * Gmail has this mail as unread, and has made a "mark as unread" of ours for
+ * it since it came up (`did` from `from` on; `about`: the mail a command is
+ * for). It does not mark it as read by itself after that. That Gmail has it
+ * as unread is not enough: it marks an email up to 3s after it came up, and
+ * until then a "mark as unread" is what keeps it from that. (One that finds
+ * the mail unread still is in `did` with no mail to its name.)
+ */
+export const unreadSince = (id: ThreadId, from: number, did: readonly { cmd: number; op: Op }[], box: ReadonlyMap<ThreadId, Pick<Facts, 'unread'>>, about: (cmd: number) => readonly ThreadId[] | undefined): boolean =>
+  !!box.get(id)?.unread && did.slice(from).some((d) => d.op.type === 'read' && !d.op.on && !!about(d.cmd)?.includes(id));
+
 /** The rule is 0.3s (SEEN_MS in lib/screen/unseen.ts). It counts from a frame, and one is painted every 16ms: nothing is asked of what is this near to it, ms. */
 const NEAR = { less: 280, more: 340 };
 
@@ -42,19 +53,28 @@ const NEAR = { less: 280, more: 340 };
  * Mail nobody has seen is not read, and mail somebody has seen is not made
  * unread again. This goes by what the page has on show at each moment, not by
  * what the product takes for seen.
+ *
+ * Gmail does not mark every email as read that the user has read. One it still
+ * has as unread as they leave it (`unread`) stays so, and seen or not, it is
+ * put back to that when Tidings opens it behind our list later on. Seeds 3400
+ * and "3386,paged" of lib/fakepage.
  */
 export class SeenMail {
   /** The email that is up, unread as it came up: since when it is on show without a break, and for how long it was at most. `perhaps`: something was done meanwhile that may count, or a picture of it stood there, or it was on its way out. */
   private up: { id: ThreadId; since: number | null; most: number; perhaps: boolean } | null = null;
   /** Gone on from before anybody had seen it: it has to be unread again. */
   private unseen = new Set<ThreadId>();
-  /** On show for long enough: nothing but the user makes it unread. */
+  /** On show for long enough, and read in Gmail as it was left: nothing but the user makes it unread. */
   private seen = new Set<ThreadId>();
+
+  constructor(private unread: (id: ThreadId) => boolean = () => false) {}
 
   /** Gmail has this one up from now on (null: none), and the user is on `on`. `unread`: on our screen it was. */
   cameUp(id: ThreadId | null, unread: boolean, now: number): void {
     if (id !== null && id === this.up?.id) return;
+    const left = this.up?.id;
     this.over(now);
+    if (left !== undefined && this.unread(left)) this.seen.delete(left);
     if (id === null) return;
     this.unseen.delete(id);
     this.seen.delete(id);
@@ -88,7 +108,7 @@ export class SeenMail {
     for (const [id, unread] of were) if (box.get(id)?.unread !== unread) this.decided(id);
   }
 
-  /** It was up long enough: it is not made unread for want of being seen. */
+  /** It was up long enough: it is not made unread for want of being seen. (While it is up, Gmail may be about to mark it.) */
   wasSeen(id: ThreadId, now: number): boolean {
     if (this.up?.id === id) this.over(now);
     return this.seen.has(id);

@@ -16,7 +16,7 @@
  * is how it is made (the head of owed.ts says why).
  */
 import { applyOp, aspect, isNoop } from '../core/ops';
-import { HOME, INBOX, labelView, type Facts, type Op, type ThreadId } from '../core/types';
+import { HOME, INBOX, labelView, type Command, type Facts, type Op, type ThreadId } from '../core/types';
 import type { Profile, Stack } from '../sim/randomRun';
 import { owedIn } from './neighbours';
 import { gmailLongId, type Quirks } from './page';
@@ -25,14 +25,14 @@ import { screenRules } from './screenRules';
 import { pageWorld, type PageWorld } from './world';
 
 /** How many tabs were loaded anew in all runs so far, how many archives a later tab made for an earlier one, and how many other changes, and how many runs left one to it that was kept back. */
-export const reloaded = { tabs: 0, archives: 0, others: 0, kept: 0 };
+export const reloaded = { tabs: 0, archives: 0, others: 0, kept: 0, late: 0 };
 
 const wrong = (what: string): never => {
   throw new Error(what);
 };
 /** What is written down, by whatever tab. */
-const noted = (w: PageWorld): { id: ThreadId; last: string; op: Op; unread: boolean }[] =>
-  owedIn(w.gmail.doc.defaultView!.localStorage).map(({ id, last, op, unread }) => ({ id, last, op, unread: !!unread }));
+const noted = (w: PageWorld): { id: ThreadId; last: string; op: Op; unread: boolean; given: boolean }[] =>
+  owedIn(w.gmail.doc.defaultView!.localStorage).map(({ id, last, op, unread, given }) => ({ id, last, op, unread: !!unread, given: given !== undefined }));
 const thing = (id: ThreadId, op: Op): string => `${id} ${aspect(op)}`;
 /** Gmail has this mail as it was left, or somebody has decided otherwise since: deleted it, or taken it out of Trash. */
 const settled = (op: Op, f: Facts): boolean => isNoop(op, f) || (op.type === 'inbox' && !!f.trash !== (op.from === 'trash'));
@@ -62,6 +62,13 @@ export const elsewhereTo = (notes: readonly { id: ThreadId; op: Op }[], id: Thre
  */
 export const unwritten = (kept: readonly ThreadId[], notes: readonly { id: ThreadId; op: Op; last: string }[], box: ReadonlyMap<ThreadId, Facts>): ThreadId[] =>
   kept.filter((id) => box.get(id)?.inbox && !notes.find((n) => n.id === id && n.op.type === 'archive')?.last);
+
+/**
+ * What a tab still has to make unread again of itself (Command.mends), by the thing it is about. Only mail that Gmail has as
+ * read by now and that was left unread (`want`): a tab that would have any other mail unread has nothing to leave to the next.
+ */
+export const mendsDue = (open: readonly Pick<Command, 'mends' | 'op' | 'ids' | 'proven'>[], box: ReadonlyMap<ThreadId, Pick<Facts, 'unread'>>, want: ReadonlyMap<ThreadId, Pick<Facts, 'unread'>>): [string, { id: ThreadId; op: Op }][] =>
+  open.filter((c) => c.mends).flatMap(({ op, ids, proven }) => ids.filter((id) => !proven.includes(id) && box.get(id)?.unread === false && want.get(id)?.unread).map((id): [string, { id: ThreadId; op: Op }] => [thing(id, op), { id, op }]));
 
 /** The tab, loaded anew: the settings are the same, and nobody has touched it yet. `ahead`: as in `reloads`. */
 function anew(over: PageWorld, quirks: Quirks, seed: number, at: string, notes: Record<string, unknown>, ahead: boolean): PageWorld {
@@ -184,9 +191,20 @@ export const reloads = (quirks: Quirks, ahead = false): NonNullable<Profile['lea
         const at = dice() < 0.5 && !(ahead && w.engine.errand !== null) ? w.gmail.address : 'inbox';
         const notes = noted(w);
         byLooks();
+        // Mail that was left unread and that this tab has opened behind our list has to be unread again. The tab makes it so
+        // by itself; what it does not come to is left to the next one like all else that is due. Seed "3445,reload".
+        for (const [key, one] of mendsDue(w.core.commands.open(), w.gmail.box, want)) due.set(key, one);
         for (const n of notes) if (n.op.type !== 'archive' && !n.unread) blind.add(n.id);
         say(`--- the tab is loaded anew at ${at}: ${left() || 'nothing'} due, written down: ${JSON.stringify(notes)} ---`);
         for (const { id, op } of due.values()) if (!notes.some((n) => n.id === id && aspect(n.op) === aspect(op))) wrong(`${op.type} ${id} is not done, and not written down for the next tab`);
+        // What Gmail was given a moment ago and has not made is not made by a tab that begins a day later, as each does here: it may
+        // have been taken back elsewhere since (lib/app/told.ts). It stays as Gmail has it, and a tab that makes it is wrong. Seed
+        // "12,paged,reload".
+        for (const { id, op } of notes.filter((n) => n.given)) {
+          if (!due.delete(thing(id, op))) continue;
+          reloaded.late++;
+          if (op.type === 'read') want.set(id, { ...want.get(id)!, unread: w.gmail.box.get(id)!.unread });
+        }
         if (email(at)) for (const id of want.keys()) if (at.endsWith(gmailLongId(id))) read.add(id);
         // (The email that is up is read by that, whatever was to become of it.)
         for (const id of read) due.delete(`${id} read`);

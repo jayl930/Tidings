@@ -5,7 +5,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Facts, Op } from '../core/types';
 import { mail } from '../sim/world';
-import { decided, elsewhereTo, unwritten } from './reload';
+import { decided, elsewhereTo, mendsDue, unwritten } from './reload';
 import { pageStarted, type PageWorld } from './world';
 
 const ID = 'thread-f:1';
@@ -47,5 +47,18 @@ describe('an archive that is kept back as the tab goes', () => {
     const box = new Map([mail('in'), mail('blank'), mail('none'), mail('out', [], { inbox: false })].map((f) => [f.id, f]));
     const notes = [{ id: 'in', op: { type: 'archive' } as Op, last: 'm1' }, { id: 'blank', op: { type: 'archive' } as Op, last: '' }, { id: 'none', op: { type: 'read', on: true } as Op, last: 'm2' }];
     expect(unwritten(['in', 'blank', 'none', 'out'], notes, box)).toEqual(['blank', 'none']);
+  });
+});
+
+describe('mail a tab was to make unread again as it goes', () => {
+  it('is due from the next one where it was left unread and Gmail has it as read, and nothing else is', () => {
+    // (Random use, 3445, loaded anew five times: the fourth tab had opened the mail behind our list, and the fifth made it unread again.)
+    const unread: Op = { type: 'read', on: false };
+    const as = (is: Record<string, boolean>) => new Map(Object.entries(is).map(([id, on]) => [id, { unread: on }]));
+    const mend = (id: string, more: object = {}) => ({ mends: true as const, op: unread, ids: [id], proven: [], ...more });
+    const open = [mend('due'), mend('unread'), mend('leftRead'), mend('proven', { proven: ['proven'] }), mend('gone'), { op: unread, ids: ['byKey'], proven: [] }];
+    const box = as({ due: false, unread: true, leftRead: false, proven: false, byKey: false });
+    const want = as({ due: true, unread: true, leftRead: false, proven: true, gone: true, byKey: true });
+    expect(mendsDue(open, box, want)).toEqual([['due read', { id: 'due', op: unread }]]);
   });
 });

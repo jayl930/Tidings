@@ -52,6 +52,8 @@ export interface Owing {
   at: number;
   /** When Gmail showed that it made the change. Left out: it was not told yet. */
   told?: number;
+  /** When Gmail was given the change, where it has not shown yet that it made it. Left out: it still waits to be given to it. */
+  given?: number;
   /** How it showed besides: nothing tells of it where it has no row. */
   unread?: boolean;
   starred?: boolean;
@@ -60,7 +62,7 @@ export interface Owing {
 }
 
 /** As it is written. An archive has its last message under another name than the rest, as it always had. */
-const written = ({ id, last, newest, op, at, told, unread, starred, unseen }: Owing): object => (op.type === 'archive' ? { id, last, newest, at, told } : { id, msg: last, newest, op, at, told, unread, starred, unseen });
+const written = ({ id, last, newest, op, at, told, given, unread, starred, unseen }: Owing): object => (op.type === 'archive' ? { id, last, newest, at, told, given } : { id, msg: last, newest, op, at, told, given, unread, starred, unseen });
 
 /** A change that a note may ask for. Null: anything else. */
 function opOf(v: unknown): Op | null {
@@ -72,9 +74,9 @@ function opOf(v: unknown): Op | null {
 }
 
 function readOne(v: unknown): Owing[] {
-  const { id, last, msg, newest, op, at, told, unread, starred, unseen } = fields(v);
+  const { id, last, msg, newest, op, at, told, given, unread, starred, unseen } = fields(v);
   if (typeof id !== 'string') return [];
-  const when = { at: typeof at === 'number' ? at : 0, ...(typeof told === 'number' ? { told } : {}), ...(typeof newest === 'string' ? { newest } : {}) };
+  const when = { at: typeof at === 'number' ? at : 0, ...(typeof told === 'number' ? { told } : {}), ...(typeof given === 'number' ? { given } : {}), ...(typeof newest === 'string' ? { newest } : {}) };
   if (typeof last === 'string') return [{ id, last, op: { type: 'archive' }, ...when }];
   const is = opOf(op);
   return is && typeof msg === 'string' ? [{ id, last: msg, op: is, ...when, unread: unread === true, starred: starred === true, ...(unseen === true ? { unseen } : {}) }] : [];
