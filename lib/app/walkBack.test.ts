@@ -78,8 +78,10 @@ function walk(seed: number, keys: number): { did: string[]; seen: string[]; plac
     places.push({ at, since, ours: true });
   };
   const goes = (address: string): void => (w.gmail.visit(address), theirs(address));
+  /** The bundle that was to be clicked has a place in the panel. (One that was emptied has none, and nobody went anywhere: walk 255.) */
+  let there = true;
   const moves: [number, string, () => void][] = [
-    [3, 'bundle', () => { const key = BUNDLES[Math.floor(dice() * 3)]!; did[did.length - 1] += ` ${key} ${pick(w, key)}`; }],
+    [3, 'bundle', () => { const key = BUNDLES[Math.floor(dice() * 3)]!; did[did.length - 1] += ` ${key} ${(there = pick(w, key))}`; }],
     [1, 'Home', () => void pick(w, HOME)],
     [1, 'inbox', () => goes('inbox')],
     [4, 'Enter', () => press(w, 'Enter')],
@@ -107,8 +109,9 @@ function walk(seed: number, keys: number): { did: string[]; seen: string[]; plac
     did.push(name);
     const since = w.sched.now;
     const [turns, { step }] = [name === 'Escape' && turnsBack(), w.gmail];
+    there = true;
     does();
-    if (/bundle|Home/.test(name)) comesTo(bundleOf(w.app.core.view.key), since);
+    if (there && /bundle|Home/.test(name)) comesTo(bundleOf(w.app.core.view.key), since);
     note();
     if (turns && w.gmail.step < step && w.gmail.address === 'inbox') places.pop();
     wait([40, 300, 1200, 4000][Math.floor(dice() * 4)]!);
@@ -121,7 +124,7 @@ function walk(seed: number, keys: number): { did: string[]; seen: string[]; plac
 /** The tab's history, for a message. */
 const steps = ({ gmail: { tab, history, step } }: AppWorld): string => history.map((h, i) => `${h.ours ? 'ours ' : ''}${tab.holds(i) ? 'a screen ' : ''}${h.hash}${i === step ? ' <' : ''}`).join(', ');
 
-it.each((process.env.WALKS ?? '4 6 14 19 39 45 59 109 131').split(' ').map(Number))('walk %s', { timeout: 200_000 }, (seed) => {
+it.each((process.env.WALKS ?? '4 6 14 19 39 45 59 109 131 231 255').split(' ').map(Number))('walk %s', { timeout: 200_000 }, (seed) => {
   const { did, seen, places, w } = walk(seed, 80);
   // (On the way here Gmail may not show a view it was sent to, and they went there all the same. Where it does so again as Back
   // comes to that view, nobody can tell that press from a dead one: it shows them all now. Walks 19, 74 and 75.)
@@ -140,7 +143,8 @@ it.each((process.env.WALKS ?? '4 6 14 19 39 45 59 109 131').split(' ').map(Numbe
     const email = /thread-f:\d+/.exec(now)?.[0];
     if (email && !w.gmail.box.get(email)?.inbox) wrong.push(`Back ${backs.length - 1} leads to an email that was archived: ${now}`);
     let i = at;
-    while (i >= 0 && seen[i] !== now) i--;
+    // (An email that was up there was closed since, and has no step: what comes up is the list it was over. Walk 231, where Gmail's inbox was gone to with an email still asked for.)
+    while (i >= 0 && seen[i] !== now && (email || w.gmail.address === now || seen[i]!.split(' ')[0] !== now)) i--;
     if (i < 0) wrong.push(`Back ${backs.length - 1} leads to where they had not been before that: ${now}`);
     else at = i;
     was = now;
