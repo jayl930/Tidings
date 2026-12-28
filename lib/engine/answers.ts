@@ -91,6 +91,7 @@ import type { Op, ThreadId } from '../core/types';
 import { cleanHash, notice, undoLink, type Where } from './dom';
 import type { Drawn } from './inbox';
 import type { Reader, Turn, Upkeep } from './loop';
+import { namedIn } from './named';
 import { longId } from './token';
 
 /** How long Gmail gets to show that it made a change it was told of: the row itself (0.05-0.3s), its notice (0.13-0.4s). */
@@ -126,6 +127,8 @@ export interface Pressed {
   ids: readonly ThreadId[];
   /** Gmail says at once that it did it, with an Undo, and is known to: there by SLOW_MS. */
   soon?: true;
+  /** The label it puts on or takes off, where that is known at the press. */
+  label?: Op;
 }
 
 /** A change Gmail was told of, until Gmail has answered or its time for that is up. */
@@ -359,6 +362,8 @@ export class Answers {
     if (!e || e.untold !== of) return;
     this.open = e.untold = null;
     if (cmd !== null) e.cmds.push(cmd);
+    const t = this.waiting().find((x) => x.cmd === cmd);
+    if (t) this.brief(t);
     if (e.pressed) this.perhaps(e);
   }
 
@@ -472,8 +477,11 @@ export class Answers {
   private came(link: HTMLElement): void {
     const theirs = this.surely();
     const [first, ...more] = theirs ? [] : this.waiting();
+    const named = first ? this.named([first, ...more]) : undefined;
+    if (named !== undefined) return this.isFor(named, link);
     if (first && (more.length || this.untold())) {
       first.passed = true;
+      for (const t of more) this.brief(t);
       if (first.with && more.includes(first.with)) first.half = first.with.half = true;
       this.either = { link, cmds: [first, ...more].map((t) => t.cmd), untold: this.untold(), pressed: false };
       if (this.either.untold) this.open = this.either;
@@ -488,9 +496,49 @@ export class Answers {
       this.forget(first.with);
       if (!first.with.said) this.made(first.with, false);
     }
+    this.isFor(t, link);
+  }
+
+  private isFor(t: Told, link: HTMLElement): void {
     this.offer = { cmd: t.cmd, op: t.op, ids: t.ids, link, ...(t.only ? { only: t.only } : {}) };
     this.forget(t);
     this.made(t, true);
+  }
+
+  /**
+   * The notice that has come can be for one of these, or for a label the user
+   * pressed since, and says which label it is about. Those before that one get
+   * none any more: notices come in the order of the changes. That Gmail made
+   * them their rows show, or the subject (hands.ts).
+   */
+  private named(waiting: Told[]): Told | undefined {
+    const label = this.untold()?.label;
+    if (waiting.length < 2 && !label) return undefined;
+    if (this.untold() && !label) return undefined;
+    const at = namedIn(notice(this.loop.env.doc)?.querySelector('.bAq')?.textContent ?? '', [...waiting.map((t) => t.op), ...(label ? [label] : [])]);
+    const t = at < 0 ? undefined : (waiting[at] ?? this.whose());
+    if (!t) return undefined;
+    for (const before of waiting.slice(0, at)) {
+      before.passed = true;
+      this.lapse(before.cmd);
+    }
+    return t;
+  }
+
+  /**
+   * A notice has come that was for this one or for one before it, and of two
+   * changes within a moment Gmail may have no other. So this one is waited for
+   * no longer than Gmail takes when it is not slow, as with two that are told in
+   * one step (`pair`): for all of HEARD_MS nothing else was told, z neither.
+   */
+  private brief(t: Told): void {
+    this.loop.env.after(Math.max(0, t.at + SLOW_MS - this.loop.env.now()), () => {
+      if (!this.told.includes(t) || t.passed) return;
+      this.aside(HEARD_MS);
+      t.passed = true;
+      this.lapse(t.cmd);
+      this.loop.settle();
+    });
   }
 
   /** What the user pressed a moment ago, where the Undo that has come can be for nothing else. */
@@ -504,11 +552,13 @@ export class Answers {
    * An Undo came before this one that was for a change of ours, or for what
    * the user had pressed before that. Gmail's notices come in the order of
    * the changes: so that one was for theirs, which Gmail has made then, and
-   * this one is for ours.
+   * this one is for ours. (A label of theirs that was told as they pressed
+   * the next thing was told in that very moment, and came before it: that one
+   * was for the label then, and this one is for what they pressed.)
    */
   private second(): Told | undefined {
     const pressed = this.untold();
-    const ours = pressed && this.open?.untold === pressed ? this.told.find((t) => t.cmd === this.open!.cmds.at(-1) && t.at >= pressed.at) : undefined;
+    const ours = pressed && this.open?.untold === pressed ? this.told.find((t) => t.cmd === this.open!.cmds.at(-1) && (t.at > pressed.at || (t.at === pressed.at && t.cmd > 0))) : undefined;
     const theirs = ours && this.whose();
     if (!theirs) return undefined;
     this.forget(theirs);

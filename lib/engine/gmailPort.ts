@@ -942,7 +942,8 @@ export class GmailPort implements Port {
   }
 
   beforeUndo(): void {
-    if (this.on && !this.settling && this.byHand.admit()) this.settle();
+    // (What they pressed in Gmail before it may be known here and not said yet: z was about an older change.)
+    if (this.on && !this.settling && (this.byHand.admit() || this.out.length)) this.settle();
   }
 
   /** Gmail's page is as this code knows it, or is not. The screen goes by that, and hears of it in this very look, also when nothing else is said in it: ours stood for 86ms more. */
