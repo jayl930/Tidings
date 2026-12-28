@@ -50,7 +50,7 @@
  */
 import type { Core } from '../core/core';
 import { allOf, HOME, INBOX, labelOf, type Op, type ThreadId, type ViewKey } from '../core/types';
-import { changeAt, copyRow, drawNear, holdPlace, isNarrow, isSized, isSplit, partOf, patchRow, reveal, showButtons, sizeRows, standing, type Frame } from '../engine/copy';
+import { changeAt, copyRow, drawNear, holdPlace, isNarrow, isSized, isSplit, partOf, patchRow, placeOf, reveal, showButtons, sizeRows, standing, type Frame } from '../engine/copy';
 import { CardLayer } from '../engine/cards';
 import { stageOf } from '../engine/column';
 import { CursorGlide } from '../engine/cursorGlide';
@@ -130,6 +130,8 @@ export class List {
   onSnooze: ((id: ThreadId, at: HTMLElement) => void) | null = null;
   /** A row was right-clicked, at this point of the window. */
   onMenu: ((id: ThreadId, at: { x: number; y: number }) => void) | null = null;
+  /** The tab was loaded anew: this row stood so far down then (`down`), and stands there again as soon as it has the cursor. */
+  stood: { id: ThreadId; down: number } | null = null;
   /** The keys are taking the cursor to another row right now (see `step`), and it is shown gliding there. */
   private stepping: { glides: boolean } | null = null;
   private scroll: ListScroll | null = null;
@@ -380,6 +382,24 @@ export class List {
     reveal(this.frame, row, true);
   }
 
+  /** So far below the upper end of what is in sight the row of the cursor stands, px. Null: it has none, or our list is not on show. */
+  down(): number | null {
+    const row = this.cursor === null ? undefined : this.entries.get(this.cursor)?.el;
+    return row && this.frame && standing(this.frame) ? Math.round(placeOf(this.frame, row)) : null;
+  }
+
+  /** Our list stands as it did before the tab was loaded anew, once it is on show with the cursor on the same row. */
+  private standAgain(frame: Frame): void {
+    const { stood, cursor } = this;
+    if (!stood || cursor === null) return;
+    const row = cursor === stood.id ? this.entries.get(cursor)?.el : undefined;
+    if (row && !standing(frame)) return;
+    this.stood = null;
+    if (!row) return;
+    frame.scroller.scrollTop += placeOf(frame, row) - stood.down;
+    drawNear(frame);
+  }
+
   /** The row of ours for a conversation, when it is on the page. */
   rowOf(id: ThreadId): HTMLElement | undefined {
     return this.entries.get(id)?.el;
@@ -559,6 +579,7 @@ export class List {
         reveal(frame, row, true);
       }
     }
+    this.standAgain(frame);
     if (stood && turn && !moves) this.comeIn({ out, into: ids, whole: turn.whole, high: stood.high, sight: stood.sight, was: stood.scroll, scroll: frame.scroller.scrollTop });
     // (Also when nothing left or came back: a row in motion may have been drawn anew.)
     this.slide();

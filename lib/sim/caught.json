@@ -3008,6 +3008,13 @@
     "the whole list goes down by 18px while our own notice is up": "lib/engine/notice.test.ts 2 moves up by a line without it, and takes no line for itself",
     "Gmail's Undo for a discarded draft is taken for that of an archive Gmail gave no notice for: z says the mail is back, and it is not": "lib/screen/otherUndo.test.ts 6 s Undo is for the draft, and the next z brings the mail back",
     "the Undo of a change of ours that comes right after a Discard is taken for that of the draft": "lib/screen/otherUndo.test.ts 6 e of the two is taken for the other, and z z takes ours back",
-    "z right behind a Discard, before Gmail has said so, is for older mail": "lib/screen/otherUndo.test.ts 6 n, and z is pressed before Gmail says so: z is for the draft"
+    "z right behind a Discard, before Gmail has said so, is for older mail": "lib/screen/otherUndo.test.ts 6 n, and z is pressed before Gmail says so: z is for the draft",
+    "loaded anew with an email of a further page up, our list has no row of it before that page is read": "lib/app/reloadRows.test.ts 5 h the cursor on it, and all others, from the first moment on",
+    "loaded anew, the cursor is on the first row there is, and not on the one it was on": "lib/app/reloadRows.test.ts 5  until its own is there, and a key of the user's goes before",
+    "the cursor waits for its row though the user has gone to another one, and jumps back to it": "lib/app/reloadRows.test.ts 5  until its own is there, and a key of the user's goes before",
+    "mail archived right before the tab was loaded anew has a row again": "lib/app/reloadRows.test.ts 5 ived right before it, and is lost to Gmail by it, has no row",
+    "a row by the note says the date and the text of another mail": "lib/app/reloadRows.test.ts 5 ject and its labels, and nothing that the note does not have",
+    "with the mail of the cursor archived elsewhere since, the cursor of the tab loaded anew is on the first row": "lib/app/lastView.test.ts 3 any more, and where the user has gone on meanwhile they stay",
+    "the note of a tab that waits for its row forgets which that was": "lib/app/reloadRows.test.ts 5  again before its row was there: it still waits for that one"
   }
 }

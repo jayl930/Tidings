@@ -80,9 +80,9 @@ for (const split of [false, true]) {
 
   // (Eight in the inbox, on pages of three. The page has no other count of them than Gmail's own: lib/core/inboxCount.ts.
   // The count is drawn in the step the rows are, and it is looked at once in each frame: a machine with too much to do had
-  // the eight rows and had painted nothing since the first six.)
+  // the eight rows and had painted nothing since the first six. The rows below the first page are there as they were noted.)
   const counts = await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => done(window.counts))));
-  check(`${where}, Escape: the count over our list is of all of the inbox at every moment, though its pages come one by one`, [counts[0], counts.at(-1), counts.filter((c) => !c.endsWith(' of 8'))], ['1–3 of 8', '1–8 of 8', []]);
+  check(`${where}, Escape: the count over our list is of all of the inbox at every moment, though its pages come one by one`, [counts[0], counts.at(-1), counts.filter((c) => !c.endsWith(' of 8'))], ['1–8 of 8', '1–8 of 8', []]);
 
   // e takes it, and the one below it comes up in the split layout, though no list has shown either of them.
   await open(4);
@@ -90,6 +90,8 @@ for (const split of [false, true]) {
   await until(page, (id) => !window.gmail.box.get(id).inbox, idOf(4));
   if (split) await until(page, (id) => window.gmail.opened === id, idOf(3));
   else await until(page, (id) => document.querySelector('#tidings-list tr.btb')?.getAttribute('data-tidings-row') === id, idOf(3));
+  // (Its row is there by the note of the tab before, sooner than Gmail has left the email.)
+  if (!split) await until(page, () => window.gmail.opened === null);
   check(`${where}, e: ${split ? 'the one below it is up' : 'our list, with the cursor on the one below it'}`, await how(), split ? ['read-split', idOf(3)] : ['list', null]);
 
   // (Written down by the tab before: e on Home, with the email up.)

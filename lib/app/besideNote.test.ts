@@ -151,7 +151,7 @@ describe('F5 on an email of a further page, where the inbox was noted', () => {
     const { w, seen } = fresh(4);
     w.sched.advance(10_000);
     expect(seen).toEqual(['boot: nothing yet', 'boot: 4', 'boot: no email', 'read-split: 4']);
-    expect([reads(w), rows(w), w.app.core.facts(t(4))!.labels]).toEqual(['reads 4, cursor 4', '8 7 6', ['Work']]);
+    expect([reads(w), rows(w), w.app.core.facts(t(4))!.labels]).toEqual(['reads 4, cursor 4', '8 7 6 5 4* 3 2 1', ['Work']]);
     w.dispose();
   });
 
@@ -162,13 +162,13 @@ describe('F5 on an email of a further page, where the inbox was noted', () => {
     w.dispose();
   });
 
-  it('archived elsewhere since, it stays on show until it is left, and has no row then', () => {
+  it('archived elsewhere since, it stays on show until it is left, and has no row then: the cursor is on the one below it', () => {
     const { w, seen } = fresh(4, { now: MAILS.map((f) => (f.id === t(4) ? { ...f, inbox: false } : f)) });
     w.sched.advance(20_000);
     expect([seen.at(-1), reads(w)]).toEqual(['read-split: 4', 'reads 4, cursor 4']);
     key(w, 'Escape');
     w.sched.advance(20_000);
-    expect([rows(w), w.gmail.did]).toEqual(['8* 7 6 5 3 2 1', []]);
+    expect([rows(w), w.gmail.did]).toEqual(['8 7 6 5 3* 2 1', []]);
     w.dispose();
   });
 
@@ -221,11 +221,11 @@ describe('F5 on an email of a further page, where the inbox was noted', () => {
     [['Escape', 'j'], 'reads none, cursor 3, gone , starred '],
     [['Escape', 'k', 'k'], 'reads none, cursor 6, gone , starred '],
     [['Escape', 'j', 'Enter'], 'reads 3, cursor 3, gone , starred '],
-    // Nobody has seen the row yet that these would be about.
-    [['Escape', 'j', 'e'], 'reads none, cursor 3, gone , starred '],
-    [['Escape', 'e', 'e'], 'reads none, cursor 3, gone 4, starred '],
+    // (Its rows are there by the note, and the user sees which one the cursor is on.)
+    [['Escape', 'j', 'e'], 'reads none, cursor 2, gone 3, starred '],
+    [['Escape', 'e', 'e'], 'reads none, cursor 2, gone 4,3, starred '],
     [['Escape', 'e', 'z'], 'reads none, cursor 4, gone , starred '],
-  ])('%j while its row is still to come: %s', (keys, is) => {
+  ])('%j while its page is still to be read: %s', (keys, is) => {
     expect(after(...keys)).toBe(is);
   });
 
@@ -236,6 +236,9 @@ describe('F5 on an email of a further page, where the inbox was noted', () => {
     const scroller = doc(w).querySelector<HTMLElement>(`#${HOST_ID} .tf`)!;
     let top = 0;
     Object.defineProperty(proto, 'clientHeight', { configurable: true, get: () => 80 });
+    // (Nothing glides: these scenes are about where our list stands.)
+    const { animate } = proto;
+    proto.animate = undefined as unknown as typeof animate;
     Object.defineProperty(scroller, 'scrollTop', { configurable: true, get: () => top, set: (v: number) => (top = v) });
     proto.getBoundingClientRect = function (this: HTMLElement): DOMRect {
       const from = this.hasAttribute(ROW) ? ours().indexOf(this) * 40 - top : 0;
@@ -251,13 +254,17 @@ describe('F5 on an email of a further page, where the inbox was noted', () => {
         top = to;
       },
       undo: () => {
+        proto.animate = animate;
         for (const name of ['clientHeight', 'getBoundingClientRect']) Reflect.deleteProperty(proto, name);
       },
     };
   }
 
+  /** The email itself was not in the inbox when that was noted: nobody knows where it stands before its page is read. */
+  const without = (n: number) => ({ noted: MAILS.filter((f) => f.id !== t(n)) });
+
   it('its row is brought into sight as it comes in, seconds after the key', () => {
-    const { w } = fresh(1);
+    const { w } = fresh(1, without(1));
     w.sched.advance(6_000);
     const list = laidOut(w);
     try {
@@ -274,7 +281,7 @@ describe('F5 on an email of a further page, where the inbox was noted', () => {
   });
 
   it('but not where the user has scrolled our list meanwhile: that goes there with the next key that moves the cursor', () => {
-    const { w } = fresh(1);
+    const { w } = fresh(1, without(1));
     w.sched.advance(6_000);
     const list = laidOut(w);
     try {
@@ -296,14 +303,14 @@ describe('F5 on an email of a further page, where the inbox was noted', () => {
     }
   });
 
-  it('a key that moved the cursor before it had a row takes our list there as soon as it has', () => {
+  it('noted, its row is in sight right after the key, and the next key goes on from there', () => {
     const { w } = fresh(1);
     w.sched.advance(6_000);
     const list = laidOut(w);
     try {
       key(w, 'Escape');
+      expect([rows(w), list.top >= 200]).toEqual(['8 7 6 5 4 3 2 1*', true]);
       key(w, 'k');
-      expect(list.top).toBe(0);
       w.sched.advance(30_000);
       expect([rows(w), list.top >= 200]).toEqual(['8 7 6 5 4 3 2* 1', true]);
     } finally {
@@ -313,7 +320,7 @@ describe('F5 on an email of a further page, where the inbox was noted', () => {
   });
 
   it('where its row never comes the cursor is on the first one after a while, and what waited for it is done to no other', () => {
-    const { w } = fresh(4);
+    const { w } = fresh(4, without(4));
     w.sched.advance(6_000);
     // (No further page comes any more, and no Refresh is taken: the read of the inbox does not end before the wait does.)
     w.gmail.quirks.stalls = 1;

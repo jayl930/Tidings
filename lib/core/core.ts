@@ -57,6 +57,14 @@ export class Core {
   private count = new InboxCount();
   /** An email that was up before the inbox was ever read, and was closed: the cursor goes on its row when the rows come. */
   private from: ThreadId | null = null;
+  /** The row the cursor was on before the tab was loaded anew, as long as it is to come: no row has the cursor meanwhile. */
+  private wanted: ThreadId | null = null;
+  /** What Gmail's first page has. None before it was seen, and Gmail's count over it. */
+  private first: ThreadId[] = [];
+  /** The rows of the note of the last time were given their places (`placeNoted`). */
+  private placed = false;
+  /** An earlier tab has taken this one out of the inbox, and Gmail may not know it yet. Set by whoever knows. */
+  takenOut: (id: ThreadId) => boolean = () => false;
   /** The panel's entries as they stand, until the next change. */
   private listed: readonly BundleInfo[] | null = null;
   /**
@@ -225,6 +233,8 @@ export class Core {
 
   /** All of the inbox is known. */
   private whole(): void {
+    // (Gone since: the cursor is on the one that stood below it.)
+    if (this.wanted !== null) this.wanted = this.last?.nearest(this.wanted, new Set(this.rows())) ?? this.wanted;
     this.lacks = null;
     this.home.inboxWhole();
     this.last = null;
@@ -282,6 +292,7 @@ export class Core {
     const none = rows.filter((f) => !f.inbox && this.mail.isAdrift(f.id) && this.facts(f.id)?.inbox).length;
     take();
     if (of) {
+      this.first = rows.map((f) => f.id);
       const here = new Set(rows.map((f) => f.id));
       return this.count.said(of, rows.length, this.rows(INBOX).filter((id) => !here.has(id)).length);
     }
@@ -385,6 +396,7 @@ export class Core {
     this.over = false;
     const left = lost !== null && ![this.view.open, this.view.guest, this.onto?.from, under].includes(lost) && this.mail.isAdrift(lost);
     if (left) this.letGo(lost);
+    this.placeNoted();
     this.takeIn();
     this.home.look(this.view.key === HOME);
     this.all.look(this.view.key);
@@ -406,7 +418,9 @@ export class Core {
     // (What stands next to an email whose place nobody knows is not known either: once it is left, or gone, the cursor
     // is on the first row, and no other email comes up for it.)
     if (lost !== null && this.view.cursor === lost && (left || !rows.includes(lost))) Object.assign(this.view, { open: null, cursor: null });
+    const waits = this.awaitsRow(rows);
     settle(this.view, before, rows);
+    if (waits) this.view.cursor = null;
     this.lost = null;
     this.arrive();
     const on = this.view.open ?? this.view.cursor;
@@ -420,6 +434,45 @@ export class Core {
     this.order = this.bundles().map((b) => b.key);
     for (const w of this.watchers) w();
     return out;
+  }
+
+  /**
+   * The tab was loaded anew with the cursor on a row, or with an email up, of a
+   * further page of Gmail's: what stood below the first page stands there again
+   * as it was noted (lastInbox.ts), from the moment that page is there. Once.
+   * And one that has no row on its own page, now that this was read, is gone.
+   */
+  private placeNoted(): void {
+    const { last, view: v } = this;
+    for (const id of this.mail.strays()) if (this.mail.unplace(id, id === v.open || id === v.guest)) this.count.came(-1);
+    if (!last || this.placed || this.through || v.key === HOME || !this.first.length) return;
+    const due = [v.open, v.guest, v.cursor].find((id) => id !== null && this.mail.isAdrift(id)) ?? this.wanted;
+    if (due === null || due === undefined || !last.facts(due)) return;
+    this.placed = true;
+    const below = last.below(this.first);
+    if (!below) return;
+    this.count.came(this.mail.place(below.rows.filter((r) => !this.takenOut(r.id)).map(factsOf), below.after).length);
+    if (due === this.wanted) this.wanted = last.nearest(due, new Set(this.rows())) ?? due;
+  }
+
+  /** The cursor waits for the row it was on (`comeBack`): that is not among these, and may still come in. It gets it as it comes, unless the user has gone to another one. */
+  private awaitsRow(rows: readonly ThreadId[]): boolean {
+    const { wanted, view: v } = this;
+    if (wanted === null) return false;
+    const gone = v.cursor !== null || v.open !== null || v.guest !== null;
+    if (!gone && v.key === HOME && this.waiting) return true;
+    const here = !gone && rows.includes(wanted);
+    if (here) v.cursor = wanted;
+    // (Of "View all" and Home nobody can say what is still to come: the first rows tell.)
+    const over = this.through || ((v.key === HOME || allOf(v.key) !== null) && rows.length > 0);
+    if (!gone && !here && !over) return true;
+    this.wanted = null;
+    return false;
+  }
+
+  /** The row the cursor waits for since the tab was loaded anew. Null: it waits for none. */
+  get waitsFor(): ThreadId | null {
+    return this.wanted;
   }
 
   /**
@@ -456,7 +509,7 @@ export class Core {
   comeBack(key: ViewKey, cursor: ThreadId | null): void {
     this.change(() => {
       this.come(key);
-      this.from = cursor;
+      this.wanted = cursor;
     });
   }
 
@@ -465,6 +518,7 @@ export class Core {
     this.ahead = [];
     this.trail.forget();
     this.ticks.forget();
+    this.wanted = null;
     this.home.anew();
     this.all.come(key);
     Object.assign(this.view, { key, cursor: null, picked: [], open: null, guest: null, zone });
@@ -595,14 +649,17 @@ export class Core {
     return cursor === this.seen ? 'read' : 'next';
   }
 
-  /** The email the user is back from, or goes on from, whose row is on a page of the inbox that was not read yet: they wait for that. Null: none is waited for. */
+  /** The email the user is back from, or goes on from, whose row is on a page of the inbox that was not read yet: they wait for that. (So they do where it stands there by the note of the last time.) Null: none is waited for. */
   get rowDue(): ThreadId | null {
     if (this.through) return null;
-    return this.astray ? this.view.cursor : this.onto && allOf(this.onto.key) === null ? this.onto.from : null;
+    const { open, cursor } = this.view;
+    if (open === null && cursor !== null && this.mail.isNoted(cursor)) return cursor;
+    return this.astray ? cursor : this.onto && allOf(this.onto.key) === null ? this.onto.from : null;
   }
 
   /** Nobody waits for that row any longer: the cursor is on the first row there is. */
   giveUp(): void {
+    if (this.wanted !== null) this.change(() => (this.wanted = null));
     if (this.astray) this.change(() => (this.over = true));
   }
 
@@ -1085,7 +1142,8 @@ export class Core {
     const { key } = this.view;
     if (this.through) return null;
     const total = this.bundles().find((b) => b.key === key)?.total ?? 0;
-    return this.early.due(key, this.rows(key).length, total, () => this.counted().flatMap((r) => r.labels));
+    // (Those that are there by the note alone are still to be shown by Gmail.)
+    return this.early.due(key, this.rows(key).filter((id) => !this.mail.isNoted(id)).length, total, () => this.counted().flatMap((r) => r.labels));
   }
 
   /** The bundle on screen has mail by the panel, and none of its rows is there yet: they are on their way. */

@@ -62,6 +62,7 @@ import { entryOf } from '../screen/keyTable';
 import { List } from '../screen/list';
 import { MorePlace } from '../screen/more';
 import { changesMail, NOT_DONE } from '../screen/nobodys';
+import { withNoted } from '../screen/notedRows';
 import { Notice } from '../screen/notice';
 import { Picker } from '../screen/picker';
 import { Reading } from '../screen/reading';
@@ -160,6 +161,10 @@ export interface Screen {
   stay(away: () => boolean): void;
   /** The email came up only a moment ago, and is not to be left for that yet: `rested` says when. */
   readonly fresh: boolean;
+  /** How far down in sight the row of the cursor stands in our list, px. Null: it is not in it, or that is not on show. */
+  down(): number | null;
+  /** The tab was loaded anew, and that row stood there before: our list is scrolled for it to stand there again. */
+  stoodAt(id: ThreadId, down: number): void;
   /** What we draw takes Gmail's colours as they are now. */
   recolor(): void;
   /** Nothing of ours stays on the page, and no key is taken any more. */
@@ -244,7 +249,7 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
   let seen = false;
   /** What the list was last drawn for, apart from the core: what is on show, and the engine's rows. */
   let made = '';
-  const list = new List(core, engine, env);
+  const list = new List(core, withNoted(core, engine), env);
   const fold = new Fold(() => setup.prefs(), (collapsed) => setup.setPrefs({ collapsed }));
   /** The user folds the panel, or unfolds it. */
   const toggle = (): void => {
@@ -270,7 +275,7 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
   // (Before the keys of the list: one pressed on a button of it, or with its menu open, is the toolbar's.)
   const bar = new Toolbar(env, core, {
     gmails: () => engine.homeView(),
-    drawn: (id) => engine.row(id) !== undefined,
+    drawn: (id) => engine.row(id) !== undefined || core.mail.isNoted(id),
     rowOf: (id) => list.rowOf(id),
     refresh: () => refresh(),
     label: () => void picker.open(),
@@ -492,7 +497,7 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
   /** The cursor waits for its row, with so many rows there: it does not wait for ever. */
   let rowDue: { rows: number; stop(): void } | null = null;
   const awaitRow = (): void => {
-    const rows = core.astray && on ? core.rows().length : null;
+    const rows = (core.astray || (core.waitsFor !== null && core.rows().length)) && on ? core.rows().length : null;
     if (rows === (rowDue?.rows ?? null)) return;
     rowDue?.stop();
     rowDue = rows === null ? null : { rows, stop: env.after(ROW_MS, () => core.giveUp()) };
@@ -612,6 +617,8 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
       stay.begin(rebuilt.hand());
     },
     recolor,
+    down: () => list.down(),
+    stoodAt: (id, down) => void (list.stood = { id, down }),
     during(fn) {
       held++;
       try {
@@ -736,18 +743,20 @@ export function startApp(env: Env, outside: Outside, kept: Kept, byHand = false,
     if (core.view.key === HOME) core.await(true);
   } else if (last && last.key !== HOME && isHome(env.hash(), false) && pageOf(env.hash()) === null) {
     // (An email: beside it the mail of "View all" is not there yet. The bundle is.)
-    core.comeBack(bundleOf(last.key), null);
+    core.comeBack(bundleOf(last.key), last.cursor);
   }
-  core.watch(() => {
+  const noteView = (down: number | null = null): void => {
     const { key, cursor, open, guest } = core.view;
-    // (Before there are any rows the cursor is nowhere, and what was noted of it stands.)
-    if (core.rows().length || open || guest || key !== last?.key) notes.view.keep({ key, cursor: open ?? guest ?? cursor, bundle: shownBundle(core) });
-  });
+    // (Before there are any rows the cursor is nowhere, and what was noted of it stands. So it does while it waits for its row.)
+    if (core.rows().length || open || guest || key !== last?.key) notes.view.keep({ key, cursor: open ?? guest ?? cursor ?? core.waitsFor, bundle: shownBundle(core), ...(down === null ? {} : { down }) });
+  };
+  core.watch(() => noteView());
   const home = new HomeSearch(env, core, runner, () => stored.settingsKnown());
   const elsewhere = new Elsewhere(env, core, runner, () => engine.numbers, () => stored.settings().hidden);
   const { now } = outside.clock;
   const owing = new OwedNotes(() => doc.defaultView?.localStorage, accountSlot(doc.location?.pathname ?? ''), outside.joins(), now);
   const owed = new Owed(core, runner, (id) => engine.lastMessage(id), owing, { now, after: env.after }, () => engine.arrivesOn);
+  core.takenOut = (id) => owed.takes(id);
 
   // ---- what is written down for the options page ----
   const log = new LabelLog(kept, outside.clock, () => stored.prefs());
@@ -863,6 +872,8 @@ export function startApp(env: Env, outside: Outside, kept: Kept, byHand = false,
     return true;
   };
   stops.push(outside.onSight((seen) => (runner.seen(seen), quiet.sight(seen))), () => quiet.stop(), () => rest.stop());
+  // (How our list stands is noted as the page goes: it can be scrolled with nothing else changed.)
+  stops.push(outside.onSight((seen) => void (seen || noteView(screen?.down() ?? null))));
   stops.push(core.watch(() => owed.look()));
   // Gmail stands on the list the user looks at. (Noted as it goes there: the browser can throw the tab away, or copy it, without a word.)
   if (standsAhead(() => doc.defaultView!.sessionStorage)) engine.ahead.finds = lookedAt(core, runner, () => stored.settings());
@@ -907,6 +918,7 @@ export function startApp(env: Env, outside: Outside, kept: Kept, byHand = false,
     // (Before the keys of the screen, which let none of theirs go on: a trip is over before the key does its work.)
     quiet.start();
     screen = startScreen(env, core, engine, { refresh, options: () => outside.options(account), laidOut: () => quiet.look(), rested: () => runner.wake(), shortcuts }, stored, byHand, notes);
+    if (last?.cursor && last.down !== undefined) screen.stoodAt(last.cursor, last.down);
     who();
     refresh();
     every();

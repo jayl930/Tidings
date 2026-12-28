@@ -32,15 +32,17 @@ export const SOUGHT_MS = 5_000;
 
 export const noteKey = (account: string): string => 'local:inbox:' + account;
 
+const textsOf = (v: unknown): string[] | null => (Array.isArray(v) && v.every((x) => typeof x === 'string') ? (v as string[]) : null);
+
 /** A kept value as the inbox it was made of. Null: it is no such note. */
 export function asNoted(value: unknown): Noted[] | null {
   const { rows } = fields(value);
   if (!Array.isArray(rows) || !rows.length) return null;
-  const all = rows.map(fields).map(({ id, unread, labels, labelColors }): Noted | null => {
-    const texts = Array.isArray(labels) && labels.every((l) => typeof l === 'string') ? (labels as string[]) : null;
+  const all = rows.map(fields).map(({ id, unread, labels, labelColors, senders, subject }): Noted | null => {
+    const texts = textsOf(labels);
     if (typeof id !== 'string' || typeof unread !== 'boolean' || !texts) return null;
     const colors = Object.entries(fields(labelColors)).filter((c): c is [string, string] => typeof c[1] === 'string');
-    return { id: id.replace(/^#/, ''), unread, labels: texts, labelColors: Object.fromEntries(colors) };
+    return { id: id.replace(/^#/, ''), unread, labels: texts, labelColors: Object.fromEntries(colors), senders: textsOf(senders) ?? [], subject: typeof subject === 'string' ? subject : '' };
   });
   return all.includes(null) ? null : (all as Noted[]);
 }
