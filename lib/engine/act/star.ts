@@ -32,6 +32,11 @@
  * its own there, and the conversation has one as long as any of them has.
  * Not known yet: which message of several s is about, and what a click on a
  * star in a head does (taken to be the same as on a row's).
+ *
+ * After its own Undo Gmail builds the email that is up anew, and for a frame or
+ * more there is no message in it (fakepage/rebuilt.ts has what was measured).
+ * There is no star for the key to be about then, and none to be seen: a change
+ * to it waits until the messages are back (`bare`).
  */
 import type { ThreadId } from '../../core/types';
 import { cursorRow, headStars, isOn, readRows, starOf, systemNames, type Row } from '../dom';
@@ -208,6 +213,24 @@ interface Trying {
 const trying = new WeakMap<Act, Trying>();
 /** Since when the stars of the email that is up have said what was asked for. */
 const saying = new WeakMap<Act, number>();
+/** Since when the email that is up has no message in it. */
+const bareSince = new WeakMap<Act, number>();
+
+/** Gmail is building the email that is up anew: there is its subject, and no message under it. (A head this does not know its way in has a text all the same.) */
+const bare = (view: HTMLElement): boolean => !headStars(view).length && !view.querySelector('div.a3s');
+
+/** Nothing was pressed yet, and the messages are not there: they are waited for, HEAD_MS at most. */
+function awaits(job: Act, tools: Tools): void {
+  const { loop } = tools;
+  const now = loop.env.now();
+  // (Another email is asked for: nothing was tried here.)
+  if (job.hurried) return loop.over(later(job));
+  if (!bareSince.has(job)) {
+    bareSince.set(job, now);
+    loop.env.after(HEAD_MS, () => loop.settle());
+  }
+  if (now >= bareSince.get(job)! + HEAD_MS) notInReader(job, tools);
+}
 
 /**
  * The email that is up gets a star, or loses it, by Gmail's own key, and by
@@ -226,6 +249,7 @@ export const inReader: Way = (job, view, change, tools) => {
   const { loop, inbox, answers, offInRow, rests } = tools;
   const id = job.ids[0]!;
   const now = loop.env.now();
+  if (!trying.has(job) && bare(view)) return awaits(job, tools);
   const wanted = job.op.type === 'star' && job.op.on;
   const kept = inbox.row(id);
   const rowStar = kept ? starOf(kept.el) : null;
