@@ -3015,19 +3015,6 @@
     "mail archived right before the tab was loaded anew has a row again": "lib/app/reloadRows.test.ts 5 ived right before it, and is lost to Gmail by it, has no row",
     "a row by the note says the date and the text of another mail": "lib/app/reloadRows.test.ts 5 ject and its labels, and nothing that the note does not have",
     "with the mail of the cursor archived elsewhere since, the cursor of the tab loaded anew is on the first row": "lib/app/lastView.test.ts 3 any more, and where the user has gone on meanwhile they stay",
-    "the note of a tab that waits for its row forgets which that was": "lib/app/reloadRows.test.ts 5  again before its row was there: it still waits for that one",
-    "random use takes Back for wrong between an email the user went to by its address and the next one, where it leads to the screen they were on": "lib/fakepage/randomBacks.test.ts 4 on its way there > leads to the list of before, and that is right",
-    "random use takes Back for wrong where it leads to the bundle of a label that is not pinned any more": "lib/fakepage/randomBacks.test.ts 4 leads to its bundle, and that is right: pinned are [ 'News' ]",
-    "random use takes the bundle for right that Back leads to, where all mail of its label was on show": "lib/fakepage/randomBacks.test.ts 4 leads to that, and to nothing else, where the label is still pinned",
-    "random use takes Back from a view of Gmail's own for wrong, where it leads to an email that was asked for and never up": "lib/fakepage/randomBacks.test.ts 4 an email that was never up can be what Back leads to",
-    "random use never takes it for wrong that an email is still up after Back": "lib/fakepage/randomBacks.test.ts 4 is wrong where the email is still up",
-    "random use wants our notice to go for one of Gmail's that was gone in the moment it came": "lib/fakepage/screenRules.test.ts 4 in the moment it came. It has to go for the next one",
-    "random use wants our notice to stay for one of Gmail's that was gone in the moment it came": "lib/fakepage/screenRules.test.ts 4 in the moment it came. It has to go for the next one",
-    "random use does not see that our notice stays up under a later one of Gmail's": "lib/fakepage/screenRules.test.ts 4 has to go where that one is seen",
-    "random use takes the keys for lost to the panel where a view of Gmail's own was there for a moment": "lib/sim/lentKeys.test.ts 2 passed did come, and one that stays comes once",
-    "random use takes a view of Gmail's own that stays for one that comes, and does not look where the keys are": "lib/sim/lentKeys.test.ts 2 passed did come, and one that stays comes once",
-    "Escape does nothing over an email of Gmail's own view, or of before one": "lib/app/steps.test.ts 8 our list, and nothing is left of the email",
-    "a view the user left by a step back, before it was in, has to come up again in a walk": "lib/app/walkBack.test.ts 20 walk 131",
-    "an email the user went to right after a key of ours for another one comes up over the bundle they clicked last": "lib/app/bundleMeanwhile.test.ts 6 what they asked for last is the bundle (Gmail ahead: undefined)"
+    "the note of a tab that waits for its row forgets which that was": "lib/app/reloadRows.test.ts 5  again before its row was there: it still waits for that one"
   }
 }
