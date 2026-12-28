@@ -39,6 +39,7 @@ import { onSearchCleared } from '../engine/cross';
 import type { Env } from '../engine/env';
 import { GmailPort } from '../engine/gmailPort';
 import { hideInbox } from '../engine/headChip';
+import { HeadLabels } from '../engine/headLabels';
 import { offHidden } from '../engine/hiddenRow';
 import { KeysStay } from '../engine/keysStay';
 import { onInboxClick } from '../engine/nav';
@@ -366,6 +367,8 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
   let away = (): boolean => false;
   const stay = new Stay(env, { open: () => core.view.open, showing: () => engine.showing(), away: () => away() || engine.moving, mayLose: () => engine.mayLose }, () => asks.rested?.());
   const rebuilt = new Rebuilt(env, { open: () => core.view.open, showing: () => (engine.moving ? null : engine.showing()), changes: (id) => core.commands.open().some((c) => c.ids.includes(id)) });
+  /** The labels that were just taken off the email being read. */
+  const headLabels = new HeadLabels(env);
   const reopen = new Reopen(env, core, () => (engine.moving ? null : engine.showing()), () => update());
   const unseen = new Unseen(env, core, {
     email: () => {
@@ -415,6 +418,7 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
     const mode = stage.update(at === null ? null : list.rowOf(at));
     const { open } = core.view;
     hideInbox(doc, open !== null && core.facts(open)?.inbox === false);
+    headLabels.look((open !== null && core.facts(open)) || null);
     steps.look();
     stay.look();
     reopen.look();
@@ -653,6 +657,7 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
       beside.stop();
       stage.stop();
       hideInbox(doc, false);
+      headLabels.stop();
       notice.stop();
       removeNotice();
     },

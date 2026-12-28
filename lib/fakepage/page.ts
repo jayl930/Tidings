@@ -349,6 +349,8 @@ const SWALLOWS_MS = 400;
 
 /** Two labels within this get one notice, that of the second (seen at 23 and 29ms, live round 26). */
 const NEAR_MS = 100;
+/** So long the head of the email shows a label that was taken back already (28ms, seen once). */
+const ECHO_MS = 28;
 /** The inline style Gmail's notice has while it is not on show (live 2026-12-24). */
 const UNSEEN = 'position: relative; top: -10000px;';
 
@@ -536,6 +538,12 @@ export class FakePage implements Truth {
   noticeMs: [number, number] = [80, 1800];
   /** A label is at the subject of the email that is up, or gone from there, this long after the press (ms, from and to): on real Gmail after 24 to 44 (live round 14). */
   chipMs: [number, number] = [50, 400];
+  /**
+   * The server's answer to a label is in so long after the press, ms, and Gmail draws the head of the email as that has
+   * it: the label it was told of, though that was taken back since, for `ECHO_MS`. Null: it does not. That real Gmail
+   * does so was read from the times of one z (lib/engine/headLabels.ts), so only a scene that asks for it has it.
+   */
+  labelEcho: number | null = null;
   /** Its rows show a change this long after the press (ms, from and to). */
   rowsMs: [number, number] = [50, 300];
   /** Which buttons over a list say for a moment that they cannot be pressed, once several rows are ticked. (Snooze does. The other menus are taken to.) */
@@ -3073,12 +3081,20 @@ export class FakePage implements Truth {
       this.were.set(id, { labels: this.box.get(id)!.labels, category: this.category.get(id), at: this.sched.now });
       if (CATEGORIES.has(op.label) && category) this.category.set(id, category);
       else if (CATEGORIES.has(op.label)) this.category.delete(id);
-      this.sched.after(this.between(...this.chipMs), () => {
+      const draw = (as?: Facts): void => {
         const head = this.shown === 'reader' && (this.opened ?? this.visited) === id ? this.reader!.querySelector('.ha .J-J5-Ji') : null;
-        const f = this.box.get(id);
+        const f = as ?? this.box.get(id);
         if (!head || !f) return;
         head.innerHTML = this.headChips(f);
         this.touch(head);
+      };
+      this.sched.after(this.between(...this.chipMs), () => draw());
+      if (this.labelEcho === null) continue;
+      const told = applyOp(op, this.box.get(id)!);
+      this.sched.after(this.labelEcho, () => {
+        if (this.box.get(id)?.labels.join() === told.labels.join()) return;
+        draw(told);
+        this.sched.after(ECHO_MS, () => draw());
       });
     }
     this.sched.after(this.between(800, 1000), () => {

@@ -3037,6 +3037,12 @@
     "the note of a tab that waits for its row forgets which that was": "lib/app/reloadRows.test.ts 5  again before its row was there: it still waits for that one",
     "on a slow machine the rows are taken off their way before they are there, and jump the last of it": "lib/screen/screen.test.ts 3  where the browser began it later than the page heard of its first frame, and is over then",
     "rows the browser has not begun to move by the time they should be there jump to their places": "lib/screen/screen.test.ts 3  begun it by the time it should be over, and does not wait for that in a tab nobody paints",
-    "in a tab nobody paints a motion the browser has not begun is never over": "lib/screen/screen.test.ts 3  begun it by the time it should be over, and does not wait for that in a tab nobody paints"
+    "in a tab nobody paints a motion the browser has not begun is never over": "lib/screen/screen.test.ts 3  begun it by the time it should be over, and does not wait for that in a tab nobody paints",
+    "a label z took off is back beside the subject for a moment, as Gmail draws it there once more": "lib/app/headLabels.test.ts 6",
+    "a label that is put on again is kept out of sight beside the subject": "lib/app/headLabels.test.ts 6",
+    "a label Gmail has on an email for good is never seen beside its subject again": "lib/app/headLabels.test.ts 6",
+    "what was taken off one email is kept out of sight on the next": "lib/app/headLabels.test.ts 6",
+    "without bundles, a label that was taken off stays hidden beside the subject": "lib/app/headLabels.test.ts 6",
+    "Gmail does not draw a label once more that was taken back, on the page made for tests": "lib/app/headLabels.test.ts 6"
   }
 }
