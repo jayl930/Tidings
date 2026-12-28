@@ -6,6 +6,8 @@
 //   where every j was lost until then): j and Enter count at once, also where a frame of Google's or Gmail's search box
 //   takes the browser's focus by itself, or a window of Gmail's lies there that nobody sees (lib/engine/keysStay.ts,
 //   popups.ts). In a frame the user clicks into they type.
+// - And so they do in the search box, by a click or by /, also where the caret comes there once they have pressed a key of
+//   our list again; and in a frame that comes up after they have clicked something of Gmail's.
 import { b, gmail, known, PLAIN, there } from './lib/first.mjs';
 import { check, clickBundle, ELSEWHERE, GMAIL, report, until } from './lib/v2.mjs';
 
@@ -91,6 +93,49 @@ await b.keep('prefs', PLAIN);
   await page.keyboard.type('jex');
   await page.waitForTimeout(100);
   check('early, a click into the frame: what is typed is typed there', [await page.frames().find((f) => f.url().startsWith('https://chat')).evaluate(() => document.getElementById('i').value), await how()], ['jex', { at: 0, there: false, focus: 'IFRAME' }]);
+  // (Loaded anew, with nothing done in the new page: the browser says so, though there was a click and a key in the one before.)
+  await page.mouse.move(5, 5);
+  b.serve(await gmail({ listMs: 600 }));
+  await page.reload({ waitUntil: 'commit' });
+  await until(page, () => document.querySelector('#tidings-list [data-tidings-row]'));
+  await put(FRAME);
+  await takes();
+  await page.waitForTimeout(100);
+  await page.keyboard.press('j');
+  check("early, loaded anew and nothing done: a frame of Google's that takes the focus loses no j", [(await how()).at, (await how()).focus, await page.evaluate(() => navigator.maxTouchPoints)], [1, 'BODY', 0]);
+  // ---- the user goes there themselves ----
+  const typed = () => page.evaluate(() => ({ box: document.querySelector('input[name="q"]').value, caret: document.activeElement === document.querySelector('input[name="q"]'), did: window.gmail.did.length, at: [...document.querySelectorAll('#tidings-list [data-tidings-row]')].findIndex((r) => r.classList.contains('btb')) }));
+  const redraw = () => page.evaluate(() => { const q = document.querySelector('input[name="q"]'); q.blur(); q.focus(); });
+  const words = async () => {
+    await page.keyboard.type('ej');
+    await redraw();
+    await page.keyboard.type('od');
+    await page.waitForTimeout(300);
+  };
+  await start();
+  await click();
+  await page.keyboard.press('j');
+  await page.click('input[name="q"]');
+  await words();
+  check('early, a click into the search box right after a j: what is typed stays, and the caret', await typed(), { box: 'ejod', caret: true, did: 0, at: 1 });
+  await start();
+  await click();
+  await page.keyboard.press('/');
+  await page.waitForTimeout(1_100);
+  await page.keyboard.press('j');
+  await page.evaluate(() => document.querySelector('input[name="q"]').focus());
+  await words();
+  check('early, /, and Gmail has the caret there only after a j of our list: so it is as well', await typed(), { box: 'ejod', caret: true, did: 0, at: 1 });
+  await start();
+  await click();
+  await page.keyboard.press('/');
+  await page.waitForTimeout(1_100);
+  await page.keyboard.press('j');
+  await takes();
+  await page.waitForTimeout(100);
+  await page.keyboard.type('ej');
+  await page.waitForTimeout(100);
+  check("early, a frame of Google's that comes up late after a key of the user's for Gmail: they type there", [await page.frames().find((f) => f.url().startsWith('https://chat')).evaluate(() => document.getElementById('i').value), await how()], ['ej', { at: 1, there: false, focus: 'IFRAME' }]);
   await page.close();
 }
 
