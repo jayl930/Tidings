@@ -3822,6 +3822,8 @@ describe('the motion of our list', () => {
     el: HTMLElement;
     what: string;
     startTime: number | null;
+    /** The browser has not begun it yet. */
+    pending?: boolean;
     on: boolean;
     /** What it left is out of sight once it is over, until it is taken away. */
     stays: boolean;
@@ -4061,6 +4063,41 @@ describe('the motion of our list', () => {
     expect(s.row(5)).not.toBe(old);
     expect(s.runs.filter((r) => r.on && r.el === s.row(5)).map((r) => [r.what, r.startTime])).toEqual([['translateY(40px) > translateY(0px) in 200 after 50', 123]]);
     expect(s.of(old)).toEqual([]);
+    s.w.dispose();
+  });
+
+  it('goes on to its end where the browser began it later than the page heard of its first frame, and is over then', () => {
+    const s = moving(box(8));
+    key(s.w, 'e');
+    s.w.sched.advance(40);
+    // (Set off with the key, 50ms of waiting and 200ms on the way: the browser began 60ms after the frame.)
+    const began = s.w.sched.now + 20;
+    for (const r of s.runs) if (r.on) r.startTime = began;
+    s.w.sched.advance(began + 245 - s.w.sched.now);
+    expect(s.does(5)).toEqual(['translateY(40px) > translateY(0px) in 200 after 50']);
+    s.w.sched.advance(100);
+    expect(s.left()).toEqual([]);
+    s.w.dispose();
+  });
+
+  it('goes all its way where the browser has not begun it by the time it should be over, and does not wait for that in a tab nobody paints', () => {
+    const s = moving(box(8));
+    key(s.w, 'e');
+    for (const r of s.runs) if (r.on) r.pending = true;
+    s.w.sched.advance(400);
+    expect(s.does(5)).toEqual(['translateY(40px) > translateY(0px) in 200 after 50']);
+    const began = s.w.sched.now;
+    for (const r of s.runs) if (r.on) (r.pending = false), (r.startTime = began);
+    s.w.sched.advance(240);
+    expect(s.does(5)).toEqual(['translateY(40px) > translateY(0px) in 200 after 50']);
+    s.w.sched.advance(600);
+    expect(s.left()).toEqual([]);
+
+    (s.w.gmail.env as { -readonly [K in keyof typeof s.w.gmail.env]: (typeof s.w.gmail.env)[K] }).frame = () => () => {};
+    key(s.w, 'e');
+    for (const r of s.runs) if (r.on) r.pending = true;
+    s.w.sched.advance(1_200);
+    expect(s.left()).toEqual([]);
     s.w.dispose();
   });
 

@@ -153,7 +153,7 @@ export class List {
       if (!this.motion.idle) return;
       this.say();
       this.onRest?.();
-    });
+    }, (painted) => this.slides?.began(painted));
   }
 
   /**
