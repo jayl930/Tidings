@@ -1,8 +1,7 @@
-// How the rows of our own list look in the new structure (lib/engine/look.ts), in a real browser with the
-// extension loaded. Gmail's page is the stand-in of the unit tests, laid out as Gmail lays its own out
-// (e2e/lib/v2.mjs): its rows are as high as what is in them, a conversation with attachments has their chips
-// under its subject, and the rows that are out of sight are left undrawn and counted by a guess (all as
-// measured live, 2026-12-24).
+// How the rows of our own list look (lib/engine/look.ts), in a real browser with the extension loaded. Gmail's page is
+// the stand-in of the unit tests, laid out as Gmail lays its own out (e2e/lib/v2.mjs): its rows are as high as what is
+// in them, a conversation with attachments has their chips under its subject, and the rows that are out of sight are
+// left undrawn and counted by a guess (all as measured live, 2026-12-24).
 // - Every row of ours is as high as the next one, in sight or not: 40px on one line, 80px in the narrow list
 //   beside an email. The ones out of sight are left undrawn, as Gmail's own are, but counted as exactly that
 //   high and not by a guess; the ones in sight are drawn by our own word (what is painted of them, frame by
@@ -10,18 +9,16 @@
 //   and it is seen at the same place as on a row with no chips, however long the subject is. So the row the
 //   user is on is where it was when our list comes back from somewhere else in Gmail.
 // - In an unread conversation only the senders of the unread mail are in bold, as in Gmail's own row.
-// - The look is the one of the structure in use: the same sample rows put on that structure's page (the old
-//   stand-in, in a bundle) and into our list give the same values, in the light and in the dark colours and
-//   with the keys in the panel of bundles; the divider beside an email is the same line.
+// - The look is the approved one (e2e/lib/approved.mjs): sample rows put into our list give its values, in the light and
+//   in the dark colours and with the keys in the panel of bundles; so does the divider beside an email.
 // - The dark colours come with Gmail's dark theme, and a label's bundle does not show that label's own chip.
-// node e2e/v2-look.mjs <extension dir> <the old stand-in page> <out dir>
-import fs from 'node:fs';
+// node e2e/v2-look.mjs <extension dir>
+import { unlike } from './lib/approved.mjs';
 import { decodePng } from './lib/frames.mjs';
 import { cutOut } from './lib/pictures.mjs';
-import { boxes, check, clickBundle, ELSEWHERE, fakeGmail, GMAIL, idOf, launch, mail, report, sight, stageIs, switchTab, toInbox, until } from './lib/v2.mjs';
+import { boxes, check, clickBundle, ELSEWHERE, fakeGmail, GMAIL, idOf, launch, mail, report, sight, stageIs, toInbox, until, withoutUs } from './lib/v2.mjs';
 
 const ext = process.argv[2];
-const OLD = fs.readFileSync(process.argv[3], 'utf8');
 const b = await launch(ext);
 const N = 60;
 // Every third conversation has an attachment, every second one two labels, a few are unread.
@@ -34,36 +31,27 @@ const CHIPS = N / 3;
 const uniq = (list) => [...new Set(list)];
 const settled = (p) => p.waitForTimeout(300);
 
-// ---- the sample: the same rows, read the same way, on the page of either structure ----
+// ---- the sample: the same rows, in our list ----
 /**
- * Rows as Gmail writes them, in each state a row of a bundle can be in, put where the rules of the structure
- * reach them (`mode`: 'old' = Gmail's own list in a bundle of the structure in use, 'new' = our list), read
- * and taken away again before anything else runs. `own`: the label of the bundle on screen. `dark`: in the
+ * Rows as Gmail writes them, in each state a row of a bundle can be in, put into our list, read and taken
+ * away again before anything else runs. `own`: the label of the bundle on screen. `dark`: in the
  * dark colours. `panel`: with the keys in the panel of bundles. What comes back names only what the look sets.
  */
-const lookOf = ({ mode, own, dark, panel }) => {
+const lookOf = ({ own, dark, panel }) => {
   const chip = (t) => `<div class="ar as"><div class="at" title="${t}"><div class="au"><div class="av">${t}</div></div></div></div>`;
   const row = (name, cls, more = '') =>
     `<tr class="zA ${cls}" data-sample="${name}"><td class="PF xY"><div></div></td><td class="yX xY"><div class="yW"><span class="bA4">Sender</span></div></td>` +
     `<td class="a4W xY"><div class="xS"><div class="xT"><div class="yi">${chip(own)}${chip('Another')}</div><div class="y6"><span class="bog"><span>Subject</span></span></div><span class="y2"> - Text</span></div></div>${more}</td></tr>`;
   const files = '<div class="brd"><div class="brc">file.pdf</div></div>';
-  // Where the keys are: the structure in use says it on the page's body and leaves Gmail's mark on the row;
-  // ours takes the mark off the row.
-  const at = (cls) => (panel && mode === 'new' ? cls.replace(' btb', '') : cls);
+  // (With the keys in the panel our list takes Gmail's mark off the row.)
+  const at = (cls) => (panel ? cls.replace(' btb', '') : cls);
   const html = `<table class="F cf zt"><tbody>${row('read', 'yO')}${row('unread', 'zE')}${row('files', 'yO', files)}${row('cursor', at('yO btb'))}${row('ticked', 'yO x7')}${row('ticked2', 'yO x7')}${row('both', at('yO x7 btb'))}${row('last', 'yO')}</tbody></table>`;
   const root = document.documentElement;
   const was = root.getAttribute('data-tidings-theme');
-  const marks = [];
-  if (mode === 'old') {
-    if (dark) marks.push('gb-dark');
-    if (panel) marks.push('gb-panel-focus');
-    for (const m of marks) if (document.body.classList.contains(m)) throw new Error(`the page already says ${m}`);
-    document.body.classList.add(...marks);
-  } else if (dark) root.setAttribute('data-tidings-theme', 'dark');
-  const home = mode === 'old' ? [...document.querySelectorAll('div[role="main"]')].find((m) => m.id !== 'gb-snap' && m.offsetParent) : document.getElementById('tidings-list');
+  if (dark) root.setAttribute('data-tidings-theme', 'dark');
   const holder = document.createElement('div');
   holder.innerHTML = html;
-  home.append(holder);
+  document.getElementById('tidings-list').append(holder);
   const st = (el, pseudo) => getComputedStyle(el, pseudo);
   const pick = (s, names) => Object.fromEntries(names.map((n) => [n, s[n]]));
   const table = holder.querySelector('table');
@@ -79,81 +67,42 @@ const lookOf = ({ mode, own, dark, panel }) => {
       dot: dot.content === 'none' ? null : { ...pick(dot, ['position', 'left', 'width', 'height', 'marginTop', 'borderTopLeftRadius']), inTextColour: dot.backgroundColor === st(sender).color },
       faint: st(tr.querySelector('.y2')).color,
       files: tr.querySelector('.brd') ? st(tr.querySelector('.brd')).display : null,
-      // (The clip is not compared: the structure in use draws one of its own after the subject. Ours is Gmail's: see below.)
       chips: [...tr.querySelectorAll('div.ar.as')].map((c) => st(c).display !== 'none'),
     };
   }
   holder.remove();
-  if (mode === 'old') document.body.classList.remove(...marks);
-  else if (was === null) root.removeAttribute('data-tidings-theme');
+  if (was === null) root.removeAttribute('data-tidings-theme');
   else root.setAttribute('data-tidings-theme', was);
   return out;
 };
-const looks = async (p, mode) => ({
-  light: await p.evaluate(lookOf, { mode, own: 'Newsletters' }),
-  dark: await p.evaluate(lookOf, { mode, own: 'Newsletters', dark: true }),
-  panel: await p.evaluate(lookOf, { mode, own: 'Newsletters', panel: true }),
-  panelDark: await p.evaluate(lookOf, { mode, own: 'Newsletters', panel: true, dark: true }),
+const looks = async (p) => ({
+  light: await p.evaluate(lookOf, { own: 'Newsletters' }),
+  dark: await p.evaluate(lookOf, { own: 'Newsletters', dark: true }),
+  panel: await p.evaluate(lookOf, { own: 'Newsletters', panel: true }),
+  panelDark: await p.evaluate(lookOf, { own: 'Newsletters', panel: true, dark: true }),
 });
 /** The line between a list and the email beside it (`el`), light and dark. */
-const lineOf = ({ mode, sel }) => {
-  const el = mode === 'old' ? [...document.querySelectorAll(sel)].find((d) => d.offsetParent) : document.querySelector(sel);
+const lineOf = (sel) => {
+  const el = document.querySelector(sel);
   const read = () => {
     const s = getComputedStyle(el);
     return { wide: Math.round(el.getBoundingClientRect().width * 10) / 10, image: s.backgroundImage, size: s.backgroundSize, at: s.backgroundPosition, repeat: s.backgroundRepeat, borders: [s.borderLeftWidth, s.borderRightWidth], shadow: s.boxShadow };
   };
   const root = document.documentElement;
   const light = read();
-  if (mode === 'old') document.body.classList.add('gb-dark');
-  else root.setAttribute('data-tidings-theme', 'dark');
+  root.setAttribute('data-tidings-theme', 'dark');
   const dark = read();
-  if (mode === 'old') document.body.classList.remove('gb-dark');
-  else root.removeAttribute('data-tidings-theme');
+  root.removeAttribute('data-tidings-theme');
   return { light, dark };
 };
 
-// ---- the structure in use, on its own stand-in page: in a bundle, Gmail's split layout ----
-const old = await b.ctx.newPage();
-await old.addInitScript(() => localStorage.setItem('fake-split', '1'));
-// (Asked for by name: a tab where nobody says anything runs the new one. It is said before anything of the page runs.)
-await old.addInitScript(() => location.hostname === 'mail.google.com' && sessionStorage.setItem('tidings-v2', '0'));
-b.serve(OLD);
-await old.goto(GMAIL + '#inbox');
-await until(old, () => !!document.querySelector('gmail-bundles-panel')?.shadowRoot?.querySelector('.bun'));
-await old.waitForTimeout(3000);
-await old.evaluate(() => [...document.querySelector('gmail-bundles-panel').shadowRoot.querySelectorAll('.bun')].find((x) => x.textContent.includes('Newsletters')).click());
-await until(old, () => document.body.classList.contains('gb-in-bundle'));
-await old.waitForTimeout(3000);
-const oldLook = await looks(old, 'old');
-// A row under the mouse (not the one Gmail's cursor is on).
-const oldRow = await old.evaluate(() => {
-  const r = [...document.querySelectorAll('div[role="main"]:not(#gb-snap) tr.zA')].filter((x) => x.offsetParent && !x.classList.contains('btb'))[0].getBoundingClientRect();
-  return [r.left + r.width / 2, r.top + r.height / 2];
-});
-await old.mouse.move(oldRow[0], oldRow[1]);
-await settled(old);
-const oldHover = await old.evaluate(([x, y]) => getComputedStyle(document.elementFromPoint(x, y).closest('tr.zA')).backgroundColor, oldRow);
-await old.mouse.move(2, 2);
-// An email beside the list: the line between them.
-await old.evaluate(() => {
-  const rows = [...document.querySelectorAll('div[role="main"]:not(#gb-snap) tr.zA')].filter((r) => r.offsetParent);
-  rows.forEach((r) => r.classList.remove('btb'));
-  rows[0].classList.add('btb');
-  rows[0].focus();
-});
-await old.keyboard.press('ArrowRight');
-await until(old, () => [...document.querySelectorAll('div[role="main"] .Nu.S3 h2.hP')].some((h) => h.offsetParent));
-await old.waitForTimeout(1200);
-const oldLine = await old.evaluate(lineOf, { mode: 'old', sel: 'div[role="main"] .Nr > .Nt' });
-await old.close();
-
-// ---- Gmail's page of the new structure ----
+// ---- Gmail's page ----
 const page = await b.ctx.newPage();
-/** A tab on Gmail's page: switched to the new structure ('1') or to neither ('none'). `css`: more rules for the page. */
+/** Gmail's page, with us ('ours') or without ('none'). `css`: more rules for the page. */
 async function open(mode, setup = {}, css = '') {
   b.serve('<!doctype html><title>Gmail</title>');
   await page.goto(ELSEWHERE);
-  await switchTab(page, mode);
+  await withoutUs(page, mode === 'none');
   b.serve(await fakeGmail({ mails: MAILS, quirks: { bySelf: 0 }, ...setup }, css));
   await page.goto(GMAIL + '#inbox');
   if (mode === 'none') await until(page, (n) => document.querySelectorAll('div[role="main"] tr.zA').length === n, N);
@@ -206,7 +155,7 @@ g = await rowsOf(GMAILS);
 check('plain split: a narrow row is 80px in sight, and counts 40px while it was never seen', [g.high[0], g.high[N - 1]], [80, 40]);
 
 // ---- our list, rows on one line ----
-await open('1');
+await open('ours');
 await stageIs(page, 'list');
 let r = await rowsOf(OURS);
 check('our rows stand in a frame with the class under which Gmail leaves rows undrawn, and carry the chips of their attachments', [await page.evaluate(() => !!document.querySelector('#tidings-list .T1fcme, #tidings-list.T1fcme')), r.files], [true, CHIPS]);
@@ -249,7 +198,7 @@ check('back from another list of Gmail: the row the user is on stands where it s
 
 // The clip is seen in its cell, as Gmail draws it on a row with no chips, however long the subject is.
 const LONG = 'A subject with so many words in it that it does not fit on the line of its row, whatever the window, and is cut short somewhere at the end of it, long before the last one of them';
-await open('1');
+await open('ours');
 await stageIs(page, 'list');
 await settled(page);
 await page.mouse.move(2, 2);
@@ -273,7 +222,7 @@ for (const [name, n, subject, chips] of [['short', 57, 'Short', true], ['long', 
 check('the clip is seen in its cell, after a short subject and a long one, just as on a row whose files Gmail does not list', [clips.short, clips.long, clips['no chips'][1] > 50], [clips['no chips'], clips['no chips'], true]);
 
 // ---- our list beside an email: the narrow rows ----
-await open('1', { split: true });
+await open('ours', { split: true });
 await stageIs(page, 'list');
 for (let i = 0; i < 30; i++) await press('j');
 await press('Enter');
@@ -307,14 +256,14 @@ x = await boxes(page);
 r = await rowsOf(OURS);
 check('narrow rows, back from another list of Gmail: the row the user is on stands where it stood, the rows 80px', [(await sight(page)).cursor, cursorAt(x), inSight(x), uniq(r.high), grid(r, 80)], [[idOf(N - 45)], narrow, true, [80], true]);
 // The line between our list and the pane.
-const line = await page.evaluate(lineOf, { mode: 'new', sel: '#tidings-divide' });
-check('the divider is the line the structure in use has between list and email, light and dark', line, oldLine);
+const line = await page.evaluate(lineOf, '#tidings-divide');
+check('the divider is the approved line, light and dark', unlike('the divider', line), []);
 check('that line is 3px wide with a 1px line in its middle, in another colour in the dark', [line.light.wide, line.light.size, line.light.image === line.dark.image], [3, '1px 100%', false]);
 await b.keep('prefs', { hideEmptyPane: true });
 await stageIs(page, 'list');
 
 // ---- the look of a row, in a bundle ----
-await open('1');
+await open('ours');
 await stageIs(page, 'list');
 await clickBundle(page, 'label:Newsletters');
 await until(page, (n) => document.querySelectorAll('#tidings-list [data-tidings-row]').length === n, N / 2);
@@ -354,7 +303,7 @@ const at = await page.evaluate((id) => {
 await page.mouse.move(at[0], at[1]);
 await settled(page);
 [first, second, third] = await shown([59, 57, 55]);
-check('the row under the mouse has the tint the structure in use gives it', [third.colour, oldHover, second.colour], [HOVER, HOVER, CLEAR]);
+check('the row under the mouse has its tint', [third.colour, second.colour], [HOVER, CLEAR]);
 await page.mouse.move(2, 2);
 // Two rows ticked, one under the other (a click on each one's box).
 for (const n of [57, 55]) await page.evaluate((id) => document.querySelector(`#tidings-list [data-tidings-row="${id}"] [role="checkbox"]`).click(), idOf(n));
@@ -366,12 +315,11 @@ await press('j');
 await settled(page);
 [first, second, third] = await shown([59, 57, 55]);
 check('the cursor on a ticked row is a shade deeper', [second.colour, third.colour, (await sight(page)).cursor], [BOTH, TICKED, [idOf(57)]]);
-// The same sample rows on the page of the structure in use and in our list.
-const newLook = await looks(page, 'new');
-check('the sample rows look as on the page of the structure in use', newLook.light, oldLook.light);
-check('and in the dark colours', newLook.dark, oldLook.dark);
-check('and with the keys in the panel of bundles', newLook.panel, oldLook.panel);
-check('and with the keys in the panel in the dark colours', newLook.panelDark, oldLook.panelDark);
+const newLook = await looks(page);
+check('the sample rows look as it was approved', unlike('the rows, light', newLook.light), []);
+check('and in the dark colours', unlike('the rows, dark', newLook.dark), []);
+check('and with the keys in the panel of bundles', unlike('the rows, the keys in the panel', newLook.panel), []);
+check('and with the keys in the panel in the dark colours', unlike('the rows, the keys in the panel, dark', newLook.panelDark), []);
 const tints = (look) => ['read', 'cursor', 'ticked', 'both'].map((name) => look[name].row.backgroundColor);
 check('(the sample says something: the tints of the approved design, other ones in the dark, the cursor unmarked from the panel)', [tints(newLook.light), tints(newLook.dark).some((c, i) => i > 0 && c === tints(newLook.light)[i]), tints(newLook.panel), newLook.light.table, newLook.light.read.chips, newLook.light.unread.dot !== null], [
   [CLEAR, CURSOR, TICKED, BOTH],
@@ -397,7 +345,7 @@ check('in the whole inbox a row shows all its chips', first.chips, ['Newsletters
 check('the light page says nothing of a dark theme', await page.evaluate(() => document.documentElement.getAttribute('data-tidings-theme')), null);
 
 // ---- Gmail in a dark theme ----
-await open('1', {}, 'div.bkK > div.nH { background: #1f1f1f; color: #e3e3e3; }');
+await open('ours', {}, 'div.bkK > div.nH { background: #1f1f1f; color: #e3e3e3; }');
 await stageIs(page, 'list');
 await settled(page);
 [first, second] = await shown([60, 59]);

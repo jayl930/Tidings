@@ -1,8 +1,7 @@
 /**
- * Gmail's reader beside our list, laid out as the structure in use lays out
- * the reading pane of Gmail's split layout (lib/gmail-dom/readTop.ts), which
- * is the approved look. Everything known about Gmail's markup for that is
- * here.
+ * Gmail's reader beside our list, laid out as the reading pane of Gmail's split
+ * layout is, which is the approved look. Everything known about Gmail's markup
+ * for that is here.
  *
  * Gmail's reader is one made for the whole width: its toolbar stands across
  * the top, 48px high, with the email under it. In the pane of the split
@@ -39,9 +38,8 @@
  * that. The room stays for as long as that email is up, also where its chips
  * take less: the text never goes up either.
  *
- * One thing differs from the structure in use: in a column too narrow for
- * all the buttons they stand closer (oneLine.ts), and where that is not
- * enough go on a second line, where that one puts them over the list.
+ * In a column too narrow for all the buttons they stand closer (oneLine.ts),
+ * and where that is not enough go on a second line.
  */
 import { STAGE, THEME } from './column';
 import { STILL_ID, STILLS } from './dom';

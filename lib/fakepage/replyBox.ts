@@ -4,8 +4,8 @@
  * one with a saved draft that comes with its email. A page has none of it
  * until a scene asks for it (`on`, `saved`).
  *
- * What it goes by, seen on real Gmail (2026-12-16, 2026-12-19; the same as
- * in e2e/fake-gmail.html, for the structure in use):
+ * What it goes by, seen on real Gmail (2026-12-16, 2026-12-19; the same as in
+ * the stand-in page of the first browser scripts, gone since):
  * - The box (div.M9) holds the text (contenteditable) and a Discard button
  *   (div.oh.J-Z-I) in one part of it, and outside that part the line that
  *   says how far Gmail is with saving it (span.oG): it is there only from

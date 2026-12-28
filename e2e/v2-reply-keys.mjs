@@ -1,13 +1,13 @@
-// What is typed right behind r, or behind a click on Reply, before the box of the reply is there, and right behind c, or
-// a click on Compose, before the window of the new message is, in the new structure
-// (lib/screen/replyKeys.ts), in a real browser with real keys: the browser itself writes it into the box.
+// What is typed right behind r, or behind a click on Reply, before the box of the reply is there, and right behind c,
+// or a click on Compose, before the window of the new message is (lib/screen/replyKeys.ts), in a real browser with real
+// keys: the browser itself writes it into the box.
 // - Gmail has the email up: its box takes a tenth of a second.
 // - Gmail is away from the email for what it is owed (a trip), and a picture of it stands there: the box opens once the
 //   email is back.
 // Either way the words are in the box, none of them does what it does as a key, and what was typed is saved like anything
 // written there.
 // node e2e/v2-reply-keys.mjs <extension dir>
-import { check, ELSEWHERE, fakeGmail, GMAIL, idOf, launch, mail, report, stageIs, switchTab, toInbox, until } from './lib/v2.mjs';
+import { check, ELSEWHERE, fakeGmail, GMAIL, idOf, launch, mail, report, stageIs, toInbox, until } from './lib/v2.mjs';
 
 const b = await launch(process.argv[2]);
 const page = await b.ctx.newPage();
@@ -22,7 +22,6 @@ div.M9 div.oh { width: 20px; height: 20px; }`;
 async function open(more = {}) {
   b.serve('<!doctype html><title>Gmail</title>');
   await page.goto(ELSEWHERE);
-  await switchTab(page, '1');
   b.serve(await fakeGmail({ mails: MAILS, quirks: { bySelf: 0 }, replies: true, split: true, ...more }, CSS));
   await page.goto(GMAIL + '#inbox');
   await toInbox(page);

@@ -1,12 +1,11 @@
-// After an email is closed our list stands as it did before it, to the pixel (lib/screen/still.ts), in a real browser with
-// the extension loaded and the tab switched to the new structure. Seen on real Gmail in live round 19: in "View all" the
-// list stood 340px off after Escape, with another row at the top. Beside an email the rows are twice as high, and j and k
-// had scrolled the list there.
+// After an email is closed our list stands as it did before it, to the pixel (lib/screen/still.ts), in a real browser
+// with the extension loaded. Seen on real Gmail in live round 19: in "View all" the list stood 340px off after Escape,
+// with another row at the top. Beside an email the rows are twice as high, and j and k had scrolled the list there.
 // - In the split layout and without it, in "View all" and in the whole inbox, with rows in the thousands of pixels: the
 //   email of a row in the upper part of what is in sight, and of one at its end.
 // - Escape right away, after j and k back to the same row, and after the wheel over the list beside the email.
 // - After j to a row that was not in sight then, that row is in sight.
-import { ACCOUNT, begun, check, clickBundle, ELSEWHERE, fakeGmail, GMAIL, launch, mail, report, stageIs, switchTab, toInbox, until } from './lib/v2.mjs';
+import { ACCOUNT, begun, check, clickBundle, ELSEWHERE, fakeGmail, GMAIL, launch, mail, report, stageIs, toInbox, until } from './lib/v2.mjs';
 
 const b = await launch(process.argv[2]);
 const page = await b.ctx.newPage();
@@ -22,7 +21,6 @@ const rowsIn = () => until(page, () => document.querySelectorAll('#tidings-list 
 async function open(split, view) {
   b.serve('<!doctype html><title>Gmail</title>');
   await page.goto(ELSEWHERE);
-  await switchTab(page, '1');
   b.serve(await fakeGmail({ mails: MAILS, page: 100, split, quirks: { bySelf: 0 } }));
   await page.goto(GMAIL + '#inbox');
   await stageIs(page, 'list');

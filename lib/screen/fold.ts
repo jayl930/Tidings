@@ -1,6 +1,5 @@
 /**
- * Whether the panel of bundles stands folded to its rail. Two things fold
- * it, as in the structure in use (lib/state.ts):
+ * Whether the panel of bundles stands folded to its rail. Two things fold it:
  * - The user, by hand: that is kept, and holds everywhere until it is
  *   unfolded by hand again, here or on the options page.
  * - An email read beside our list, where the room is needed, unless the

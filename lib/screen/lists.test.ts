@@ -579,6 +579,24 @@ describe("what is in Gmail's own lists", () => {
     w.dispose();
   });
 
+  it('e on the row under the cursor of Trash or Spam, with nothing ticked, changes nothing and leaves no tick', () => {
+    // (A search of them is empty on this page.)
+    for (const hash of ['trash', 'spam']) {
+      const w = up({}, [...MAILS, m(20, { inbox: false, trash: true }), m(21, { inbox: false, trash: true })]);
+      goTo(w, hash);
+      const before = theirs(w);
+      expect(before, hash).toMatch(/^\[\d+\]/);
+      key(w, 'e');
+      // (Not on the way there either: a row is ticked for a moment where a button of Gmail's is pressed for it.)
+      for (let ms = 0; ms < 3000; ms += 50) {
+        expect([theirs(w), w.gmail.ticks()], `${hash}, ${ms} ms`).toEqual([before, []]);
+        w.sched.advance(50);
+      }
+      expect([asked(w), w.gmail.own.forever], hash).toEqual([[], []]);
+      w.dispose();
+    }
+  });
+
   it('presses no Delete for mail that says it is in Trash, wherever it is shown', () => {
     const w = up();
     goTo(w, 'label/Work');

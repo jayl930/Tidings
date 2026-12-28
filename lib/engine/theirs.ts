@@ -18,7 +18,7 @@
  * - The arrows down and up move Gmail's cursor by themselves only while the
  *   browser's focus is in the list. From the page itself, where the focus
  *   is after a list was drawn anew, they went to Gmail's menu at the left
- *   (live, in the structure in use): there j and k are pressed for them.
+ *   (live): there j and k are pressed for them.
  * - A key pressed in Gmail's menu at the left is about that menu.
  */
 import { cleanHash, cursorRow, emailIn, isList, isTicked, listButton, mainView, readerButton, rowButton, rowEls } from './dom';

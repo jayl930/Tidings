@@ -1,6 +1,6 @@
-// What Gmail does itself (Snooze by b, Move to by v, its menu for a right click) to mail that is on a further page of its
-// inbox, in a real browser with the extension loaded and the tab switched to the new structure: eight emails, three on a
-// page of Gmail's. Our list has all of them, and Gmail is taken to theirs behind it (lib/engine/act/far.ts).
+// What Gmail does itself (Snooze by b, Move to by v, its menu for a right click) to mail that is on a further page of
+// its inbox, in a real browser with the extension loaded: eight emails, three on a page of Gmail's. Our list has all of
+// them, and Gmail is taken to theirs behind it (lib/engine/act/far.ts).
 // - The menu comes up at the place it has for a row of the first page, and is seen nowhere else; it has the keys.
 // - Nothing but our list is on show all that time, and nothing of Gmail's list is in sight.
 // - A time chosen: that mail is gone from our list, z has it back, and Gmail is where it is to be again: on the page the user is on.

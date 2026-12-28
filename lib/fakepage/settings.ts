@@ -5,11 +5,11 @@
  * - General (live 2026-12-12): "Keyboard shortcuts off" and "on" are radio
  *   buttons (bx_hs, 0 and 1), and "Save Changes" can only be pressed once
  *   something was changed. After it Gmail is on its inbox.
- * - Filters (as the structure in use reads them, lib/sort/filtersDom.ts): a
- *   row for each filter with "Matches: ..." and "Do this: ..." and a link
- *   "edit". That opens a box over the page with the words of the filter and
- *   "Continue", then what it does, with "Also apply filter to 12 matching
- *   conversations." to be ticked, and "Update filter".
+ * - Filters (as lib/sort/filtersDom.ts reads them): a row for each filter with
+ *   "Matches: ..." and "Do this: ..." and a link "edit". That opens a box over
+ *   the page with the words of the filter and "Continue", then what it does,
+ *   with "Also apply filter to 12 matching conversations." to be ticked, and
+ *   "Update filter".
  */
 
 /** What this needs of the page. */

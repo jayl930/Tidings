@@ -1,12 +1,10 @@
 /**
  * The button that switches bundles off and on, in Gmail's top bar: a round
  * icon button like Gmail's own there, filled and tinted while bundles are
- * on, an outline while they are off. Look, words and motion are those of the
- * button in the structure in use (ui/topbar/onOffLook.ts), to the pixel. One
- * thing its style sheet does not say: while bundles are on, its icon is in
- * the grey of Gmail's own icons there (68,71,70 where the sheet says
- * 4,30,73: live 2026-12-25, in the light theme). It stands in Gmail's page,
- * where a rule of Gmail's for the icons of the top bar wins.
+ * on, an outline while they are off. While bundles are on, its icon is in the
+ * grey of Gmail's own icons there (68,71,70 and not 4,30,73, the button's own:
+ * live 2026-12-25, in the light theme). It stands in Gmail's page, where a rule
+ * of Gmail's for the icons of the top bar wins.
  *
  * It is the one thing of ours that stays on the page while bundles are off:
  * it is how they come back.

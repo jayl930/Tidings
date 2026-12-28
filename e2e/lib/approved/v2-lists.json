@@ -1,0 +1,27 @@
+{
+ "words": ["the email under the cursor | sent/…"],
+ "approved": {
+  "the keys": [
+   "g t from the list, to sent | sent | [12] 11 10 9 6",
+   "g t from the panel, to sent | sent | [12] 11 10 9 6",
+   "g d from the list, to drafts | drafts | [12] 11 10 9 6",
+   "g d from the panel, to drafts | drafts | [12] 11 10 9 6",
+   "Sent | sent |  | [12] 11 10 9 6",
+   "ArrowLeft | sent | label:News | [12] 11 10 9 6",
+   "Escape | sent |  | [12] 11 10 9 6",
+   "ArrowDown | sent |  | 12 [11] 10 9 6",
+   "ArrowDown | sent |  | 12 11 [10] 9 6",
+   "ArrowUp | sent |  | 12 [11] 10 9 6",
+   "j | sent |  | 12 11 [10] 9 6",
+   "=0",
+   "ArrowLeft closes it | sent |  | 12 11 [10] 9 6",
+   "=0",
+   "Escape closes it | sent |  | 12 11 [10] 9 6",
+   "Work | label/Work |  | [9] 8 4",
+   "d there | label/Work |  | [8] 4",
+   "{\"trash\":[9],\"forever\":0}",
+   "d in Trash | {\"trash\":[9],\"forever\":0}"
+  ],
+  "the bundle lit beside Sent": [78,204,244,34,"rgb(211, 227, 253)","rgb(31, 31, 31)","none","none","500"]
+ }
+}

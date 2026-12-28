@@ -1,5 +1,5 @@
 /**
- * Gmail's page in a real tab, for the browser tests of the new structure:
+ * Gmail's page in a real tab, for the browser tests of Tidings:
  * the same stand-in the unit tests run against (lib/fakepage/page.ts),
  * drawn in the browser's own document, with the browser's own address,
  * history and timers. e2e/lib/v2.mjs bundles this file and answers Gmail's

@@ -215,8 +215,8 @@ export const writes = (e: KeyboardEvent): boolean => e.key.length === 1 || e.key
 /**
  * A key the user pressed before the box it is for was there: it is pressed in
  * the box that has the caret now. A key made by a script writes nothing, so the
- * browser is asked to, where nobody took the key. That is how Gmail itself writes
- * into its boxes (lib/keys/replyDraft.ts): the box hears of it as of any typing.
+ * browser is asked to, where nobody took the key. That is how Gmail itself writes into its boxes: the box hears of it
+ * as of any typing.
  */
 export function pressInBox(doc: Document, e: KeyboardEvent): void {
   if (pressOnPage(doc, e)) doc.execCommand(WRITES[e.key] ?? 'insertText', false, e.key.length === 1 ? e.key : undefined);

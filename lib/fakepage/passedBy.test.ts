@@ -10,9 +10,8 @@
  * this is some of it: the page made for tests marks an email as read up to 3s
  * after it came up. Archived by then, it stays unread in Gmail, and is read in our
  * list (two keys and more of e and j, 0.7s apart: 5 of 200 runs). Real Gmail does
- * it the moment the email is up, where it was sent there by its address, and that
- * is how the new structure sends it (18 of 18, live 2026-12-25). So here the page
- * has the times of real Gmail (`newAfter`), and there is nothing to leave out.
+ * it the moment the email is up, where it was sent there by its address, and that is how the engine sends it (18 of
+ * 18, live 2026-12-25). So here the page has the times of real Gmail (`newAfter`), and there is nothing to leave out.
  */
 import { expect, it } from 'vitest';
 import type { ThreadId } from '../core/types';

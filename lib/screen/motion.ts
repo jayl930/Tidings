@@ -1,10 +1,8 @@
 /**
  * The motion of our list: a row that leaves fades aside while the rows
  * below it glide up over its place, and a row that comes back makes room
- * for itself the same way. It is the motion of the structure in use, copied
- * with its numbers (lib/keys/rowOut.ts, lib/gmail-dom/rowGlide.ts), the same
- * for the wide rows and for the narrow ones beside an email: only how high a
- * row is differs.
+ * for itself the same way. It is the same for the wide rows and for the narrow
+ * ones beside an email: only how high a row is differs.
  *
  * Here is the reckoning alone: which rows move from where to where, since
  * when, and what a change in the middle of a motion makes of it. Nothing
@@ -181,7 +179,7 @@ export class Motion {
     const { before, after, high } = c;
     const now = this.clock.now();
     this.clear(now);
-    /** Where a row met halfway is when its new way begins. (Where it is now it has left by then: it would step back, as seen in the structure in use.) */
+    /** Where a row met halfway is when its new way begins. (Where it is now it has left by then: it would step back, as was seen once.) */
     const met = (a: Act): number => shown(a, now + FRAME_MS);
     /** Something that shows `y` px down the part in sight is in it, or not far from it. */
     const near = (y: number, s: Spot): boolean => y + s.high > -AROUND * high && y < c.sight + AROUND * high;

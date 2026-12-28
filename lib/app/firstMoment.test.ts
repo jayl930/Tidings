@@ -297,7 +297,7 @@ describe('the first frame of a tab', () => {
     over(w);
   });
 
-  it('goes by what the structure in use noted last', () => {
+  it('goes by what an earlier version noted last', () => {
     const w = switchWorld(MAILS, { site: { [SLOT_NOTE]: '{"w":64,"bg":"color-mix(in srgb, rgb(250, 250, 250) 96%, #6f8fbf)","mb":"16px"}', [SHAPE_KEY]: '[{"n":"Starred","c":3}]' } });
     expect([words(w), grey(w), root(w).style.getPropertyValue('--tidings-card')]).toEqual(['boot list rail', ['Starred3'], 'rgb(250, 250, 250)']);
     over(w);
@@ -639,7 +639,7 @@ describe('the note of how our screen stood', () => {
     expect(held(SLOT.replace('264', '64'), '{"list":40,"pane":60,"pinned":1,"others":7,"cards":false}')).toEqual({ width: null, card: 'rgb(255, 255, 255)', shares: { list: 40, pane: 60 }, mail: null, bundles: [1, 7], cards: false });
   });
 
-  it('is written when something of it is another than before, in the words of the structure in use', () => {
+  it('is written when something of it is another than before, in the words browsers of today have', () => {
     const wrote: string[] = [];
     const looks = firstLooks(() => ({ getItem: () => null, setItem: (key, value) => void wrote.push(`${key} ${value}`) }));
     const look = { width: 300, card: 'rgb(255, 255, 255)', shares: null, mail: null, bundles: [1, 2], cards: true } as const;

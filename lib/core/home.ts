@@ -16,8 +16,7 @@
  * rest is. What the search finds and what it does not find then tells which
  * it was (onHome.ts).
  *
- * The tests are those of the structure in use (lib/home/query.ts), and
- * home.test.ts runs the two side by side.
+ * What the tests say of a mail is written down in home.test.ts, case by case.
  */
 import { SEARCH, type Facts } from './types';
 
@@ -253,7 +252,7 @@ function asksImportance(tree: Tree): boolean {
   return 'not' in tree ? asksImportance(tree.not) : ('all' in tree ? tree.all : tree.any).some(asksImportance);
 }
 
-/** The search Home is without any section of its own: its mail is all in "Other", as in the structure in use. */
+/** The search Home is without any section of its own: its mail is all in "Other". */
 const NONE: HomeSection = { ...OTHER, query: 'is:starred' };
 
 /** The sections with their tests. One without a search is not there. */

@@ -193,10 +193,10 @@ export class Core {
   /**
    * The inbox as it was the last time (lastInbox.ts): the panel starts with
    * that, its bundles in the order their counts had then. That order stays
-   * once the inbox is read, as in the structure in use: a bundle that is new
-   * goes in where it belongs, and none of the others changes its place under
-   * the user's hands. A bundle the panel lists already, by rows that were
-   * there before the note, stays: the user may have the mouse on it.
+   * once the inbox is read: a bundle that is new goes in where it belongs, and
+   * none of the others changes its place under the user's hands. A bundle the
+   * panel lists already, by rows that were there before the note, stays: the
+   * user may have the mouse on it.
    */
   remember(rows: readonly Noted[]): void {
     if (!this.sortDue || this.last || !rows.length) return this.change(() => {});
@@ -892,7 +892,7 @@ export class Core {
       if (v.open === null || !c.ids.includes(v.open)) return c;
       // Marked unread, the email being read closes, as it does in Gmail: left up, it would be read again at once.
       if (op.type === 'read' && !op.on) v.open = null;
-      // (On Home and in "View all" an archived row stays: the list is back with the cursor on it, as in the structure in use.)
+      // (On Home and in "View all" an archived row stays: the list is back with the cursor on it.)
       else if (then === 'list' && (((v.key === HOME || allOf(v.key) !== null) && op.type === 'archive') || !this.line().includes(v.open))) v.open = null;
       return c;
     });
@@ -1029,10 +1029,9 @@ export class Core {
   /**
    * And it has come up for the user. They read it: whatever was to make it
    * unread before is off. But not before they have seen it. Until then its row
-   * shows it as unread, as the structure in use does (lib/gmail-dom/markRead.ts),
-   * though Gmail has it as read. Gone on from by then, it is unread again
-   * (Commands.passedBy). Where the user does not want mail read by its being
-   * up, all of that is Gmail's.
+   * shows it as unread, though Gmail has it as read. Gone on from by then, it
+   * is unread again (Commands.passedBy). Where the user does not want mail read
+   * by its being up, all of that is Gmail's.
    */
   cameUp(id: ThreadId): void {
     if (this.unseen && this.readsAtOnce() && this.facts(id)?.unread) {

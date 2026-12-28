@@ -1,6 +1,6 @@
 // Mail that was archived and is brought back with z z while another email is up, for the scenes about that
 // (v2-undo-open.mjs, v2-undo-hands.mjs): how it comes to that, and what every painted frame shows meanwhile.
-import { ELSEWHERE, fakeGmail, GMAIL, idOf, mail, switchTab, toInbox, until } from './v2.mjs';
+import { ELSEWHERE, fakeGmail, GMAIL, idOf, mail, toInbox, until } from './v2.mjs';
 
 export const N = 20;
 export const MAILS = Array.from({ length: N }, (_, i) => mail(N - i, { unread: false }));
@@ -21,7 +21,6 @@ export function undoOpen(b, page, setup = {}) {
   async function broughtBack(top = N) {
     b.serve('<!doctype html><title>Gmail</title>');
     await page.goto(ELSEWHERE);
-    await switchTab(page, '1');
     b.serve(await served(MAILS));
     await page.goto(GMAIL + '#inbox');
     await toInbox(page);

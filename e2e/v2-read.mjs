@@ -1,6 +1,6 @@
-// Reading mail in the new structure (lib/app), in a real browser with the extension loaded and the tab
-// switched to it: our own list where Gmail's stands, real keys, Gmail's reader for the email, the tab's own
-// history. Gmail's page is the stand-in of the unit tests in a real tab (e2e/lib/v2.mjs).
+// Reading mail (lib/app), in a real browser with the extension loaded: our own list where Gmail's stands, real keys,
+// Gmail's reader for the email, the tab's own history. Gmail's page is the stand-in of the unit tests in a real tab
+// (e2e/lib/v2.mjs).
 // - our list stands in place of Gmail's column, beside the panel of bundles, and the keys move its cursor
 //   without Gmail hearing them;
 // - Enter opens the cursor's email in Gmail's column: our list gives way only once that very email is up;
@@ -14,7 +14,7 @@
 //   and the arrows go on moving;
 // - an inbox Gmail shows in several pages is in our list whole, and reading its pages leaves the tab's
 //   history as long as it was.
-import { begun, check, ELSEWHERE, fakeGmail, forget, GMAIL, idOf, launch, mail, report, resting, sight, stageIs, stages, stagesWith, switchTab, toInbox, until } from './lib/v2.mjs';
+import { begun, check, ELSEWHERE, fakeGmail, forget, GMAIL, idOf, launch, mail, report, resting, sight, stageIs, stages, stagesWith, toInbox, until } from './lib/v2.mjs';
 
 const ext = process.argv[2];
 const b = await launch(ext);
@@ -22,12 +22,11 @@ const page = await b.ctx.newPage();
 const MAILS = [6, 5, 4, 3, 2, 1].map((n) => mail(n, n === 3 ? { unread: false } : {}));
 const ALL = [6, 5, 4, 3, 2, 1].map(idOf);
 
-/** A tab on Gmail's page with these settings, switched to the new structure, our list up. */
+/** A tab on Gmail's page with these settings, our list up. */
 async function open(setup) {
   // A page of Gmail's site that is not its app: nothing of ours runs there, and the tab's storage is the same.
   b.serve('<!doctype html><title>Gmail</title>');
   await page.goto(ELSEWHERE);
-  await switchTab(page, '1');
   b.serve(await fakeGmail({ mails: MAILS, quirks: { bySelf: 0 }, ...setup }));
   await page.goto(GMAIL + '#inbox');
   const steps = await page.evaluate(() => history.length);

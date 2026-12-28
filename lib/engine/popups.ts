@@ -2,8 +2,7 @@
  * What of Gmail's has the keys to itself: a text that is being typed, a
  * menu, a window it has open, its viewer for attachments. Which of its
  * elements those are is known here. That no key of ours does anything then
- * is for keys.ts to see to. (All of it as in the structure in use, which
- * learned it on real Gmail: lib/keys/typing.ts, lib/keys/controller.ts.)
+ * is for keys.ts to see to. (All of it was learned on real Gmail.)
  *
  * - A key pressed in a field, in a menu or in a dialog is for that. So is
  *   one pressed anywhere in the box of a reply (div.M9), its buttons too:
@@ -17,8 +16,7 @@
  *   (.ajA) has no role, and counts all the same (live 2026-12-22).
  * - A new message in a window at the corner (a dialog, too) is not open over
  *   anything: the user goes on reading beside it. Its keys are the ones that
- *   are pressed in it, and Escape anywhere else closes the email. (In the
- *   structure in use Escape did nothing then.)
+ *   are pressed in it, and Escape anywhere else closes the email.
  * - Gmail keeps a window it closed in the page, laid out and out of sight
  *   (live 2026-12-16): what cannot be seen is not open. The label menu that
  *   is opened out of sight for our own work (menu.ts) is not either.

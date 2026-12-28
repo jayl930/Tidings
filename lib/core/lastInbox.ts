@@ -3,8 +3,8 @@
  * a tab that has yet to read it (lib/app/inboxNote.ts keeps the note). The
  * further pages of an inbox take Gmail some seconds, and the panel would
  * change with each: new entries in between, others in other places, numbers
- * that grow (live 2026-12-25: it stood 5 s after the load, and in the
- * structure in use, which starts from the same note, from its first frame).
+ * that grow (live 2026-12-25: it stood 5 s after the load, and with the note
+ * from its first frame).
  *
  * It is a picture for the panel and for the name over our list. That a conversation is in it says nothing of where that is
  * now. No list of a tab that begins has a row by it: the core has those from

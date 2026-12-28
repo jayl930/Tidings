@@ -1,8 +1,7 @@
 /**
  * Reading one email after the other by the keys (j and k, the arrows down
  * and up beside our list), and going through the one that is up (Space, the
- * arrows where it is up alone). As in the structure in use
- * (lib/gmail-dom/readMotion.ts), to the number:
+ * arrows where it is up alone).
  *
  * - A step beside our list is a motion: the cursor glides to its new row, the
  *   email that is up goes pale, and the next one rises in once Gmail has it.
@@ -20,9 +19,8 @@
  *   soon as as much is seen of the next one, which rises in behind it from
  *   nothing (SEEN_MS: gone the moment that was there it left the place empty for
  *   a frame), and at once where none comes, or where the next one just shows.
- *   (In the structure in use the email of before is gone 110ms after a step and
- *   back in full after 2.5s. Live one in ten takes 1 to 2.3s, round 25: an empty
- *   place for as long, every day.)
+ *   (Were the email of before gone 110ms after a step, as it once was, the place would be empty for as long as the
+ *   next one takes. Live one in ten takes 1 to 2.3s, round 25: every day.)
  * - Quick steps, a key held down or pressed again within 150ms, move nothing
  *   but the cursor. Nor does a click on another row: the email of before goes
  *   pale where it is, and the next one just shows. Nor does an email that is up
@@ -57,9 +55,6 @@
  * - To the core the email under the cursor is the one being read from the
  *   moment of the step (Core.move). So every other key is about that one, and
  *   none of them is held back.
- *
- * (In the structure in use Gmail opens each of them, and one is marked as
- * read once it was up for 0.3s: lib/gmail-dom/markRead.ts.)
  */
 import type { Core } from '../core/core';
 import type { ThreadId } from '../core/types';

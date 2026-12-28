@@ -1,7 +1,7 @@
-// e on Home with the email up beside the list, in Gmail's split layout and in the new structure: the email stays up as
+// e on Home with the email up beside the list, in Gmail's split layout: the email stays up as
 // it is, where it was scrolled to, and the tab's history with it. Gmail leaves its reader by itself for an email it is
 // told to archive there, so it is told once the reading is over (the head of lib/core/runner.ts). In a real browser with
-// the extension loaded and the tab switched to it (e2e/lib/v2.mjs), every picture the browser painted read for what is in
+// the extension loaded (e2e/lib/v2.mjs), every picture the browser painted read for what is in
 // it (e2e/lib/insight.mjs).
 // - e, and z after it: no picture is without the email, and Gmail is told nothing.
 // - e and j, e and Esc: Gmail is told of each, and the next email is up, or the list alone. The rows stay in their card.
@@ -9,7 +9,7 @@
 //   Gmail was told a moment before and lost with the page is made again at once, while the email is read.
 // node e2e/v2-home-archive.mjs <extension dir>
 import { COLORS, insight } from './lib/insight.mjs';
-import { begun, check, ELSEWHERE, fakeGmail, GMAIL, idOf, launch, mail, report, switchTab, until } from './lib/v2.mjs';
+import { begun, check, ELSEWHERE, fakeGmail, GMAIL, idOf, launch, mail, report, until } from './lib/v2.mjs';
 
 const b = await launch(process.argv[2]);
 const page = await b.ctx.newPage();
@@ -48,7 +48,6 @@ const told = (n) => until(page, (n) => window.gmail.did.length === n, n);
 
 b.serve('<!doctype html><title>Gmail</title>');
 await page.goto(ELSEWHERE);
-await switchTab(page, '1');
 b.serve(await fakeGmail({ mails: MAILS, quirks: { bySelf: 0 }, split: true }, COLORS + LONG));
 await page.goto(GMAIL + '#inbox');
 await begun(page);

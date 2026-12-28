@@ -1,4 +1,4 @@
-// Mail that is brought back while another email is up is back in Gmail as well, and soon (the new structure): the email
+// Mail that is brought back while another email is up is back in Gmail as well, and soon: the email
 // is left for it for a moment, in which the user touches nothing, and nobody sees that (the trip in lib/core/runner.ts,
 // lib/screen/stay.ts). Seen on real Gmail in live round 24: e e, z z, and Gmail had both archived for as long as an
 // email stayed up. Every frame that is painted is looked at:
@@ -6,7 +6,7 @@
 //   where it stood all along, as far down as it was read, and no frame shows an empty place or another email.
 // - The tab loaded anew right behind the second z, on that email: the next tab does it, with the email up.
 // - A key in the middle of it: the next email comes up, and Gmail is told all the same. (Every frame of that: v2-trip-key.mjs.)
-// node e2e/v2-undo-open.mjs <extension dir> <the old stand-in page> <out dir>
+// node e2e/v2-undo-open.mjs <extension dir>
 import { N, title, undoOpen } from './lib/undo-open.mjs';
 import { check, launch, report, until } from './lib/v2.mjs';
 

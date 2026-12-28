@@ -1,16 +1,14 @@
 /**
- * The browser's Back and Forward, for the screens of ours. In the structure in
- * use a bundle is a search of Gmail's, and to go to one is a step of the tab's
- * history. Here Gmail's address says nothing of the screen, and Back led from a
- * bundle to the step below it, on which nothing was any different: a dead Back
- * (live 2026-12-27, round 25).
+ * The browser's Back and Forward, for the screens of ours. Gmail's address says
+ * nothing of the screen, and without this Back led from a bundle to the step
+ * below it, on which nothing was any different: a dead Back (live 2026-12-27,
+ * round 25).
  *
  * THE RULE. Back undoes the last thing the user went to, and each Back changes
  * what is on show, or leaves the page:
  * - Every screen they go to (a bundle, Home, the whole inbox) is one step. Back
  *   leads to the screen before, with the cursor on the mail it was on.
- * - A bundle passed by in less than PASS_MS is none: the arrow keys in the panel
- *   go through many (the structure in use sends Gmail there after as long).
+ * - A bundle passed by in less than PASS_MS is none: the arrow keys in the panel go through many.
  * - An email is one step more for as long as it is up, however many are read
  *   one after the other. Closed, its step goes (`spare`, in lib/engine/env.ts), and Back leads to the screen before
  *   the list it was opened from. So it is where Gmail leaves the email by itself, for its list and by a step of its

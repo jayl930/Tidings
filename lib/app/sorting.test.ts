@@ -1,7 +1,7 @@
 /**
- * "Sort existing mail" in a tab of the new structure (sorting.ts): whose mail
- * it is, and the way to Gmail's filters and back. What is done there is
- * lib/sort's own, and is tried in a browser (e2e/v2-options.mjs).
+ * "Sort existing mail" in a tab of Gmail (sorting.ts): whose mail it is, and
+ * the way to Gmail's filters and back. What is done there is lib/sort's own,
+ * and is tried in a browser (e2e/v2-options.mjs).
  */
 import { afterEach, describe, expect, it } from 'vitest';
 import { INBOX, NO_LABEL, type Facts } from '../core/types';

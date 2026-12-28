@@ -1,5 +1,5 @@
 // How a still picture of an email gives way to the email itself, in every frame, in a real browser: only it lays the
-// email out (the new structure, on Gmail's page as it was seen live: e2e/lib/v2.mjs). The rule and its reasons are in
+// email out (on Gmail's page as it was seen live: e2e/lib/v2.mjs). The rule and its reasons are in
 // lib/engine/giveWay.ts, its cases in giveWay.test.ts. Here Gmail has the text of an email 88px too high for the first
 // 60ms, as the real one has (live rounds 21 and 22):
 // - j, and k back at once: the text of the email stands in one place from when the picture has come to it, and where the
@@ -9,7 +9,7 @@
 //   its place, and the email takes over from it only then.
 // - A tab opened on an email that is scrolled before its label chips are there: they come once, and nothing goes on moving.
 // node e2e/v2-give-way.mjs <extension dir>
-import { check, ELSEWHERE, fakeGmail, GMAIL, idOf, launch, mail, report, switchTab, toInbox, until } from './lib/v2.mjs';
+import { check, ELSEWHERE, fakeGmail, GMAIL, idOf, launch, mail, report, toInbox, until } from './lib/v2.mjs';
 
 const b = await launch(process.argv[2]);
 const page = await b.ctx.newPage();
@@ -22,7 +22,6 @@ const stage = (is) => until(page, (is) => document.documentElement.getAttribute(
 const open = async (hash, more = {}) => {
   b.serve('<!doctype html><title>Gmail</title>');
   await page.goto(ELSEWHERE);
-  await switchTab(page, '1');
   b.serve(await fakeGmail({ mails: MAILS, split: true, quirks: { bySelf: 0 }, headAfter: 60, ...more }));
   await page.goto(GMAIL + hash);
 };

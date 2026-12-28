@@ -1,8 +1,7 @@
 /**
  * Four keys in Gmail's viewer for attachments that its list behind it
  * would take as well. In the split layout the next email opened under the
- * viewer then, and was marked as read (live 2026-12-19, in the structure in
- * use: lib/keys/viewerKeys.ts, lib/keys/controller.ts).
+ * viewer then, and was marked as read (live 2026-12-19).
  *
  * - j and k: the viewer does nothing with them. Gmail listens for them on
  *   the window from its first script on, and acts on what the key types,

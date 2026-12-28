@@ -1,9 +1,9 @@
 /**
  * Many conversations changed in the list of a search, behind our list
- * (act/gather.ts), on the page made for tests: the whole of the new
- * structure, with a bundle that is scattered over the pages of the inbox.
- * The page does what was measured on real Gmail (live 2026-12-25, round 18),
- * and where a scene says so something harder.
+ * (act/gather.ts), on the page made for tests: the whole app, with a bundle
+ * that is scattered over the pages of the inbox. The page does what was
+ * measured on real Gmail (live 2026-12-25, round 18), and where a scene says so
+ * something harder.
  */
 import { afterEach, describe, expect, it } from 'vitest';
 import { labelView, type Facts, type ThreadId } from '../core/types';

@@ -1,6 +1,6 @@
-// The engine behind our list, in a real browser (the new structure): it reads a search of Gmail's while our
-// list stands, and opens mail that is not in the inbox. The searches are asked for by the test, one by one: so the page
-// starts the app itself, and the extension is not in this browser at all (e2e/lib/by-page.mjs).
+// The engine behind our list, in a real browser: it reads a search of Gmail's while our list stands, and opens mail
+// that is not in the inbox. The searches are asked for by the test, one by one: so the page starts the app itself, and
+// the extension is not in this browser at all (e2e/lib/by-page.mjs).
 // - The recorder sees Gmail's words in its search box when nothing of ours stands before them: without that,
 //   what follows would mean nothing.
 // - While Gmail searches, in every frame the browser paints the whole window is as it was: our list, the panel,
@@ -10,7 +10,7 @@
 // - A letter typed in the box while Gmail is away for us is there afterwards, and the caret behind it.
 // - Mail that is not in the inbox opens in Gmail's reader, beside our list where Gmail is split, and Esc brings
 //   the list back; so does the browser's Back. The user opens it from Home, where mail with a star stands wherever it is.
-// node e2e/v2-search.mjs <extension dir> <the old stand-in page> <out dir>
+// node e2e/v2-search.mjs <extension dir>
 import fs from 'node:fs';
 import path from 'node:path';
 import { byPage, scene } from './lib/by-page.mjs';

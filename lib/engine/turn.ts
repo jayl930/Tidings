@@ -1,7 +1,6 @@
 /**
  * How the page moves when the user switches bundles on or off with the tab
- * open: as in the structure in use (entrypoints/gmail.content, splitGlide),
- * to the pixel and the millisecond.
+ * open.
  *
  * On: the page is laid out in one step, with the panel at its full width.
  * What stands right of it (our list, or Gmail's column) is held where Gmail

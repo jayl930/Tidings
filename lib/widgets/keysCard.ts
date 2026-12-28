@@ -1,9 +1,8 @@
 /**
  * The card at the foot of the panel that says that Gmail's keyboard
- * shortcuts are off, with the button that turns them on. It is the one of
- * the structure in use (ui/panel/Panel.tsx, ShortcutsCard), in the same
- * words, look and place: over the words at the panel's foot, and not on the
- * rail. (Whether they are off: lib/engine/shortcuts.ts.)
+ * shortcuts are off, with the button that turns them on. It stands over the
+ * words at the panel's foot, and not on the rail. (Whether they are off:
+ * lib/engine/shortcuts.ts.)
  */
 import { el } from './el';
 

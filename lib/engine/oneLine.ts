@@ -1,14 +1,13 @@
 /**
  * The buttons over an email beside our list stay on one line in a column
- * that is a little too narrow for them: they stand closer together, by the
- * measures of the structure in use (lib/gmail-dom/readTop.ts, `squeeze`):
- * the space at either side of each icon goes from Gmail's 12px down to 4px,
- * then the one between two groups from 20px down to 4px. Only where that is
- * not enough do they go on a second line, with Gmail's own spaces.
+ * that is a little too narrow for them: they stand closer together: the space
+ * at either side of each icon goes from Gmail's 12px down to 4px, then the one
+ * between two groups from 20px down to 4px. Only where that is not enough do
+ * they go on a second line, with Gmail's own spaces.
  *
  * (In a window of 1024px one button, More, stood alone on a second line, and
- * the text of the email 24px further down for it. The structure in use has the
- * buttons over the list there, where ours has a toolbar of its own.)
+ * the text of the email 24px further down for it. Over the list they cannot go:
+ * that has a toolbar of its own.)
  *
  * Gmail has the buttons in groups. Each icon has its space on both sides,
  * and a group begins with as much taken back. Its markup varies, so the

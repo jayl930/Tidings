@@ -1,8 +1,8 @@
 /**
  * Gmail goes to a list of its own that nobody asked for (strays.ts): on the
- * whole of the new structure, looked at every ms. It is sent back in the same
- * look, and nobody sees that list. Where the user went there themselves, by
- * whatever way, it is theirs. And the tab never stays at what nobody asked for.
+ * whole app, looked at every ms. It is sent back in the same look, and nobody
+ * sees that list. Where the user went there themselves, by whatever way, it is
+ * theirs. And the tab never stays at what nobody asked for.
  */
 import { afterEach, describe, expect, it } from 'vitest';
 import { gmailLongId } from '../fakepage/page';

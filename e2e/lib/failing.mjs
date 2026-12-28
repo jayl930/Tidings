@@ -1,4 +1,4 @@
-// What a browser test of the new structure says of something that does not hold, for whoever reads it from a machine far
+// What a browser test says of something that does not hold, for whoever reads it from a machine far
 // away: what was expected and what was there (check and until, in v2.mjs), how the page stood at that moment, and
 // pictures of it. The pictures go into the folder the script was given (its third argument; one of its own in the
 // system's when there is none), each under the name of the script and a few words.

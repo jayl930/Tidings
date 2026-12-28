@@ -1,6 +1,6 @@
 /** The menu at the foot of the panel and the sheet of keys: what is open, where the keys are, what an entry does, what the sheet says. */
 import { describe, expect, it } from 'vitest';
-import { KEYS as CATALOG } from '../keys/catalog';
+import { KEYS as CATALOG } from '../options/keys';
 import { entryOf, type KeyMode } from './keyTable';
 import { ONOFF_KEY } from '../app/onOff';
 import { MorePlace, SHEET, type MoreSource } from './more';
@@ -82,7 +82,7 @@ describe('the sheet of keys', () => {
     expect(all.filter((what) => !off.includes(what))).toEqual(['Collapse panel', 'Pin']);
   });
 
-  it('says what the sheet of the structure in use says, in its order, and only of keys that work here', () => {
+  it('says what the options page says of the keys, in its order, and only of keys that work here', () => {
     const words = CATALOG.map((k) => `${k.id ?? ''} ${k.keys.join(' ')} ${k.what}`);
     const mine = SHEET.map((r) => `${r.off ?? ''} ${r.keys.join(' ')} ${r.what}`);
     // Row by row the same card.

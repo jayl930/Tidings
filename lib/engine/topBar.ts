@@ -1,6 +1,6 @@
 /**
  * Gmail's top bar: where the button stands that switches bundles off and on.
- * It is just before Support (the question mark), as in the structure in use.
+ * It is just before Support (the question mark).
  *
  * Gmail's block for Support is div.gb_v.bGJ with the button in it (live
  * 2026-12-12). The button is known by its name, the block by its class

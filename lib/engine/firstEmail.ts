@@ -1,8 +1,8 @@
 /**
  * The email a tab was opened on, seen from the moment Gmail has it up. Gmail is
  * taken to its list for it then, and back (arrival.ts), 0.3 to 0.5s on the
- * stand-in, and that long the page was empty where the structure in use shows
- * the email already (e2e/v2-first-email.mjs).
+ * stand-in, and that long the page was empty where the email had been up
+ * already (e2e/v2-first-email.mjs).
  *
  * So a still picture of it (emailStill.ts) stands in its place meanwhile:
  * - The page is still in its first moment (stage "boot", column.ts), and

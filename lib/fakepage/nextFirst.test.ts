@@ -6,8 +6,8 @@
  * e in the middle, live up to 2.9 (round 25). It goes to the third at once now, and
  * is told of the second a moment later, behind a picture of the third.
  *
- * With the whole of the new structure, on the page made for tests, and with mail
- * that is new to the tab: an email takes half a second to a second to load.
+ * With the whole app, on the page made for tests, and with mail that is new to the tab: an email takes half a second
+ * to a second to load.
  */
 import { afterEach, describe, expect, it } from 'vitest';
 import type { ThreadId } from '../core/types';

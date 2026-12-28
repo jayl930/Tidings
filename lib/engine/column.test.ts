@@ -250,7 +250,7 @@ describe('what is on show', () => {
     expect(rules(`[${STAGE}="read-split"]`, 'div.nH.bkK > div.nH')).toContain('border-top-left-radius: 0 !important');
   });
 
-  it('draws the divider as the structure in use has it: 3px wide, a 1px line in its middle, in the colour for the theme', () => {
+  it('draws the divider as it was approved: 3px wide, a 1px line in its middle, in the colour for the theme', () => {
     for (const stage of ['list-split', 'read-split']) {
       const css = rules(`[${STAGE}="${stage}"]`, '#' + DIVIDE_ID);
       expect(css, stage).toContain('flex: 0 0 3px');
@@ -271,7 +271,7 @@ describe('what is on show', () => {
     expect(css).toContain('margin: 0 0 16px 0');
   });
 
-  it('has above the rows the header of the bundle, at least 60px high, and a band of 38px: the rows start where they do in the structure in use', () => {
+  it('has above the rows the header of the bundle, at least 60px high, and a band of 38px: that is where the rows start', () => {
     expect(rules(`#${HOST_ID} > .tidings-head`)).toContain('min-height: 60px');
     expect(rules(`#${HOST_ID} > .tidings-head`)).toContain('flex: 0 0 auto');
     expect(rules(`#${HOST_ID} > .tidings-band`)).toContain('flex: 0 0 38px');

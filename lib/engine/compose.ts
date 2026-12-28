@@ -2,9 +2,8 @@
  * Gmail's own window for a new message, opened for the button in the head
  * of our panel. Gmail's button for it stands in its menu, and is in the
  * page also while that menu is out of sight. It takes the mouse going down
- * and up on it, and the click after it (as the structure in use presses it,
- * live 2026-12-08: the window opens, and Gmail notes it in its address as
- * "?compose=new").
+ * and up on it, and the click after it (live 2026-12-08: the window opens, and
+ * Gmail notes it in its address as "?compose=new").
  *
  * It takes Gmail 0.1 to 1 s until that window has the caret, at who the
  * message goes to. What is typed meanwhile is for it (lib/screen/replyKeys.ts,

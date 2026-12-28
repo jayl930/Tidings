@@ -1,6 +1,6 @@
 /**
- * F5: the tab comes up on the screen it was on (lib/app/lastView.ts), as in
- * the structure in use. In a real browser: e2e/v2-same-screen.mjs.
+ * F5: the tab comes up on the screen it was on (lib/app/lastView.ts). In a real
+ * browser: e2e/v2-same-screen.mjs.
  */
 import { afterEach, describe, expect, it } from 'vitest';
 import { allView, HOME, INBOX, labelView, type Facts, type ThreadId, type ViewKey } from '../core/types';

@@ -1,4 +1,4 @@
-// The browser's Back and Forward with our screens, in a real browser (the new structure: lib/app/steps.ts). Two rounds:
+// The browser's Back and Forward with our screens, in a real browser (lib/app/steps.ts). Two rounds:
 // Gmail in its split layout and standing on the list the user looks at (lib/engine/ahead.ts), and in one column and
 // staying at its inbox (all four together are in lib/app/steps.test.ts). In each:
 // - three bundles are clicked, two emails are read in the third, one after the other. Back all the way: the list they
@@ -9,7 +9,7 @@
 // - a view of Gmail's own in between is come back to as well.
 // - the tab is loaded anew in the middle: Back leads through the screens of before, never to a page of search results.
 // node e2e/v2-steps.mjs <extension dir>
-import { begun, check, clickBundle, ELSEWHERE, fakeGmail, GMAIL, idOf, launch, mail, report, resting, stageIs, switchTab, until } from './lib/v2.mjs';
+import { begun, check, clickBundle, ELSEWHERE, fakeGmail, GMAIL, idOf, launch, mail, report, resting, stageIs, until } from './lib/v2.mjs';
 
 const b = await launch(process.argv[2]);
 const page = await b.ctx.newPage();
@@ -40,7 +40,6 @@ for (const split of [true, false]) {
   const at = `${split ? 'split' : 'one column'}, Gmail ${ahead ? 'ahead' : 'at its inbox'}: `;
   b.serve('<!doctype html><title>Gmail</title>');
   await page.goto(ELSEWHERE);
-  await switchTab(page, '1');
   const html = await fakeGmail({ mails: MAILS, quirks: { bySelf: 0 }, split, page: 10, labels: ['A', 'B', 'C'], ahead });
   b.serve(html);
   await page.goto(GMAIL + '#inbox');

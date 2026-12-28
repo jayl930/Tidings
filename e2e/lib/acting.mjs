@@ -1,7 +1,7 @@
-// What the scripts share that change mail in the new structure: e2e/v2-act.mjs (archive, read and unread, ticks, taking
+// What the scripts share that change mail: e2e/v2-act.mjs (archive, read and unread, ticks, taking
 // it back) and e2e/v2-act-more.mjs (delete, stars, the buttons of a row). A tab on the stand-in of the unit tests with
 // eight conversations, the odd ones read, and what Gmail's mailbox makes of the keys.
-import { ELSEWHERE, fakeGmail, GMAIL, idOf, launch, mail, switchTab, toInbox, until } from './v2.mjs';
+import { ELSEWHERE, fakeGmail, GMAIL, idOf, launch, mail, toInbox, until } from './v2.mjs';
 
 export const b = await launch(process.argv[2]);
 export const page = await b.ctx.newPage();
@@ -9,11 +9,10 @@ const MAILS = [8, 7, 6, 5, 4, 3, 2, 1].map((n) => mail(n, n % 2 ? { unread: fals
 export const ALL = MAILS.map((m) => m.id);
 export const but = (...ns) => ALL.filter((id) => !ns.map(idOf).includes(id));
 
-/** A tab on Gmail's page with these settings, switched to the new structure, our list up. `css`: more rules for Gmail's page. */
+/** A tab on Gmail's page with these settings, our list up. `css`: more rules for Gmail's page. */
 export async function open(setup, css) {
   b.serve('<!doctype html><title>Gmail</title>');
   await page.goto(ELSEWHERE);
-  await switchTab(page, '1');
   b.serve(await fakeGmail({ mails: MAILS, quirks: { bySelf: 0 }, ...setup }, css));
   await page.goto(GMAIL + '#inbox');
   await toInbox(page);

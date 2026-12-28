@@ -1,18 +1,18 @@
-// What is painted of our own list, frame by frame (the new structure, on Gmail's page as it was seen live:
-// e2e/lib/v2.mjs). The rows of our list that are out of sight are left undrawn. A browser draws such a row
-// one frame after it came into sight: in time while the user scrolls, and too late when the row stands in
-// sight in one go, with the rows above it gone to another bundle or the list scrolled a long way. Then our
-// list was painted empty for a frame (tried in Chromium, 2026-12-24). Nothing the page says of itself tells
-// such a frame from the next one, so the frames themselves are read here (e2e/lib/frames.mjs).
+// What is painted of our own list, frame by frame (on Gmail's page as it was seen live: e2e/lib/v2.mjs). The rows of
+// our list that are out of sight are left undrawn. A browser draws such a row one frame after it came into sight: in
+// time while the user scrolls, and too late when the row stands in sight in one go, with the rows above it gone to
+// another bundle or the list scrolled a long way. Then our list was painted empty for a frame (tried in Chromium,
+// 2026-12-24). Nothing the page says of itself tells such a frame from the next one, so the frames themselves are read
+// here (e2e/lib/frames.mjs).
 // - The recorder sees a state that lasts one frame: without that, nothing below would mean anything.
 // - In no frame our list shows fewer rows than before a step or after it: on to a bundle whose rows stood far
 //   down the inbox, and back; many steps of the cursor down the list; an email opened beside the list, where
 //   the rows turn narrow, and closed again.
 // - The row the cursor is on keeps its mark in every frame of an opening.
-// node e2e/v2-frames.mjs <extension dir> <the old stand-in page> <out dir>
+// node e2e/v2-frames.mjs <extension dir>
 import { filmed } from './lib/failing.mjs';
 import { decodePng, linesIn, record } from './lib/frames.mjs';
-import { check, clickBundle, ELSEWHERE, fakeGmail, GMAIL, idOf, launch, mail, report, stageIs, switchTab, toInbox, until } from './lib/v2.mjs';
+import { check, clickBundle, ELSEWHERE, fakeGmail, GMAIL, idOf, launch, mail, report, stageIs, toInbox, until } from './lib/v2.mjs';
 
 const ext = process.argv[2];
 const b = await launch(ext);
@@ -24,11 +24,10 @@ const MAILS = Array.from({ length: N }, (_, i) => {
   return mail(n, { unread: n % 7 === 0, labels: n <= 30 ? ['Old'] : n % 2 ? ['Work'] : [] });
 });
 const page = await b.ctx.newPage();
-/** A tab on Gmail's page, switched to the new structure. */
+/** A tab on Gmail's page. */
 async function open(setup = {}) {
   b.serve('<!doctype html><title>Gmail</title>');
   await page.goto(ELSEWHERE);
-  await switchTab(page, '1');
   b.serve(await fakeGmail({ mails: MAILS, quirks: { bySelf: 0 }, ...setup }));
   await page.goto(GMAIL + '#inbox');
   await toInbox(page);

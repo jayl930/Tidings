@@ -25,9 +25,8 @@
  *   shows for a page after the last one. "Nothing found" and the first page
  *   again both count as that there is no such page.
  * - Sent somewhere right after its list first came, Gmail can come to the end
- *   of loading its inbox only then, and puts that address back (the structure
- *   in use, lib/gmail-dom/startHome.ts, sends it there up to three times).
- *   So does this, until a search has come through once in this tab.
+ *   of loading its inbox only then, and puts that address back. So Gmail is
+ *   sent there again, until a search has come through once in this tab.
  *
  * And what can keep it from coming, as in the first seconds of a tab, where the
  * rows of a bundle came after 1.8 and 4.2s, and once never (live 2026-12-27,

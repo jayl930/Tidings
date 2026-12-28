@@ -5,17 +5,15 @@
  * cards are drawn by this (lib/widgets/skeleton.ts), and the panel says
  * this count.
  *
- * It is kept in the site's own storage in this browser, and under the name
- * the structure in use has for it (lib/gmail-dom/skeleton.ts): either has it
- * from the other. (How much is unread only this one writes down.) That one
- * counts the rows on its Home as they stand, those too that only stay there
- * with their star taken off, and writes nothing when Home is empty or is one
- * list: after it the number can be too high until Gmail has said what it is.
+ * It is kept in the site's own storage in this browser, under a name every
+ * version has used (`gb-home-shape`). One an earlier version wrote says nothing
+ * of how much is unread, and its number can be too high until Gmail has said
+ * what it is.
  *
  * What another tab wrote is put right as soon as this one has something to
  * say again, whether or not anything has changed here. That nothing is on
- * Home is written down as well: the number of before would stand in the
- * panel of the next tab. (The structure in use takes that for no note.)
+ * Home is written down as well: the number of before would stand in the panel
+ * of the next tab.
  */
 import type { HomeCard } from '../core/onHome';
 import type { LastHome } from '../screen/around';

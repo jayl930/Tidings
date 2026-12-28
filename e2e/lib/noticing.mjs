@@ -1,6 +1,6 @@
 // What the browser tests of the notices have in common (e2e/v2-notice.mjs, e2e/v2-notice-place.mjs): a tab on Gmail's
 // page whose buttons take no press where a change is to fail, and what stands in Gmail's notice area, to the pixel.
-import { ELSEWHERE, fakeGmail, GMAIL, mail, switchTab, toInbox, until } from './v2.mjs';
+import { ELSEWHERE, fakeGmail, GMAIL, mail, toInbox, until, withoutUs } from './v2.mjs';
 
 export const MAILS = [6, 5, 4, 3, 2, 1].map((n) => mail(n));
 const INSET = 24;
@@ -11,11 +11,11 @@ export const place = (x) => x && { left: x.box?.[0], high: x.box?.[3], under: x.
 export const at = (left) => ({ left: left + INSET, high: 52, under: 24, inside: [24, 18, 16, 16, 20, 20], covers: 'nothing' });
 
 export function noticing(b, page) {
-  /** A tab on Gmail's page: switched to the new structure ('1') or to neither ('none'). */
+  /** A tab on Gmail's page, with us ('ours') or without ('none'). */
   async function open(mode, setup = {}, css = '') {
     b.serve('<!doctype html><title>Gmail</title>');
     await page.goto(ELSEWHERE);
-    await switchTab(page, mode);
+    await withoutUs(page, mode === 'none');
     b.serve(await fakeGmail({ mails: MAILS, quirks: { bySelf: 0 }, ...setup }, css));
     await page.goto(GMAIL + '#inbox');
     if (mode === 'none') await until(page, (n) => document.querySelectorAll('div[role="main"] tr.zA').length === n, MAILS.length);

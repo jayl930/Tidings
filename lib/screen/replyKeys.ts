@@ -55,7 +55,7 @@
  * itself. With one of those among them nothing is typed at all, and none of them
  * does anything.
  *
- * The structure in use has nothing of the kind: "d" right behind r deletes there.
+ * (Without all this "d" right behind r deleted the mail.)
  */
 import { stageOf } from '../engine/column';
 import { asksForMessage, inMessage } from '../engine/compose';

@@ -1,11 +1,11 @@
-// The last mail of the inbox is archived in the new structure: our list is there, with nothing in it, until Gmail has
+// The last mail of the inbox is archived: our list is there, with nothing in it, until Gmail has
 // done it and says that the inbox is empty. Never is Gmail's own list in sight, which has the mail for that long, as if
-// the key had not been heard. In a real browser with the extension loaded and the tab switched to it (e2e/lib/v2.mjs),
+// the key had not been heard. In a real browser with the extension loaded (e2e/lib/v2.mjs),
 // every picture the browser painted read for what is in it (e2e/lib/insight.mjs). For one mail in the whole inbox, by the
 // key in the list, and for the last bundle, by the key in the panel; in both of Gmail's layouts.
 // node e2e/v2-last-out.mjs <extension dir>
 import { COLORS, insight } from './lib/insight.mjs';
-import { begun, check, clickBundle, ELSEWHERE, fakeGmail, GMAIL, launch, mail, report, sight, switchTab, toInbox, until } from './lib/v2.mjs';
+import { begun, check, clickBundle, ELSEWHERE, fakeGmail, GMAIL, launch, mail, report, sight, toInbox, until } from './lib/v2.mjs';
 
 const b = await launch(process.argv[2]);
 const page = await b.ctx.newPage();
@@ -16,7 +16,6 @@ for (const split of [false, true]) {
   for (const [what, mails, keys] of [['one mail in the whole inbox', [mail(9)], ['e']], ['the last bundle', [mail(9, { labels: ['Club'] }), mail(8, { labels: ['Club'] })], ['ArrowLeft', 'e']]]) {
     b.serve('<!doctype html><title>Gmail</title>');
     await page.goto(ELSEWHERE);
-    await switchTab(page, '1');
     b.serve(await fakeGmail({ mails, quirks: { bySelf: 0 }, split }, COLORS));
     await page.goto(GMAIL + '#inbox');
     await toInbox(page);

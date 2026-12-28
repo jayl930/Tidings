@@ -1,10 +1,9 @@
-// The panel of bundles and the header of our list in the new structure (lib/widgets, lib/screen/around.ts),
-// in a real browser with the extension loaded and the tab switched to it. Gmail's page is the stand-in of
-// the unit tests in a real tab (e2e/lib/v2.mjs). (What the panel does by itself, its buttons, its menu and its motions:
-// v2-panel-acts.mjs.)
-// - the panel stands and looks as the panel of the structure in use does, to the pixel (measured live): its
-//   title, Home first, a line, the pinned bundles, a line, the others, its footer; each bundle
-//   with its colour, its name, a dot when something is unread, and how much is in it;
+// The panel of bundles and the header of our list (lib/widgets, lib/screen/around.ts), in a real browser with the
+// extension loaded. Gmail's page is the stand-in of the unit tests in a real tab (e2e/lib/v2.mjs). (What the panel does
+// by itself, its buttons, its menu and its motions: v2-panel-acts.mjs.)
+// - the panel stands and looks as it was approved, to the pixel: its title, Home first, a line, the pinned bundles, a
+//   line, the others, its footer; each bundle with its colour, its name, a dot when something is unread, and how much
+//   is in it;
 // - the tab starts on Home, whose rows are the mail that is starred or important; the whole inbox has no entry:
 //   Gmail's own "Inbox" in its menu leads to it, no bundle is marked then, and the keys begin at the first one;
 // - a click on a bundle puts its mail in our list at once, under a header that names it, the keys with the
@@ -57,10 +56,10 @@ check('Home has the house, each bundle a square in the colour of its label (none
   ['square', p.rows[5].color],
 ]);
 check('Home is what is on screen, the keys are with the list', [p.word, onOf(p), curOf(p), p.focused], ['wide', ['home'], [], false]);
-// To the pixel, as the panel of the structure in use stands (measured live, 2026-12-24): the title 52 high,
+// To the pixel, as it was approved (2026-12-24): the title 52 high,
 // the rows 244 x 34 from 10 in and 2 down, a line 17 high between the groups, the footer 40 high.
 check('the title, the list of bundles and the footer stand one under the other', [p.title, p.head, p.list, p.foot, p.sum], ['Inbox', [68, 64, 264, 52], [68, 116, 264, H - 80 - 52 - 40], [68, H - 16 - 40, 264, 40], '4 unread in 14']);
-check('the rows stand as in the structure in use, a line after Home and one after the pinned bundles', [p.rows.map((r) => r.box), p.lines], [
+check('the rows stand as it was approved, a line after Home and one after the pinned bundles', [p.rows.map((r) => r.box), p.lines], [
   [118, 169, 204, 255, 290, 325].map((y) => [78, y, 244, 34]),
   [
     [90, 160, 220, 1],
@@ -108,7 +107,7 @@ await press('ArrowLeft');
 await until(page, () => !!document.getElementById('tidings-panel')?.shadowRoot?.querySelector('aside.focused'));
 p = await panel(page);
 check('the left arrow takes the keys to the panel: the bundle on screen carries their mark', [p.focused, onOf(p), curOf(p)], [true, ['label:Newsletters'], ['label:Newsletters']]);
-// (As in the structure in use: the list shows no cursor while the keys are with the panel.)
+// (The list shows no cursor while the keys are with the panel.)
 check('the list is as it was, with no row marked as the one the keys are on', [(await sight(page)).rows, (await sight(page)).cursor], [SCREENS['label:Newsletters'].rows, []]);
 await press('ArrowDown');
 await screenIs('label:Receipts');

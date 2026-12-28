@@ -1,0 +1,223 @@
+{
+ "words": [
+  "M2.5 7.2 8 2.8l5.5 4.4V13a.5.5 0 0 1-.5.5H9.5V10h-3v3.5H3a.5.5 0 0 1-.5-.5z",
+  "14px / 18.9px \"Google Sans Text\", \"Google Sans\", Roboto, system-ui, -apple-system, \"Segoe UI\", sans-serif",
+  "M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z",
+  "rgba(0, 0, 0, 0.08) 0px 1px 2px 0px, rgba(0, 0, 0, 0.12) 0px 8px 24px 0px",
+  "cubic-bezier(0.2, 0, 0, 1)",
+  "500 12px / 16px \"Google Sans Text\", \"Google Sans\", Roboto, system-ui, sans-serif",
+  "rgba(60, 64, 67, 0.3) 0px 1px 2px 0px",
+  "13px / 17.55px \"Google Sans Text\", \"Google Sans\", Roboto, system-ui, -apple-system, \"Segoe UI\", sans-serif",
+  "0px none rgb(68, 71, 70)"
+ ],
+ "approved": {
+  "the panel": {
+   "head": [
+    {
+     "title": "Compose (c)",
+     "says": "Compose",
+     "box": [262,79,30,30,988,277,2,-25.1],
+     "color": "rgb(116, 119, 117)",
+     "back": "rgba(0, 0, 0, 0)",
+     "round": "50%",
+     "svg": [268,85,18,18,994,277,0,0],
+     "draws": [
+      [
+       "M200-200h57l391-391-57-57-391 391v57Zm-80 80v-170l528-527q12-11 26.5-17t30.5-6q16 0 31 6t26 18l55 56q12 11 17.5 26t5.5 30q0 16-5.5 30.5T817-647L290-120H120Zm640-584-56-56 56 56Zm-141 85-28-29 57 57-29-28Z",
+       "rgb(116, 119, 117)",
+       "none"
+      ]
+     ]
+    },
+    {
+     "title": "Collapse panel (\\)",
+     "says": "Collapse panel",
+     "box": [294,79,30,30,956,309,2,-30],
+     "color": "rgb(116, 119, 117)",
+     "back": "rgba(0, 0, 0, 0)",
+     "round": "50%",
+     "svg": [300,85,18,18,962,309,0,0],
+     "draws": [["M12 5l-5 5 5 5","none","rgb(116, 119, 117)"]]
+    }
+   ],
+   "title": [88,83.9,172,20.3,1020,174,0,0],
+   "first": {
+    "word": "Home",
+    "box": [78,118,244,34,958,200,0,0],
+    "house": [85,128,14,14,1181,92,0,0],
+    "name": [106,125.5,"~",18.9,"~","~",7,-16.5],
+    "draws": [["=0","rgb(68, 71, 70)","none"]],
+    "line": [90,160,220,1,970,200,-232,8],
+    "looks": ["=1","rgb(31, 31, 31)","rgb(232, 240, 254)","10px"]
+   },
+   "pinned": {
+    "title": "Unpin (p)",
+    "says": "Unpin Work",
+    "box": ["~",176,20,20,"~","~",10,-10],
+    "color": "rgb(68, 71, 70)",
+    "back": "rgba(0, 0, 0, 0)",
+    "round": "50%",
+    "svg": ["~",179.5,13,13,"~","~",0,0],
+    "draws": [["M12 17v5","rgb(68, 71, 70)","rgb(68, 71, 70)"],["=2","rgb(68, 71, 70)","rgb(68, 71, 70)"]]
+   },
+   "pin": {
+    "title": "Pin (p)",
+    "says": "Pin Newsletters",
+    "box": ["~",262,20,20,"~","~",10,-10],
+    "color": "rgb(116, 119, 117)",
+    "back": "rgba(0, 0, 0, 0)",
+    "round": "50%",
+    "svg": ["~",265.5,13,13,"~","~",0,0],
+    "draws": [["M12 17v5","none","rgb(116, 119, 117)"],["=2","none","rgb(116, 119, 117)"]]
+   },
+   "count": ["~",179.8,"~",12.5,968,"~",6,-16.2],
+   "dot": [274,183,6,6,1000,277,"~",-12.4],
+   "list": [68,116,264,628,948,200,-264,0],
+   "foot": [68,744,264,40,948,200,-264,0]
+  },
+  "the menu": {
+   "box": [80,521,"~",217,"~","~",-252,-263],
+   "back": "rgb(255, 255, 255)",
+   "round": "12px",
+   "shadow": "=3",
+   "parts": [
+    ["Sent",[86,527,"~",32,"~","~",0,0],"rgb(68, 71, 70)"],
+    ["",[93,534,18,18,1169,102,0,0],"rgb(68, 71, 70)"],
+    ["Drafts",[86,559,"~",32,"~","~","~",0],"rgb(68, 71, 70)"],
+    ["",[93,566,18,18,1169,102,0,0],"rgb(68, 71, 70)"],
+    ["Spam",[86,591,"~",32,"~","~","~",0],"rgb(68, 71, 70)"],
+    ["",[93,598,18,18,1169,102,0,0],"rgb(68, 71, 70)"],
+    ["Trash",[86,623,"~",32,"~","~","~",0],"rgb(68, 71, 70)"],
+    ["",[93,630,18,18,1169,102,0,0],"rgb(68, 71, 70)"],
+    ["",[90,661,"~",1,"~","~","~",6],"rgb(227, 230, 234)"],
+    ["Keyboard shortcuts",[86,668,"~",32,"~","~","~",6],"rgb(68, 71, 70)"],
+    ["",[93,675,18,18,1169,102,0,0],"rgb(68, 71, 70)"],
+    ["Settings",[86,700,"~",32,"~","~","~",0],"rgb(68, 71, 70)"],
+    ["",[93,707,18,18,1169,102,0,0],"rgb(68, 71, 70)"]
+   ]
+  },
+  "the sheet of keys": {"left":78,"width":244,"bottom":738,"back":"rgb(255, 255, 255)","round":"16px","shadow":"=3"},
+  "the words of the sheet": [
+   ["Keyboard","rgb(31, 31, 31)","13.5px",18.2],
+   ["Bundles panel←","rgb(68, 71, 70)","12.5px",17],
+   ["Next, previous↑↓","rgb(68, 71, 70)","12.5px",17],
+   ["Scroll the open emailSpace⇧Space","rgb(68, 71, 70)","12.5px","~"],
+   ["Open→","rgb(68, 71, 70)","12.5px",17],
+   ["Collapse panel\\","rgb(68, 71, 70)","12.5px",17],
+   ["Bundles on/off⇧\\","rgb(68, 71, 70)","12.5px",17],
+   ["Archive bundlee","rgb(68, 71, 70)","12.5px",17],
+   ["Trash bundled","rgb(68, 71, 70)","12.5px",17],
+   ["View allv","rgb(68, 71, 70)","12.5px",17],
+   ["Archive the row under the cursore","rgb(68, 71, 70)","12.5px","~"],
+   ["Delete the row under the cursord#","rgb(68, 71, 70)","12.5px","~"],
+   ["Labelsl","rgb(68, 71, 70)","12.5px",17],
+   ["Pinp","rgb(68, 71, 70)","12.5px",17],
+   ["Refreshr","rgb(68, 71, 70)","12.5px",17],
+   ["Esc or ? closes","rgb(116, 119, 117)","11.5px",15.5]
+  ],
+  "a bundle is pinned": [["label:Newsletters",["translateY(16px)","none"],220,0,"=4","backwards"],["line",["translateY(-35px)","none"],220,0,"=4","backwards"]],
+  "the edge": {
+   "still": [[324,64,8,720],"Drag to resize","col-resize","2px","rgb(227, 230, 234)","0"],
+   "under": [[324,64,8,720],"Drag to resize","col-resize","2px","rgb(227, 230, 234)","1"],
+   "steps": [[6,270,338],[25,289,357],[61,325,393],[60,324,392],[-20,244,312],[-400,208,276],[-30,234,302],[500,440,508],[90,354,422]],
+   "end": [[354,422],354]
+  },
+  "the rail": {
+   "head": [
+    {
+     "title": "Expand panel (\\)",
+     "says": "Expand panel",
+     "box": [85,79,30,30,1165,100,0,0],
+     "color": "rgb(116, 119, 117)",
+     "back": "rgba(0, 0, 0, 0)",
+     "round": "50%",
+     "svg": [91,85,18,18,1171,100,0,0],
+     "draws": [["M8 5l5 5-5 5","none","rgb(116, 119, 117)"]]
+    }
+   ],
+   "title": null,
+   "first": {
+    "box": [68,118,64,34,1148,100,0,0],
+    "house": [93,128,14,14,1173,100,0,0],
+    "name": null,
+    "draws": [["=0","rgb(31, 31, 31)","none"]],
+    "line": [90,160,20,1,1170,100,-42,8],
+    "looks": ["=1","rgb(31, 31, 31)","rgba(0, 0, 0, 0)","0px"]
+   },
+   "pinned": null,
+   "pin": null,
+   "count": null,
+   "dot": null,
+   "list": [68,116,64,668,1148,100,-64,0],
+   "foot": null
+  },
+  "the names on the rail": [
+   ["Work · 5","tooltip",[124,174,"~",24,"~","~"],"=5","0.1px","rgb(255, 255, 255)","rgb(60, 64, 67)","4px 8px","4px","=6","2147483000","none"],
+   ["Newsletters · 3","tooltip",[124,260,"~",24,"~","~"],"=5","0.1px","rgb(255, 255, 255)","rgb(60, 64, 67)","4px 8px","4px","=6","2147483000","none"],
+   null
+  ],
+  "nothing left": [
+   ["✓Inbox zeroEvery bundle is clear.",[90,227,220,93.8,970,200,-232,24],"=7","rgb(68, 71, 70)","rgba(0, 0, 0, 0)","0px","=8","0px","center","auto","0s"],
+   ["✓",[178,227,44,44,1058,200,0,0],"=7","rgb(20, 108, 46)","rgb(230, 244, 234)","50%","0px none rgb(20, 108, 46)","0px","center","auto","0.32s"],
+   [
+    "Inbox zero",
+    [90,281,220,20.3,970,200,-132,10],
+    "600 15px / 20.25px \"Google Sans Text\", \"Google Sans\", Roboto, system-ui, -apple-system, \"Segoe UI\", sans-serif",
+    "rgb(31, 31, 31)",
+    "rgba(0, 0, 0, 0)",
+    "0px",
+    "0px none rgb(31, 31, 31)",
+    "0px",
+    "center",
+    "auto",
+    "0s"
+   ],
+   ["Every bundle is clear.",[90,303.3,220,17.5,970,200,-220,2],"=7","rgb(68, 71, 70)","rgba(0, 0, 0, 0)","0px","=8","0px","center","auto","0s"]
+  ],
+  "the inbox has to be opened": [
+   [
+    "Open your inbox once so bundles can be built from it.Go to Inbox",
+    [90,227,220,"~",970,200,-232,24],
+    "=7",
+    "rgb(68, 71, 70)",
+    "rgba(0, 0, 0, 0)",
+    "0px",
+    "=8",
+    "0px",
+    "start",
+    "auto",
+    "0s"
+   ],
+   [
+    "Open your inbox once so bundles can be built from it.",
+    [90,227,220,"~",970,200,0,0],
+    "=7",
+    "rgb(68, 71, 70)",
+    "rgba(0, 0, 0, 0)",
+    "0px",
+    "=8",
+    "0px",
+    "start",
+    "auto",
+    "0s"
+   ],
+   [
+    "Go to Inbox",
+    [90,"~","~",31.5,"~","~",-220,10],
+    "500 13px / 17.55px \"Google Sans Text\", \"Google Sans\", Roboto, system-ui, -apple-system, \"Segoe UI\", sans-serif",
+    "rgb(68, 71, 70)",
+    "rgb(255, 255, 255)",
+    "999px",
+    "1px solid rgb(227, 230, 234)",
+    "6px 14px",
+    "center",
+    "pointer",
+    "0s"
+   ]
+  ],
+  "a bundle that is gone": [["label:Alpha","shows",210,0,"=4",["0.6","0"]]],
+  "one that comes in": [["label:Alpha","shows",160,200,"=4",["0","1"]]],
+  "on the rail, a bundle that is gone": [["label:Alpha","shows",210,0,"=4",["1","0"]]],
+  "on the rail, one that comes in": [["label:Alpha","shows",160,200,"=4",["0","1"]]]
+ }
+}

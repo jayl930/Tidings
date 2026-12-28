@@ -1,8 +1,7 @@
 /**
  * What opens at the foot of the panel: the menu behind its three dots
  * (Gmail's other views, whose place in Gmail's menu the panel hides, the
- * sheet of keys, the settings), and the sheet of keys. Both look and stand
- * as in the structure in use (ui/panel/panel.css).
+ * sheet of keys, the settings), and the sheet of keys.
  *
  * Neither takes the browser's focus. While one is open the keys are about
  * it (lib/screen/keyTable.ts), and the entry of the menu they are on is

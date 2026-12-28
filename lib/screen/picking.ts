@@ -2,9 +2,7 @@
  * What the label picker is about and what it does, without the page: its
  * conversations, the labels it offers, what stands in its box, the row the
  * keys are on, and what picking a label does. Its keys and its door are in
- * picker.ts, how it looks in lib/widgets/picker.ts. All of it behaves as
- * the picker of the structure in use (lib/keys/labelPicker.ts), without
- * what that one has to do about Gmail's own label menu.
+ * picker.ts, how it looks in lib/widgets/picker.ts.
  *
  * - Its conversations are fixed when it opens. How their labels stand is
  *   asked of the core each time, so a change shows the moment it is made,
@@ -27,9 +25,9 @@
  *   in its list, and here. They are no labels: a conversation is in one of
  *   them at most. Picking one moves the conversations there, out of the one
  *   they were in; picking the one they are in does nothing, as in Gmail
- *   (the structure in use once showed two of them ticked, or one as taken
- *   off that Gmail does not let go of, Q51). No row says which one it is:
- *   the reading of Gmail's labels does, and from then on what was picked.
+ *   (an earlier version once showed two of them ticked, or one as taken off
+ *   that Gmail does not let go of, Q51). No row says which one it is: the
+ *   reading of Gmail's labels does, and from then on what was picked.
  */
 import type { Core } from '../core/core';
 import { CATEGORIES } from '../core/ops';

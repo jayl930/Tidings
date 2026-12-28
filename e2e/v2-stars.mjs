@@ -1,4 +1,4 @@
-// Stars where the user has several kinds of them in use, in the new structure (lib/engine/act/star.ts), in a real
+// Stars where the user has several kinds of them in use (lib/engine/act/star.ts), in a real
 // browser, by real keys, on the stand-in of the unit tests in a real tab (e2e/lib/v2.mjs, e2e/lib/acting.mjs). Gmail
 // goes by the last press on a star: sooner than 2s after it the next kind comes, later any star goes off at once.
 // - s, j, s, j, s as quickly as keys go, on three rows that hold three kinds of star: each is off at once in our list, and

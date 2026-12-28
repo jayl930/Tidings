@@ -1,4 +1,4 @@
-// A browser without the extension, in which Gmail's page (the stand-in: v2.mjs) starts the app of the new structure
+// A browser without the extension, in which Gmail's page (the stand-in: v2.mjs) starts the app
 // itself (e2e/v2/search.ts), with the browser as its world as in Gmail's tab. For what the engine can do and nobody on
 // the screen asks it for yet: the extension's own world is out of a test's reach.
 import { chromium } from 'playwright';

@@ -253,7 +253,7 @@ describe("the toolbar over our list, a copy of Gmail's", () => {
     key(w, 'Enter');
     w.sched.advance(3000);
     expect(doc(w).documentElement.getAttribute('data-tidings-stage')).toBe('read-split');
-    // (This is the whole inbox: the button for the split layout stays there, as in the structure in use.)
+    // (This is the whole inbox: the button for the split layout stays there.)
     expect(parts(w)).toBe('select refresh aside arrow aside arrow');
     key(w, 'x');
     expect(parts(w)).toBe('select archive spam trash unread snooze tasks move labels other more aside arrow aside arrow');

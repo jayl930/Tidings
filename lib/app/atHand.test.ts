@@ -1,18 +1,14 @@
-/** The notes a tab goes by before anything can be asked (atHand.ts): the same as those of the structure in use, and none where there is no storage. */
+/** The notes a tab goes by before anything can be asked (atHand.ts): under the names and in the words browsers have them in, and none where there is no storage. */
 import { describe, expect, it } from 'vitest';
-import { readFileSync } from 'node:fs';
-import { OFF_KEY } from '../gmail-dom/searchHint';
-import { DARK_NOTE, HINT_KEY, notesIn, OFF_NOTE } from './atHand';
+import { notesIn } from './atHand';
 
 const store = (kept: Record<string, string> = {}) => ({ kept, getItem: (key: string) => kept[key] ?? null, setItem: (key: string, value: string) => void (kept[key] = value) });
 
 describe('the notes at hand', () => {
-  it('have the names and the words the structure in use has for them', () => {
-    expect(OFF_NOTE).toBe(OFF_KEY);
-    const old = readFileSync(new URL('../../entrypoints/gmail.content/index.tsx', import.meta.url), 'utf8');
-    expect(old).toContain("localStorage.setItem(OFF_KEY, bundlesOn.value ? '0' : '1')");
-    expect(old).toContain(`localStorage.setItem('${DARK_NOTE}', d ? '1' : '0')`);
-    expect(readFileSync(new URL('../gmail-dom/searchHint.ts', import.meta.url), 'utf8')).toContain(`const TEXT_KEY = '${HINT_KEY}';`);
+  // (Browsers of today have these stored. Another name or word, and the first tab after an update does not know them.)
+  it('have the names and the words that stand in browsers of today', () => {
+    const found = notesIn(() => store({ 'gb-off': '1', 'gb-dark': '0', 'gb-q-hint': 'Search mail' }));
+    expect([found.off.read(), found.dark.read(), found.hint.read()]).toEqual([true, false, 'Search mail']);
     const s = store();
     const notes = notesIn(() => s);
     notes.off.write(true);

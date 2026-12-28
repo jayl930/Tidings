@@ -1,7 +1,7 @@
-// Reading one email after the other by the keys, as it is painted (the new structure, on Gmail's page as it was seen
+// Reading one email after the other by the keys, as it is painted (on Gmail's page as it was seen
 // live: e2e/lib/v2.mjs). The rules are in lib/screen/reading.ts, their scenes in reading.test.ts. Here:
 // - Down and up beside our list: the email that is up and Gmail's buttons over it go pale as one, the next one rises
-//   in, and the cursor glides to its new row, each at the place it has in the structure in use at every moment, and as
+//   in, and the cursor glides to its new row, each at the approved place at every moment, and as
 //   strong (its numbers: lib/gmail-dom/readMotion.ts), but that the one that leaves stays at 40% until the next one is
 //   there. The motions are read at the same moments however fast the machine is: each is halted in the frame it begins
 //   in, looked at moment by moment, and let go on.
@@ -12,10 +12,10 @@
 // - Our list scrolls after the cursor: a row out of sight comes to the middle in a glide, and the wheel stops it.
 // - Space and Shift+Space page the email, the arrows scroll one that is up alone, the next one starts at its top.
 // - Nothing of it moves for a user who asked for less motion.
-// node e2e/v2-read-next.mjs <extension dir> <the old stand-in page> <out dir>
+// node e2e/v2-read-next.mjs <extension dir>
 import { decodePng, record } from './lib/frames.mjs';
 import { keeper } from './lib/pictures.mjs';
-import { ACCOUNT, check, ELSEWHERE, fakeGmail, GMAIL, idOf, launch, mail, report, switchTab, toInbox, until } from './lib/v2.mjs';
+import { ACCOUNT, check, ELSEWHERE, fakeGmail, GMAIL, idOf, launch, mail, report, toInbox, until } from './lib/v2.mjs';
 
 /** A picture of a step that is not as it should be is kept in the folder the script is given. */
 const save = keeper(process.argv[4] ?? '.');
@@ -33,7 +33,6 @@ const rest = (ms = 700) => page.waitForTimeout(ms);
 async function open(split, cards = null) {
   b.serve('<!doctype html><title>Gmail</title>');
   await page.goto(ELSEWHERE);
-  await switchTab(page, '1');
   if (cards) await b.keep('settings:' + ACCOUNT, { home: cards.map(([name]) => ({ id: name, name, query: `label:${name.toLowerCase()} in:inbox` })) });
   const mails = cards ? cards.flatMap(([name, ns]) => ns.map((n) => mail(n, { labels: [name] }))) : MAILS;
   b.serve(await fakeGmail({ mails, quirks: { bySelf: 0 }, split }, `div.a3s { background: rgb(${TEXT}); } #tidings-list * { --tidings-row-cursor: rgb(${CURSOR}) !important; } #tidings-list tr.btb { outline: none !important; }`));
@@ -103,7 +102,7 @@ function curve(x1, y1, x2, y2) {
     return at(y1, y2, lo);
   };
 }
-// The structure in use: the email goes with 'ease-in', the next one and the cursor come with its own curve.
+// As it was approved: the email goes with 'ease-in', the next one and the cursor come with its own curve.
 const GOES = curve(0.42, 0, 1, 1);
 const COMES = curve(0.2, 0, 0, 1);
 const EASE_OUT = curve(0, 0, 0.58, 1);

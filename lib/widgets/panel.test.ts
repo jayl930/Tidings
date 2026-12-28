@@ -234,7 +234,7 @@ describe('the panel of bundles', () => {
     // Some of it is known by now: there is nothing to say yet.
     panel.render(state([home(0)], { read: false }));
     expect(words()).toBeNull();
-    // The whole of it is: nothing in any bundle. (What is on Home does not count, nor mail that is in none, as in the structure in use.)
+    // The whole of it is: nothing in any bundle. (What is on Home does not count, nor mail that is in none.)
     panel.render(state([home(0), label('Work', 0, { pinned: true })], { inbox: empty }));
     const zero = words()!;
     expect(zero.textContent).toBe('✓Inbox zeroEvery bundle is clear.');
@@ -414,7 +414,7 @@ describe('the panel of bundles', () => {
 describe('the note that the counts are of a part of the inbox', () => {
   const note = (host: HTMLElement): HTMLElement | null => root(host).querySelector('.coverage');
 
-  it('says so in the words of the structure in use, right under the bundles, over the card about the shortcuts', () => {
+  it('says so in words, right under the bundles, over the card about the shortcuts', () => {
     const { host, panel } = made(state(ALL, { keys: 'off', short: { seen: 100, total: 230, size: 50 } }));
     expect(note(host)!.querySelector('span')!.textContent).toBe('Counting 100 of 230 inbox emails. Refresh to count all.');
     expect([...aside(host).children].map((x) => x.className).slice(1, 5)).toEqual(['list', 'coverage', 'keys-off', 'foot']);
@@ -426,5 +426,43 @@ describe('the note that the counts are of a part of the inbox', () => {
     expect(note(host)!.querySelectorAll('a')).toHaveLength(1);
     panel.render(state(ALL));
     expect(note(host)).toBeNull();
+  });
+});
+
+describe('a panel with more bundles than fit', () => {
+  const MANY = [home(9), ...Array.from({ length: 20 }, (_, i) => label(`B${i}`, 2))];
+  /** Its list is `high` px high, and a row stands 35px below the one before it, whatever it shows as on the way there (the page has no layout here). */
+  function low(high: number) {
+    const m = made(state(MANY));
+    const list = root(m.host).querySelector<HTMLElement>('.list')!;
+    let down = 0;
+    const set: number[] = [];
+    Object.defineProperty(list, 'clientHeight', { get: () => high });
+    Object.defineProperty(list, 'scrollTop', { get: () => down, set: (v: number) => void set.push((down = v)) });
+    const proto = m.host.ownerDocument.defaultView!.HTMLElement.prototype;
+    Object.defineProperty(proto, 'offsetHeight', { configurable: true, get: () => 34 });
+    Object.defineProperty(proto, 'offsetTop', { configurable: true, get(this: HTMLElement) { return 35 * [...root(m.host).querySelectorAll('.bun:not(.leaving)')].indexOf(this); } });
+    const to = (n: number, bundles = MANY): void => m.panel.render(state(bundles, { on: bundles[n]!.key, focused: true }));
+    return { set, to, scroll: (px: number) => void (down = px), sees: (n: number) => 35 * n >= down && 35 * n + 34 <= down + high };
+  }
+
+  it('scrolls its list for the bundle that comes on screen, down and up again, and only where that is out of sight', () => {
+    const p = low(200);
+    for (const n of [1, 2, 3, 4]) p.to(n);
+    expect(p.set).toEqual([]);
+    for (let n = 5; n <= 20; n++) p.to(n), expect(p.sees(n), `down to ${n}`).toBe(true);
+    const far = p.set.length;
+    for (const n of [19, 18, 17, 16]) p.to(n);
+    expect(p.set.length).toBe(far);
+    for (let n = 15; n >= 0; n--) p.to(n), expect(p.sees(n), `up to ${n}`).toBe(true);
+  });
+
+  it('leaves it where the user scrolled it while the same bundle is on screen', () => {
+    const p = low(200);
+    p.to(12);
+    p.scroll(0);
+    const { length } = p.set;
+    p.to(12, MANY.map((b, i) => (i === 3 ? { ...b, total: 1 } : b)));
+    expect(p.set.length).toBe(length);
   });
 });

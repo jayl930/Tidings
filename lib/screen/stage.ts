@@ -16,7 +16,7 @@
  *   place stood empty for 3.3s after it).
  * - Closing shows our list at once: nothing waits for Gmail to get back
  *   to its own. Only an email with a reply that is not saved yet stays on
- *   show until it is (lib/engine/draft.ts), as in the structure in use.
+ *   show until it is (lib/engine/draft.ts).
  * - Whatever Gmail shows that is not its inbox (another list, a search,
  *   the settings) is Gmail's own, as it is without us. So is everything
  *   while Gmail's page is not as the engine knows it, and an inbox with
@@ -45,15 +45,14 @@
  *   back (live 2026-12-25), and wait for it (EMAIL_MS at most, so that an email
  *   that is late does not keep the list from the user).
  *   The user sees the email from the moment Gmail has it up all the same, some
- *   0.3 to 0.5s sooner, as in the structure in use: a still picture of it
- *   stands in its place until it is back (lib/engine/firstEmail.ts).
+ *   0.3 to 0.5s sooner: a still picture of it stands in its place until it is
+ *   back (lib/engine/firstEmail.ts).
  * - In Gmail's split layout our list stands beside the email, with the
  *   share of the width Gmail's own split list has and its narrow rows.
  *   With no email up it has an empty pane beside it, as in Gmail, or the
- *   whole width and rows on one line when the user set it so (the setting
- *   the structure in use has for it, on unless turned off). The email
- *   beside our list is laid out as in the pane of that layout
- *   (lib/engine/reader.ts).
+ *   whole width and rows on one line when the user set it so (a setting, on
+ *   unless turned off). The email beside our list is laid out as in the pane of
+ *   that layout (lib/engine/reader.ts).
  * - Between two emails our list stays as it stood beside the first, with
  *   an empty pane where the next one comes up: Gmail leaves its reader by
  *   itself when the email in it is archived, and the next one takes a
@@ -447,7 +446,7 @@ export class Stage {
     const is = this.panel();
     // An email folded the panel, or unfolded it. (Seen to after all of the page is laid out, and measured, as it stands now.)
     if (was && is && was.auto !== is.auto) this.over.go(was.width, is.width, mode === 'read-split');
-    // (Where the panel does not fold for an email the rows just stand, as in the structure in use.)
+    // (Where the panel does not fold for an email the rows just stand.)
     else this.before = null;
     if (!this.byHand || !this.paneled) return mode;
     this.byHand = false;
@@ -565,8 +564,8 @@ export class Stage {
   /**
    * The panel is about to have another width: `byHand`, it glides to it
    * (while its edge is dragged it is there at once). Gmail sizes a view of its own by script, when it hears that the window
-   * has another size: it is told once the panel stands (as in the structure
-   * in use, lib/gmail-dom/layout.ts: a pane kept a stale size otherwise).
+   * has another size: it is told once the panel stands (a pane kept a stale
+   * size otherwise).
    */
   private glide(byHand: boolean, mode: Mode | null): void {
     setGlide(this.doc, byHand && this.dragged === null);

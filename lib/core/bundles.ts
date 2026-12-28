@@ -1,7 +1,7 @@
 /**
- * Which conversations a screen of ours holds. The same rules as groupRows
- * (lib/bundles/group.ts) uses for the panel's counts, so a bundle's list and
- * its count always agree (bundles.test.ts checks one against the other).
+ * Which conversations a screen of ours holds. The panel counts by the same
+ * rules (panel.ts), so a bundle's list and its count always agree
+ * (bundles.test.ts checks both against a count of its own).
  */
 import { allOf, INBOX, NO_LABEL, type Facts, type ViewKey } from './types';
 

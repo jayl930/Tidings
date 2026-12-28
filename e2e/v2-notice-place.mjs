@@ -1,9 +1,8 @@
-// Where the word that a change could not be made stands on the page, in the new structure (lib/engine/notice.ts), in a
-// real browser with the extension loaded and the tab switched to it, on the stand-in of the unit tests in a real tab
-// (e2e/lib/v2.mjs), made to take no press of its buttons where a change is to fail. (What it says, and how it comes and
-// goes: v2-notice.mjs.)
-// Gmail's own notice and ours stand at the same place, and it is where the structure in use puts it: Gmail's own place
-// moved by the panel's width, so 24px in from the left edge of our list:
+// Where the word that a change could not be made stands on the page (lib/engine/notice.ts), in a real browser with the
+// extension loaded, on the stand-in of the unit tests in a real tab (e2e/lib/v2.mjs), made to take no press of its
+// buttons where a change is to fail. (What it says, and how it comes and goes: v2-notice.mjs.) Gmail's own notice and
+// ours stand at the same place, and it is where it was approved: Gmail's own place moved by the panel's width, so 24px
+// in from the left edge of our list:
 // - with the panel wide, also when ours comes while Gmail's is up;
 // - with the panel folded to its rail;
 // - with an email beside the list.
@@ -21,7 +20,7 @@ const note = (state, whose, x) => boxes.push(`${state}: ${whose} [${x?.box?.join
 let n;
 
 // ---- ours comes while Gmail's own is up ----
-await open('1');
+await open('ours');
 await taken(false);
 await press('e');
 await oursUp();
@@ -41,7 +40,7 @@ n = await notices();
 check("ours comes while Gmail's is up: ours is what shows, in the same place, and Gmail's stays in the page as it is", [n.ours.says, n.ours.box, n.gmails], [CANNOT, wide, { up: true, says: 'Message sent.', box: null, inside: null, covers: null, undo: false }]);
 
 // ---- the panel folded to its rail by hand ----
-await open('1');
+await open('ours');
 await b.keep('prefs', { collapsed: true });
 await until(page, () => document.documentElement.getAttribute('data-tidings-panel') === 'rail');
 await taken(false);
@@ -60,7 +59,7 @@ note('panel folded', "Gmail's", n.gmails);
 await b.keep('prefs', { collapsed: false });
 
 // ---- an email beside our list ----
-await open('1', { split: true });
+await open('ours', { split: true });
 await taken(false);
 await press('Shift+I');
 await oursUp();

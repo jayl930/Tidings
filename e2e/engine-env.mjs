@@ -1,4 +1,4 @@
-// The new engine's hold on the browser (lib/engine/browser.ts) in real Chromium, run in a world apart
+// The engine's hold on the browser (lib/engine/browser.ts) in real Chromium, run in a world apart
 // from the page's, as the extension's content script is. What it must do there:
 // - sending Gmail somewhere as a new step makes the tab's history one step longer, and that step is
 //   known as ours for as long as it is there (written over, left with Back, come back to with Forward);
@@ -10,7 +10,7 @@
 // - the page's own history.state is never touched;
 // - a change of address, a change under an element, each change of one attribute and a change of size are told;
 // - a press in a frame of the page is known of outside it.
-// The extension itself is not loaded: nothing in it uses this file yet.
+// The extension itself is not loaded: this is about that one file, by itself.
 import { chromium } from 'playwright';
 import fs from 'node:fs';
 import path from 'node:path';

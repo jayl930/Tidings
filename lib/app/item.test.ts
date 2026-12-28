@@ -71,7 +71,7 @@ class Browser {
 }
 
 const ME = settingsKey('someone@example.com');
-/** What the options page and the structure in use keep in the same values. */
+/** What the options page and an earlier version keep in the same values. */
 const PREFS = { width: 300, collapsed: false, autoCollapse: true, autoAdvance: false, hideEmptyPane: true, keysOff: ['refresh'], logMax: 100 };
 const RULES = { pinned: ['Work'], hidden: ['Ads'], home: [{ id: 'starred', name: 'Starred', query: 'is:starred' }], include: { Work: [{ id: '#1', subject: 'Plan' }] }, homeLayout: 'list' };
 

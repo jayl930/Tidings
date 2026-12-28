@@ -3,7 +3,7 @@
  * as places to work in, and the keys Gmail has there and for going from one
  * view to the next: for the stand-in page (page.ts), which draws them.
  *
- * Seen on real Gmail, in the structure in use:
+ * Seen on real Gmail:
  * - Its keys are there only when they are turned on in its settings, and
  *   only then a row of a list has its cursor (class btb).
  * - g and a letter within about a second goes to a view: i the inbox,

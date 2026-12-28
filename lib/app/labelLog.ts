@@ -1,10 +1,9 @@
 /**
  * The label log: every change of a label the user makes, with the labels
  * the mail had before, for the page of that name in the options. (Later it
- * is what better rules for labels are made from.) It is the log of the
- * structure in use (lib/labelLog.ts), under the same name and in the same
- * shape: both write one log, and labelLogBoth.test.ts holds the two side
- * by side.
+ * is what better rules for labels are made from.) Browsers of today hold a log
+ * that goes on: so its name and the shape of its entries stay as they are
+ * (labelLog.test.ts).
  *
  * What goes in it comes from the core (Core.labelled), once Gmail is known
  * to have made the change. So nothing is in it that the user did not do: no
@@ -38,7 +37,7 @@ export interface LabelChange {
   added: string[];
   removed: string[];
   link: string;
-  /** 'later': found changed since the last visit. (Only the structure in use has such entries.) */
+  /** 'later': found changed since the last visit. (Only an earlier version wrote such entries.) */
   seen: 'live' | 'later';
 }
 

@@ -1,10 +1,9 @@
 /**
  * The panel of bundles, at the left of our list: Home first, then the
  * pinned bundles, then the others, each with its colour, its name
- * and how much is in it. It looks as the panel of the structure in use
- * does (ui/panel/panel.css, measured live 2026-12-24), wide or folded to
- * its rail, where every bundle is a short line level with its row in the
- * wide panel and only the one on screen has its colour.
+ * and how much is in it. It stands wide or folded to its rail, where every
+ * bundle is a short line level with its row in the wide panel and only the one
+ * on screen has its colour.
  *
  * It is drawn from the state it is handed, in one go, and says what was
  * clicked (PanelAsks). It never takes the browser's focus: whether the

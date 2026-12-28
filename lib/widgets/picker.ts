@@ -1,8 +1,6 @@
 /**
  * The label picker: a light dim over the page, and on it a box with what is
  * typed, what it is about, the labels to pick from and a word on its keys.
- * It looks as the picker of the structure in use does (ui/labels), in the
- * same words.
  *
  * It is drawn from the state it is handed, and says what was typed, which
  * label was clicked or has the pointer on it, and that the dim was clicked.

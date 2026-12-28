@@ -1,8 +1,8 @@
-// What the two scripts share that label mail in the new structure: e2e/v2-label.mjs (from our list) and
-// e2e/v2-label-email.mjs (on the email being read). A tab on the stand-in of the unit tests, filmed from the start, with
-// Gmail's label menu in magenta and its notices in cyan, so that any painted frame says whether one of them is in it; and
-// what the mailbox has to come to, with nothing of how it was done seen on the way.
-import { check, clock, ELSEWHERE, fakeGmail, GMAIL, idOf, launch, listen, mail, switchTab, times, toInbox, told, until } from './v2.mjs';
+// What the two scripts share that label mail: e2e/v2-label.mjs (from our list) and e2e/v2-label-email.mjs (on the email
+// being read). A tab on the stand-in of the unit tests, filmed from the start, with Gmail's label menu in magenta and
+// its notices in cyan, so that any painted frame says whether one of them is in it; and what the mailbox has to come
+// to, with nothing of how it was done seen on the way.
+import { check, clock, ELSEWHERE, fakeGmail, GMAIL, idOf, launch, listen, mail, times, toInbox, told, until } from './v2.mjs';
 import { record } from './frames.mjs';
 
 export const b = await launch(process.argv[2]);
@@ -30,12 +30,11 @@ export const boxNow = () =>
 const LOG = `window.__log ??= { heard: [], filter: [], menus: 0, presses: 0 }`;
 
 export let film;
-/** A tab on Gmail's page with these settings, switched to the new structure, our list up and the inbox read. */
+/** A tab on Gmail's page with these settings, our list up and the inbox read. */
 export async function open(setup) {
   await film?.stop();
   b.serve('<!doctype html><title>Gmail</title>');
   await page.goto(ELSEWHERE);
-  await switchTab(page, '1');
   b.serve(await fakeGmail({ mails: MAILS, quirks: { bySelf: 0 }, ...setup }, COLORS));
   await page.goto(GMAIL + '#inbox');
   await toInbox(page);

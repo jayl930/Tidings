@@ -1,8 +1,8 @@
 /**
  * The browser's Back and Forward with our screens (steps.ts): each Back shows
  * what was on show before the last thing the user went to, and none changes
- * nothing. On the whole of the new structure, with Gmail standing on the list
- * the user looks at (lib/engine/ahead.ts) and with it at its inbox.
+ * nothing. On the whole app, with Gmail standing on the list the user looks at
+ * (lib/engine/ahead.ts) and with it at its inbox.
  */
 import { afterEach, describe, expect, it } from 'vitest';
 import { HOME, INBOX, type ThreadId } from '../core/types';

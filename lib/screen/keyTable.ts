@@ -18,10 +18,10 @@
  * could act on it: that list is not on show, and whatever a key did there
  * would be done to a row the user cannot see. (So a key that is turned off
  * does nothing in our list and in the panel, and with an email up Gmail does
- * its own with it, as in the structure in use.) The few keys that have
- * nothing to do with a list go on to Gmail from everywhere (KEEP). Beside a
- * view of Gmail's own its list is on show: every key that has no entry there
- * is Gmail's, and does what it does without us.
+ * its own with it.) The few keys that have nothing to do with a list go on to
+ * Gmail from everywhere (KEEP). Beside a view of Gmail's own its list is on
+ * show: every key that has no entry there is Gmail's, and does what it does
+ * without us.
  *
  * Why the keys are as they are:
  * - Our list on show: the arrows and j / k move the cursor, Enter, o and
@@ -52,33 +52,32 @@
  *   of them: after the last row of a bundle the screen goes on to the next
  *   one by itself, and until that one's rows have come in (clear.ts) the
  *   keys that change mail do nothing in the list, l neither.
- * - d deletes too, as in the structure in use. In Gmail it opens a new
- *   message in a tab of its own, which has nothing to do with a list: that
- *   is what it does again once the user turns this key off. (# is then
- *   Gmail's with an email up, and stops at our list.)
+ * - d deletes too. In Gmail it opens a new message in a tab of its own, which
+ *   has nothing to do with a list: that is what it does again once the user
+ *   turns this key off. (# is then Gmail's with an email up, and stops at our
+ *   list.)
  * - With the keys in the panel e and d are about the bundle that is lit
  *   there: e archives all of it, d deletes it, and the next bundle is lit
  *   at once, so that e e e clears one after the other. Once a press,
  *   however long it is held down. Turned off they do nothing there, and
  *   Gmail does not get them: neither its e nor its d has anything to do
- *   with a bundle. The panel has no # (as in the structure in use), and the
- *   other keys that change mail do nothing in it: it shows no row they
- *   could be about.
+ *   with a bundle. The panel has no #, and the other keys that change mail do
+ *   nothing in it: it shows no row they could be about.
  * - Shift+E and Shift+D do nothing, and Gmail does not get them: with Caps
  *   Lock on they arrive as a small letter, and Gmail archived the email
- *   that was up (live 2026-12-14, in the structure in use).
+ *   that was up (live 2026-12-14).
  * - s puts a star on the same mail, and takes it off where all of it has
  *   one. Gmail does not hear of this key either, not with an email up: the
- *   core tells it like any other change. As in the structure in use no
- *   option turns it off, and the panel has none.
+ *   core tells it like any other change. No option turns it off, and the panel
+ *   has none.
  * - x ticks the cursor's row and unticks it again, wherever our list is on
  *   show with the keys. The cursor stays where it is. With an email up
  *   alone, or the keys in the panel, there is no row in sight that it could
- *   be about: it does nothing. Esc leaves the ticks as they are, as it does
- *   in the structure in use. The keys that change mail use them up, and
- *   opening an email (Enter, a click on a row) takes them off, as in Gmail.
- *   Rows ticked with an email up beside the list stay ticked as j and k go
- *   on to the next one, and are what e, Shift+I and Shift+U then change.
+ *   be about: it does nothing. Esc leaves the ticks as they are. The keys that
+ *   change mail use them up, and opening an email (Enter, a click on a row)
+ *   takes them off, as in Gmail. Rows ticked with an email up beside the list
+ *   stay ticked as j and k go on to the next one, and are what e, Shift+I and
+ *   Shift+U then change.
  * - * and a letter after it tick all of the rows, none, or those of one kind,
  *   as Gmail's own keys do and as the menu of the box in the toolbar does
  *   (select.ts): in our list, also with an email up beside it.
@@ -96,15 +95,14 @@
  * - b, !, m, Shift+T and . are Gmail's own too, for the ticked rows: snooze,
  *   report spam, mute, add to Tasks, More. b with nothing ticked is for the
  *   row under the cursor, and Gmail's menu comes up at that row (live
- *   2026-12-25, in the structure in use). The others do nothing then, as in
- *   Gmail, but for More, which marks all as read. With an email up Gmail
- *   gets all of them itself: they are about that email.
+ *   2026-12-25). The others do nothing then, as in Gmail, but for More, which
+ *   marks all as read. With an email up Gmail gets all of them itself: they are
+ *   about that email.
  * - y archives as e does, but only what is ticked or up: in Gmail it does
- *   nothing for a row that has just the cursor. As it is no key of ours in
- *   the structure in use, no option turns it off. [ and ] archive the email
- *   that is up and bring up the one below, or the one above, in our order,
- *   also where the email has the screen to itself. Gmail, given the key,
- *   would go by its own list.
+ *   nothing for a row that has just the cursor. No option turns it off. [ and ]
+ *   archive the email that is up and bring up the one below, or the one above,
+ *   in our order, also where the email has the screen to itself. Gmail, given
+ *   the key, would go by its own list.
  * - + = - and _ go to Gmail for the ticked rows, by its own list behind ours
  *   (lib/engine/act/gmails.ts). + and = mark as important, - as not
  *   important. What _ does with rows is Gmail's to say: its help has it for a
@@ -123,9 +121,9 @@
  *   screen, archived ones too, and then the bundle again: from the list and
  *   from the panel, where the keys stay as they were. With rows ticked, on any
  *   other screen and with an email up it is none of ours. Esc leads back to
- *   the bundle too, from the list and with nothing ticked. (The structure in
- *   use has nothing for it to do there. Anywhere else in our list it does
- *   nothing.) Either way the cursor is on the row it was on in the bundle.
+ *   the bundle too, from the list and with nothing ticked. (Anywhere else in
+ *   our list it does nothing.) Either way the cursor is on the row it was on in
+ *   the bundle.
  * - r in the panel is ours: the inbox is read afresh and the bundles, which
  *   keep their order while mail comes and goes, are sorted by it. Anywhere
  *   else r is Gmail's key for a reply.
@@ -159,8 +157,8 @@
  *   our whole inbox, as the link in Gmail's menu does, also where Gmail's
  *   keys are turned off in its settings.
  *
- * Beside a view of Gmail's own (Sent, Drafts, a label, a search, Trash) the
- * keys are as in the structure in use:
+ * Beside a view of Gmail's own (Sent, Drafts, a label, a search, Trash) this
+ * holds for the keys:
  * - They are Gmail's when such a view comes on show, wherever they were
  *   before (beside.ts). The left arrow hands them to our panel, which lights
  *   the bundle that was on screen last; the right arrow and Esc hand them
@@ -175,8 +173,7 @@
  *   Gmail's own buttons (lib/engine/theirs.ts).
  * - Nothing is deleted for good by any key of ours: in Trash and Spam, and
  *   in a search of them, d does nothing, and # does not reach Gmail, whose
- *   Delete is for good there. (In the structure in use # does.) d discards
- *   no draft either.
+ *   Delete is for good there. d discards no draft either.
  * - Down and up move Gmail's cursor, also from where Gmail would take them
  *   for its menu at the left; from a list with nothing in it they go on in
  *   our panel. The right arrow opens the email under the cursor.
@@ -232,7 +229,7 @@ export type KeyMode =
   /** The sheet of keys is. */
   | 'sheet';
 
-/** The options of the options page that turn a key off: the ids the structure in use has for them (lib/keys/catalog.ts). */
+/** The options of the options page that turn a key off, by their ids (lib/options/keys.ts). */
 export type KeyOption = 'collapse' | 'archiveBundle' | 'trashBundle' | 'viewAll' | 'archiveRow' | 'deleteRow' | 'pin' | 'refresh' | 'label';
 
 /** What the keys do their work with. */

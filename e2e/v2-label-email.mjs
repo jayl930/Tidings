@@ -1,4 +1,4 @@
-// The other half of e2e/v2-label.mjs: labelling the email being read, in the new structure (lib/app), in a real browser
+// The other half of e2e/v2-label.mjs: labelling the email being read (lib/app), in a real browser
 // by real keys at full speed, on the stand-in of the unit tests in a real tab (e2e/lib/v2.mjs, e2e/lib/labeling.mjs).
 // - An email alone and beside our list: Gmail does not hear the l, the email stays up, and e behind it archives that
 //   email;

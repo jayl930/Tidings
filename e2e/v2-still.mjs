@@ -7,7 +7,7 @@
 // - A bundle, with the cursor on older mail that Home's search has found already: the mail of the further pages goes in
 //   above it. On Home the same, with the cursor in the lower card.
 // - The topmost row in sight goes elsewhere for a new reply: the list does not run after it.
-import { check, clickBundle, ELSEWHERE, fakeGmail, GMAIL, idOf, launch, mail, report, switchTab, toInbox, until } from './lib/v2.mjs';
+import { check, clickBundle, ELSEWHERE, fakeGmail, GMAIL, idOf, launch, mail, report, toInbox, until } from './lib/v2.mjs';
 
 const b = await launch(process.argv[2]);
 const page = await b.ctx.newPage();
@@ -22,7 +22,6 @@ const setup = { mails: MAILS, split: true, page: 100, quirks: { bySelf: 0 } };
 const open = async (hash) => {
   b.serve('<!doctype html><title>Gmail</title>');
   await page.goto(ELSEWHERE);
-  await switchTab(page, '1');
   b.serve(await fakeGmail(setup));
   await page.goto(GMAIL + hash);
 };

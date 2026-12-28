@@ -2,7 +2,7 @@
  * Gmail's other apps in the same page: Meet and Chat. They show in the very
  * column Gmail's mail does, and nothing of ours has any business there: the
  * panel of bundles stood beside Meet's own column after a click on Meet at
- * the left edge of Gmail's page (live 2026-12-21, in the structure in use).
+ * the left edge of Gmail's page (live 2026-12-21).
  *
  * Which app it is Gmail's address says at once. What is on show changes a
  * moment later, as with any view of Gmail's: until then the mail is still

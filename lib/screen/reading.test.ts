@@ -1,8 +1,8 @@
 /**
- * Reading one email after the other by the keys, on the whole of the new
- * structure: what the browser is asked to move, by how far and for how long,
- * which emails come up in Gmail's reader and when, and what is read
- * afterwards. (How it looks, frame by frame: e2e/v2-read-next.mjs.)
+ * Reading one email after the other by the keys, on the whole app: what the
+ * browser is asked to move, by how far and for how long, which emails come up
+ * in Gmail's reader and when, and what is read afterwards. (How it looks, frame
+ * by frame: e2e/v2-read-next.mjs.)
  */
 import { afterEach, describe, expect, it } from 'vitest';
 import { STAGE } from '../engine/column';

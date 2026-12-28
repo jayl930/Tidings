@@ -11,7 +11,7 @@
  *
  * - It begins once the picker has been painted: Gmail holds the page up for
  *   a tenth of a second as it ticks a row and opens its menu, and until then
- *   l would show nothing (Q157 of the structure in use).
+ *   l would show nothing (Q157).
  * - It has its place among what the engine does, one thing at a time: not in
  *   the middle of a request, and before the next one begins. While it is at
  *   it (some 0.1s) no request is taken further.

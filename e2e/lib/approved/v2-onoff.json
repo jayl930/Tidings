@@ -1,0 +1,56 @@
+{
+ "words": [],
+ "approved": {
+  "the button, on, the mouse on it": {
+   "at": [1072,12,40,40,168,1092,0,0],
+   "look": "color: rgb(4, 30, 73); background-color: rgb(194, 215, 248); font-family: sans-serif; font-size: 14px; font-weight: 400; line-height: normal; margin: 0px 4px; border-radius: 50%; cursor: pointer; transition: background-color 0.15s cubic-bezier(0.2, 0, 0, 1)",
+   "pieces": [],
+   "painted": [[246,248,252],[194,215,248],[246,248,252],[246,248,252],[194,215,248],[246,248,252]]
+  },
+  "the button, on": {
+   "at": [1072,12,40,40,168,1092,0,0],
+   "look": "color: rgb(4, 30, 73); background-color: rgb(211, 227, 253); font-family: sans-serif; font-size: 14px; font-weight: 400; line-height: normal; margin: 0px 4px; border-radius: 50%; cursor: pointer; transition: background-color 0.15s cubic-bezier(0.2, 0, 0, 1)",
+   "pieces": [],
+   "painted": [[246,248,252],[211,227,253],[246,248,252],[246,248,252],[211,227,253],[246,248,252]]
+  },
+  "the button, off, the mouse on it": {
+   "at": [1072,12,40,40,168,1092,0,0],
+   "look": "color: rgb(68, 71, 70); background-color: rgba(68, 71, 70, 0.08); font-family: sans-serif; font-size: 14px; font-weight: 400; line-height: normal; margin: 0px 4px; border-radius: 50%; cursor: pointer; transition: background-color 0.15s cubic-bezier(0.2, 0, 0, 1)",
+   "pieces": [],
+   "painted": [[246,248,252],[232,235,237],[246,248,252],[246,248,252],[232,235,237],[246,248,252]]
+  },
+  "the button, off": {
+   "at": [1072,12,40,40,168,1092,0,0],
+   "look": "color: rgb(68, 71, 70); font-family: sans-serif; font-size: 14px; font-weight: 400; line-height: normal; margin: 0px 4px; border-radius: 50%; cursor: pointer; transition: background-color 0.15s cubic-bezier(0.2, 0, 0, 1)",
+   "pieces": [],
+   "painted": [[246,248,252],[246,248,252],[246,248,252],[246,248,252],[246,248,252],[246,248,252]]
+  },
+  "the words of the button": ["Turn off bundles","Turn off bundles (⇧\\)","Turn on bundles","Turn on bundles (⇧\\)"],
+  "the button, on, dark, the mouse on it": {
+   "at": [1072,12,40,40,168,1092,0,0],
+   "look": "color: rgb(194, 231, 255); background-color: rgb(11, 90, 140); font-family: sans-serif; font-size: 14px; font-weight: 400; line-height: normal; margin: 0px 4px; border-radius: 50%; cursor: pointer; transition: background-color 0.15s cubic-bezier(0.2, 0, 0, 1)",
+   "pieces": [],
+   "painted": [[17,17,17],[11,90,140],[17,17,17],[17,17,17],[11,90,140],[17,17,17]]
+  },
+  "the button, on, dark": {
+   "at": [1072,12,40,40,168,1092,0,0],
+   "look": "color: rgb(194, 231, 255); background-color: rgb(0, 74, 119); font-family: sans-serif; font-size: 14px; font-weight: 400; line-height: normal; margin: 0px 4px; border-radius: 50%; cursor: pointer; transition: background-color 0.15s cubic-bezier(0.2, 0, 0, 1)",
+   "pieces": [],
+   "painted": [[17,17,17],[0,74,119],[17,17,17],[17,17,17],[0,74,119],[17,17,17]]
+  },
+  "the button, off, dark, the mouse on it": {
+   "at": [1072,12,40,40,168,1092,0,0],
+   "look": "color: rgb(196, 199, 197); background-color: rgba(227, 227, 227, 0.08); font-family: sans-serif; font-size: 14px; font-weight: 400; line-height: normal; margin: 0px 4px; border-radius: 50%; cursor: pointer; transition: background-color 0.15s cubic-bezier(0.2, 0, 0, 1)",
+   "pieces": [],
+   "painted": [[17,17,17],[33,33,33],[17,17,17],[17,17,17],[33,33,33],[17,17,17]]
+  },
+  "the button, off, dark": {
+   "at": [1072,12,40,40,168,1092,0,0],
+   "look": "color: rgb(196, 199, 197); font-family: sans-serif; font-size: 14px; font-weight: 400; line-height: normal; margin: 0px 4px; border-radius: 50%; cursor: pointer; transition: background-color 0.15s cubic-bezier(0.2, 0, 0, 1)",
+   "pieces": [],
+   "painted": [[17,17,17],[17,17,17],[17,17,17],[17,17,17],[17,17,17],[17,17,17]]
+  },
+  "the motion off": ["flexBasis 264px > 16px in 160, cubic-bezier(0.2, 0, 0, 1)","opacity 1 > 0 in 120, linear","width 264px > 16px in 160, cubic-bezier(0.2, 0, 0, 1)"],
+  "the motion on": ["transform translateX(-248px) > none in 200, cubic-bezier(0.2, 0, 0, 1)"]
+ }
+}

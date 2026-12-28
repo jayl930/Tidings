@@ -1,8 +1,7 @@
 /**
  * The caret that Gmail puts in a saved draft as its email comes up. Nobody
  * asked for it there, and with it every key would be typed into the draft:
- * the next j a letter in it, and saved (live 2026-12-16, in the structure
- * in use: lib/keys/readerHold.ts).
+ * the next j a letter in it, and saved (live 2026-12-16).
  *
  * - For a while after an email was asked for here, and once more from the
  *   moment it is up, a focus that goes into an editor in Gmail's column goes

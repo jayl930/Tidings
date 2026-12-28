@@ -1,4 +1,4 @@
-// A reply under the email that is up, in the new structure (lib/engine/draft.ts, lib/engine/draftCaret.ts), in a
+// A reply under the email that is up (lib/engine/draft.ts, lib/engine/draftCaret.ts), in a
 // real browser with real keys. The box is the one of the stand-in (lib/fakepage/replyBox.ts): Gmail saves what is
 // typed some 2s after the last key, and an email that is left before that loses it.
 // - Written, Esc, and at once Esc, j, e or a click on a bundle: the email stays on show until Gmail has saved it,
@@ -9,7 +9,7 @@
 //   click into it, and it is written in.
 // - A new message in a window at the corner: its keys are Gmail's, those outside it ours, and it stays as it is.
 // - The tab is loaded again with something unsaved: the browser asks, once. With nothing unsaved it does not.
-import { check, clickBundle, ELSEWHERE, fakeGmail, forget, GMAIL, idOf, launch, mail, report, stageIs, stages, switchTab, toInbox, until } from './lib/v2.mjs';
+import { check, clickBundle, ELSEWHERE, fakeGmail, forget, GMAIL, idOf, launch, mail, report, stageIs, stages, toInbox, until } from './lib/v2.mjs';
 
 const ext = process.argv[2];
 const b = await launch(ext);
@@ -27,7 +27,6 @@ div.AD div[contenteditable] { height: 200px; }`;
 async function open(setup) {
   b.serve('<!doctype html><title>Gmail</title>');
   await page.goto(ELSEWHERE);
-  await switchTab(page, '1');
   b.serve(await fakeGmail({ mails: MAILS, quirks: { bySelf: 0 }, replies: true, drafts: { [idOf(3)]: 'A draft' }, ...setup }, CSS));
   await page.goto(GMAIL + '#inbox');
   await toInbox(page);

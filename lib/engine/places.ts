@@ -5,12 +5,11 @@
  *
  * A plain list has its rows one right under the other. In Home they stand
  * in cards, one for each section: a tinted box with a heading over its
- * rows. The numbers are those of the structure in use (lib/home/view.ts):
- * the heading is 44px high, 8px are left under a card's last row, and 16px
- * between two cards and under the last one. What draws the cards is in
- * cards.ts. Whoever needs to know where a row stands has it from here:
- * which rows are drawn (copy.ts), and the motion of the rows
- * (lib/screen/motion.ts).
+ * rows. The numbers are those of the approved look: the heading is 44px high,
+ * 8px are left under a card's last row, and 16px between two cards and under
+ * the last one. What draws the cards is in cards.ts. Whoever needs to know
+ * where a row stands has it from here: which rows are drawn (copy.ts), and the
+ * motion of the rows (lib/screen/motion.ts).
  */
 import type { ThreadId } from '../core/types';
 

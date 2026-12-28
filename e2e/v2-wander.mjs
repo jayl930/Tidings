@@ -1,6 +1,6 @@
-// Gmail at an email or a list that nobody asked for, in the new structure (lib/engine/strays.ts), in a real browser with
-// the extension loaded: real keys, the tab's own address, the frames that were painted. Gmail's page is the stand-in of the
-// unit tests in a real tab (e2e/lib/v2.mjs). (e2e/v2-away.mjs has the same for a star, and for one email alone.)
+// Gmail at an email or a list that nobody asked for (lib/engine/strays.ts), in a real browser with the extension
+// loaded: real keys, the tab's own address, the frames that were painted. Gmail's page is the stand-in of the unit
+// tests in a real tab (e2e/lib/v2.mjs). (e2e/v2-away.mjs has the same for a star, and for one email alone.)
 // - e, e on two mails of the second page and Enter on the one below, while Gmail is on its way to one of the two (live round
 //   23), with Gmail going to its list of all mail by itself twice, some 1 and 3s after the Enter: no painted
 //   frame shows anything but our list, that email, or a picture of it. It stays, and the two are archived and unread;
@@ -10,7 +10,7 @@
 // - j every half second, onto mail that takes 0.7s, with each email Gmail was sent on from up late all the same: what
 //   stands beside our list is the one the cursor is on or the picture of the last one there. The one they come to rest on
 //   stays theirs, with no picture over it, and what they passed by is unread, in Gmail once they have closed it.
-import { begun, check, ELSEWHERE, fakeGmail, GMAIL, idOf, launch, mail, report, resting, stageIs, switchTab, toInbox, until } from './lib/v2.mjs';
+import { begun, check, ELSEWHERE, fakeGmail, GMAIL, idOf, launch, mail, report, resting, stageIs, toInbox, until } from './lib/v2.mjs';
 import { eyes } from './lib/eyes.mjs';
 
 const b = await launch(process.argv[2]);
@@ -22,7 +22,6 @@ await late.addInitScript(eyes);
 for (const [seed, gap, enter] of [[4, 246, 340], [5, 332, 130]]) {
   b.serve('<!doctype html><title>Gmail</title>');
   await late.goto(ELSEWHERE);
-  await switchTab(late, '1');
   b.serve(await fakeGmail({ mails: MAILS, split: true, page: 4, seed, quirks: { bySelf: 0, comesLate: 1 } }));
   await late.goto(GMAIL + '#inbox');
   await toInbox(late);
@@ -69,7 +68,6 @@ for (const [seed, gap, enter] of [[4, 246, 340], [5, 332, 130]]) {
 // ---- with nothing asked of it ----
 b.serve('<!doctype html><title>Gmail</title>');
 await late.goto(ELSEWHERE);
-await switchTab(late, '1');
 b.serve(await fakeGmail({ mails: MAILS, split: true, quirks: { bySelf: 0 } }));
 await late.goto(GMAIL + '#inbox');
 await toInbox(late);
@@ -124,7 +122,6 @@ check('and so does a while with nothing touched', [stood, await stage()], [['nat
 // ---- j, j, j onto mail that takes longer than they wait ----
 b.serve('<!doctype html><title>Gmail</title>');
 await late.goto(ELSEWHERE);
-await switchTab(late, '1');
 b.serve(await fakeGmail({ mails: MAILS, split: true, quirks: { bySelf: 0, comesLate: 1 } }));
 await late.goto(GMAIL + '#inbox');
 await toInbox(late);

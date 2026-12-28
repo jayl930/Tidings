@@ -3,9 +3,8 @@
  * ahead. A mail Gmail has already is up in 0.05 to 0.15 s, one it has not in
  * 0.5 to 1 s, in a slow hour 3. It loads ahead what is on the list it has on
  * show, and nothing else does it: no mouse, no cursor, no email that is up
- * (live 2026-12-27, round 24). The structure in use has Gmail at the bundle's
- * own list anyway. Here our list is all the user sees, and Gmail's was the
- * first page of the inbox whatever they looked at.
+ * (live 2026-12-27, round 24). Our list is all the user sees, and Gmail's was
+ * the first page of the inbox whatever they looked at.
  *
  * THE DESIGN. With nothing asked of Gmail it is sent behind our list (away.ts)
  * to the list that has the mail around the cursor: a page of the inbox, or a
@@ -17,14 +16,13 @@
  *
  * WHEN. The one time there is to load anything is while the user looks at the
  * list: with an email up Gmail loads nothing. Who clicks a bundle opens a mail
- * of it a second later, or goes down with j first. So (live round 25: here Gmail
- * left half a second after the last key, in the structure in use 70 ms after the
- * click, and there the mail was up in 0.3 s and here in 0.6 to 1):
+ * of it a second later, or goes down with j first. So (live round 25: with Gmail leaving half a second after the last
+ * key the mail was up in 0.6 to 1 s, and with it leaving 70 ms after the click in 0.3):
  * - For a screen the user has just come to it goes at once, which is a moment
  *   after ours is drawn (SOON_MS), whatever keys they press meanwhile. One that
  *   opens an email has Gmail go to that instead, from wherever it is by then.
  * - A bundle they step over in the panel is not one they have come to before
- *   they stay on it (STEP_MS, as in the structure in use, ui/panel/Panel.tsx).
+ *   they stay on it (STEP_MS).
  * - Where the mail around the cursor is there, and only some further down is
  *   not (`further`), half a second after the screen came.
  * - On the same screen again, or still, it goes as the cursor comes near mail
@@ -32,8 +30,7 @@
  *   does, for half a second (REST_MS): e, e, e on rows of the inbox's first page
  *   would have Gmail leave and come back for each.
  * - Never from a list that is not in yet to another one: Gmail makes every
- *   search it is sent to, one after the other (lib/gmail-dom/nav.ts, "Clicks in a
- *   row"). It goes on to the last one they came to once the first is there.
+ *   search it is sent to, one after the other. It goes on to the last one they came to once the first is there.
  *
  * WHY IT STAYS THERE, and does not come and go. What was loaded is thrown away
  * 24 s after the list was left, and the whole of it (300 kB) takes 12 to 15 s

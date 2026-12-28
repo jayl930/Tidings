@@ -1,9 +1,9 @@
 /**
  * A tab opened on an email of the inbox that does not stand on the first page
  * of Gmail's list, as the user sees it. No list Gmail has shown says whose
- * mail it is: only its own head does (lib/engine/ownHead.ts). The whole of
- * the new structure on Gmail's page (lib/fakepage), and what is in sight is
- * looked at at every single moment.
+ * mail it is: only its own head does (lib/engine/ownHead.ts). The whole app on
+ * Gmail's page (lib/fakepage), and what is in sight is looked at at every
+ * single moment.
  */
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Facts, ThreadId } from '../core/types';

@@ -1,5 +1,5 @@
-// The rest of the options page, one control after the other, beside a tab of the new structure as everybody gets it
-// (e2e/lib/optioned.mjs; the first part: v2-every-option.mjs):
+// The rest of the options page, one control after the other, beside a tab of Gmail's (e2e/lib/optioned.mjs; the first
+// part: v2-every-option.mjs):
 // - every key that can be turned off does nothing then, and what it says once it is on again;
 // - the label log: what is written down, and what is not, and that it can be cleared under an open tab;
 // - the settings go into a file, back to the first ones, and in again from the file, the same one twice.

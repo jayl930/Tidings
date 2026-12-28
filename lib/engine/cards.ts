@@ -1,7 +1,7 @@
 /**
  * The cards the rows of our list stand in (Home): one for each section, a
- * soft tinted box with a heading, its name and how many rows it has. The
- * look is that of the structure in use, to the number (lib/home/view.ts).
+ * soft tinted box with a heading, its name and how many rows it has. The look
+ * is the approved one, to the number (places.ts).
  *
  * - The cards are drawn in a layer of their own behind the rows, which
  *   takes no room. The rows stay the only children of the body of our
@@ -62,8 +62,7 @@ const DARK = `html[${THEME}="dark"]`;
  * drawn: 27px from the edge of our list (that box is 20px wide and 24px
  * in, and its square is 3px inside it). The number stands 8px after the
  * name, one of them inside the name's own box: a letter may reach that far
- * out of it. Ticked rows next to each other do not join into one block
- * here, as in the structure in use.
+ * out of it. Ticked rows next to each other do not join into one block here.
  */
 export const cardsCss = (): string => `
 ${L} { --tidings-card-tint: #f6f8fc; --tidings-card-ink: #1f1f1f; --tidings-card-faint: #444746; }

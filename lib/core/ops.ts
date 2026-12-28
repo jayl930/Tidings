@@ -10,8 +10,7 @@ import type { Facts, Op } from './types';
  * another it leaves the one it was in, and it cannot be taken out of the one
  * it is in. No row shows which one that is, so a category is no label of the
  * conversation's here: it makes no bundle, and takes no mail out of "No
- * label" (in the structure in use picking Social once made a bundle
- * "Social").
+ * label" (in an earlier version picking Social once made a bundle "Social").
  */
 export const CATEGORIES: ReadonlySet<string> = new Set(['Social', 'Promotions', 'Updates', 'Forums']);
 const toCategory = (op: Op): boolean => op.type === 'label' && CATEGORIES.has(op.label);

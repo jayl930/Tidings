@@ -6,8 +6,8 @@
  * waits, and nothing here asks Gmail anything.
  *
  * - The cursor shows on its row while the keys are with the list. With the
- *   keys in the panel of bundles no row is marked: the mark is where the
- *   keys are (as in the structure in use).
+ *   keys in the panel of bundles no row is marked: the mark is where the keys
+ *   are.
  * - In a label's bundle the rows do not show that label's own chip: every
  *   row there has it. On Home and in "View all", where mail that is in the
  *   inbox stands beside mail that is not, a row carries Gmail's own chip

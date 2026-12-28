@@ -20,7 +20,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { asReal } from './lib/pane.mjs';
-import { check, ELSEWHERE, fakeGmail, GMAIL, launch, mail, report, switchTab, toInbox, until } from './lib/v2.mjs';
+import { check, ELSEWHERE, fakeGmail, GMAIL, launch, mail, report, toInbox, until } from './lib/v2.mjs';
 
 const dir = mkdtempSync(join(tmpdir(), 'live-keys-'));
 const file = join(dir, 'live-keys.js');
@@ -54,7 +54,6 @@ async function begin(more = {}) {
   b.serve('<!doctype html><title>Gmail</title>');
   await page.goto(ELSEWHERE);
   await page.evaluate(() => localStorage.clear());
-  await switchTab(page, '1');
   b.serve(await fakeGmail({ mails: MAILS, quirks: { bySelf: 0 }, replies: true, split: true, page: 8, labels: ['Work'], ...MORE, ...more }, CSS));
   await page.goto(GMAIL + '#inbox');
   await toInbox(page);

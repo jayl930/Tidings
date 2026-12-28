@@ -1,6 +1,6 @@
 /**
- * The core of the new structure (2026-12-23): what Tidings knows about the
- * mail and what it has asked Gmail to do.
+ * The core: what Tidings knows about the mail and what it has asked Gmail to
+ * do.
  *
  * Everything under lib/core is plain TypeScript: no DOM, no timers, no
  * clock. It runs the same in a unit test as in Gmail's tab, and "later" is

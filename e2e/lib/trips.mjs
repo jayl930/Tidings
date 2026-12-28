@@ -13,7 +13,7 @@
  * - `flicker`: while the user stays with the email that is up. Six frames: what goes by faster is seen as a flicker, if
  *   at all, and what takes longer as an email that is gone.
  * - `asked`: when they asked for another one. Gmail loads one that is new to it in 0.5 to 0.6 s, and in up to 1.3 s
- *   where it was busy with another (live round 23). In the structure in use the place had no text for 1.5 s after e (live
+ *   where it was busy with another (live round 23). In the version before the place had no text for 1.5 s after e (live
  *   round 23, B1), and after j as long as Gmail loads.
  * - `before`: so long the email they were on may stand there after they went on, or a picture over the one they want.
  */

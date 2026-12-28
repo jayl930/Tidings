@@ -116,6 +116,15 @@ describe('what is kept of Home', () => {
     w.dispose();
   });
 
+  it('is read as versions before this one wrote it, and written under the same name in the same words', () => {
+    // (They had no number for what is unread.)
+    const site = new Map([['gb-home-shape', '[{"n":"Starred","c":3},{"n":"Important","c":0}]']]);
+    const last = lastHome(() => ({ getItem: (key) => site.get(key) ?? null, setItem: (key, value) => void site.set(key, value) }));
+    expect(last.read()).toEqual([{ name: 'Starred', total: 3, unread: 0 }, { name: 'Important', total: 0, unread: 0 }]);
+    last.keep([{ name: 'Starred', total: 2, unread: 1 }, { name: 'Bills', total: 5, unread: 0 }]);
+    expect([...site]).toEqual([['gb-home-shape', '[{"n":"Starred","c":2,"u":1},{"n":"Bills","c":5,"u":0}]']]);
+  });
+
   it('is nothing where it cannot be kept, or is no such thing', () => {
     const held = (value: string | null) => lastHome(() => ({ getItem: () => value, setItem: () => {} })).read();
     expect([held(null), held('no'), held('{}'), held('[{"n":"A"}]'), held('[{"n":"A","c":1},7]')]).toEqual([null, null, null, null, null]);
@@ -135,7 +144,7 @@ describe('what is kept of Home', () => {
     last.keep(cards);
     last.keep([...cards]);
     expect(wrote).toEqual(['[{"n":"A","c":1,"u":0}]']);
-    // Another tab, or the structure in use, has counted more.
+    // Another tab has counted more.
     there = '[{"n":"A","c":3}]';
     last.keep(cards);
     last.keep([]);

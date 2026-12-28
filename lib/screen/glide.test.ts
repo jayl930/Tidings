@@ -1,9 +1,8 @@
 /**
  * The page glides over when an email folds the panel of bundles, and back
- * when it is closed (lib/engine/glide.ts), on the whole of the new
- * structure: what the browser is asked to move, by how far and for how
- * long, and that nothing of it stays on the page. (How it looks, frame by
- * frame beside the structure in use: e2e/v2-fold.mjs.)
+ * when it is closed (lib/engine/glide.ts), on the whole app: what the browser
+ * is asked to move, by how far and for how long, and that nothing of it stays
+ * on the page. (How it looks, frame by frame: e2e/v2-fold.mjs.)
  */
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Facts } from '../core/types';

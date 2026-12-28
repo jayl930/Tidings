@@ -1,16 +1,20 @@
-// The options page beside a tab of the new structure (lib/app/options.test.ts and its neighbours have the rules), in a
-// real browser with the extension loaded and the tab switched, Gmail's page being the stand-in of the unit tests in a
-// real tab (e2e/lib/v2.mjs).
+// The options page beside a tab of Gmail's (lib/app/options.test.ts and its neighbours have the rules), in a real browser
+// with the extension loaded, Gmail's page being the stand-in of the unit tests in a real tab (e2e/lib/v2.mjs).
+// - before any Gmail was open it says that there is nothing yet;
 // - the tab keeps the inbox's title while Gmail is somewhere behind our list;
-// - "Settings" in the panel's menu opens the options page on this tab's account;
+// - "Settings" in the panel's menu opens the options page on this tab's account, and goes to the tab that has it once
+//   there is one;
+// - it knows of one Tidings only: it has no "Version", and no line to use an earlier one. An email is marked read as it
+//   opens where nobody ever set it, and the page says so;
 // - what is changed there shows in the tab at once (each option: lib/app/options.test.ts);
 // - the label log's page shows a change made with the label picker;
-// - with Gmail's keyboard shortcuts off the panel says so, in the words, the look and the place of the structure in
-//   use (options-keys-old.png and options-keys-new.png, in the folder given as the last argument); its button turns
-//   them on in Gmail's settings, and the list is back;
+// - with Gmail's keyboard shortcuts off the panel says so, in the approved words, look and place (e2e/lib/approved.mjs;
+//   options-keys-new.png, in the folder given as the last argument); its button turns them on in Gmail's settings, and
+//   the list is back;
 // - "Sort existing mail" lists Gmail's filters and runs the chosen ones in the tab, which is where it was after each:
 //   the same bundle, the same row under the cursor, no step more in its history.
-import { ACCOUNT, check, fakeGmail, GMAIL, idOf, launch, mail, panel, report, sight, stageIs, switchTab, until } from './lib/v2.mjs';
+import { unlike } from './lib/approved.mjs';
+import { ACCOUNT, check, fakeGmail, GMAIL, idOf, launch, mail, panel, report, sight, stageIs, until } from './lib/v2.mjs';
 
 const [ext, , out = '/tmp'] = process.argv.slice(2);
 const b = await launch(ext);
@@ -21,22 +25,19 @@ const FILTERS = [
   { match: 'subject:(sale)', does: 'Delete it', mails: 2031 },
 ];
 const page = await b.ctx.newPage();
-/** The tab is loaded afresh. `to`: '1' the new structure, '0' the one in use. */
-async function open(setup, to = '1') {
+/** The tab is loaded afresh. */
+async function open(setup) {
   b.serve(await fakeGmail({ mails: MAILS, ...setup }));
   await page.goto(GMAIL + '#inbox');
-  // (A tab younger than two seconds that finds itself switched is begun again by the extension, right into the reload below: lib/app/earlier.ts.)
-  await page.waitForFunction(() => performance.now() > 2100);
-  await switchTab(page, to);
   await page.reload();
   await page.bringToFront();
 }
 const own = (host) => page.locator(host);
 /** The card at the foot of the panel: its words, how it looks, and how far it stands from the panel's edges. None: null. */
-const card = (host, sel) =>
-  page.evaluate(([h, s]) => {
-    const root = document.querySelector(h)?.shadowRoot;
-    const el = root?.querySelector(s);
+const card = () =>
+  page.evaluate(() => {
+    const root = document.getElementById('tidings-panel')?.shadowRoot;
+    const el = root?.querySelector('.keys-off');
     if (!el) return null;
     const [r, aside, foot] = [el, root.querySelector('aside'), root.querySelector('.foot')].map((x) => x.getBoundingClientRect());
     const look = (x, names) => names.map((n) => getComputedStyle(x)[n]);
@@ -51,7 +52,15 @@ const card = (host, sel) =>
       title: look(el.querySelector('b'), ['color', 'fontSize', 'fontWeight']),
       button: [...look(button, ['backgroundColor', 'color', 'fontSize', 'fontWeight', 'borderRadius', 'padding', 'cursor']), Math.round(button.getBoundingClientRect().height * 10) / 10],
     };
-  }, [host, sel]);
+  });
+
+// ---- before any Gmail ----
+{
+  const sw = b.ctx.serviceWorkers()[0] ?? (await b.ctx.waitForEvent('serviceworker'));
+  await page.goto(`chrome-extension://${new URL(sw.url()).host}/options.html`);
+  await page.locator('main section').waitFor();
+  check('before any Gmail was open the options page says so, and has no line of a version', [await page.locator('h2').allTextContents(), /version/i.test(await page.locator('body').innerText())], [['Nothing here yet'], false]);
+}
 
 // ---- the tab's title ----
 // (First of all, in a tab that is new: Home is looked for in Gmail as it comes on screen, and again by the key.)
@@ -77,20 +86,11 @@ await page.waitForTimeout(500);
 check('with a search behind the list the tab ends with the title of the inbox, and has it all along', [await page.title(), (await page.evaluate(() => window.__titles)).filter((t) => !/^Inbox/.test(t)).length <= 1], ['Inbox (1) - someone@example.com - Gmail', true]);
 
 // ---- Gmail's keyboard shortcuts are off ----
-await open({ keys: false }, '0');
-await until(page, () => !!document.querySelector('gmail-bundles-panel')?.shadowRoot?.querySelector('.keys-off, .shortcuts, [role="status"] button'));
-const oldCard = await page.evaluate(() => {
-  const el = [...document.querySelector('gmail-bundles-panel').shadowRoot.querySelectorAll('[role="status"]')].find((x) => /shortcuts/.test(x.textContent));
-  el.setAttribute('data-card', '');
-  return el.className;
-});
-const was = await card('gmail-bundles-panel', '[data-card]');
-await page.screenshot({ path: `${out}/options-keys-old.png` });
 await open({ keys: false });
 await until(page, () => !!document.getElementById('tidings-panel')?.shadowRoot?.querySelector('.keys-off'));
-const now = await card('#tidings-panel', '.keys-off');
+const now = await card();
 await page.screenshot({ path: `${out}/options-keys-new.png` });
-check(`with the shortcuts off the panel says so as the structure in use does (its card there: .${oldCard})`, now, was);
+check('with the shortcuts off the panel says so, as it was approved', unlike('the shortcuts are off', now), []);
 await page.keyboard.press('\\');
 await until(page, () => document.documentElement.getAttribute('data-tidings-panel') === 'rail');
 check('not on the rail', await page.evaluate(() => getComputedStyle(document.getElementById('tidings-panel').shadowRoot.querySelector('.keys-off')).display), 'none');
@@ -99,7 +99,7 @@ await until(page, () => document.documentElement.getAttribute('data-tidings-pane
 await own('#tidings-panel').locator('.turn-on').click();
 await until(page, () => window.gmail.keys);
 await stageIs(page, 'list');
-check('its button turns them on in the settings, the list is back and the card is gone', [await card('#tidings-panel', '.keys-off'), (await sight(page)).address], [null, 'inbox']);
+check('its button turns them on in the settings, the list is back and the card is gone', [await card(), (await sight(page)).address], [null, 'inbox']);
 
 // ---- the way in ----
 await open({ filters: FILTERS });
@@ -110,6 +110,29 @@ const [options] = await Promise.all([b.ctx.waitForEvent('page'), own('#tidings-p
 await options.waitForLoadState();
 await options.waitForSelector('.card section');
 check("Settings in the panel's menu opens the options page on this account", [new URL(options.url()).pathname, await options.evaluate(async () => (await chrome.storage.local.get('optionsAccount')).optionsAccount)], ['/options.html', ACCOUNT]);
+
+{
+  const pages = b.ctx.pages().length;
+  await page.bringToFront();
+  await own('#tidings-panel').locator('.foot .dots').click();
+  await own('#tidings-panel').locator('.menu .mi', { hasText: 'Settings' }).click();
+  await until(options, () => document.visibilityState === 'visible' && document.hasFocus(), null, 5000).catch(() => {});
+  await page.waitForTimeout(1000);
+  check('a second time it goes to the tab that has it: there is no other one', [b.ctx.pages().length - pages, b.ctx.pages().filter((p) => p.url().includes('/options.html')).length], [0, 1]);
+}
+
+// ---- one Tidings only ----
+{
+  const said = [];
+  for (const id of await options.evaluate(() => [...document.querySelectorAll('.menu a')].map((a) => a.hash.slice(1)))) {
+    await options.evaluate((h) => void (location.hash = h), id);
+    await options.waitForTimeout(200);
+    said.push([await options.locator('main h2').first().textContent(), await options.evaluate(() => [...document.querySelectorAll('h1, h2, h3, h4, label, .lbl, .note')].map((x) => x.textContent).filter((t) => /\bversion\b/i.test(t)))]);
+  }
+  check('no section has a heading "Version" or a line "Use the earlier version"', [said.length >= 4, said.flatMap(([, words]) => words)], [true, []]);
+  await options.evaluate(() => void (location.hash = 'general'));
+  check('an email is marked read as it opens where nobody ever set it, and the page says so', await options.locator('label.row', { hasText: 'Mark read as soon' }).locator('input').isChecked(), true);
+}
 
 // ---- what is changed there shows here ----
 /** A section of the page, by its name in the address. */

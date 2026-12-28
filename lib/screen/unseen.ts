@@ -12,12 +12,12 @@
  * was gone on from before that is unread again in Gmail too, when it costs
  * nobody anything ("Mail nobody has seen" in lib/core/runner.ts).
  *
- * Seen is, as in the structure in use (lib/gmail-dom/markRead.ts):
+ * Seen is:
  * - what was on show for 0.3s, counted from the first frame that was painted
  *   with it in its place: Gmail's reader has it up, it is the email the user is
  *   on, and no picture stands over it. (One that comes in after a step rises
- *   for the first of that time, as it does there.) A tab nobody looks at paints
- *   no frame: what comes up there is seen once the tab is on show again.
+ *   for the first of that time.) A tab nobody looks at paints no frame: what
+ *   comes up there is seen once the tab is on show again.
  * - before that, what the user does something in: they answer it, give it a
  *   star or a label, scroll in it, click in it. A key that takes it away, or
  *   goes on from it, is no such thing, and neither is Gmail's own Back button,
@@ -27,8 +27,7 @@
  * (lib/engine/firstEmail.ts), and so is one that is opened once more right
  * after it was closed (reopen.ts).
  *
- * An email that has the page to itself goes by the same rule. (In the structure
- * in use such a one is read at once: Gmail does that there.)
+ * An email that has the page to itself goes by the same rule.
  */
 import type { Core } from '../core/core';
 import type { ThreadId } from '../core/types';

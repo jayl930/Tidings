@@ -1,15 +1,14 @@
-// The email beside our list while the rows move, as it is painted (the new structure, on Gmail's page as it was seen
-// live: e2e/lib/v2.mjs). When it is archived, the rows glide and Gmail's reader goes on to the next one, which may come
-// up in the middle of the motion: in every frame the reader shows the email that was up (a picture of it, on its way to
-// pale: lib/engine/emailStill.ts), nothing, or the next one, each laid out as it is at rest (lib/engine/reader.ts). So
-// too when the first one is opened, and whether Gmail's reader starts an email 46px in or 72px. No part of an email is
-// ever seen moving to its place by itself. What is where is read from the frames (e2e/lib/frames.mjs): each part of the
-// reader has a colour of its own, put there by the test.
-// (The rows themselves: v2-motion.mjs.)
-// Nothing here goes by how long a motion takes: a busy machine paints fewer frames of it, and hands on fewer still.
+// The email beside our list while the rows move, as it is painted (on Gmail's page as it was seen live:
+// e2e/lib/v2.mjs). When it is archived, the rows glide and Gmail's reader goes on to the next one, which may come up in
+// the middle of the motion: in every frame the reader shows the email that was up (a picture of it, on its way to pale:
+// lib/engine/emailStill.ts), nothing, or the next one, each laid out as it is at rest (lib/engine/reader.ts). So too
+// when the first one is opened, and whether Gmail's reader starts an email 46px in or 72px. No part of an email is ever
+// seen moving to its place by itself. What is where is read from the frames (e2e/lib/frames.mjs): each part of the
+// reader has a colour of its own, put there by the test. (The rows themselves: v2-motion.mjs.) Nothing here goes by how
+// long a motion takes: a busy machine paints fewer frames of it, and hands on fewer still.
 // node e2e/v2-motion-email.mjs <extension dir>
 import { decodePng, record } from './lib/frames.mjs';
-import { check, ELSEWHERE, fakeGmail, GMAIL, idOf, launch, mail, report, switchTab, toInbox, until } from './lib/v2.mjs';
+import { check, ELSEWHERE, fakeGmail, GMAIL, idOf, launch, mail, report, toInbox, until } from './lib/v2.mjs';
 
 const b = await launch(process.argv[2]);
 const page = await b.ctx.newPage();
@@ -23,7 +22,6 @@ const shot = async () => decodePng(await page.screenshot());
 async function open(css) {
   b.serve('<!doctype html><title>Gmail</title>');
   await page.goto(ELSEWHERE);
-  await switchTab(page, '1');
   b.serve(await fakeGmail({ mails: MAILS, quirks: { bySelf: 0 }, split: true }, css));
   await page.goto(GMAIL + '#inbox');
   await toInbox(page);

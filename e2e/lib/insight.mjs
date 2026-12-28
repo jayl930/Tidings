@@ -1,4 +1,4 @@
-// What is in sight, read from the pictures the browser painted (frames.mjs), for the browser tests of the new structure.
+// What is in sight, read from the pictures the browser painted (frames.mjs), for the browser tests.
 // What the page says of itself is not enough: a list of Gmail's that shows for one frame, or an email that is not there
 // yet, stands in nothing but the picture. So each part of the page has a colour of its own here, and a picture is read
 // for which of them it has: an email in Gmail's reader, Gmail's own rows, Gmail's label menu, our rows; or Gmail's card

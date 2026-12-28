@@ -1,8 +1,8 @@
 /**
  * The name of a bundle beside its mark on the folded rail, while the mouse
- * rests on it: like Gmail's own tooltips, dark, at once and with no motion
- * (as in the structure in use, ui/panel/railTip.ts). The keys never bring
- * it up: the left arrow, which hands them to the panel, unfolds it.
+ * rests on it: like Gmail's own tooltips, dark, at once and with no motion. The
+ * keys never bring it up: the left arrow, which hands them to the panel,
+ * unfolds it.
  *
  * It stands in the page and not in the panel, which clips whatever is
  * wider than the rail, and it lies over our list and over Gmail's.

@@ -1,9 +1,8 @@
-// The options page, one control after the other, as the user works it with the mouse, beside a tab of the new structure in
-// the extension as everybody gets it (e2e/lib/optioned.mjs): General, Bundles and Home. Each does what it says, in the tab
-// that is open, at once and without a reload.
-// (lib/app/options.test.ts has the same for each value in the storage. Here it is about the way from the page to it. Keys,
-// the label log and the backup: v2-option-keys.mjs. The filters under "Sort mail" and the way in from the panel:
-// v2-options.mjs. The line "Use the earlier version": v2-day.mjs.)
+// The options page, one control after the other, as the user works it with the mouse, beside a tab of Gmail's
+// (e2e/lib/optioned.mjs): General, Bundles and Home. Each does what it says, in the tab that is open, at once and
+// without a reload. (lib/app/options.test.ts has the same for each value in the storage. Here it is about the way from
+// the page to it. Keys, the label log and the backup: v2-option-keys.mjs. The filters under "Sort mail" and the way in
+// from the panel: v2-options.mjs.)
 import { b, cards, choose, flip, inbox, names, options, page, press, section, shows } from './lib/optioned.mjs';
 import { check, clickBundle, idOf, report, stageIs, until } from './lib/v2.mjs';
 

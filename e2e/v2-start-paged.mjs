@@ -8,7 +8,7 @@
 // - k has the inbox read until it is known where that leads, and goes there; Escape leads to our list;
 // - the count over our list says how many the inbox has, not how many rows are there yet;
 // - with an archive of it that is still to be told (e on Home, then F5) it stands the same, and Escape has Gmail told.
-import { begun, check, ELSEWHERE, fakeGmail, GMAIL, idOf, launch, mail, report, stageIs, switchTab, toInbox, until } from './lib/v2.mjs';
+import { begun, check, ELSEWHERE, fakeGmail, GMAIL, idOf, launch, mail, report, stageIs, toInbox, until } from './lib/v2.mjs';
 
 const b = await launch(process.argv[2]);
 const page = await b.ctx.newPage();
@@ -49,7 +49,6 @@ for (const split of [false, true]) {
   };
   b.serve('<!doctype html><title>Gmail</title>');
   await page.goto(ELSEWHERE);
-  await switchTab(page, '1');
   b.serve(await fakeGmail(setup));
   await page.goto(GMAIL + '#inbox');
   await toInbox(page);

@@ -1,7 +1,6 @@
 /**
  * What moves in the panel when other bundles are in it than before, or the
- * same ones in another order. Times and curves are those of the structure
- * in use (ui/panel/Panel.tsx, panel.css).
+ * same ones in another order.
  *
  * - The rows that stay, and the lines between them, glide from where they
  *   showed to where they stand now.

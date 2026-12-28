@@ -1,6 +1,6 @@
-// The cards of Home in motion, in the new structure (lib/engine/cards.ts, lib/screen/motion.ts), on Gmail's page as it was
+// The cards of Home in motion (lib/engine/cards.ts, lib/screen/motion.ts), on Gmail's page as it was
 // seen live (e2e/lib/v2.mjs), with the extension loaded: every frame the browser paints is looked at. How the cards look
-// at rest, beside those of the structure in use, is in e2e/v2-cards.mjs.
+// at rest is in e2e/v2-cards.mjs.
 // - A row leaves from the middle of a card, from its end, as the only one of its card, and comes back; at the end of a
 //   scrolled list; beside an email. In every frame each row and each card is at its old place, at its new one, or
 //   between them, and goes one way only; every card has its heading at its upper edge, with nothing before it, its first
@@ -10,10 +10,10 @@
 //   theme no frame has the two tints on top of each other.
 // - 200 rows in three cards: the list is as long from the start as it is once every row was seen, a step with the
 //   keys never moves it further than it takes, and no frame has a row or a heading missing.
-// node e2e/v2-cards-motion.mjs <extension dir> <the old stand-in page> <out dir>
+// node e2e/v2-cards-motion.mjs <extension dir>
 import { decodePng, record } from './lib/frames.mjs';
 import { apart, cutOut, keeper } from './lib/pictures.mjs';
-import { ACCOUNT, check, ELSEWHERE, fakeGmail, GMAIL, idOf, launch, mail, report, stageIs, switchTab, until } from './lib/v2.mjs';
+import { ACCOUNT, check, ELSEWHERE, fakeGmail, GMAIL, idOf, launch, mail, report, stageIs, until } from './lib/v2.mjs';
 
 const save = keeper(process.argv[4] ?? '.');
 const b = await launch(process.argv[2]);
@@ -26,7 +26,6 @@ const PLAIN = 'div.b8 { opacity: 0 !important; } #tidings-list, div.nH.bkK > div
 async function open({ cards, css = '', ...setup }) {
   b.serve('<!doctype html><title>Gmail</title>');
   await page.goto(ELSEWHERE);
-  await switchTab(page, '1');
   await b.keep('settings:' + ACCOUNT, { home: cards.map(([name]) => ({ id: name, name, query: `label:${name.toLowerCase()} in:inbox` })) });
   await b.keep('prefs', { hideEmptyPane: false });
   const mails = cards.flatMap(([name, ns]) => ns.map((n) => mail(n, { unread: false, labels: [name] })));

@@ -1,7 +1,6 @@
 /**
- * The page glides over when an email folds the panel of bundles, and back
- * when it is closed: the motion of the structure in use
- * (lib/gmail-dom/splitGlide.ts), copied with its numbers.
+ * The page glides over when an email folds the panel of bundles, and back when
+ * it is closed.
  *
  * The page takes its new layout in one step, and the email is laid out
  * once. (A width that glides wrapped it anew in every frame, which read as
@@ -16,14 +15,13 @@
  *   list comes out from under it. (Passing over the panel's rows it looked
  *   like it slid into the panel.)
  * - Turned round in the middle of it (the email closed again right away), it
- *   goes on from where the page shows at that moment. The structure in use
- *   begins from the end of the way it was on, and jumps.
+ *   goes on from where the page shows at that moment. (Begun from the end of
+ *   the way it was on it jumped.)
  *
  * Our list, the divider, the empty pane and Gmail's column are elements of
- * their own in Gmail's row, where the structure in use has all of it in
- * Gmail's column. So each of them makes the same way, all begun together:
- * also the ones that are not on show, for one of them may come on show in
- * the middle of it.
+ * their own in Gmail's row. So each of them makes the same way, all begun
+ * together: also the ones that are not on show, for one of them may come on
+ * show in the middle of it.
  */
 import { besidePanel, PANEL_ID } from './column';
 import { emailParts } from './reader';

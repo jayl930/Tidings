@@ -1,12 +1,12 @@
-// The page goes a moment after a key (the new structure): what the user asked for is done by the next tab all the same.
+// The page goes a moment after a key: what the user asked for is done by the next tab all the same.
 // An email of a further page of Gmail's is up in a tab that was loaded anew, so no list has a row of it, and is archived
 // with e. The tab goes 30 ms later, and Gmail's server never heard of it. Opened on that same email again, Escape:
 // - it is archived, once, and has no row in our list at any time;
 // - the cursor is on the row that took its place;
 // - nothing is written down any more (lib/app/owed.ts; every other way there is: lib/app/left.test.ts).
 // Without the split by another page and back, with it by F5.
-// node e2e/v2-left.mjs <extension dir> <the old stand-in page> <out dir>
-import { begun, check, ELSEWHERE, fakeGmail, GMAIL, idOf, launch, mail, report, stageIs, switchTab, toInbox, until } from './lib/v2.mjs';
+// node e2e/v2-left.mjs <extension dir>
+import { begun, check, ELSEWHERE, fakeGmail, GMAIL, idOf, launch, mail, report, stageIs, toInbox, until } from './lib/v2.mjs';
 
 const b = await launch(process.argv[2]);
 const MAILS = [8, 7, 6, 5, 4, 3, 2, 1].map((n) => mail(n, { unread: false }));
@@ -20,7 +20,6 @@ for (const [split, way] of [[false, 'back'], [true, 'reload']]) {
   b.serve('<!doctype html><title>Gmail</title>');
   await page.goto(ELSEWHERE);
   await page.evaluate(() => localStorage.clear());
-  await switchTab(page, '1');
   b.serve(await fakeGmail(setup));
   await page.goto(GMAIL + '#inbox');
   await toInbox(page);

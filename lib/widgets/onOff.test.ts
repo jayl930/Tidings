@@ -1,4 +1,4 @@
-/** The button for bundles on and off: it looks and reads as the one of the structure in use (ui/topbar/onOffLook.ts). To the pixel: e2e/v2-onoff.mjs. */
+/** The button for bundles on and off: how it looks and reads. To the pixel: e2e/v2-onoff.mjs. */
 import { Window } from 'happy-dom';
 import { describe, expect, it } from 'vitest';
 import { drawOnOff, makeOnOff, ONOFF_ID } from './onOff';
@@ -6,7 +6,7 @@ import { drawOnOff, makeOnOff, ONOFF_ID } from './onOff';
 const page = (): Document => new Window({ url: 'https://mail.google.com/mail/u/0/' }).document as unknown as Document;
 
 describe('the button', () => {
-  it('is one for the keys and for whoever cannot see it, with the words of the structure in use', () => {
+  it('is one for the keys and for whoever cannot see it, with its words', () => {
     const b = makeOnOff(page());
     drawOnOff(b, true, false);
     expect([b.id, b.getAttribute('role'), b.tabIndex]).toEqual([ONOFF_ID, 'button', 0]);
@@ -27,12 +27,12 @@ describe('the button', () => {
     expect(b.shadowRoot!.querySelector('path')!.getAttribute('d')).not.toBe(d);
   });
 
-  it("has its icon in the grey of Gmail's own icons while bundles are on, as Gmail's page makes the one of the structure in use", () => {
+  it("has its icon in the grey of Gmail's own icons while bundles are on, as Gmail's page makes it", () => {
     const b = makeOnOff(page());
     drawOnOff(b, true, false);
     const css = b.shadowRoot!.querySelector('style')!.textContent!;
     expect(css).toContain('\n:host([aria-pressed="true"]) svg { color: #444746; }\n');
-    // In the dark theme it was not looked at yet: there it is as the sheet of the structure in use has it.
+    // In the dark theme it was not looked at yet: there it has the colour of the button.
     expect(css.indexOf(':host([data-theme="dark"][aria-pressed="true"]) svg { color: inherit; }')).toBeGreaterThan(css.indexOf('svg { color: #444746; }'));
   });
 

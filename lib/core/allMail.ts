@@ -9,9 +9,8 @@
  *   of what is there, and none before that. A label can have thousands.
  * - Until the first page is in, what is known shows: the bundle's mail in the
  *   inbox at first, and what was there the last time when the user comes back
- *   to the same label (as in the structure in use). Mail of the inbox that
- *   the pages read so far do not reach stands below them, and what lies
- *   between comes in as they are read.
+ *   to the same label. Mail of the inbox that the pages read so far do not
+ *   reach stands below them, and what lies between comes in as they are read.
  * - A conversation in it is the same one as in the inbox, in a bundle and on
  *   Home: a change made here shows there, and the other way round. What was
  *   on this screen stays when it is archived. It goes when its label is taken

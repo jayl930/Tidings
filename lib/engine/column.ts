@@ -17,11 +17,10 @@
  *
  * Our list is an element of its own in that row, in front of the column,
  * with a divider and an empty pane after it for the split layout, and the
- * panel of bundles before it. The divider is the one of the structure in
- * use: 3px wide, a 1px line in its middle (Gmail's own 5px one with its
- * two lines taken off, measured live 2026-12-24). So our list and what
- * stands beside it share 2px more than Gmail's own split list and pane do.
- * About all of them:
+ * panel of bundles before it. The divider is 3px wide, with a 1px line in its
+ * middle (Gmail's own 5px one with its two lines taken off, measured live
+ * 2026-12-24). So our list and what stands beside it share 2px more than
+ * Gmail's own split list and pane do. About all of them:
  * - They never make the row higher: their own content does not count for
  *   their size (contain: size), the row stretches them. Otherwise the row
  *   grew past the window and the whole page could be scrolled (seen live).
@@ -53,18 +52,15 @@
  * The panel of bundles has a word of its own on the root element (PANEL):
  * wide, or folded to its rail. It stands at the left of whatever the stage
  * has on show, with the card's colour faintly tinted and the card's
- * rounding on its left side (as the panel of the structure in use,
- * measured live 2026-12-24: 264px wide, the rail 64px). With it there,
- * nothing after it has a left margin: our list and Gmail's column start
- * where the panel ends. Folded or given another width by the user, it glides
- * there (GLIDE: the time and the curve of the structure in use). Folded by an
- * email it has its width at once, and what stands beside it is shown gliding
- * over (glide.ts).
+ * rounding on its left side (264px wide, the rail 64px). With it there, nothing
+ * after it has a left margin: our list and Gmail's column start where the panel
+ * ends. Folded or given another width by the user, it glides there (GLIDE).
+ * Folded by an email it has its width at once, and what stands beside it is
+ * shown gliding over (glide.ts).
  *
  * Our list's element holds, from the top: the place of the header of the
- * bundle on screen, a band as high as Gmail's toolbar is in the structure
- * in use (38px: the rows start where they start there) with ours in it
- * (bar.ts), and the rows.
+ * bundle on screen, a band for the toolbar (38px, for the rows to start where
+ * the approved look has them) with ours in it (bar.ts), and the rows.
  */
 
 import { mainView } from './dom';

@@ -1,6 +1,6 @@
-// Gmail stands on the list the user looks at and loads its mail ahead, in a real browser (the new structure:
-// lib/engine/ahead.ts). Every frame that is painted is looked at (e2e/lib/pane.mjs). Pages of 20 rows, a bundle whose mail
-// is all on the second one.
+// Gmail stands on the list the user looks at and loads its mail ahead, in a real browser (lib/engine/ahead.ts). Every
+// frame that is painted is looked at (e2e/lib/pane.mjs). Pages of 20 rows, a bundle whose mail is all on the second
+// one.
 // - Half a second after the click on it Gmail is at the search for it, and stays there. Our list is in front in every frame,
 //   Gmail's search box is empty, the tab's name is that of the inbox, and the tab's history is one step longer at most.
 // - Enter goes from there to the email, which Gmail has by then, and not by way of the inbox. j goes on from it.
@@ -13,7 +13,7 @@
 //   back once it is made small. The window stays, with its words.
 // node e2e/v2-ahead.mjs <extension dir>
 import { asReal, film, seen } from './lib/pane.mjs';
-import { begun, check, ELSEWHERE, fakeGmail, GMAIL, launch, mail, report, switchTab, toInbox, until } from './lib/v2.mjs';
+import { begun, check, ELSEWHERE, fakeGmail, GMAIL, launch, mail, report, toInbox, until } from './lib/v2.mjs';
 
 const b = await launch(process.argv[2]);
 const page = await b.ctx.newPage();
@@ -31,7 +31,6 @@ const pick = async (key) => {
 
 b.serve('<!doctype html><title>Gmail</title>');
 await page.goto(ELSEWHERE);
-await switchTab(page, '1');
 const html = await fakeGmail({ mails: MAILS, quirks: { bySelf: 0 }, split: true, page: 20, labels: ['Far', 'Near'], ahead: true });
 b.serve(html);
 await page.goto(GMAIL + '#inbox');

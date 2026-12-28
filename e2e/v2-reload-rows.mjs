@@ -1,4 +1,4 @@
-// F5 far down an inbox of several of Gmail's pages, in the new structure (lib/core/lastInbox.ts, live round 26, F), in
+// F5 far down an inbox of several of Gmail's pages (lib/core/lastInbox.ts, live round 26, F), in
 // both layouts, looked at in every frame that is painted:
 // - with the cursor on a row of a further page: no other row has the cursor in any frame, and our list stands scrolled as
 //   it was;
@@ -38,7 +38,7 @@ const reads = (page, stage) => until(page, (stage) => document.documentElement.g
 for (const split of [false, true]) {
   const where = split ? 'split layout' : 'alone';
   const o = { split, page: 5 };
-  const page = await known('1', o);
+  const page = await known(o);
   await page.setViewportSize({ width: 1400, height: 520 });
   const anew = async () => {
     b.serve(await gmail(o), { same: true });

@@ -378,7 +378,7 @@ export function sharesWith(gmail: TestPage, was: TestPage): void {
   Object.assign(gmail, { box, order, messages, category, more: (was as unknown as { more: unknown }).more });
 }
 
-/** The whole of the new structure, screen and all, on a page made for the test. Gmail is loading; time has not moved yet. */
+/** The whole app, screen and all, on a page made for the test. Gmail is loading; time has not moved yet. */
 export function appWorld(mails: readonly Facts[], o: AppWorldOptions = {}): AppWorld {
   const sched = o.beside?.sched ?? new Sched();
   const gmail = new TestPage(sched, rng(o.seed ?? 1), { ...NO_QUIRKS, ...o.quirks }, DEFAULT_GROUPING, o.page, o.at);

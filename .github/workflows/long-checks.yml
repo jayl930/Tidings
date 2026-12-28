@@ -1,4 +1,4 @@
-# The long checks of the new structure (README, "The long checks"): the three
+# The long checks (README, "The long checks"): the three
 # lists of breakages and random use of the whole stack. On one machine they take
 # many hours, so they are dealt out to 20 machines here (as many as GitHub gives
 # a public repository at once), and they run only when asked for: by hand, or

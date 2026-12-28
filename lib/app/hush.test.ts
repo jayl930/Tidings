@@ -1,7 +1,7 @@
 /**
  * Gmail's notice for what nobody pressed a key for is not shown
- * (lib/engine/hush.ts): on the whole of the new structure, by what stands on
- * the page at every moment.
+ * (lib/engine/hush.ts): on the whole app, by what stands on the page at every
+ * moment.
  */
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Facts, ThreadId } from '../core/types';

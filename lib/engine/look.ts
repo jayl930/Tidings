@@ -1,12 +1,10 @@
 /**
  * How the rows of our own list look. They are copies of Gmail's rows, so
- * Gmail's own style sheet draws them first; the rules here make them the
- * rows of the structure in use (lib/gmail-dom/skin.ts, its row style B),
- * which is the approved look: soft rows without lines, rounded and inset
- * 8px from the card, the cursor and the ticks as a tint on the whole row,
- * a dot before the senders of unread mail, Gmail's clip where it lists the
- * attachments. Everything known about Gmail's markup for that is here.
- * CSS only: nothing here runs per row.
+ * Gmail's own style sheet draws them first; the rules here give them the
+ * approved look: soft rows without lines, rounded and inset 8px from the card,
+ * the cursor and the ticks as a tint on the whole row, a dot before the senders
+ * of unread mail, Gmail's clip where it lists the attachments. Everything known
+ * about Gmail's markup for that is here. CSS only: nothing here runs per row.
  *
  * Two things go beyond the colours (measured live, 2026-12-24):
  * - Attachments: Gmail lists them as chips (.brd) under the subject, which
@@ -14,8 +12,8 @@
  *   gone every row is as high as the next. Every row has a cell of 28px
  *   before its date for Gmail's clip, and on one with chips the clip is in it
  *   and hidden (live round 18). So it is shown there: files look the same
- *   on every row. (A clip of our own after the subject, as the structure in
- *   use has in a bundle, was not seen on the real page.)
+ *   on every row. (A clip of our own after the subject was not seen on the real
+ *   page.)
  * - Gmail leaves rows that are out of sight undrawn when its list's frame
  *   carries a certain class (content-visibility: auto, with a guess of
  *   their height), and a copy of that frame may carry it when Gmail's own
@@ -104,9 +102,9 @@ export function chipCss(label: string | null): string {
  * The bundle on screen is that of `label`: its own chip says nothing on
  * its rows, and is not shown there. None: every label shows. Gmail's chip
  * "Inbox", which it writes on the rows of a search, in English or as the page
- * calls it, is not shown either (as in the structure in use), but in "View
- * all" (`inbox`): there it is all that tells mail of the inbox from archived
- * mail, and that e has done its work (live round 19).
+ * calls it, is not shown either, but in "View all" (`inbox`): there it is all
+ * that tells mail of the inbox from archived mail, and that e has done its work
+ * (live round 19).
  */
 export function hideChip(doc: Document, label: string | null, inbox = false): void {
   const names = new Set([label, ...(inbox ? [] : ['Inbox', inboxName(doc)])]);

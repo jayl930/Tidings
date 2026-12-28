@@ -30,6 +30,15 @@ export function apart(p, q, but = []) {
   return many > 4 || most > 40 ? `${many} px differ, by up to ${most}, in ${x1 - x0 + 1}x${y1 - y0 + 1} at ${x0},${y0}` : '';
 }
 
+/** What is painted at a place of a picture: [red, green, blue]. */
+export const colourAt = (png, x, y) => [0, 1, 2].map((c) => png.data[(Math.round(y) * png.width + Math.round(x)) * png.channels + c]);
+/**
+ * What is painted where no letters are, in a box that goes from edge to edge (a row, a card, a button; `at` in approved.mjs):
+ * 2px in from each side of it, near its top, in its middle and near its foot. So a tint, a border, a round corner or the
+ * ground under it is seen as it is painted, whatever the letters of the machine.
+ */
+export const edgesOf = (png, [left, top, width, height]) => [left + 2, left + width - 3].flatMap((x) => [top + 2, top + height / 2, top + height - 3].map((y) => colourAt(png, x, y)));
+
 /** What keeps cuts in the folder `dir`, each under a name made of a few words. */
 export function keeper(dir) {
   mkdirSync(dir, { recursive: true });

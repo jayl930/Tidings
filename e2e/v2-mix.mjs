@@ -1,5 +1,5 @@
-// Where the parts of the new structure meet: one key right behind another that is somebody else's work. In a real
-// browser with the extension loaded and the tab switched to it, Gmail's page being the stand-in of the unit tests in a
+// Where the parts of Tidings meet: one key right behind another that is somebody else's work. In a real
+// browser with the extension loaded, Gmail's page being the stand-in of the unit tests in a
 // real tab (e2e/lib/v2.mjs). In both of Gmail's layouts, the scenes one after the other in the same tab:
 // - l on a row, a label picked, and e right behind: that very mail has the label and is archived;
 // - s on an email that is up, and Esc right behind: the star is on our row at once, and stays; then off again, the same
@@ -13,7 +13,7 @@
 // own list and ours say the same of every conversation.
 // node e2e/v2-mix.mjs <extension dir>
 import { COLORS, insight } from './lib/insight.mjs';
-import { begun, check, clickBundle, ELSEWHERE, fakeGmail, GMAIL, idOf, launch, mail, report, resting, sight, stageIs, switchTab, toInbox, until } from './lib/v2.mjs';
+import { begun, check, clickBundle, ELSEWHERE, fakeGmail, GMAIL, idOf, launch, mail, report, resting, sight, stageIs, toInbox, until } from './lib/v2.mjs';
 
 const b = await launch(process.argv[2]);
 const page = await b.ctx.newPage();
@@ -26,11 +26,10 @@ const eyes = await insight(page);
 // how it is meant to be: v2-fold.mjs, v2-motion-email.mjs and v2-ordinary.mjs look at that. Here none may be seen at all.)
 await page.emulateMedia({ reducedMotion: 'reduce' });
 
-/** A tab on Gmail's page, switched to the new structure, the whole inbox in our list. Gmail's answers come as fast as on the real one. */
+/** A tab on Gmail's page, the whole inbox in our list. Gmail's answers come as fast as on the real one. */
 async function open(split) {
   b.serve('<!doctype html><title>Gmail</title>');
   await page.goto(ELSEWHERE);
-  await switchTab(page, '1');
   b.serve(await fakeGmail({ mails: MAILS, quirks: { bySelf: 0 }, split }, COLORS));
   await page.goto(GMAIL + '#inbox');
   await toInbox(page);

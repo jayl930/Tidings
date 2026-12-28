@@ -1,7 +1,7 @@
 /**
  * An email that is closed and opened again in the next moment is there at
- * once, as a picture (reopen.ts), on the whole of the new structure. How it
- * looks, frame by frame: e2e/v2-give-way.mjs.
+ * once, as a picture (reopen.ts), on the whole app. How it looks, frame by
+ * frame: e2e/v2-give-way.mjs.
  */
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Facts, ThreadId } from '../core/types';

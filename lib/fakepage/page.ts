@@ -519,8 +519,8 @@ export class FakePage implements Truth {
   keys = false;
   /**
    * With them on, Gmail's cursor is on the first row of the inbox from the moment that is there, and goes on to the row
-   * that takes its place when its own leaves. Else a j has to bring it. (The structure in use reckons with both on the
-   * real thing, and with the cursor going on.)
+   * that takes its place when its own leaves. Else a j has to bring it. (Both were seen on the real thing, and the
+   * cursor going on.)
    */
   marksFirst = false;
   /** How many kinds of star the user has set Gmail to use. */
@@ -2004,10 +2004,10 @@ export class FakePage implements Truth {
    * In the split layout a click on a row of Gmail's own list puts the email
    * in the pane beside it, a moment later and with the address as it was;
    * the list's toolbar then has the buttons for that email, and Gmail hides
-   * Refresh there (live, 2026-12-16). The structure in use reads that way;
-   * the new one goes by the address, to Gmail's reader. In the usual layout
-   * a click brings up Gmail's reader (here without a word to the address,
-   * which the real one writes: only how the reader looks is looked at then).
+   * Refresh there (live, 2026-12-16). Ours goes by the address, to Gmail's
+   * reader. In the usual layout a click brings up Gmail's reader (here without
+   * a word to the address, which the real one writes: only how the reader looks
+   * is looked at then).
    */
   private beside(e: Event): void {
     const at = e.target as Element | null;

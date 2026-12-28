@@ -1,6 +1,6 @@
 /**
- * Where the rows of our list stand, and the cards they stand in: the
- * numbers of the structure in use (lib/home/view.ts), written out by hand.
+ * Where the rows of our list stand, and the cards they stand in: the numbers of
+ * the approved look, written out by hand.
  */
 import { describe, expect, it } from 'vitest';
 import { longIs, rowTops, sameCards, spotsOf, type Card } from './places';

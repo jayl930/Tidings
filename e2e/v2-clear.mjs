@@ -1,11 +1,11 @@
-// A bundle cleared with one key in the new structure, as the browser shows it (Gmail's page as it was seen live:
+// A bundle cleared with one key, as the browser shows it (Gmail's page as it was seen live:
 // e2e/lib/v2.mjs), and brought back with z. With the keys in the panel e archives the bundle that is lit and d deletes
 // it.
 // - The panel, the header and our list are on the next bundle before the next frame is painted.
 // - What the rows show, frame by frame: those of the bundle leave one after the other from the top (they fade for
 //   160ms and go 32px aside for 240ms, each 28ms after the one above it), and then the rows of the next one come in
-//   (they rise 8px and fade in for 260ms, 22ms apart). Each frame is held against these numbers, which are those of
-//   the structure in use (lib/keys/bundleArchive.ts, lib/keys/rowOut.ts).
+//   (they rise 8px and fade in for 260ms, 22ms apart). Each frame is held against these numbers, which are the
+//   approved ones.
 // - And in the pictures the browser painted: every place in the list goes out once and comes in once. No row of the
 //   next bundle shows before the ones that leave are gone, and none of those comes up again.
 // - e e e over three bundles, each key in the middle of the motion of the one before: each clears the one lit then.

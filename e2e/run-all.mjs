@@ -1,8 +1,8 @@
-// Runs every e2e script against the fake Gmail page (fake-gmail.html) with the
-// built extension (.output/chrome-mv3, so run `npm run build` first).
+// Runs every e2e script: the built extension (.output/chrome-mv3, so run `npm run build`
+// first) on the stand-in for Gmail's page (lib/fakepage, handed to the browser by lib/v2.mjs).
 // A script fails when it exits non-zero, times out, prints a line "FAIL", or
 // reports page errors ("errors [...]" / "errs":[...] not empty).
-// Usage: node e2e/run-all.mjs [name ...]   e.g. node e2e/run-all.mjs archive scan
+// Usage: node e2e/run-all.mjs [name ...]   e.g. node e2e/run-all.mjs i18n v2-menus
 //        node e2e/run-all.mjs --shard=2/4  runs only the 2nd of 4 equal-time parts
 //        (CI runs the parts on parallel machines). --list prints the names only. Parts are balanced with the
 //        seconds in timings.json; a script missing there counts as 15s. --before=600,0,80,0 says how
@@ -17,10 +17,7 @@ import { fileURLToPath } from 'node:url';
 
 const dir = path.dirname(fileURLToPath(import.meta.url));
 const ext = path.resolve(dir, '../.output/chrome-mv3');
-const fixture = path.join(dir, 'fake-gmail.html');
-const out = fs.mkdtempSync(path.join(os.tmpdir(), 'gb-e2e-'));
-// Scripts whose 4th argument is not an output folder.
-const noOut = new Set(['log-open']);
+const out = fs.mkdtempSync(path.join(os.tmpdir(), 'tidings-e2e-'));
 const TIMEOUT_MS = 150_000;
 
 const argv = process.argv.slice(2);
@@ -77,8 +74,8 @@ if (!fs.existsSync(path.join(ext, 'manifest.json'))) {
 
 function run(name) {
   return new Promise((resolve) => {
-    const args = [path.join(dir, `${name}.mjs`), ext, fixture];
-    if (!noOut.has(name)) args.push(out);
+    // (The folder for pictures is the scripts' third word, lib/failing.mjs: the second is not used.)
+    const args = [path.join(dir, `${name}.mjs`), ext, '-', out];
     const start = Date.now();
     const child = spawn(process.execPath, args, { stdio: ['ignore', 'pipe', 'pipe'] });
     let log = '';

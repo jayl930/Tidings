@@ -1,12 +1,12 @@
 // Mail that is brought back with z z while another email is up goes to Gmail also after the user's hand was in that email
-// (the new structure: lib/engine/quiet.ts, unfolded.ts, lib/app/owed.ts). Live in round 23 one click there kept it
+// (lib/engine/quiet.ts, unfolded.ts, lib/app/owed.ts). Live in round 23 one click there kept it
 // from Gmail for as long as the email was up. What is written down for the next tab is empty some seconds after each of
 // these, with the email up all the while, and no painted frame shows anything but the email or its picture:
 // - a click in its text;
 // - a reply begun and given up: nothing goes while its box is there;
 // - text that was selected and is not any more, with nothing pressed for that: nothing goes until then;
 // - the tab loaded anew on that email, on the first page of Gmail's list and on the second.
-// node e2e/v2-undo-hands.mjs <extension dir> <the old stand-in page> <out dir>
+// node e2e/v2-undo-hands.mjs <extension dir>
 import { N, title, undoOpen } from './lib/undo-open.mjs';
 import { check, launch, report, until } from './lib/v2.mjs';
 

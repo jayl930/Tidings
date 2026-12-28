@@ -23,10 +23,9 @@ export interface MoreSource {
 }
 
 /**
- * What the sheet says: the keys that are ours, in the words of the sheet of
- * the structure in use (lib/keys/catalog.ts). A key goes in when it works
- * here (more.test.ts holds this list against the table of keys; Shift+\ is
- * the switch's own: lib/app/onOff.ts).
+ * What the sheet says: the keys that are ours. A key goes in when it works here
+ * (more.test.ts holds this list against the table of keys; Shift+\ is the
+ * switch's own: lib/app/onOff.ts).
  */
 export const SHEET: readonly (SheetRow & { off?: KeyOption })[] = [
   { keys: ['←'], what: 'Bundles panel' },

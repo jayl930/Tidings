@@ -85,15 +85,14 @@ const MENU = 'div[role="menu"]';
 const ITEM = '[role="menuitem"], [role="menuitemcheckbox"]';
 
 /**
- * What an item of one of Gmail's menus does to the mail it is for. Looked
- * up on real Gmail for the structure in use: Snooze's menu is div.brx, and
- * its "Pick date & time" (icon .bsJ) opens a dialog first; Move to's items
- * are div.J-N[act="76"] with the label's path as title, and 9 Spam, 10
- * Trash; Mute has the icon .vObQUe under More, .aDE.s1 in the right-click
- * menu, where Archive has .aDD and Delete .aDF. (Mark as read or unread there
- * has no mark that says which of the two it is: the row itself shows it a
- * moment later.) 'labels': it is seen at the subject what it did. Null: nothing
- * known here.
+ * What an item of one of Gmail's menus does to the mail it is for. Looked up on
+ * real Gmail: Snooze's menu is div.brx, and its "Pick date & time" (icon .bsJ)
+ * opens a dialog first; Move to's items are div.J-N[act="76"] with the label's
+ * path as title, and 9 Spam, 10 Trash; Mute has the icon .vObQUe under More,
+ * .aDE.s1 in the right-click menu, where Archive has .aDD and Delete .aDF.
+ * (Mark as read or unread there has no mark that says which of the two it is:
+ * the row itself shows it a moment later.) 'labels': it is seen at the subject
+ * what it did. Null: nothing known here.
  */
 function meaning(item: Element, menu: Element): Op | 'away' | 'labels' | null {
   if (item.getAttribute('aria-disabled') === 'true') return null;
