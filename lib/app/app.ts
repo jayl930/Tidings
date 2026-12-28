@@ -45,6 +45,7 @@ import { KeysStay } from '../engine/keysStay';
 import { onInboxClick } from '../engine/nav';
 import { installNotice } from '../engine/notice';
 import { OtherApp } from '../engine/otherApp';
+import { lastUp } from '../engine/peek';
 import { typing, viewerUp } from '../engine/popups';
 import { Quiet } from '../engine/quiet';
 import { Rebuilt } from '../engine/rebuilt';
@@ -760,7 +761,7 @@ export function startApp(env: Env, outside: Outside, kept: Kept, byHand = false,
   const elsewhere = new Elsewhere(env, core, runner, () => engine.numbers, () => stored.settings().hidden);
   const { now } = outside.clock;
   const owing = new OwedNotes(() => doc.defaultView?.localStorage, accountSlot(doc.location?.pathname ?? ''), outside.joins(), now);
-  const owed = new Owed(core, runner, (id) => engine.lastMessage(id), owing, { now, after: env.after }, () => engine.arrivesOn);
+  const owed = new Owed(core, runner, (id) => engine.lastMessage(id), owing, { now, after: env.after }, () => engine.arrivesOn, (id) => lastUp(doc, id));
   core.takenOut = (id) => owed.takes(id);
 
   // ---- what is written down for the options page ----

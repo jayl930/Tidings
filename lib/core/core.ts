@@ -415,9 +415,9 @@ export class Core {
       this.listed = null;
     }
     this.trail.did();
-    // (What stands next to an email whose place nobody knows is not known either: once it is left, or gone, the cursor
-    // is on the first row, and no other email comes up for it.)
-    if (lost !== null && this.view.cursor === lost && (left || !rows.includes(lost))) Object.assign(this.view, { open: null, cursor: null });
+    // (What stands next to an email whose place nobody knows only the note tells: once it is left, or gone, the cursor
+    // is on that row, or else on the first one, and no other email comes up for it.)
+    if (lost !== null && this.view.cursor === lost && (left || !rows.includes(lost))) Object.assign(this.view, { open: null, cursor: this.tookPlace(lost, rows) });
     const waits = this.awaitsRow(rows);
     settle(this.view, before, rows);
     if (waits) this.view.cursor = null;
@@ -453,6 +453,14 @@ export class Core {
     if (!below) return;
     this.count.came(this.mail.place(below.rows.filter((r) => !this.takenOut(r.id)).map(factsOf), below.after).length);
     if (due === this.wanted) this.wanted = last.nearest(due, new Set(this.rows())) ?? due;
+  }
+
+  /** Of these rows the one that took the place of an email that has none, by the inbox as it was noted: the one below it, or, of the last, the one above. Null: it was not in it, or no row from below it is there yet. */
+  private tookPlace(id: ThreadId, rows: readonly ThreadId[]): ThreadId | null {
+    const { last } = this;
+    if (!last) return null;
+    const here = new Set(rows);
+    return last.beside(id, 1, (x) => here.has(x))?.id ?? (last.beside(id, 1, () => true) ? null : last.nearest(id, here));
   }
 
   /** The cursor waits for the row it was on (`comeBack`): that is not among these, and may still come in. It gets it as it comes, unless the user has gone to another one. */
@@ -808,6 +816,8 @@ export class Core {
     this.change(() => {
       const v = this.view;
       if (v.guest !== null && !this.rows(INBOX).length) this.from = v.guest;
+      // (Archived in the tab before, and Gmail had it by then: it is no mail of the inbox any more.)
+      else if (v.guest !== null) v.cursor ??= this.tookPlace(v.guest, this.rows());
       v.open = v.guest = null;
       this.onto = null;
     });
