@@ -185,13 +185,16 @@ export class EmailPlace {
     );
   }
 
-  /** Another email is up since this moment, and stands as it is to start. `behind`: the picture over it is of the one before. */
-  fresh(id: ThreadId, behind = false): void {
-    this.before = behind ? this.doc.getElementById(STILL_ID) : null;
+  /** Another email is up since this moment, and stands as it is to start. `of`: a picture stands over it, of that email: of this one, or of the one before. */
+  fresh(id: ThreadId, of: ThreadId | null = null): void {
+    const still = of === null ? null : this.doc.getElementById(STILL_ID);
+    this.before = of === id ? null : still;
     this.id = id;
     this.came = this.env.now();
     this.theirs = false;
     this.stands();
+    // (Back at the email whose picture still stands there: that may go in this very step, and nothing else would tell of it.)
+    if (still && of === id) this.picture(still);
   }
 
   /** The picture the user has of the email they read. (Back at the one before, that one's is it.) */

@@ -193,7 +193,9 @@
       // (Under the picture Gmail is at another email or at none: which one is up is asked when it has gone. How long that may take is looked at in every frame.)
       if (!r.picture && (r.then === 'Escape' ? !idle(b) || b.email !== null : b.email !== to && !(r.then === 'r' && idle(b)))) return `${b.stage}, the email up is ${b.email}, the cursor on ${b.cursor}, behind z z came ${r.then}`;
       if (owed()) return { late: `Gmail is still owed ${owed()}`, by: state.limits.owed };
-      return r.picture ? { late: 'the picture is still up', by: Infinity } : null;
+      if (r.picture) return { late: 'the picture is still up', by: Infinity };
+      // (Behind j or k the email they left goes out over the next one. A key in the middle of that is none for an email just opened: back at the one that is still seen, the user reads on where they were.)
+      return /^[jk]$/.test(r.then) ? covered(to) : null;
     },
   });
   /** What is wrong once it has settled, and is not waited for. */

@@ -93,8 +93,8 @@ export class EmailScroll {
     return maySlide(this.doc) ? 'smooth' : 'auto';
   }
 
-  /** Another email is up since this moment, or the same one opened once more: it shows from its top. */
-  anew(id: ThreadId, behind = false): void {
+  /** Another email is up since this moment, or the same one opened once more: it shows from its top. `of`: the email whose picture stands over it. */
+  anew(id: ThreadId, of: ThreadId | null = null): void {
     this.goal = null;
     const el = scrollerOf(this.doc);
     if (!el) return;
@@ -103,7 +103,7 @@ export class EmailScroll {
     const left = (this.stood > 0 && Math.abs(at - this.stood) <= LEFT_NEAR) || (at < this.stood && at >= el.scrollHeight - el.clientHeight - 1);
     if (at > 0 && left) el.scrollTop = 0;
     this.stood = el.scrollTop;
-    this.place.fresh(id, behind);
+    this.place.fresh(id, of);
   }
 
   stop(): void {

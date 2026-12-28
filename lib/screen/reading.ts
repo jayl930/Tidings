@@ -316,7 +316,7 @@ export class Reading {
     if (up === null) return;
     if (other) {
       // (Gmail alone was away from it, or had none up while it built it anew: the user reads on where they were.)
-      if (this.stayed !== up) this.scroll.anew(up, this.picture.on && this.of !== up);
+      if (this.stayed !== up) this.scroll.anew(up, this.picture.on ? this.of : null);
       this.picture.waits();
       this.anew();
     }
