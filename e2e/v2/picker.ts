@@ -1,5 +1,5 @@
 /**
- * The label picker of the new structure in a page of its own, for
+ * The label picker of Tidings in a page of its own, for
  * e2e/v2-picker.mjs: a core with the conversations the test names, the
  * labels it hands over, and the key l. No Gmail and no engine: nothing here
  * answers what the core is asked to do.
