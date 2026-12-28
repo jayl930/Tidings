@@ -1402,7 +1402,8 @@
     "a step from one email to the next is over before Gmail is sent on": "lib/fakepage/pace.test.ts 12 each email is there as soon after its key as in plain Gmail",
     "random use takes the picture of an email Gmail lost, and is sent back to, for one that nobody takes away": "lib/fakepage/screenRules.test.ts 4 back to that email, which it lost for one that came up late",
     "random use lets that picture stand where Gmail is not on its way back to the email": "lib/fakepage/screenRules.test.ts 4 is not on its way back to it, or none can have come up late",
-    "random use lets it stand for good": "lib/fakepage/screenRules.test.ts 2 is not on its way back to it, or none can have come up late"
+    "random use lets it stand for good": "lib/fakepage/screenRules.test.ts 2 is not on its way back to it, or none can have come up late",
+    "the page made for tests takes an email the user has left before it was up, for a list of ours, for one they read": "lib/fakepage/visit.test.ts 4 e: its mail is unread in the end. One they stay with is read"
   },
   "screen": {
     "Gmail's column comes on show the moment an email is asked for, with whatever Gmail has in it": "lib/screen/screen.test.ts 15 ch it comes up there, and left as Gmail has it anywhere else",

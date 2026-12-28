@@ -1152,7 +1152,7 @@ export class FakePage implements Truth {
    * The user goes somewhere else by themselves. An email they had asked for, and that is not up yet, is not one to be read
    * any more: comes it up all the same (`comesLate`), nobody asked for it, and it is seen by nobody.
    */
-  private turnedAway(): void {
+  turnedAway(): void {
     if (this.opened !== this.wanted) this.wanted = null;
   }
 

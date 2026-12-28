@@ -225,7 +225,12 @@ export function pageWorld(mails: readonly Facts[], o: PageWorldOptions = {}): Pa
     },
     hurry: () => engine.hurry(),
     open: (id, noted) => (note({ type: 'open', id }), gmail.wants(id), engine.open(id, noted)),
-    close: () => (note({ type: 'close' }), engine.close()),
+    close: () => {
+      note({ type: 'close' });
+      // (One the user went to by its address, and left for a list of ours before it was up, is not to be read any more either.)
+      gmail.turnedAway();
+      engine.close();
+    },
   };
   const runner = new Runner(core, port);
   core.lastMessage = (id) => engine.lastMessage(id);

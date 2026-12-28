@@ -5,11 +5,12 @@
  */
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_GROUPING } from '../core/bundles';
-import type { Facts } from '../core/types';
+import { INBOX, labelView, type Facts } from '../core/types';
 import { rng, Sched } from '../sim/sched';
 import { mail } from '../sim/world';
 import { gmailLongId, HOLD_MS, NO_QUIRKS, type Quirks } from './page';
 import { TestPage } from './testPage';
+import { pageStarted } from './world';
 
 const t = (n: number): string => 'thread-f:' + n;
 const SEEDS = Array.from({ length: 20 }, (_, i) => i + 1);
@@ -160,6 +161,37 @@ describe('a conversation opened by its id behind the inbox', () => {
     g.page.env.go('sent', true, true);
     g.until(() => g.up() === t(1));
     expect([g.page.opened, g.page.visited, known]).toEqual([null, t(1), [t(1)]]);
+  });
+
+  it('nor one the user went to by its address, and left for a list of ours before it was there: its mail is unread in the end. One they stay with is read', () => {
+    // (Random use, seed 3351.)
+    for (const leaves of [true, false]) {
+      const w = pageStarted([mail(t(3), ['Work']), mail(t(2)), mail(t(1))], { screen: true, quirks: { bySelf: 0, comesLate: 1 } });
+      const { gmail: page, sched, core } = w;
+      const until = (is: () => boolean): void => {
+        for (let ms = 0; !is(); ms++) {
+          if (ms > 5000) throw new Error('it did not come');
+          sched.advance(1);
+        }
+      };
+      const known: string[] = [];
+      const { knownUnread } = page;
+      page.knownUnread = (id) => (known.push(id), knownUnread(id));
+      core.show(INBOX, 'list');
+      core.open(t(3));
+      sched.advance(4000);
+      // (It is there before Gmail has its list on show again.)
+      page.newAfter = [60, 60];
+      page.visit('inbox/' + gmailLongId(t(2)));
+      sched.advance(40);
+      if (leaves) core.show(labelView('Work'), 'list');
+      until(() => page.doc.querySelector('div[role="main"] h2.hP')?.getAttribute('data-thread-perm-id') === t(2));
+      expect([page.opened, page.visited, known]).toEqual(leaves ? [null, t(2), [t(2)]] : [t(2), null, []]);
+      sched.advance(6000);
+      if (leaves) sched.drain();
+      expect([page.box.get(t(2))!.unread, core.facts(t(2))!.unread]).toEqual([leaves, leaves]);
+      w.dispose();
+    }
   });
 
   it('and Gmail leaves it by itself only once it was told something there', () => {
