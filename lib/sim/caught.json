@@ -2626,7 +2626,7 @@
     "closed before it had a row, e does nothing to it": "lib/screen/keyTable.test.ts 4 ble of keys > says of every mode what it does with every key",
     "j before that row is there is lost": "lib/screen/keyTable.test.ts 2 ble of keys > says of every mode what it does with every key",
     "e after a j that still waits for that row archives the email the j was to leave": "lib/app/besideNote.test.ts 21 row is still to come: reads none, cursor 3, gone , starred",
-    "a second e before that row is there archives an email nobody has seen": "lib/app/besideNote.test.ts 28 row is still to come: reads none, cursor 3, gone 4, starred",
+    "a second e before that row is there archives an email nobody has seen": "lib/app/besideNote.test.ts 14 archives nothing: nobody has seen which email that would be",
     "what waits for that row is done before it is there": "lib/app/besideNote.test.ts 11 ne after a while, and what waited for it is done to no other",
     "that row never comes, and the keys wait for ever": "lib/app/besideNote.test.ts 10 ne after a while, and what waited for it is done to no other",
     "what waited for that row is done to the first one when it never comes": "lib/app/besideNote.test.ts 9 ne after a while, and what waited for it is done to no other",
@@ -2989,6 +2989,8 @@
     "a menu that takes longer than a pause is not waited for: the name of the label is lost": "lib/screen/replyKeys.test.ts 2 something else, for longer than a pause between two letters",
     "Enter behind v and a few letters takes a label nobody has seen lit": "lib/screen/replyKeys.test.ts 2 in the box, and Enter takes no label nobody has seen lit",
     "a click on a bundle turns Gmail back from an email it was sent to for a change: that is begun once more": "lib/app/bundleMeanwhile.test.ts 5 page: Gmail goes on, and the change is made on this very way",
+    "random use takes the keys for lost to the panel where a view of Gmail's own was there for a moment": "lib/sim/lentKeys.test.ts 2 the time that passed did come, and one that stays comes once",
+    "random use takes a view of Gmail's own that stays for one that comes, and does not look where the keys are": "lib/sim/lentKeys.test.ts 1 the time that passed did come, and one that stays comes once",
     "the first key in the menu Move to is lost: Enter takes nothing": "lib/engine/act/far.test.ts 2 hears what is picked by that, and our list shows it all the same",
     "Gmail stays at what it has on show where it let the address of its inbox go by": "lib/app/homeAgain.test.ts 6 e: it is told once more, and the read is over a moment later",
     "Gmail is told to go to its inbox over and over where it has something on show that nobody knows": "lib/app/homeAgain.test.ts 6 s not know that is on show, it is left at that after a while",
@@ -3054,6 +3056,9 @@
     "with the last email of the inbox archived the cursor is on the first row, and not on the one above it": "lib/core/adrift.test.ts 1 its place by the inbox as it was noted has the cursor",
     "mail no list has shown is archived by the next tab though a message came in between, which nobody has seen": "lib/app/left.test.ts 5 keeps it in the inbox, unread: written down only",
     "a message that came right after the key is taken for the one the mail had then, and the next tab archives it": "lib/app/owed.test.ts 3 e since; with no message known at all, nothing is done",
-    "mail no list has shown is archived by the next tab though nothing tells whether a message came in between": "lib/app/owed.test.ts 3 e since; with no message known at all, nothing is done"
+    "mail no list has shown is archived by the next tab though nothing tells whether a message came in between": "lib/app/owed.test.ts 3 e since; with no message known at all, nothing is done",
+    "a change Gmail was given as the page went has no end: archived again by a tab opened hours later, though it was brought back on the phone": "lib/app/told.test.ts 9 t alone after that: it was taken back elsewhere, most likely",
+    "a change Gmail was never given is over after two minutes: the archive of a tab that was closed is lost": "lib/app/told.test.ts 20 ght back: the moment it was given stands in the note at once",
+    "a change Gmail refused keeps the time of the try before, and is not made hours later": "lib/app/told.test.ts 21 s a time of its own, and given up nothing stays written down"
   }
 }

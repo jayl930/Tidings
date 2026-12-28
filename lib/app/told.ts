@@ -19,6 +19,12 @@
  * brought back is archived there. So what was lost with a tab that was closed
  * for the night stays lost, as it is without us.
  *
+ * The same two minutes hold for a change that Gmail was given and had not shown
+ * yet to have made as the tab went: it may have come through just as well, and
+ * the mail be brought back elsewhere since. They count from the moment it was
+ * given (`given`). What Gmail was never given has no such end. Gmail cannot have
+ * made it, and the archive of a tab that was closed is made the next day.
+ *
  * What Gmail itself does to send it is no measure: that the tab was out of
  * sight and is back has it sent most of the time (13 of 16), and its question
  * before a page goes says nothing.
@@ -79,5 +85,8 @@ export class Told {
   }
 }
 
-/** It is not so long ago that Gmail was told. */
-export const fresh = ({ told }: Owing, now: number): boolean => told === undefined || now - told <= HELD_MS;
+/** It is not so long ago that Gmail was told, or it never was. */
+export const fresh = ({ told, given }: Owing, now: number): boolean => {
+  const since = told ?? given;
+  return since === undefined || now - since <= HELD_MS;
+};

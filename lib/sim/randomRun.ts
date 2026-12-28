@@ -35,7 +35,7 @@ import { rng, type Sched } from './sched';
 import type { Truth } from './truth';
 import { TripLooks } from './tripLooks';
 import { Undone } from './undone';
-import { SeenMail, stillUp, takenIn } from './unseen';
+import { SeenMail, stillUp, takenIn, unreadSince } from './unseen';
 import { mail, type Call } from './world';
 
 /** How many of the last steps a failure prints. */
@@ -291,7 +291,9 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
 
   const w = profile.make(mails, { seed, page, grouping, goesOn, before: door });
   /** What of the mail that came up unread was on show, and for how long. */
-  const eyes = new SeenMail();
+  const eyes = new SeenMail((id) => w.gmail.box.get(id)?.unread === true);
+  /** How much Gmail had made of our changes (`did`) as each email last came up for the user. */
+  const madeAt = new Map<ThreadId, number>();
   if (profile.moment || profile.sees)
     w.sched.onMoment = () => {
       profile.moment?.(w);
@@ -348,6 +350,7 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
     if (up !== null && core.facts(up)?.unread) unreadAsKnown.add(up);
     if (ev.type === 'opened' || ev.type === 'entered' || ev.type === 'left') eyes.cameUp(up, !!profile.sees && up !== null && !!core.facts(up)?.unread, sched.now);
     if (up !== null) {
+      madeAt.set(up, gmail.did.length);
       held.get(up)?.delete('read');
       for (const c of core.commands.open()) if (aspect(c.op) === 'read' && c.ids.includes(up)) moot.add(c.id), readAfter.add(`${c.id} ${up}`);
     }
@@ -512,6 +515,7 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
         // No key gave it: mail nobody has read is made unread again.
         expect([call.op, call.ids.length], 'all that is ever changed without a key').toEqual([{ type: 'read', on: false }, 1]);
         expect(unreadAsKnown.has(call.ids[0]!), 'mail is only made unread that was unread when it was opened behind our list').toBe(true);
+        // (Seen, and marked as read by Gmail for that: see SeenMail.)
         if (c.unseen) expect(eyes.wasSeen(call.ids[0]!, sched.now), 'mail the user has seen is not made unread again').toBe(false);
         // (Told of it once more, after that mail had come up for the user and they had gone on before they saw it: Gmail had
         // it as read by that, and this is the later word. Seed "1442,paged" of lib/fakepage.)
@@ -669,9 +673,12 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
     const v = core.view;
     const under = underKeys();
     // (One that nobody has seen yet shows as unread, and Gmail has it as read: "mark as unread" is a change to it. Where
-    // one pressed before still waits to do just that, both are right: a new one, or none. Seeds 14 and "24,paged" of lib/fakepage.)
+    // one pressed before still waits to do just that, both are right: a new one, or none. Seeds 14 and "24,paged" of lib/fakepage.
+    // So they are where Gmail has made that one since the mail came up: it has it as unread by then, and there is nothing
+    // left to change. Seed "3422,paged,calm".)
     const asked = (id: ThreadId) => core.commands.open().some((c) => c.op.type === 'read' && !c.op.on && c.ids.includes(id));
-    const isRead = (id: ThreadId) => op.type === 'read' && !op.on && !!core.unseen?.has(id) && (!asked(id) || core.mail.changes(id, op));
+    const made = (id: ThreadId) => unreadSince(id, madeAt.get(id) ?? 0, gmail.did, gmail.box, (cmd) => core.commands.get(cmd)?.ids);
+    const isRead = (id: ThreadId) => op.type === 'read' && !op.on && !!core.unseen?.has(id) && ((!asked(id) && !made(id)) || core.mail.changes(id, op));
     const expected = under.filter((id) => !isNoop(op, core.facts(id)!) || isRead(id));
     // What is to follow when the change takes the email being read out of the list: the next email, or the list.
     // (Not by the dice: a run is the same keys as before, whichever of the two it is.)

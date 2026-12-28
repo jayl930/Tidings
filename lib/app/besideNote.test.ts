@@ -229,6 +229,27 @@ describe('F5 on an email of a further page, where the inbox was noted', () => {
     expect(after(...keys)).toBe(is);
   });
 
+  it('a second e before the next row is there archives nothing: nobody has seen which email that would be', () => {
+    // So much has come in since that Gmail's first page has none of the noted rows: nobody knows where these stand now.
+    const NEW = [m(11), m(10), m(9)];
+    const { w } = fresh(4, { now: [...NEW, ...MAILS], noted: MAILS });
+    w.sched.advance(6_000);
+    key(w, 'Escape');
+    w.sched.advance(30);
+    key(w, 'e');
+    w.sched.advance(30);
+    expect([rows(w), reads(w), w.app.core.astray]).toEqual(['11 10 9', 'reads none, cursor 3', 'next']);
+    key(w, 'e');
+    w.sched.advance(30_000);
+    expect([...NEW, ...MAILS].filter((f) => !w.gmail.box.get(f.id)!.inbox).map((f) => num(f.id))).toEqual(['4']);
+    expect([rows(w), reads(w)]).toEqual(['11 10 9 8 7 6 5 3* 2 1', 'reads none, cursor 3']);
+    // Its row is there: e is about that one again.
+    key(w, 'e');
+    w.sched.advance(3_000);
+    expect(w.gmail.box.get(t(3))!.inbox).toBe(false);
+    w.dispose();
+  });
+
   /** Two rows of 40 px are in sight at a time, in our list. `top`: how far it is scrolled. */
   function laidOut(w: SwitchWorld): { top: number; undo(): void } {
     const proto = doc(w).defaultView!.HTMLElement.prototype;

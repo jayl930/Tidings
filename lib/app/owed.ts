@@ -16,7 +16,8 @@
  * behind our list and is to be unread again counts as well.
  *
  * What Gmail has done may be lost yet as well: it stays written down for two
- * minutes more (told.ts).
+ * minutes more (told.ts). And what it was given and has not shown to be done is
+ * written down with the time of that, and is for the next tab as long.
  *
  * Not mail that was deleted. Done by a later tab, with nobody looking, that
  * would be the wrong kind of surprise. Nothing worse comes of its being lost
@@ -88,6 +89,8 @@ interface Given {
   last: string | null;
   newest?: string;
   at: number;
+  /** When Gmail was given it, on this try. */
+  told?: number;
 }
 
 const thing = (id: ThreadId, op: Op): string => `${id} ${aspect(op)}`;
@@ -219,6 +222,9 @@ export class Owed {
         // (Not known at the key, its row says it as soon as it has one, unless that came since.)
         const last = g.last ? null : this.last(id);
         if (last !== null && stoodThen(last, g.newest)) g.last = last;
+        // (Refused, or to be tried again: Gmail has not made it, and it waits as it did before.)
+        if (!c.told || c.later.includes(id)) delete g.told;
+        else g.told ??= this.clock.now();
         given.set(key, g);
         // (What this tab does of itself is no word of the user's.)
         if (!had && !c.mends) this.said.set(thing(id, c.op), g.at);
@@ -349,8 +355,8 @@ export class Owed {
           continue;
         }
         const f = this.core.facts(id);
-        const { last, newest, at } = this.given.get(`${c.id} ${id}`)!;
-        all.set(it, { id, last: last ?? '', newest, op: c.op, at, unread: !!f?.unread, starred: !!f?.starred, ...(c.unseen ? { unseen: true } : {}) });
+        const { last, newest, at, told } = this.given.get(`${c.id} ${id}`)!;
+        all.set(it, { id, last: last ?? '', newest, op: c.op, at, unread: !!f?.unread, starred: !!f?.starred, ...(told === undefined ? {} : { given: told }), ...(c.unseen ? { unseen: true } : {}) });
       }
     }
     return [...all.values()];

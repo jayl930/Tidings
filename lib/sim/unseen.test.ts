@@ -1,6 +1,6 @@
 /** What the rules of random use leave alone right after the user has done something with Gmail itself (unseen.ts). */
 import { describe, expect, it } from 'vitest';
-import { onItsWayOut, SeenMail, stillUp, takenIn } from './unseen';
+import { onItsWayOut, SeenMail, stillUp, takenIn, unreadSince } from './unseen';
 
 describe('right after the user has done something with Gmail itself', () => {
   it('a change to the email that was up is told, though Gmail is on its way out of it: for 200ms, and for no other email', () => {
@@ -64,12 +64,47 @@ describe('what came up unread, by what was on show', () => {
     expect(read.due).toEqual([]);
   });
 
+  it('may be put back to unread, though it was seen, where Gmail had it as unread still as it was left: not where Gmail had marked it as read, nor while it is up', () => {
+    // (Seeds 3400 and "3386,paged".)
+    const box = new Map([['a', true]]);
+    const seen = (): SeenMail => {
+      const s = new SeenMail((id) => !!box.get(id));
+      s.cameUp('a', true, 0);
+      s.looks('a', 100);
+      s.looks('a', 600);
+      return s;
+    };
+    expect(seen().wasSeen('a', 600)).toBe(true);
+    const left = seen();
+    left.cameUp(null, false, 610);
+    // (Opened behind our list later on, it is read by that. That is not the user's doing.)
+    box.set('a', false);
+    expect([left.wasSeen('a', 700), left.due]).toEqual([false, []]);
+    const marked = seen();
+    marked.cameUp(null, false, 610);
+    box.set('a', true);
+    expect(marked.wasSeen('a', 700)).toBe(true);
+  });
+
   it('up once more, it is looked at anew', () => {
     const s = after(300);
     s.cameUp('a', true, 1000);
     expect(s.due).toEqual([]);
     s.looks('a', 1000);
     expect(s.wasSeen('a', 2000)).toBe(true);
+  });
+});
+
+describe('"mark as unread" on mail nobody has seen yet', () => {
+  it('may do nothing where Gmail has made one since the mail came up: not where it only has the mail as unread still, and not for one from before', () => {
+    // (Seed "3422,paged,calm".)
+    const did = [{ cmd: 1, op: { type: 'read', on: false } as const }, { cmd: 2, op: { type: 'star', on: true } as const }, { cmd: 3, op: { type: 'read', on: false } as const }];
+    const about = (cmd: number) => ({ 1: ['a', 'b'], 2: ['a', 'b'], 3: ['a'] })[cmd];
+    const box = (unread: boolean) => new Map([['a', { unread }], ['b', { unread }]]);
+    expect(unreadSince('a', 1, did, box(true), about)).toBe(true);
+    expect(unreadSince('a', 1, did, box(false), about)).toBe(false);
+    expect(unreadSince('b', 1, did, box(true), about)).toBe(false);
+    expect(unreadSince('a', 3, did, box(true), about)).toBe(false);
   });
 });
 

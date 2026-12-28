@@ -16,7 +16,7 @@
  * is how it is made (the head of owed.ts says why).
  */
 import { applyOp, aspect, isNoop } from '../core/ops';
-import { HOME, INBOX, labelView, type Facts, type Op, type ThreadId } from '../core/types';
+import { HOME, INBOX, labelView, type Command, type Facts, type Op, type ThreadId } from '../core/types';
 import type { Profile, Stack } from '../sim/randomRun';
 import { owedIn } from './neighbours';
 import { gmailLongId, type Quirks } from './page';
@@ -62,6 +62,13 @@ export const elsewhereTo = (notes: readonly { id: ThreadId; op: Op }[], id: Thre
  */
 export const unwritten = (kept: readonly ThreadId[], notes: readonly { id: ThreadId; op: Op; last: string }[], box: ReadonlyMap<ThreadId, Facts>): ThreadId[] =>
   kept.filter((id) => box.get(id)?.inbox && !notes.find((n) => n.id === id && n.op.type === 'archive')?.last);
+
+/**
+ * What a tab still has to make unread again of itself (Command.mends), by the thing it is about. Only mail that Gmail has as
+ * read by now and that was left unread (`want`): a tab that would have any other mail unread has nothing to leave to the next.
+ */
+export const mendsDue = (open: readonly Pick<Command, 'mends' | 'op' | 'ids' | 'proven'>[], box: ReadonlyMap<ThreadId, Pick<Facts, 'unread'>>, want: ReadonlyMap<ThreadId, Pick<Facts, 'unread'>>): [string, { id: ThreadId; op: Op }][] =>
+  open.filter((c) => c.mends).flatMap(({ op, ids, proven }) => ids.filter((id) => !proven.includes(id) && box.get(id)?.unread === false && want.get(id)?.unread).map((id): [string, { id: ThreadId; op: Op }] => [thing(id, op), { id, op }]));
 
 /** The tab, loaded anew: the settings are the same, and nobody has touched it yet. `ahead`: as in `reloads`. */
 function anew(over: PageWorld, quirks: Quirks, seed: number, at: string, notes: Record<string, unknown>, ahead: boolean): PageWorld {
@@ -184,6 +191,9 @@ export const reloads = (quirks: Quirks, ahead = false): NonNullable<Profile['lea
         const at = dice() < 0.5 && !(ahead && w.engine.errand !== null) ? w.gmail.address : 'inbox';
         const notes = noted(w);
         byLooks();
+        // Mail that was left unread and that this tab has opened behind our list has to be unread again. The tab makes it so
+        // by itself; what it does not come to is left to the next one like all else that is due. Seed "3445,reload".
+        for (const [key, one] of mendsDue(w.core.commands.open(), w.gmail.box, want)) due.set(key, one);
         for (const n of notes) if (n.op.type !== 'archive' && !n.unread) blind.add(n.id);
         say(`--- the tab is loaded anew at ${at}: ${left() || 'nothing'} due, written down: ${JSON.stringify(notes)} ---`);
         for (const { id, op } of due.values()) if (!notes.some((n) => n.id === id && aspect(n.op) === aspect(op))) wrong(`${op.type} ${id} is not done, and not written down for the next tab`);
