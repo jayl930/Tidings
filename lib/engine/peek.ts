@@ -32,7 +32,7 @@ import { applyOp } from '../core/ops';
 import type { Facts, ListKey, ThreadId } from '../core/types';
 import type { Answers } from './answers';
 import type { Away, Trip } from './away';
-import { emailIn, headOf, subjectIn, type Where } from './dom';
+import { emailIn, headOf, mainView, subjectIn, type Where } from './dom';
 import type { Inbox } from './inbox';
 import { BACK_MS, START_MS, type Reader, type Turn, type Upkeep } from './loop';
 import { longId } from './token';
@@ -69,6 +69,12 @@ export interface Peeking {
 
 /** The number of the last message of the conversation in this view, in the form a row has it. Null: it does not say. (That its messages carry it is not looked up on real Gmail yet: nothing is done by it but to leave mail alone that got another message.) */
 export const lastIn = (view: HTMLElement | null): string | null => [...(view?.querySelectorAll('[data-legacy-message-id]') ?? [])].at(-1)?.getAttribute('data-legacy-message-id') || null;
+
+/** The same of the email that is up in Gmail's reader. Null: another one is, or none. */
+export function lastUp(doc: Document, id: ThreadId): string | null {
+  const view = mainView(doc);
+  return view && emailIn(view) === id ? lastIn(view) : null;
+}
 
 /** The head of the email in this view says something of where it is, or of a label. */
 const hasChips = (view: HTMLElement): boolean => !!view.querySelector('h2.hP')?.parentElement?.querySelector('.hN[data-name]');

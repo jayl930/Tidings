@@ -1,6 +1,6 @@
 /** What the rules of random use leave alone right after the user has done something with Gmail itself (unseen.ts). */
 import { describe, expect, it } from 'vitest';
-import { SeenMail, stillUp, takenIn } from './unseen';
+import { onItsWayOut, SeenMail, stillUp, takenIn } from './unseen';
 
 describe('right after the user has done something with Gmail itself', () => {
   it('a change to the email that was up is told, though Gmail is on its way out of it: for 200ms, and for no other email', () => {
@@ -41,6 +41,15 @@ describe('what came up unread, by what was on show', () => {
   it('counts without a break, and not behind a picture', () => {
     expect(after(500, (s) => s.looks(null, 250)).wasSeen('a', 600)).toBe(false);
     expect(after(500, (s) => s.looks('a', 300, true)).wasSeen('a', 600)).toBe(false);
+  });
+
+  it("is asked nothing of while Gmail has it up on its way to something else: it was not on show that long, and may have been seen", () => {
+    // (Seed "3303,paged": Gmail's Sent was asked for, and the email stood there for 0.37s more.)
+    const names = ['Long', '16f'];
+    expect(['sent', 'search/from%3Asomeone', 'all', 'inbox/Other'].map((at) => onItsWayOut(at, names))).toEqual([true, true, true, true]);
+    expect(['inbox/Long', 'inbox/16f', 'all/Long', 'sent/Long', 'inbox', 'inbox/p2'].map((at) => onItsWayOut(at, names))).toEqual([false, false, false, false, false, false]);
+    const s = after(200, (x) => (x.looks(null, 150), x.looks('a', 160, onItsWayOut('sent', names)), x.looks('a', 900, onItsWayOut('sent', names))));
+    expect([s.wasSeen('a', 1000), s.due]).toEqual([false, []]);
   });
 
   it('is asked nothing of where the user may have done something in it, or somebody has decided whether it is read, or it was read', () => {

@@ -20,6 +20,8 @@
  * - It has nothing Gmail's code or ours could find it by: no id, no role of a
  *   view, no conversation id, no number of a button. What those rules did for
  *   the look (what is hidden, how far in the email starts) is written on it.
+ * - Its pictures are loaded anew, and may be later than it is: each has the size it
+ *   had in the email until then, or all below it stood too high.
  * - It shows the email from its top, where Gmail opens it again, or as far
  *   down as it is read (`asRead`): where it is on its way out, or comes back
  *   to that place.
@@ -66,17 +68,24 @@ export interface Taken {
   copy: HTMLElement;
   /** The parts that were copied whole, as they are in the email: `bare` is still to go over them. */
   rough: HTMLElement[];
+  /** The pictures in it, and how large each is in the email, px. */
+  sizes: (readonly [img: HTMLImageElement, width: number, height: number])[];
   down: number;
 }
 /** Something is being written in it: a picture would show old words. (What is not laid out is not in the picture either: Gmail may have such a box ready somewhere in the card.) */
 const WRITES = '[contenteditable="true"], textarea';
 const writtenIn = (card: Element | null): boolean => [...(card?.querySelectorAll(WRITES) ?? [])].some((el) => el.getClientRects().length > 0);
 
+/** Since when each picture stands there. (It may be handed on, and is the same one to the user.) */
+const came = new WeakMap<HTMLElement, number>();
+
 export class EmailStill {
   private el: HTMLElement | null = null;
   private doc: Document;
   private way: GiveWay;
   private hands: StillHands;
+  /** The pictures of the email that is being copied. */
+  private sized: Taken['sizes'] = [];
   /** Takes away the picture that is on its way out, nobody's any more. */
   private last: (() => void) | null = null;
 
@@ -116,6 +125,7 @@ export class EmailStill {
     if (!card || !view) return null;
     const rough: HTMLElement[] = [];
     const copy = this.copyOf(card, view, false, rough);
+    const sizes = this.sized.splice(0);
     const { left, top, right, width, height } = card.getBoundingClientRect();
     const column = card.parentElement!.getBoundingClientRect();
     const place = apart
@@ -125,17 +135,19 @@ export class EmailStill {
     copy.setAttribute('aria-hidden', 'true');
     for (const [name, value] of Object.entries({ ...place, height: `${height}px`, margin: '0', 'z-index': '3' })) copy.style.setProperty(name, value, 'important');
     // (Read before it is on the page: after that the browser would lay the email out a second time to answer.)
-    return { copy, rough, down: asRead ? (scrollsIn(card)?.scrollTop ?? 0) : 0 };
+    return { copy, rough, sizes, down: asRead ? (scrollsIn(card)?.scrollTop ?? 0) : 0 };
   }
 
   /** It is on show from now on. Returns what of it is to move as the email would. */
-  put({ copy, rough, down }: Taken, live = false): HTMLElement[] {
+  put({ copy, rough, sizes, down }: Taken, live = false): HTMLElement[] {
     this.drop();
     const card = this.doc.querySelector<HTMLElement>(CARD);
     if (!card) return [];
     for (const el of rough) bare(el);
+    for (const [img, width, height] of sizes) if (!img.naturalWidth) for (const [name, value] of Object.entries({ 'box-sizing': 'border-box', width: `${width}px`, height: `${height}px` })) img.style.setProperty(name, value, 'important');
     card.after(copy);
     this.el = copy;
+    came.set(copy, this.env.now());
     this.hands.on(copy, live);
     if (down) scrollsIn(copy)!.scrollTop = down;
     return turningIn(copy);
@@ -187,7 +199,7 @@ export class EmailStill {
   gives(): boolean {
     if (this.hands.busy) return this.way.stop(), false;
     if (!this.el) return true;
-    if (!this.way.gives(this.el)) return false;
+    if (!this.way.gives(this.el, came.get(this.el) ?? 0)) return false;
     this.passOn(this.hands.held());
     return true;
   }
@@ -229,6 +241,11 @@ export class EmailStill {
       else if (within && !bar) {
         const its = child.cloneNode(true) as HTMLElement;
         rough.push(its);
+        const [from, copies] = [child as Element, its].map((x) => (x.tagName === 'IMG' ? [x] : [...x.querySelectorAll('img')]) as HTMLImageElement[]) as [HTMLImageElement[], HTMLImageElement[]];
+        from.forEach((img, i) => {
+          const { width, height } = img.getBoundingClientRect();
+          if (width && height) this.sized.push([copies[i]!, width, height]);
+        });
         to.append(its);
       } else {
         const { display } = view.getComputedStyle(child as Element);

@@ -31,7 +31,14 @@
  *   it as shows: it does not go first and then come in.
  * - A motion counts from the first frame painted of it, not from the key:
  *   Gmail holds the page up for a moment after most keys, and a motion
- *   counted from the key would be half over when it first shows.
+ *   counted from the key would be half over when it first shows. On a slow
+ *   machine the browser begins later still than the page hears of that frame:
+ *   up to 67ms (2026-12-28, a processor slowed down eightfold). So before
+ *   anything is let go of, whoever shows it writes down when it really began:
+ *   counted from the page's word it was taken off the page at 133 to 167 of its
+ *   200ms, and the rows jumped the last 2 to 11px. Where the browser has not
+ *   begun it at all by then (the page was held up for longer than it takes),
+ *   it counts from the next frame: it was gone at once, 94px from its end.
  */
 import type { ThreadId } from '../core/types';
 import type { Spot } from '../engine/places';
@@ -154,14 +161,19 @@ export class Motion {
   /** What is leaving it. */
   readonly leaving = new Map<string, Leaver>();
   private waits: (() => void)[] = [];
+  /** The last start was told by a frame, and not by the clock for want of one. */
+  private painted = false;
 
   /**
    * `less`: something is over; with nothing left in `rows` and `leaving`,
-   * all of it is.
+   * all of it is. `began`: write down when each thing really began (Act.at),
+   * as far as the browser says so. `painted`: the page is being painted, and what has not
+   * begun yet is about to (null then, as before its first frame).
    */
   constructor(
     private clock: Clock,
     private less: () => void,
+    private began: (painted: boolean) => void = () => {},
   ) {}
 
   /** Our list changed: what stands in it shows from where it was a moment ago. */
@@ -259,18 +271,21 @@ export class Motion {
     if (this.idle) return;
     const acts = [...this.rows.values(), ...this.leaving.values()].map((m) => m.acts);
     if (acts.flat().some((a) => a.at === null)) {
-      const begin = (at: number): void => {
+      const begin = (at: number, painted: boolean): void => {
+        this.painted = painted;
         for (const a of acts.flat()) a.at ??= at;
         this.wait();
       };
-      this.waits = [this.clock.frame(begin), this.clock.after(NO_FRAME_MS, () => begin(this.clock.now()))];
+      this.waits = [this.clock.frame((at) => begin(at, true)), this.clock.after(NO_FRAME_MS, () => begin(this.clock.now(), false))];
       return;
     }
     const next = Math.min(...acts.map((all) => Math.max(...all.map((a) => a.at! + a.delay + a.ms))));
     this.waits = [
       this.clock.after(Math.max(0, next + SLACK_MS - this.clock.now()), () => {
+        const were = this.rows.size + this.leaving.size;
+        this.began(this.painted);
         this.clear(this.clock.now());
-        this.less();
+        if (this.rows.size + this.leaving.size < were) this.less();
         this.wait();
       }),
     ];

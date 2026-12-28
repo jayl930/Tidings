@@ -77,6 +77,23 @@ describe('an email whose place in the inbox is not known', () => {
     expect(says()).toBe('a b c x, reads null, cursor x');
   });
 
+  it('gone from the list, the row that took its place by the inbox as it was noted has the cursor', () => {
+    const note = (ids: string) => ids.split(' ').map((id) => ({ id, labels: [], unread: false, labelColors: {} }));
+    // (The one below it. Of the last one the one above. With none from below it there yet, or not in the note: the first.)
+    for (const [ids, on] of [['a b x c', 'c'], ['a b c x', 'c'], ['a b x y c', 'c'], ['a b c x y', 'a'], ['a b c', 'a']] as const) {
+      const core = new Core(() => DEFAULT_PANEL);
+      core.takenOut = (id) => id === 'y';
+      core.remember(note(ids));
+      core.loaded(INBOX, core.mail.tick(), ['a', 'b', 'c'].map(row), false);
+      // (Archived in the tab before, which Gmail had done by then.)
+      core.entered('x');
+      expect([core.view.guest, core.view.open]).toEqual(['x', null]);
+      core.view.cursor = null;
+      core.close();
+      expect([ids, core.view.cursor]).toEqual([ids, on]);
+    }
+  });
+
   it('closed, a key about it is about that one and no other, and the user is free to go elsewhere', () => {
     const { core, says } = up();
     core.close();

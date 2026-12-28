@@ -39,6 +39,9 @@ export function newestOf(ids: readonly ThreadId[], last: LastMessage): string | 
   }, null);
 }
 
+/** This message came after the newest of then. */
+export const isAfter = (last: string, newest: string): boolean => even(last) > newest;
+
 export class Clearing {
   private knew: Set<ThreadId>;
 

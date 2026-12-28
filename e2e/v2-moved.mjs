@@ -42,6 +42,14 @@ const wide = async (page) => Math.round((await page.evaluate(() => document.getE
 const oldUp = (page) => until(page, () => document.querySelector('gmail-bundles-panel')?.shadowRoot?.querySelector('.bun'));
 const sw = async () => b.ctx.serviceWorkers()[0] ?? (await b.ctx.waitForEvent('serviceworker'));
 const kept = async (area, key) => (await sw()).evaluate(async ([a, k]) => (await chrome.storage[a].get(k))[k] ?? null, [area, key]);
+/** Until what is kept there under `key` is as `test` has it: what it is then. (Kept is a moment later than set, and how long that takes is the machine's to say.) */
+const keptOnce = async (area, key, test) => {
+  for (const end = Date.now() + 15_000; ; await new Promise((r) => setTimeout(r, 50))) {
+    const now = await kept(area, key);
+    if (now && test(now)) return now;
+    if (Date.now() > end) throw new Error(`waited 15 s in vain for ${key} to be kept as ${test}: ${JSON.stringify(now)}`);
+  }
+};
 const press = async (page, ...keys) => {
   for (const key of keys) {
     await page.keyboard.press(key);
@@ -87,23 +95,43 @@ await old.waitForTimeout(800);
 await section('bundles');
 await options.getByLabel('Hide a label').selectOption('Ads');
 await section('home');
+// (One thing after the other, each once the one before is kept, as a user does it. All at once and with the CPU slowed down, the
+// third section was never kept as it was set. Read in the code, not watched: the page takes what comes back from the storage for
+// the newest there is, and that can be the change before the last.)
+const SETTINGS = 'settings:' + ACCOUNT;
+const third = (is) => keptOnce('sync', SETTINGS, (s) => is(s.home?.[2] ?? {}));
 await options.getByRole('button', { name: 'Add section' }).click();
+await third((h) => h.name === 'New section');
+await options.waitForTimeout(300);
 await options.locator('.items.home li').nth(2).locator('.name').fill('Money');
+await options.locator('.items.home li').nth(2).locator('.name').blur();
+await third((h) => h.name === 'Money');
+await options.waitForTimeout(300);
 await options.locator('.items.home li').nth(2).locator('.q').fill('label:Pay');
 await options.locator('.items.home li').nth(2).locator('.q').blur();
+await third((h) => h.query === 'label:Pay');
 await section('general');
 await line('Hide the reading pane').click();
 await section('keys');
 await options.getByLabel('Pin on').click();
-await options.waitForTimeout(800); // (Kept a moment after the last change.)
+// (Not before all of it is kept: what is written down next has the rest of the settings with it, as they are at that moment.)
+await keptOnce('sync', SETTINGS, (s) => s.home?.[2]?.query === 'label:Pay' && s.home[2].name === 'Money' && s.hidden?.includes('Ads'));
+await keptOnce('sync', 'prefs', (p) => p.keysOff?.includes('pin') && p.hideEmptyPane === false);
 // (Something the structure before kept once, and that the new one has no use for: it stays where it is.)
 await (await sw()).evaluate(async (k) => {
   const all = (await chrome.storage.sync.get(k))[k];
   await chrome.storage.sync.set({ [k]: { ...all, include: { News: [{ id: 'thread-f:1', subject: 'Kept' }] } } });
-}, 'settings:' + ACCOUNT);
+}, SETTINGS);
+await keptOnce('sync', SETTINGS, (s) => s.include?.News && s.home.length === 3);
 await old.bringToFront();
-// (It counts what is on its Home as it shows it.)
-await click(old, 'Home');
+// (It counts what is on its Home as it shows it. Home is the search for what the tab knows of the sections as it is clicked, and
+// it hears of a new one some time after that is kept: clicked before, it stays at the two. So it is clicked until it has all.)
+for (let n = 0; n < 10; n++) {
+  await click(old, 'Home');
+  if (await old.waitForFunction(() => /label(:|%3A)Pay/i.test(location.hash), null, { timeout: 1500, polling: 20 }).then(() => true, () => false)) break;
+  await click(old, 'News');
+  await old.waitForTimeout(300);
+}
 await until(old, () => /3/.test(document.querySelector('gmail-bundles-panel').shadowRoot.querySelector('.bun .c')?.textContent ?? ''));
 const set = await kept('sync', 'settings:' + ACCOUNT);
 check('the structure before keeps what was set', [set.pinned, set.hidden, set.home.map((h) => h.query), (await kept('sync', 'prefs')).width], [['Pay', 'News'], ['Ads'], ['is:starred', 'is:important in:inbox', 'label:Pay'], 320]);
@@ -137,11 +165,11 @@ check('the key that was turned off does nothing', (await kept('sync', 'settings:
 // ---- both open ----
 await section('keys');
 await options.getByLabel('Pin on').click();
-await options.waitForTimeout(600);
+await keptOnce('sync', 'prefs', (p) => !p.keysOff?.includes('pin'));
+await options.waitForTimeout(600); // (The tab hears of it after that.)
 await page.bringToFront();
 await press(page, 'p');
-await page.waitForTimeout(800);
-const after = await kept('sync', 'settings:' + ACCOUNT);
+const after = await keptOnce('sync', SETTINGS, (s) => s.pinned.length === 3);
 check('turned on again it pins, and nothing else in the settings is lost', [after.pinned, after.hidden, after.home.length, after.include], [['Pay', 'News', 'Work'], ['Ads'], 3, { News: [{ id: 'thread-f:1', subject: 'Kept' }] }]);
 await until(old, () => [...document.querySelector('gmail-bundles-panel').shadowRoot.querySelectorAll('.bun .name')].slice(0, 4).map((x) => x.textContent).join() === 'Home,Pay,News,Work');
 await press(page, '\\');

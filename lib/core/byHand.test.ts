@@ -479,6 +479,72 @@ describe('a change of which it is not known yet to which mail it was', () => {
   });
 });
 
+describe('something with an Undo that is about no mail (a draft discarded, a message sent)', () => {
+  /** Gmail has a notice for it, with its Undo. Returns its number. */
+  const noted = (b: ReturnType<typeof bench>, ids: string[] = []): number => {
+    const cmd = b.byHand(AWAY, ids, { only: true });
+    b.say({ type: 'acked', cmd, undo: true });
+    b.asked.length = 0;
+    return cmd;
+  };
+
+  it("is what z is for while Gmail's Undo for it is on offer, and the next z is for the change before it", () => {
+    const b = bench();
+    b.ours('t1');
+    const cmd = noted(b);
+    b.core.undo();
+    expect([b.asked, b.inbox()]).toEqual([[`undo 3 of ${cmd}`], ['t2', 't3', 't4']]);
+    b.done();
+    b.core.undo();
+    expect([b.inbox(), b.failed()]).toEqual([['t1', 't2', 't3', 't4'], []]);
+  });
+
+  it('is passed over once that is gone: z brings back the mail archived before it', () => {
+    const b = bench();
+    b.ours('t1');
+    b.say({ type: 'lapsed', cmd: noted(b) }, { type: 'lapsed', cmd: noted(b) });
+    const back = b.core.undo()!;
+    expect([b.inbox(), b.failed(), b.asked]).toEqual([['t1', 't2', 't3', 't4'], [], [`act ${back.id} inbox t1`]]);
+    b.done();
+    expect(b.core.undo()).toBeNull();
+  });
+
+  it('is passed over once Gmail was told something else: ours, that, ours, and z z', () => {
+    const b = bench();
+    b.ours('t1');
+    noted(b);
+    b.ours('t3');
+    b.core.undo();
+    b.done();
+    expect(b.inbox()).toEqual(['t2', 't3', 't4']);
+    b.core.undo();
+    expect([b.inbox(), b.failed()]).toEqual([['t1', 't2', 't3', 't4'], []]);
+  });
+
+  it('with nothing before it, z says that it cannot be taken back, once', () => {
+    const b = bench();
+    b.say({ type: 'lapsed', cmd: noted(b) }, { type: 'lapsed', cmd: noted(b) });
+    expect(b.core.undo()).not.toBeNull();
+    expect([b.failed(), b.asked]).toEqual([[[true, []]], []]);
+    expect(b.core.undo()).toBeNull();
+  });
+
+  it.each<[string, string[], string[]]>([
+    ['mail that is not known here', ['t9'], []],
+    ['mail that came to be known after its notice', [], ['t2']],
+  ])('is not passed over where it was about %s: z says that this one stays', (_what, at, later) => {
+    const b = bench();
+    b.ours('t1');
+    const cmd = noted(b, at);
+    if (later.length) b.say({ type: 'theirs', cmd, op: AWAY, ids: later, only: true });
+    b.say({ type: 'lapsed', cmd });
+    b.core.undo();
+    expect([b.inbox().includes('t1'), b.failed(), b.asked]).toEqual([false, [[true, later]], []]);
+    b.core.undo();
+    expect(b.inbox()).toEqual(['t1', 't2', 't3', 't4'].filter((id) => !later.includes(id)));
+  });
+});
+
 describe("the user presses Gmail's own Undo", () => {
   it('for a change of ours: it is taken back on our screen at once, and z is about the change before it', () => {
     const b = bench();

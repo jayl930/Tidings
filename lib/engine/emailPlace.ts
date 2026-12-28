@@ -10,6 +10,10 @@
  *   high: until then the email is scrolled by so much less, and nothing the
  *   user sees moves. At its top an email cannot be scrolled by less: there the
  *   text keeps that much room above it, for LATE_MS at the most.
+ * - Which text is not enough: the pictures in it get their height after it is
+ *   there, one by one, and all below them stands too high until then (304px, live
+ *   round 26). So it is the line the user reads that stays (line.ts), and while
+ *   that is not where it was in its message the email is held for LONG_MS.
  * - It is put right before the frame is painted. Tried in Chromium
  *   (e2e/v2-rebuilt.mjs keeps trying it): a MutationObserver is in time for
  *   whatever is done in a script; a ResizeObserver for whatever comes out of
@@ -45,12 +49,15 @@
  */
 import type { ThreadId } from '../core/types';
 import type { Env } from './env';
+import { boxOf, foundOf, known, linesAt, type Line } from './line';
 import { isOurs } from './press';
 import { CARD, scrollerOf, scrollsIn, STILL_ID } from './reader';
 
 /** So long after Gmail last built the email anew it is kept in its place, ms, and so long its text is waited for. */
 export const SETTLE_MS = 1_000;
 export const WAIT_MS = 5_000;
+/** The same as long as the line stands elsewhere in its message than it did: a picture above it is still to come, ms. */
+export const LONG_MS = 2_500;
 /** So long the room for what stands above the text is kept, ms (it came 52 to 75ms after it, live round 23). */
 export const LATE_MS = 150;
 /** So long after it came up Gmail scrolls an email as it likes, ms. */
@@ -78,6 +85,8 @@ interface Place {
   down: number;
   /** The text the user sees first: the how manyth it is, and its message. Null: there is no text. */
   text: { nth: number; of: string | null; /** So far from the start of the email it stands, px. */ at: number } | null;
+  /** The line in it the user sees first, and those behind it where that is a picture; so far below the start of the text each stands, px. */
+  lines: (Line & { below: number })[];
 }
 
 /** (Not from the edge of what scrolls: while an email rises into its place it is drawn elsewhere than it stands.) */
@@ -92,7 +101,16 @@ function placeIn(el: HTMLElement): Place {
   const first = texts.findIndex((t) => t.getBoundingClientRect().bottom - start > down);
   const nth = first < 0 ? texts.length - 1 : first;
   const text = texts[nth];
-  return { down, text: text ? { nth, of: messageOf(text), at: text.getBoundingClientRect().top - start } : null };
+  if (!text) return { down, text: null, lines: [] };
+  const { top } = text.getBoundingClientRect();
+  const lines = linesAt(text, start + down, start + down + el.clientHeight);
+  return { down, text: { nth, of: messageOf(text), at: top - start }, lines: lines.map((at) => ({ ...known(text, at), below: boxOf(at)!.top - top })) };
+}
+
+/** So much further down in its text than it was that line stands now, px, and whether a picture is still to come in what the user sees first. (`room`: the text has so much above it, within itself.) */
+function lineOff(text: Element, { lines }: Place, room: number): { off: number; late: boolean } {
+  const { line, at, late } = foundOf(text, lines);
+  return { off: at ? boxOf(at)!.top - text.getBoundingClientRect().top - room - line!.below : 0, late };
 }
 
 /** The text that place goes by. */
@@ -118,7 +136,7 @@ export class EmailPlace {
   /** The email the place is in, and since when it is up. */
   private id: ThreadId | null = null;
   private came = 0;
-  private place: Place = { down: 0, text: null };
+  private place: Place = { down: 0, text: null, lines: [] };
   /** The place before Gmail scrolled away from it with nobody's hand on it. */
   private prior: { place: Place; at: number } | null = null;
   /** What shows whether the email was built anew: they are not on the page any more then. */
@@ -127,6 +145,8 @@ export class EmailPlace {
   private since: number | null = null;
   /** The email is in the place by now. */
   private there = true;
+  /** The line is not where it was in its text. */
+  private late = false;
   /** The text the user reads is not there. */
   private gone = false;
   /** The user has touched the email since it came up, and when they last did something that can lead up in it, or make it shorter. */
@@ -238,7 +258,7 @@ export class EmailPlace {
   /** Whatever scrolls the email now but the user is Gmail building it. Not for ever: where its text never came the email stands as it is. */
   private keeps(): boolean {
     if (this.since === null) return false;
-    if (this.env.now() - this.since <= (this.there ? SETTLE_MS : WAIT_MS)) return true;
+    if (this.env.now() - this.since <= (this.there ? SETTLE_MS : WAIT_MS) || (this.late && this.env.now() - this.since <= LONG_MS)) return true;
     this.since = null;
     if (!this.there) this.stands();
     return false;
@@ -254,7 +274,7 @@ export class EmailPlace {
   /** The place is where the email is now. */
   private stands(): void {
     this.since = this.prior = null;
-    this.pictured = this.gone = false;
+    this.pictured = this.gone = this.late = false;
     this.there = true;
     const el = scrollerOf(this.doc);
     if (el) this.reads(el);
@@ -295,7 +315,9 @@ export class EmailPlace {
     }
     if (this.gone) this.since = this.env.now();
     this.gone = false;
-    const want = text ? down + its!.getBoundingClientRect().top - startOf(el) - text.at : down;
+    const { off, late } = its ? lineOff(its, this.place, this.above?.text === its ? parseFloat(its.style.paddingTop) || 0 : 0) : { off: 0, late: false };
+    this.late = late || Math.abs(off) > NEAR;
+    const want = text ? down + its!.getBoundingClientRect().top - startOf(el) - text.at + off : down;
     const to = down <= 0 ? 0 : Math.max(0, want);
     if (Math.abs(el.scrollTop - to) > NEAR) el.scrollTop = to;
     this.there = Math.abs(el.scrollTop - to) <= NEAR;

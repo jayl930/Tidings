@@ -1,6 +1,6 @@
 /**
  * A tab loaded anew on an email of a further page, and then Escape: when the
- * row of that email comes, on a page that takes as long as Gmail does
+ * row of that email comes from Gmail itself, on a page that takes as long as Gmail does
  * (lib/fakepage/page.ts). Nothing goes before it: no search for Home, and no
  * Refresh of a first page that shows the same. (Where our list stands then:
  * besideNote.test.ts.)
@@ -47,7 +47,9 @@ describe('the row of an email of a further page that was closed', () => {
   ])('comes with the first page that is loaded after the key (split %s, seed %i, read for %i ms)', (split, seed, read) => {
     const { w, went, from } = closed(split, seed, read);
     const presses = w.gmail.presses;
-    while (w.app.core.mail.isAdrift(ON)) w.sched.advance(5);
+    // (Until then it stands there as it was noted: reloadRows.test.ts.)
+    expect(w.app.core.mail.isNoted(ON)).toBe(true);
+    while (w.app.core.mail.isNoted(ON)) w.sched.advance(5);
     // (0.1 to 0.4s back to Gmail's list, and 1 to 1.9s for the page.)
     expect([w.sched.now - from < 2_400, went, w.gmail.presses - presses]).toEqual([true, ['inbox', 'inbox/p2', 'inbox/p3'], 0]);
     // The rest of the inbox comes after it, with the first page fresh at the end, and Home after that. (And then Gmail stands on the page the cursor is on: lib/engine/ahead.ts.)

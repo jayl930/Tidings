@@ -141,6 +141,8 @@
  * the tab is out of sight, or the user has touched nothing for a long time
  * (`rested`). Until then it is written down like any other change
  * (lib/app/owed.ts).
+ * The same for one Gmail was sent on from before it was up, and that it had up all
+ * the same (j every second, onto mail that takes as long: strays.ts).
  *
  * The numbers in Gmail's menu can say that mail was changed elsewhere (`check`,
  * lib/core/numbers.ts). The search that says which is the last thing of all, and
@@ -464,7 +466,7 @@ export class Runner {
       // Gmail could not show it: the reader closes, it never shows another email in its place.
       return failed ? this.core.close() : this.core.update(() => {});
     }
-    if (ev.type === 'peeked') return this.core.update(() => cs.peeked(ev.id));
+    if (ev.type === 'peeked') return this.core.update(() => cs.peeked(ev.id, ev.late));
     if (ev.type === 'theirs') return this.core.theirs(ev);
     if (ev.type === 'perhaps') return this.core.update(() => cs.mayBeUndone(ev.cmds, ev.open));
     const c = cs.get(ev.cmd);
@@ -898,7 +900,7 @@ export class Runner {
     this.busy = true;
     this.opening = id;
     if (id === null) this.port.close();
-    else this.port.open(id, this.core.mail.isAdrift(id));
+    else this.port.open(id, this.core.mail.isAdrift(id) || this.core.mail.isNoted(id));
   }
 
   /** One conversation is looked at by itself. `here`: it is the email being read, and stays up. */

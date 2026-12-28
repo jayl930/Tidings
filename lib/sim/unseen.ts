@@ -24,6 +24,17 @@ export const stillUp = (id: ThreadId, shows: ThreadId | null, now: number, handA
  */
 export const takenIn = (guest: ThreadId | null, { open, cursor }: Pick<View, 'open' | 'cursor'>): boolean => guest !== null && open === guest && cursor === guest;
 
+/**
+ * The user has sent Gmail on (to its Sent, to a search, to another email), and
+ * it has the email they were on up until that is in: its `address` names this
+ * one (`names`) no more. Whether that is seen nobody can say, and nothing is
+ * asked of it. Seed "3303,paged" of lib/fakepage: up for 0.13s, away for
+ * something else that Gmail was told, and up again for 0.37s on the way to
+ * Sent. With the inbox's address it is on its way to our list: whether that
+ * stands before it the page says.
+ */
+export const onItsWayOut = (address: string, names: readonly string[]): boolean => !/^inbox(\/p\d+)?$/.test(address) && !names.some((name) => address.endsWith('/' + name));
+
 /** The rule is 0.3s (SEEN_MS in lib/screen/unseen.ts). It counts from a frame, and one is painted every 16ms: nothing is asked of what is this near to it, ms. */
 const NEAR = { less: 280, more: 340 };
 
@@ -33,7 +44,7 @@ const NEAR = { less: 280, more: 340 };
  * what the product takes for seen.
  */
 export class SeenMail {
-  /** The email that is up, unread as it came up: since when it is on show without a break, and for how long it was at most. `perhaps`: something was done meanwhile that may count, or a picture of it stood there. */
+  /** The email that is up, unread as it came up: since when it is on show without a break, and for how long it was at most. `perhaps`: something was done meanwhile that may count, or a picture of it stood there, or it was on its way out. */
   private up: { id: ThreadId; since: number | null; most: number; perhaps: boolean } | null = null;
   /** Gone on from before anybody had seen it: it has to be unread again. */
   private unseen = new Set<ThreadId>();
@@ -50,7 +61,7 @@ export class SeenMail {
     this.up = unread ? { id, since: null, most: 0, perhaps: false } : null;
   }
 
-  /** At each moment: the email that is on show, itself. `perhaps`: a picture stands there, of whichever. */
+  /** At each moment: the email that is on show, itself. `perhaps`: a picture stands there, of whichever, or it is on its way out. */
   looks(id: ThreadId | null, now: number, perhaps = false): void {
     const { up } = this;
     if (!up) return;

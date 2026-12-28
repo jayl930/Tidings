@@ -10,6 +10,13 @@
  * the email up again it gives way to it with nothing moving
  * (lib/engine/giveWay.ts).
  *
+ * A picture may stand there already: Gmail has built the email anew after its
+ * own Undo (rebuilt.ts), or has only just come back from the trip before, and the
+ * pictures in the mail are still to come. That one stays for this trip as well. One
+ * made then would show the email as it stands behind it, with the text 304px too high,
+ * and that was the user's place from then on, 304px more with every trip (live
+ * round 26, and on the stand-in, 2026-12-27).
+ *
  * The user goes on to another email meanwhile (e, j, a click). Gmail has none
  * up at that moment, or one of those it was sent out for, and the place was
  * empty for as long as the next one took: 0.75 to 1.35s (live round 23). So
@@ -102,11 +109,16 @@ export class Stay {
     return true;
   }
 
-  /** Gmail is about to leave the email that is up. */
-  begin(): void {
+  /** Gmail is about to leave the email that is up. `stands`: the picture of it that somebody else had there until now. */
+  begin(stands: HTMLElement | null = null): void {
+    const open = this.at.open();
+    if (!stands && this.picture.on && this.id === open) return this.picture.waits();
     this.stop();
-    this.picture.show({ asRead: true, live: true });
-    this.id = this.picture.on ? this.at.open() : null;
+    if (stands) {
+      this.picture.adopt(stands);
+      this.picture.lives(true);
+    } else this.picture.show({ asRead: true, live: true });
+    this.id = this.picture.on ? open : null;
   }
 
   /** The page is about to be laid out for how things stand now: an email that Gmail has lost has its picture there in the same step. */

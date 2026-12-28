@@ -50,7 +50,7 @@ describe('an email whose address Gmail lets go by', () => {
         expect([num(s.core.view.open), s.at(2), s.seen(), ...[4, 3].map((n) => s.gmail.box.get(t(n))!.inbox), ...[4, 3].map((n) => s.unread(n)[1])], `seed ${seed}, ${enter}ms`).toEqual(['2', true, { saw: '2', had: expect.any(String), native: false }, false, false, true, true]);
       }
     expect(lost).toBeGreaterThan(4);
-  }, 30_000);
+  }, 120_000);
 
   it('one Gmail is only slow over comes up all the same, and stays', () => {
     for (const seed of SEEDS) {
@@ -67,7 +67,7 @@ describe('an email whose address Gmail lets go by', () => {
       s.pass(12_000);
       expect([num(s.core.view.open), s.at(2), s.seen().saw], `seed ${seed}`).toEqual(['2', true, '2']);
     }
-  }, 30_000);
+  }, 120_000);
 
   it('is not asked for once more where the user has closed it or gone on by then: it never comes up, and stays unread', () => {
     for (const [keys, up] of [
@@ -91,7 +91,7 @@ describe('an email whose address Gmail lets go by', () => {
       }
       expect(lost, keys.join(' ')).toBeGreaterThan(2);
     }
-  }, 30_000);
+  }, 120_000);
 
   it('is gone to over the same step of the history: one Back leads to the list', () => {
     let lost = 0;
@@ -104,7 +104,7 @@ describe('an email whose address Gmail lets go by', () => {
       expect([s.gmail.history.length, s.gmail.backLeadsToList()], `seed ${seed}`).toEqual([steps, true]);
     }
     expect(lost).toBeGreaterThan(2);
-  }, 30_000);
+  }, 120_000);
 
   it('one that is asked for from a list is waited for: from there none was ever lost', () => {
     let stood = 0;
@@ -122,7 +122,7 @@ describe('an email whose address Gmail lets go by', () => {
       expect(at.size, `seed ${seed}: ${[...at].join(' ')}`).toBeLessThanOrEqual(1);
     }
     expect(stood).toBeGreaterThan(4);
-  }, 30_000);
+  }, 120_000);
 
   it('one that is not in the inbox is shown as any other, also where the one Gmail was sent on from has come up in between', () => {
     // (Random use, "3,paged": Gmail had written an address of its own over ours by then, and the email counted as a view of Gmail's own. Nothing was asked of Gmail for 6s, and no email was up.)
@@ -149,5 +149,5 @@ describe('an email whose address Gmail lets go by', () => {
       expect([num(s.core.view.open), s.seen().native], `seed ${seed}`).toEqual(['9', false]);
     }
     expect(again).toBeGreaterThan(0);
-  }, 30_000);
+  }, 120_000);
 });

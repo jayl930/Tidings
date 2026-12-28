@@ -1,11 +1,11 @@
-// The day everybody gets the new structure (lib/app/flag.ts), tried before it comes: an extension built with that one word
-// changed (e2e/lib/day.mjs), in a browser where nobody asked for anything.
+// What everybody gets, the new structure (lib/app/flag.ts), and the way back: an extension built to run it whatever flag.ts
+// says (e2e/lib/day.mjs), in a browser where nobody asked for anything.
 // - A tab runs the new structure alone.
 // - "Use the earlier version", a line on the options page (lib/app/earlier.ts), is the user's way back. An open tab goes on
 //   as it is, and runs the other structure once it is loaded again. Changed while no tab of Gmail's is open, the next one
 //   is begun again by itself before Gmail has drawn anything, once.
 // - The line looks like its neighbours (options-earlier.png, in the folder given as the last argument).
-// - Before that day, in the extension as it is built now, there is no such line, and nothing changes.
+// - In the extension as it is built the line is there only where everybody gets the new structure.
 import { dayBuild } from './lib/day.mjs';
 import { check, fakeGmail, GMAIL, launch, mail, report, stageIs, until } from './lib/v2.mjs';
 
@@ -88,7 +88,7 @@ async function options(b) {
   await b.ctx.close();
 }
 
-// ---- before it ----
+// ---- the extension as it is built ----
 const b = await launch(ext);
 b.serve(gmail);
 const page = await b.ctx.newPage();

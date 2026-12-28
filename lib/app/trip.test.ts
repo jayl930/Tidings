@@ -490,6 +490,33 @@ describe('what waits because an email is up', () => {
     expect([inbox(w), num(w.gmail.opened), w.gmail.rebuilds.times - times > 1]).toEqual([ALL, '4', true]);
   });
 
+  it('the picture that stands there as Gmail leaves is the one the user goes on seeing: the email behind it is not whole yet', () => {
+    const w = tab();
+    w.app.core.open(t(6));
+    w.sched.advance(1500);
+    for (let i = 0; i < 2; i++) {
+      key(w, 'e');
+      w.sched.advance(2000);
+    }
+    w.sched.advance(4000);
+    w.gmail.rebuilds.gone = 1500;
+    key(w, 'z');
+    w.sched.advance(130);
+    key(w, 'z');
+    const pictures = new Set<HTMLElement>();
+    let [away, both] = [false, false];
+    for (let i = 0; i < 6000; i += 5) {
+      w.sched.advance(5);
+      const is = still(w);
+      if (is) pictures.add(is);
+      else if (pictures.size) break;
+      const left = w.app.engine.showing() !== t(4);
+      if (is && left && !away) both = pictures.size === 1;
+      away ||= left;
+    }
+    expect([away, both, pictures.size, w.app.core.view.open, inbox(w)]).toEqual([true, true, 1, t(4), ALL]);
+  });
+
   it('nor is there a moment without its text: Gmail takes that out as it builds the email anew after its own Undo', () => {
     for (const about of ['another mail', 'another mail, and it takes a while', 'the email itself']) {
       const w = tab(MAILS.map((f) => (f.id === t(1) ? { ...f, labels: ['One'] } : f)));

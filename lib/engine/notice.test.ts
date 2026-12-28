@@ -15,7 +15,7 @@ import { PANEL, RAIL_W } from './column';
 import { notice, OUR_NOTICE, undoLink } from './dom';
 import { GmailPort, HEARD_MS, LOOK_MS } from './gmailPort';
 import { tap } from './press';
-import { hideNotice, installNotice, isNewNotice, noticeCss, noticeUp, showNotice } from './notice';
+import { hideNotice, HUSHED, installNotice, isNewNotice, noticeCss, noticeUp, showNotice } from './notice';
 
 const t = (n: number): ThreadId => 'thread-f:' + n;
 
@@ -85,6 +85,14 @@ describe('our notice', () => {
     end();
   });
 
+  it("keeps Gmail's out of sight in its place on the page, which moves up by a line without it, and takes no line for itself", () => {
+    const css = noticeCss();
+    // (Gmail's element is a line of the page above our list, live round 26. The browser's own word for it: e2e/v2-notice-room.mjs.)
+    expect(css).not.toMatch(/[^-]display: none/);
+    for (const theirs of [`div.b8.UC:has(~ div.b8.UC[${OUR_NOTICE}])`, `html[${HUSHED}] div.b8.UC:not([${OUR_NOTICE}])`]) expect(css).toContain(`${theirs}, ${theirs} * { visibility: hidden !important; }`);
+    expect(css).toContain(`div.b8.UC[${OUR_NOTICE}] { position: absolute !important; }`);
+  });
+
   it("has one style sheet with Gmail's, taken off again, and nothing of an earlier run of ours stays", () => {
     const { doc, end } = bare();
     showNotice(doc, 'Left behind.');
@@ -96,7 +104,7 @@ describe('our notice', () => {
     expect(doc.getElementById('tidings-notice')).toBeNull();
     // Both notices are moved by the panel's width as it stands, and not at all without a panel.
     const rules = noticeCss().trim().split('\n');
-    expect(rules).toHaveLength(5);
+    expect(rules).toHaveLength(6);
     expect(rules[0]).toBe(`html[${PANEL}="wide"] .b8.bAp .vh { translate: var(--tidings-panel-w, 264px) 0; }`);
     expect(rules[1]).toBe(`html[${PANEL}="rail"] .b8.bAp .vh { translate: ${RAIL_W}px 0; }`);
     // Ours alone gets a shade from us under the pointer, the one Gmail's has.

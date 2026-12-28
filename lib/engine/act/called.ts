@@ -12,6 +12,10 @@
  * something the user has not seen. That key was for our list: it is kept from
  * the menu, which lets go of the focus, and pressed once more on the page. What
  * a held key repeats, and Shift and its like alone, is nothing new.
+ *
+ * But for what is typed right behind the key for Move to: that menu has a box for
+ * the name of a label, and in Gmail itself the box has the keys after 19ms. A letter
+ * is for that box then, and calls nothing off (`keeps`, lib/screen/replyKeys.ts).
  */
 import type { Env } from '../env';
 import { isOurs, pressOnPage } from '../press';
@@ -24,6 +28,8 @@ export interface Hears {
   unseen(): HTMLElement | null;
   /** A menu of Gmail's has the focus now. */
   focused(): void;
+  /** The key is typed for the box of a menu that is still to come, and somebody keeps it until then. */
+  keeps(e: KeyboardEvent): boolean;
   /** The user does this, before anyone else hears of it. */
   heard(e: Event): void;
 }
@@ -50,7 +56,7 @@ export class Later {
       this.stops.push(() => win.removeEventListener(type, heard, true));
     };
     hear<KeyboardEvent>('keydown', (e) => {
-      if (HELD.includes(e.key)) return;
+      if (HELD.includes(e.key) || this.to.keeps(e)) return;
       this.to.heard(e);
       const menu = this.to.unseen();
       if (!e.repeat) this.to.next(e.key === 'Escape');

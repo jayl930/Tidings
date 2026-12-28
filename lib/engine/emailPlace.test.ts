@@ -9,20 +9,20 @@ import { Window } from 'happy-dom';
 import { describe, expect, it } from 'vitest';
 import type { ThreadId } from '../core/types';
 import { Sched } from '../sim/sched';
-import { EmailPlace, LATE_MS, OPENING_MS, SETTLE_MS, WAIT_MS } from './emailPlace';
+import { EmailPlace, LATE_MS, LONG_MS, OPENING_MS, SETTLE_MS, WAIT_MS } from './emailPlace';
 import { STILL_ID } from './reader';
 
 const A: ThreadId = 'thread-f:1';
 /** An email as Gmail writes it: `texts` messages, each 1000px high, below a head of 100px. */
-const written = (texts: number): string => `<div class="aeF"><div role="main"><div class="ha"><h2 class="hP" data-thread-perm-id="${A}">Subject</h2></div><div class="h7">${Array.from({ length: texts }, (_, i) => `<div class="adn" data-legacy-message-id="m${i}"><div class="a3s"><p>Text</p></div></div>`).join('')}</div></div></div>`;
+const written = (texts: number): string => `<div class="aeF"><div role="main"><div class="ha"><h2 class="hP" data-thread-perm-id="${A}">Subject</h2></div><div class="h7">${Array.from({ length: texts }, (_, i) => `<div class="adn" data-legacy-message-id="m${i}"><div class="a3s"><p>Text</p><img src="line"></div></div>`).join('')}</div></div></div>`;
 
 function email({ texts = 2, waits = OPENING_MS } = {}) {
   const sched = new Sched();
   const doc = new Window().document as unknown as Document;
   const win = doc.defaultView!;
   doc.body.innerHTML = `<div class="nH bkK"><div class="nH"><div class="Tm">${written(texts)}</div></div></div>`;
-  /** What stands above the text, how high a message is, and how often anything was measured. */
-  const state = { head: 100, high: 1000, asked: 0, open: A as ThreadId | null };
+  /** What stands above the text, how high a message is, how far down in it there is a line to go by (a picture stands for it here; null: none has a place), and how often anything was measured. */
+  const state = { head: 100, high: 1000, line: null as number | null, asked: 0, open: A as ThreadId | null };
   const tops = new WeakMap<Element, number>();
   const proto = win.HTMLElement.prototype as unknown as HTMLElement;
   const long = (el: Element): number => (el.querySelector('.h7') ? state.head : 0) + el.querySelectorAll('.a3s').length * state.high;
@@ -36,13 +36,18 @@ function email({ texts = 2, waits = OPENING_MS } = {}) {
   });
   proto.getBoundingClientRect = function (this: HTMLElement): DOMRect {
     state.asked++;
+    if (this.matches('img')) {
+      const text = this.closest<HTMLElement>('.a3s')!;
+      const its = text.getBoundingClientRect().top + (parseFloat(text.style.paddingTop) || 0) + (state.line ?? 0);
+      return (state.line === null ? { top: 0, bottom: 0, width: 0, height: 0 } : { top: its, bottom: its + 20, width: 20, height: 20 }) as DOMRect;
+    }
     const el = this.closest('.Tm')!;
     const at = this.matches('.a3s') ? state.head + [...el.querySelectorAll('.a3s')].indexOf(this) * state.high : 0;
     const top = 64 + at - scrollTop(el);
     return { top, bottom: top + state.high } as DOMRect;
   };
   /** How high the browser would say a box is: what scrolls and its one child as high as the window has it, all else as high as what is in it. */
-  const high = (el: Element): number => (!el.isConnected ? 0 : el.matches('.Tm, .aeF') ? 500 : el.matches('.ha, h2') ? state.head : el.closest('.a3s') ? state.high : long(el));
+  const high = (el: Element): number => (!el.isConnected ? 0 : el.matches('.Tm, .aeF') ? 500 : el.matches('.ha, h2') ? state.head : el.closest('.a3s') ? state.high + (state.line ?? 0) : long(el));
   const watchers = new Set<() => void>();
   const sizes = new Set<() => void>();
   const after = (ms: number, fn: () => void) => {
@@ -177,6 +182,82 @@ describe('the place the user reads at', () => {
       e.state.head = 100;
       e.sized();
     }
+  });
+
+  it('is the line the user reads, though its message begins where it did: the pictures above it come one by one', () => {
+    const e = email();
+    e.state.line = 400;
+    e.read(300);
+    e.state.line = 96;
+    e.rebuilt();
+    expect(e.down()).toBe(0);
+    e.state.line = 138;
+    e.sized();
+    expect(e.down()).toBe(38);
+    e.scrolled();
+    // Longer than an email is held that stands as it did.
+    e.sched.advance(SETTLE_MS + 400);
+    e.el.scrollTop = 0;
+    e.scrolled();
+    expect(e.down()).toBe(38);
+    e.state.line = 400;
+    e.sized();
+    expect(e.down()).toBe(300);
+    // One that never comes: after a while the email is whoever's scrolls it.
+    e.sched.advance(3000);
+    e.state.line = 200;
+    e.rebuilt();
+    expect(e.down()).toBe(100);
+    e.sched.advance(LONG_MS + 1);
+    e.el.scrollTop = 60;
+    e.scrolled();
+    expect(e.down()).toBe(60);
+  });
+
+  it('is waited for where it is a picture that has no place yet', () => {
+    const e = email();
+    e.state.line = 250;
+    e.read(355);
+    e.state.line = null;
+    e.rebuilt();
+    expect(e.down()).toBe(355);
+    e.sched.advance(SETTLE_MS + 400);
+    // (By then something above it is 50px higher as well.)
+    e.state.line = 300;
+    e.sized();
+    expect(e.down()).toBe(405);
+  });
+
+  it('and the wheel wins over that as over all else', () => {
+    const e = email();
+    e.state.line = 400;
+    e.read(300);
+    e.state.line = 138;
+    e.rebuilt();
+    e.hand('wheel');
+    e.el.scrollTop = 90;
+    e.scrolled();
+    // (The browser itself holds the text as the picture comes.)
+    e.state.line = 400;
+    e.el.scrollTop = 352;
+    e.scrolled();
+    e.sized();
+    expect(e.down()).toBe(352);
+  });
+
+  it('at the top the line has room above it for as long as the text would', () => {
+    const e = email();
+    const room = (): string => e.doc.querySelector<HTMLElement>('.a3s')!.style.paddingTop;
+    e.state.line = 60;
+    e.read(0);
+    e.state.line = 18;
+    e.rebuilt();
+    expect(room()).toBe('42px');
+    e.changed();
+    expect(room()).toBe('42px');
+    e.state.line = 60;
+    e.sized();
+    expect([room(), e.down()]).toEqual(['', 0]);
   });
 
   it.each([['its size', false], ['its scrolling', true]])('what the layout alone cuts short is there again with it, but not what the user made shorter; %s is told first', (_, first) => {

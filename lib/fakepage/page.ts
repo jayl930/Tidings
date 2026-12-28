@@ -347,6 +347,10 @@ export interface Quirks extends MenuHabits {
 /** So soon after it was sent to an email under '#all' Gmail may let the next address go by (`swallows`). */
 const SWALLOWS_MS = 400;
 
+/** Two labels within this get one notice, that of the second (seen at 23 and 29ms, live round 26). */
+const NEAR_MS = 100;
+/** So long the head of the email shows a label that was taken back already (28ms, seen once). */
+const ECHO_MS = 28;
 /** The inline style Gmail's notice has while it is not on show (live 2026-12-24). */
 const UNSEEN = 'position: relative; top: -10000px;';
 
@@ -532,6 +536,14 @@ export class FakePage implements Truth {
   sKey: 'soon' | 'round' | 'ring' | 'off' = 'soon';
   /** Its notice for a change comes this long after the press (ms, from and to): often much later than on real Gmail, which has the one for a label in its reader up in 60 to 120 (live 2026-12-24). */
   noticeMs: [number, number] = [80, 1800];
+  /** A label is at the subject of the email that is up, or gone from there, this long after the press (ms, from and to): on real Gmail after 24 to 44 (live round 14). */
+  chipMs: [number, number] = [50, 400];
+  /**
+   * The server's answer to a label is in so long after the press, ms, and Gmail draws the head of the email as that has
+   * it: the label it was told of, though that was taken back since, for `ECHO_MS`. Null: it does not. That real Gmail
+   * does so was read from the times of one z (lib/engine/headLabels.ts), so only a scene that asks for it has it.
+   */
+  labelEcho: number | null = null;
   /** Its rows show a change this long after the press (ms, from and to). */
   rowsMs: [number, number] = [50, 300];
   /** Which buttons over a list say for a moment that they cannot be pressed, once several rows are ticked. (Snooze does. The other menus are taken to.) */
@@ -607,6 +619,8 @@ export class FakePage implements Truth {
   private departing: { from: HTMLElement | null; since: number; held: boolean } | null = null;
   /** How many notices there were so far. (One may be gone again within the moment it came in.) */
   noticesShown = 0;
+  /** The last label that is to get a notice: when it was put on or taken off, and whether another one came so soon after it that it gets none. */
+  private lastLabel: { at: number; passed: boolean } | null = null;
   /** Each notice gets a number: one that another took the place of does nothing more. */
   private notes = 0;
   /** Each change that is to get a notice gets a number, and the time its notice is due. */
@@ -744,8 +758,8 @@ export class FakePage implements Truth {
     this.views.removeAttribute('id');
     this.views.addEventListener('click', (e) => this.beside(e));
     this.replies = new ReplyBoxes({ doc, after: (ms, fn) => this.sched.after(ms, fn), touch: (el) => this.touch(el), note: (words, undone) => this.note(words, { op: { type: 'read', on: true }, ids: [], ticked: false, undone }) });
-    this.message = new MessageWindow({ doc, at: () => this.address, write: (address) => this.tab.go(address, false, false) });
-    this.search = new SearchBox(doc, (words) => this.go('search/' + encodeURIComponent(words).replace(/%20/g, '+'), true, false));
+    this.message = new MessageWindow({ doc, keys: () => this.keys, after: (ms, fn) => this.sched.after(ms, fn), at: () => this.address, write: (address) => this.tab.go(address, false, false) });
+    this.search = new SearchBox(doc, (words) => this.go('search/' + encodeURIComponent(words).replace(/%20/g, '+'), true, false), { keys: () => this.keys, after: (ms, fn) => this.sched.after(ms, fn) });
     // Gmail's own menu: a click on an entry goes there, and nowhere when Gmail is there already.
     doc.querySelector('.aeN')!.addEventListener('click', (e) => {
       const to = (e.target as Element).closest('a')?.getAttribute('href')?.split('#')[1];
@@ -877,12 +891,16 @@ export class FakePage implements Truth {
       },
       // (Nothing has a size where this page is not in a browser: a test that gives it a layout says when it changed, `resized`.)
       sizes: (_, fn) => (this.sizers.add(fn), () => void this.sizers.delete(fn)),
+      hands: () => ({ ...this.hands }),
       onHash: (fn) => {
         this.hashers.add(fn);
         return () => this.hashers.delete(fn);
       },
     };
   }
+
+  /** What the browser says of the user's hands (Env.hands). A test that has a finger on the screen, or a press in a frame, says so here. */
+  readonly hands = { touch: false, pressed: false };
 
   /** What has a size on this page may have another one now. (A browser says so before it paints.) */
   resized(): void {
@@ -1130,18 +1148,25 @@ export class FakePage implements Truth {
     });
   }
 
-  /** The browser's Back. (`own`: Gmail's own code goes that way.) */
+  /** The browser's Back. (`own`: Gmail's own code goes that way.) It can lead to an email like its Forward. */
   browserBack(own = false): void {
     this.turnedAway();
     this.went = this.sched.now;
     this.tab.back(own);
+    if (!own) this.isAt();
+  }
+
+  /** The user has gone to a step of the history: an email that is under '#all' there is theirs, and not one opened behind the inbox. */
+  private isAt(): void {
+    const at = cleanHash(this.address);
+    this.wanted = [...this.box.keys()].find((id) => at === 'all/' + gmailLongId(id)) ?? this.wanted;
   }
 
   /**
    * The user goes somewhere else by themselves. An email they had asked for, and that is not up yet, is not one to be read
    * any more: comes it up all the same (`comesLate`), nobody asked for it, and it is seen by nobody.
    */
-  private turnedAway(): void {
+  turnedAway(): void {
     if (this.opened !== this.wanted) this.wanted = null;
   }
 
@@ -1151,8 +1176,7 @@ export class FakePage implements Truth {
     // (On the last step of the tab's history the button does nothing: if Gmail is on its way to an email behind the inbox, that stays behind it.)
     if (this.tab.forward() === false) return;
     this.turnedAway();
-    const at = cleanHash(this.address);
-    this.wanted = [...this.box.keys()].find((id) => at === 'all/' + gmailLongId(id)) ?? this.wanted;
+    this.isAt();
   }
 
   /**
@@ -1381,9 +1405,10 @@ export class FakePage implements Truth {
     const page = /^inbox\/p(\d+)$/.exec(h);
     if (page) {
       // Now and then the page does not come: Gmail stays as it is.
-      if (this.chance(this.quirks.stalls)) return;
+      const said = this.pageAfter?.(Number(page[1]));
+      if (said === Infinity || this.chance(this.quirks.stalls)) return;
       const up = this.loading(this.between(100, 400));
-      return this.sched.after(this.between(1000, 1900), () => {
+      return this.sched.after(said ?? this.between(1000, 1900), () => {
         if (this.chance(this.quirks.lingers)) this.sched.after(this.between(10, 150), up);
         else up();
         if (me !== this.nav) return;
@@ -1491,6 +1516,8 @@ export class FakePage implements Truth {
   /** How long this search takes, ms, by its number in this tab (from 1). Infinity: nothing comes of it, and nothing says so. Undefined, or left out: as measured. */
   searchAfter: ((n: number) => number | undefined) | null = null;
   private searches = 0;
+  /** The same for a further page of the inbox, by the number of the page. */
+  pageAfter: ((n: number) => number | undefined) | null = null;
   /**
    * The list of a search comes on show also where Gmail was sent on to another search before it was in, under the address
    * of that one, and until that one is in. (In the browser that is so for the few ms until Gmail hears that its address
@@ -1518,6 +1545,8 @@ export class FakePage implements Truth {
   headAfter: number | null = null;
   /** The text of an email comes this long after its head, ms (what stands above it is late from then on). 0: with it. */
   textAfter = 0;
+  /** The text of these emails, as it is written: "Text" for all others. (With pictures in it: rebuilt.ts, `pictures`.) */
+  readonly texts = new Map<ThreadId, string>();
   /** Gmail builds the email it has up anew (rebuilt.ts). */
   readonly rebuilds = new Rebuilds({
     up: () => (this.shown === 'reader' && !this.replies.writing ? this.reader : null),
@@ -1850,6 +1879,7 @@ export class FakePage implements Truth {
     if (this.sched.now < this.chipsAt) this.chipsLate(el, id);
     if (this.textAfter) this.textLate(el, this.textAfter);
     if (this.headAfter !== null) this.headLate(el, this.textAfter + this.headAfter);
+    this.rebuilds.picturesLate(el);
     this.show('reader');
     this.entitle(f.subject);
     this.afar = afar;
@@ -1962,7 +1992,7 @@ export class FakePage implements Truth {
    */
   private emailHtml(f: Facts, head: Facts = f): string {
     const chips = this.headChips(head);
-    return `<div class="nH g id"><div class="nH a98 iY"><div class="nH"><div class="V8djrc byY"><div class="fake-top"><div class="ha"><h2 class="hP" data-thread-perm-id="${esc(f.id)}" data-legacy-thread-id="${legacyOf(f.id)}">${esc(f.subject)}</h2><div class="J-J5-Ji">${chips}</div></div><div class="fake-icons"><div role="button" aria-label="Print all"></div><div role="button" aria-label="In new window"></div></div></div></div><div class="bh" role="list"><div class="h7">${this.starsOf(f).map((on, i, all) => `<div class="adn" data-message-id="m" data-legacy-message-id="${i < all.length - 1 ? `${legacyOf(f.id)}-${i}` : this.lastOf(f.id)}"><span data-star class="${this.headClass(on, f)}" role="button"></span><div class="a3s">Text</div></div>`).join('')}</div></div></div></div></div>`;
+    return `<div class="nH g id"><div class="nH a98 iY"><div class="nH"><div class="V8djrc byY"><div class="fake-top"><div class="ha"><h2 class="hP" data-thread-perm-id="${esc(f.id)}" data-legacy-thread-id="${legacyOf(f.id)}">${esc(f.subject)}</h2><div class="J-J5-Ji">${chips}</div></div><div class="fake-icons"><div role="button" aria-label="Print all"></div><div role="button" aria-label="In new window"></div></div></div></div><div class="bh" role="list"><div class="h7">${this.starsOf(f).map((on, i, all) => `<div class="adn" data-message-id="m" data-legacy-message-id="${i < all.length - 1 ? `${legacyOf(f.id)}-${i}` : this.lastOf(f.id)}"><span data-star class="${this.headClass(on, f)}" role="button"></span><div class="a3s">${this.texts.get(f.id) ?? 'Text'}</div></div>`).join('')}</div></div></div></div></div>`;
   }
 
   private headChips(f: Facts): string {
@@ -2740,13 +2770,21 @@ export class FakePage implements Truth {
               : op.type === 'inbox' ? (several ? `${ids.length} conversations moved to Inbox.` : 'Conversation moved to Inbox.') : 'Done.';
     // Notices come in the order of the changes they are for.
     this.noteAt = Math.max(this.sched.now + this.between(...(soon ?? this.noticeMs)), this.noteAt + 1);
+    const label = op.type === 'label' ? this.nextLabel() : null;
     this.sched.after(this.noteAt - this.sched.now, () => {
       // Of two changes made within a moment, only the second may get its notice.
-      if (mine !== this.changes && this.chance(0.5)) return;
+      if (mine !== this.changes && (this.chance(0.5) || label?.passed)) return;
       this.note(says ?? words, { op, ids: back, ticked, binned });
       this.signs.add(cmd);
     });
     return true;
+  }
+
+  /** Two labels by the user's hand 23 and 29ms apart had one notice, and it was the second one's (live round 26). (Of two changes of another kind 19ms apart each had its own, one after the other: that is left to chance.) */
+  private nextLabel(): { at: number; passed: boolean } {
+    const now = this.sched.now;
+    if (this.lastLabel && now - this.lastLabel.at <= NEAR_MS) this.lastLabel.passed = true;
+    return (this.lastLabel = { at: now, passed: false });
   }
 
   // ---- stars, and Gmail's own keys ----
@@ -3043,12 +3081,20 @@ export class FakePage implements Truth {
       this.were.set(id, { labels: this.box.get(id)!.labels, category: this.category.get(id), at: this.sched.now });
       if (CATEGORIES.has(op.label) && category) this.category.set(id, category);
       else if (CATEGORIES.has(op.label)) this.category.delete(id);
-      this.sched.after(this.between(50, 400), () => {
+      const draw = (as?: Facts): void => {
         const head = this.shown === 'reader' && (this.opened ?? this.visited) === id ? this.reader!.querySelector('.ha .J-J5-Ji') : null;
-        const f = this.box.get(id);
+        const f = as ?? this.box.get(id);
         if (!head || !f) return;
         head.innerHTML = this.headChips(f);
         this.touch(head);
+      };
+      this.sched.after(this.between(...this.chipMs), () => draw());
+      if (this.labelEcho === null) continue;
+      const told = applyOp(op, this.box.get(id)!);
+      this.sched.after(this.labelEcho, () => {
+        if (this.box.get(id)?.labels.join() === told.labels.join()) return;
+        draw(told);
+        this.sched.after(ECHO_MS, () => draw());
       });
     }
     this.sched.after(this.between(800, 1000), () => {

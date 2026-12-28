@@ -65,6 +65,8 @@ async function same(what) {
 // ---- the structure in use, its picker on the stand-in's page ----
 const old = await b.ctx.newPage();
 await old.addInitScript(() => localStorage.setItem('fake-label-menu', '1'));
+// (Asked for by name: a tab where nobody says anything runs the new one. It is said before anything of the page runs.)
+await old.addInitScript(() => location.hostname === 'mail.google.com' && sessionStorage.setItem('tidings-v2', '0'));
 /** The stand-in's page with `from` in it as `to`. */
 const changed = (html, from, to) => {
   if (html.split(from).length !== 2) throw new Error(`the stand-in's page has no such line any more: ${from}`);

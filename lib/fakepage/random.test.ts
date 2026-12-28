@@ -47,10 +47,12 @@ import { STILL_ID } from '../engine/emailStill';
 import { VEIL } from '../engine/menu';
 import { PICKER_ID } from '../screen/picker';
 import { cleared, run, theirsTaken, type Profile } from '../sim/randomRun';
+import { onItsWayOut } from '../sim/unseen';
 import { KEY } from '../widgets/panel';
 import { keptBy } from './changed';
 import { onScreen, press } from './onScreen';
-import { ALL_QUIRKS, gmailLongId, NO_QUIRKS, type Quirks } from './page';
+import { tooLong } from './oneLonger';
+import { ALL_QUIRKS, gmailLongId, legacyOf, NO_QUIRKS, type Quirks } from './page';
 import { readersButton } from './hands';
 import type { Parts } from './parts';
 import { backInTrip, pressBack, pressedBack } from './randomBacks';
@@ -247,6 +249,7 @@ const page = (quirks: Quirks, { divided, reload = false, clicks = false, ahead =
     picks++;
     return `${pressed.join(' ')} (${gap}ms from key to key)`;
   },
+  picking: (w) => (w.gmail as TestPage).doc.getElementById(PICKER_ID) !== null,
   onScreen: (w, dice, pass, change) => onScreen(w as PageWorld, dice, pass, change),
   check(w) {
     const gmail = w.gmail as TestPage;
@@ -255,17 +258,15 @@ const page = (quirks: Quirks, { divided, reload = false, clicks = false, ahead =
     // The browser's Back shows something of the user's (lib/app/steps.ts): a screen of ours, an email they had up, or
     // whatever they or Gmail itself had the tab at. Never where Gmail was sent behind our list.
     backs(w as PageWorld);
-    // However many emails were read, the way back is one step longer for it at most. (The steps ahead of the tab do not
-    // count: an email that was closed leaves its step there, for Forward alone, until the user goes anywhere: 2410.)
-    const back = gmail.history.slice(0, gmail.step + 1);
-    const ours = back.filter((h) => h.ours).length;
-    if (ours > back.length - ours) throw new Error(`the tab's history has ${ours} steps of ours on ${back.length - ours} of Gmail's: ${steps(gmail)}`);
+    const long = tooLong(gmail.tab);
+    if (long) throw new Error(`${long}: ${steps(gmail)}`);
   },
-  // Gmail's reader is on show with the email they are on, or a still picture stands in its place.
+  // Gmail's reader is on show with the email they are on, or a still picture stands in its place. (Or they have sent Gmail on from it.)
   sees(w) {
     const { gmail, core } = w as PageWorld;
     const on = core.view.open ?? core.view.guest;
-    const perhaps = gmail.doc.getElementById(STILL_ID) !== null;
+    const out = on !== null && gmail.opened === on && onItsWayOut(gmail.address, [gmailLongId(on), legacyOf(on)]);
+    const perhaps = out || gmail.doc.getElementById(STILL_ID) !== null;
     return { id: perhaps || (/^(read|native)/.test(stageOf(gmail.doc) ?? '') && gmail.onShow === 'reader' && gmail.opened === on) ? on : null, perhaps };
   },
   moment(w) {

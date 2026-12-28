@@ -169,7 +169,8 @@ export type PortEvent =
    * nothing. The conversation's row in the list has a way of its own, once
    * the reader is left: asked again, the change is made there.
    * `held`: nothing was tried. The email that is up could not be left for
-   * it, as what the user writes there is not saved. Or it was hurried.
+   * it, as what the user writes there is not saved. Or it was hurried. Or the
+   * user took Gmail somewhere else themselves before it was told.
    * `among`: only the way by the search came to nothing. The others are left.
    * `rests`: Gmail does not do it at this moment, and does in a while. It is
    * asked for again when 'rested' says so, and nothing else waits for it.
@@ -197,7 +198,8 @@ export type PortEvent =
    * these are all the rows of the inbox (only ever said of the inbox; one
    * page of several is not all of it). `asked`: this answers a `read`, and
    * `page` one that named a page, where that came. `short`: the inbox was
-   * not read in full, and is not read again before that is asked for.
+   * not read in full, and the user is to know. (Where it is not too
+   * long for that, it is read again all the same after a while.)
    * `apart`: what each row says of its own mail counts, and not the order
    * they stand in (one part of an inbox that Gmail splits). `of`: how many
    * the inbox has by Gmail's count over them, where it is no more than a page.
@@ -228,9 +230,11 @@ export type PortEvent =
   /**
    * Gmail has this conversation up behind our list, for a change or a look
    * by its id: from now on Gmail has it as read, or will in a moment. Said
-   * before the change is told or the look is answered.
+   * before the change is told or the look is answered. `late`: it was asked for
+   * to be read, or for something that is over, Gmail was sent on from it
+   * before it was there, and it came up all the same.
    */
-  | { type: 'peeked'; id: ThreadId }
+  | { type: 'peeked'; id: ThreadId; late?: true }
   /**
    * The user left Gmail's reader through Gmail's own controls (its Back
    * button, the browser's Back): the email is gone from it or on its way

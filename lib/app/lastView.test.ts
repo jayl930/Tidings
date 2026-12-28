@@ -96,12 +96,12 @@ describe('a tab that is loaded anew', () => {
     expect(at(x)).toBe(`${WORK} 5 5`);
   });
 
-  it('is on the first mail of the bundle where the other is not in it any more, and where the user has gone on meanwhile they stay', () => {
+  it('is on the next mail of the bundle where the other is not in it any more, and where the user has gone on meanwhile they stay', () => {
     const was = on(WORK, 5);
     const w = anew(was);
     w.gmail.box.get(t(5))!.inbox = false;
     w.sched.advance(12_000);
-    expect(at(w)).toBe(`${WORK} 11 -`);
+    expect(at(w)).toBe(`${WORK} 3 -`);
     const x = anew(on(WORK, 5));
     x.sched.advance(SECOND_MS + 50);
     x.app.core.show(labelView('Bills'));

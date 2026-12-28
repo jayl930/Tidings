@@ -4,8 +4,14 @@
  * just before, meanwhile or right after: on the whole of the new structure.
  * And from the first letter, or the click into the box, until the user leaves
  * it, Gmail goes nowhere behind our list.
+ *
+ * The caret comes there by the user's own hand here: the mouse goes down on the
+ * box, and the browser puts it there. (It was only put there before. In the first
+ * seconds of a tab a caret in that box with no press and no key behind it, right
+ * after a key of our list, is one Gmail put there by itself: keysStay.ts.)
  */
 import { afterEach, describe, expect, it } from 'vitest';
+import { mouseDown } from '../fakepage/userHand';
 import { letGo, t, watchedTab } from '../fakepage/watchedTab';
 import { mainView } from './dom';
 import { WARY_MS } from './searchBox';
@@ -24,6 +30,7 @@ function letter(s: Tab, key: string): void {
 }
 /** The user clicks into the box and types, 80ms from letter to letter. */
 function types(s: Tab, word = 'abcd'): void {
+  mouseDown(box(s));
   box(s).focus();
   for (const key of word) {
     letter(s, key);

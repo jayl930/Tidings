@@ -30,11 +30,11 @@ Runs entirely in your browser: no sign-up, no server, no Gmail API. [Privacy pol
 
 <table>
 <tr>
-<td width="50%"><img src="docs/screenshots/shot-2-home.png" alt="Home: To reply, Important, Invites and Starred in one view"></td>
+<td width="50%"><img src="docs/screenshots/shot-2-home.png" alt="Home: Starred and Important in one view"></td>
 <td width="50%"><img src="docs/screenshots/shot-3-keys.png" alt="Arrow keys move between bundles, the list and the open email"></td>
 </tr>
 <tr>
-<td><b>Start every day at Home.</b> To reply, Important, Invites and Starred in one calm view.</td>
+<td><b>Start every day at Home.</b> Starred and Important in one calm view, and any other Gmail search you add in Settings.</td>
 <td><b>Fly through mail with arrow keys.</b> Bundles, list and email, all without touching the mouse.</td>
 </tr>
 <tr>
@@ -48,10 +48,12 @@ Runs entirely in your browser: no sign-up, no server, no Gmail API. [Privacy pol
 </table>
 
 - **Bundles by label.** Pin the ones you care about, hide the rest, and see how many are new.
-- **Gmail stays Gmail.** Gmail's own list, reader, split pane and shortcuts keep working.
+- **Gmail stays Gmail.** Its reader, split pane, menus and shortcuts keep working, and the list looks and acts like its own.
+- **Back goes back.** The browser's Back leads through the bundles you went to, and a tab you reload comes up on the one you were on.
 - **Room to read.** In Gmail's right split, an open email goes up to the top of the card, and the bundle's title and Gmail's toolbar stay over the list.
 - **Every account.** Each Gmail account you open gets its own bundles and settings.
 - **One switch off.** <kbd>Shift</kbd>+<kbd>&#92;</kbd> or the layers button turns Tidings off and gives you plain Gmail.
+- **A way back.** "Use the earlier version" in Settings (General) brings back the Tidings from before the new list. Gmail tabs that are open change when you reload them.
 
 ## Install
 
@@ -68,10 +70,12 @@ Tidings is coming to the Chrome Web Store. Until then, download `tidings-main.zi
 | List | ← | Go to the bundles panel |
 | List | e | Archive the email under the cursor (Gmail alone needs `x` first). In Home, a label or a search the row stays and only its Inbox chip goes |
 | List or open email | d / `#` | Move the email under the cursor (or the open one) to Trash. Gmail's own `d` (compose in a new tab) never runs |
-| Panel | e | Archive the whole bundle under the cursor (one page, up to 50): its rows slide out, the bundle folds out of the panel, and the next bundle with mail rises in. Gmail's Undo / `z` brings it back |
+| Panel | e | Archive the whole bundle under the cursor, all of it, however long: its rows slide out, the bundle folds out of the panel, and the next bundle with mail rises in. Gmail's Undo / `z` brings it back |
 | Panel | d | Same, but moves the bundle's mail to Trash (for newsletters and ads). Undo / `z` brings it back |
 | List or open email | l | Labels: a box opens over the list for the mail under the cursor (no tick needed), the ticked mails, or the open email. Type to find a label, Enter adds or takes it off at once, Esc closes |
-| Pinned bundle | v | View all: every conversation with the bundle's label, archived ones too, in Gmail's own pages. The header says "All mail" and hides Archive all / Trash all. v again (or the lit View all icon) goes back. On an open email or ticked rows, `v` stays Gmail's Move to |
+| Pinned bundle | v | View all: every conversation with the bundle's label, archived ones too, in one list that goes on as you scroll. The header says "All mail" and hides Archive all / Trash all. v again (or the lit View all icon) goes back, and so does Esc from the list. On an open email or ticked rows, `v` stays Gmail's Move to |
+| Anywhere | z | Undo the last change, one after the other. Rows that were ticked come back ticked |
+| Anywhere | The browser's Back / Forward | Back to the bundle or screen you were on before, with the cursor on the same mail, and forward again. With an email open, Back closes it |
 | Panel | r | Refresh: ask Gmail for new mail and re-read every inbox page. Gmail's own refresh button above the list does the same |
 | Open email, right split | ↑ ↓ | Next / previous email in the same pane (the pane stays). The cursor glides along and the next email rises in; held or pressed quickly, only the email you stop on is marked read. At the first or last email it gives a small bounce |
 | Open email, right split | Space / Shift+Space | Page down / up through the email |
@@ -84,7 +88,7 @@ Tidings is coming to the Chrome Web Store. Until then, download `tidings-main.zi
 | Anywhere | \ | Collapse / expand the panel |
 | Anywhere | Shift+\ | Bundles on / off (same as the layers button left of Gmail's ? in the top bar). Off = plain Gmail: no panel, no Home, none of these keys. Every Gmail tab follows, and it stays off after a reload |
 
-In Trash and Spam, e and `#` are Gmail's own and d does nothing. While the bundles refresh, shortcut keys are ignored. All other Gmail keys (`x`, `s`, `Shift+I`…) work as usual in the list. Keys can be turned off one by one in Settings (panel footer ··· → Settings).
+In Trash and Spam, e is Gmail's own, and `#` and d do nothing: there Gmail would delete for good. The keys work while the bundles refresh, too. All other Gmail keys (`x`, `s`, `Shift+I`…) work as usual in the list. Keys can be turned off one by one in Settings (panel footer ··· → Settings).
 
 ## For developers
 
@@ -122,13 +126,16 @@ The version is set by the build (see `wxt.config.ts`); don't edit it by hand.
 
 ### Layout
 
-- `entrypoints/gmail.content/` — mounts our UI in Shadow DOM inside Gmail.
+- `entrypoints/gmail.content/` — starts the new structure in Gmail's tab (`lib/app/`),
+  or the earlier one, whose UI it mounts in Shadow DOM.
 - `entrypoints/gmail-main.content.ts` — tiny page-world helper that sends
   keys to Gmail the way Gmail expects them.
-- `lib/gmail-dom/` — the only code that knows Gmail's markup.
+- `lib/gmail-dom/`, `lib/keys/`, `lib/bundles/`, `lib/home/`, `ui/` — the earlier
+  structure, for whoever asked for it (`lib/app/flag.ts`). `lib/gmail-dom/` is the
+  only code of it that knows Gmail's markup. (`ui/options/` is for both.)
 - `lib/probe/` — debug checks against real Gmail (debug mode only).
-- `lib/core/` — the core of the new structure (it runs only in a tab switched
-  to it, see `lib/app/`): what Tidings knows about the mail and what it has
+- `lib/core/` — the core of the new structure, which everybody gets (see
+  `lib/app/`): what Tidings knows about the mail and what it has
   asked Gmail to do, which bundles the panel lists and in what order
   (`panel.ts`), which one is on screen and whether the keys are with the
   panel or with the list. Plain TypeScript: no page, no timers.
@@ -139,9 +146,8 @@ The version is set by the build (see `wxt.config.ts`); don't edit it by hand.
 - `lib/engine/` — the engine of the new structure: the only
   code that reads Gmail's page and makes Gmail do something, and the only code
   that knows Gmail's markup (also for the copies our own list is made of:
-  `copy.ts`, `column.ts`). For now it reads the inbox, opens and closes
-  emails, and changes one conversation at a time with Gmail's own buttons
-  (archive, read, unread, and Gmail's Undo for the last change). The page,
+  `copy.ts`, `column.ts`). It reads Gmail's lists, opens and closes emails, and
+  changes mail with Gmail's own buttons and menus. The page,
   timers and the browser come to it through one door
   (`env.ts`; in Gmail's tab that is `browser.ts`).
 - `lib/widgets/` — what the new structure draws itself: the panel of bundles
@@ -162,25 +168,26 @@ The version is set by the build (see `wxt.config.ts`); don't edit it by hand.
   takes them from Gmail. The screen is drawn from the core in one go whenever
   something changed, and knows none of Gmail's markup.
   The label picker is there too (`picker.ts`: open, close and its keys;
-  `picking.ts`: what it is about and what a label picked does), not yet on a
-  key: Gmail's side of it is still to come.
+  `picking.ts`: what it is about and what a label picked does).
 - `lib/app/` — the new structure put together (`app.ts`: core, engine, screen,
   and when Gmail's list is brought up to date by itself; `boot.ts`: its first
   moment in a tab, before anything can be asked: it goes by how the screen
   stood last, `firstLook.ts`;
   `outside.ts`: what it hears of the tab; `stored.ts`: what
-  the user set, read and kept where the structure in use keeps it, `item.ts`:
-  so that nothing else there is lost; `width.ts`: the panel's edge while it is
-  dragged; `labelLog.ts` and `inboxNote.ts`: the label log and the last look at
+  the user set, read and kept where the earlier structure keeps it, `item.ts`:
+  so that nothing else there is lost; `steps.ts`: the browser's Back and Forward
+  through our screens, `lastView.ts`: the one a tab is on after a reload;
+  `width.ts`: the panel's edge while it is dragged; `labelLog.ts` and `inboxNote.ts`: the label log and the last look at
   the inbox, for the options page; `elsewhere.ts`: mail changed on the phone or in
   another tab, which the numbers in Gmail's menu tell of; `sorting.ts`: the way to Gmail's filters for
   `lib/sort/`, which both structures share) and the switch
-  between the old structure and the new one (`flag.ts`). The switch is off
-  unless switched on, and a tab runs one structure or the other, never both.
-  For one tab: `sessionStorage['tidings-v2'] = '1'` in the Gmail tab, then
-  reload (`'0'` switches that tab off again, `'none'` runs neither in that
-  tab: Gmail as it is, to measure against). For the browser:
-  `localStorage['tidings-v2'] = '1'`.
+  between the new structure and the earlier one (`flag.ts`). A tab runs the new
+  one unless the earlier one was asked for, and never both.
+  For one tab: `sessionStorage['tidings-v2'] = '0'` in the Gmail tab, then
+  reload (`'1'` is the new one whatever the browser says, `'none'` runs neither
+  in that tab: Gmail as it is, to measure against). For the browser it is "Use
+  the earlier version" on the options page (`earlier.ts`), or
+  `localStorage['tidings-v2'] = '0'` by hand.
 - `lib/fakepage/` — Gmail's page for tests, drawn the way real Gmail was seen
   to draw its own (`page.ts`). The engine and the screen are tested against it
   scene by scene (`lib/engine/*.test.ts`, `lib/screen/screen.test.ts`) and
@@ -199,7 +206,7 @@ The version is set by the build (see `wxt.config.ts`); don't edit it by hand.
   a hurry: random keys at the pace of someone quick, with every frame looked at
   (`e2e/v2-hammer.mjs`, `e2e/lib/eyes.mjs`; it runs one seed, and
   `HAMMER="7,300,split,paged"` before it runs another, longer). Another holds the
-  label picker against the one of the structure in use, element by element
+  label picker against the one of the earlier structure, element by element
   (`e2e/v2-picker.mjs`, with ours in a page of its own: `e2e/v2/picker.ts`).
 - `ui/` — Preact components and design tokens.
 
@@ -257,7 +264,9 @@ bring it up to date after each run, by giving it the logs:
 node lib/sim/parallel.mjs learn part-1.log part-2.log
 ```
 
-### Rules for the keyboard layer
+### Rules for the keyboard layer of the earlier structure
+
+(Those of the new one are in the heads of `lib/screen/keys.ts` and `keyTable.ts`.)
 
 - Listen after Gmail (window, bubble phase). Claim a key in the capture phase
   only where Gmail would misuse it (← → ↑ ↓ Esc on the list and open email,
@@ -267,7 +276,9 @@ node lib/sim/parallel.mjs learn part-1.log part-2.log
 
 ### Smoke test without Gmail
 
-`e2e/fake-gmail.html` is a tiny stand-in for Gmail's markup and shortcuts.
+`e2e/fake-gmail.html` is a tiny stand-in for Gmail's markup and shortcuts, for the
+scripts of the earlier structure (all but `e2e/v2-*.mjs`; `e2e/lib/close-welcome.mjs`
+asks for it by name).
 `node e2e/smoke.mjs .output/chrome-mv3 e2e/fake-gmail.html <shots-dir>` loads
 the built extension in headless Chrome against it (needs `playwright`). It
 proves mounting, layout, grouping and the arrow-key flow, not Gmail itself.

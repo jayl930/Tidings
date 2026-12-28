@@ -30,18 +30,20 @@ export function noticing(b, page) {
     page.evaluate(() => {
       const round = (v) => Math.round(v * 10) / 10;
       const at = (el) => {
-        const r = el?.querySelector('.vh')?.getBoundingClientRect();
+        const box = el?.querySelector('.vh');
+        const r = box?.checkVisibility({ visibilityProperty: true }) ? box.getBoundingClientRect() : null;
         return r && r.width && r.bottom > 0 ? [r.left, r.top, r.width, r.height].map(round) : null;
       };
       // Where the words and the button stand in the box: the words from its left edge and its top, the button from its right edge and its top.
       const inside = (el) => {
+        if (!at(el)) return null;
         const [b, w, c] = ['.vh', '.bAq', '.bBe'].map((s) => el?.querySelector(s)?.getBoundingClientRect());
         return b?.width && w && c ? [w.left - b.left, w.top - b.top, b.right - c.right, c.top - b.top, c.width, c.height].map(round) : null;
       };
       // How much of our panel the box covers, in px across and down.
       const side = document.getElementById('tidings-panel')?.getBoundingClientRect();
       const covers = (el) => {
-        const r = el?.querySelector('.vh')?.getBoundingClientRect();
+        const r = at(el) && el.querySelector('.vh').getBoundingClientRect();
         if (!r?.width || !side?.width) return null;
         const [x, y] = [Math.min(r.right, side.right) - Math.max(r.left, side.left), Math.min(r.bottom, side.bottom) - Math.max(r.top, side.top)];
         return x > 0 && y > 0 ? [round(x), round(y)] : 'nothing';

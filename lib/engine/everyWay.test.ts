@@ -88,7 +88,8 @@ describe('a list of Gmail\'s that nobody asked for, whatever goes on as it comes
         }
   }, 60_000);
 
-  it.each(Object.keys(HANDS).flatMap((hand) => ['all', 'sent'].map((to) => [hand, to] as const)))('%s, and Gmail goes to #%s a moment later', (hand, to) => {
+  // (A key or a click may lead to the list of a label: that is let come up for longer. Words written under an email lead to none of those either.)
+  it.each(Object.keys(HANDS).flatMap((hand) => ['all', 'sent', ...(hand === 'words written there' ? ['label/Work'] : [])].map((to) => [hand, to] as const)))('%s, and Gmail goes to #%s a moment later', (hand, to) => {
     for (const how of ['nothing', 'Escape'] as const)
       for (const after of [100, 1000, 4000]) {
         const s = watchedTab(1, 0);

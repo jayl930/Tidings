@@ -33,6 +33,13 @@
  * And where the user asks for one before Gmail was told of the change, the
  * trip is given up wherever it is, and the change is asked for again later.
  *
+ * The same where the user takes Gmail somewhere else before that, by its menu, a
+ * link or the browser's Back. Gmail refused nothing then. Taken for a refusal
+ * the change was given up the second time, and the user, who only went about
+ * quickly, was told that it could not be made. It ends with them: only what a
+ * hand of theirs broke off is as new (`taken`). Where Gmail went off by itself
+ * that is a try, for that may go on for ever.
+ *
  * Not looked up: whether Move to Inbox takes a conversation out of Trash
  * there. The button is there, and it is taken to.
  */
@@ -43,15 +50,15 @@ import { atList, bringUp, seenIn } from '../peek';
 import { isFurther } from './further';
 import { holds, mayJoin, pressAlso } from './pair';
 import { byItself } from './reader';
-import { putOff, refused, type Act, type Change, type Tools } from './way';
+import { later, putOff, refused, type Act, type Change, type Tools } from './way';
 
 /** How long a row that is on its way back into Gmail's list is waited for (0.2s), before its conversation is looked for by its id. */
 export const ROW_MS = 700;
 /** How long the toolbar over an email that came up gets to have its buttons. */
 export const BAR_MS = 1_000;
 
-/** Since when a change waits: for the row, then for the toolbar. And whether the conversation was in Trash as it came up. */
-const since = new WeakMap<Act, { row?: number; up?: number; trash?: boolean }>();
+/** Since when a change waits: for the row, on its way out, then for the toolbar. And whether the conversation was in Trash as it came up. */
+const since = new WeakMap<Act, { row?: number; out?: number; up?: number; trash?: boolean }>();
 
 /** The change is taken one step further, as things stand at this look. */
 export function byId(job: Act, w: Where, change: Change, tools: Tools): void {
@@ -74,9 +81,11 @@ export function byId(job: Act, w: Where, change: Change, tools: Tools): void {
     const comes = w.at === 'list' && !isFurther(w.view, tools.last(id));
     if (change.row && inbox.isBehind(id) && comes && now - (at.row ??= now) < ROW_MS) return;
   }
+  if (!job.trip || at.out === undefined) at.out = now;
   // (A star may have been pressed there by then.)
   const left = !!job.trip?.left && !job.trip.late && !job.pressed;
   const view = bringUp(job, id, tools);
+  if (view === false && !left && !job.pressed && job.trip?.over && !job.trip.late && tools.taken(at.out)) return loop.over(later(job));
   if (!view) return view === false ? loop.over({ type: 'refused', cmd: job.cmd, ...(left && { left }) }) : undefined;
   if (at.up === undefined) {
     at.up = now;

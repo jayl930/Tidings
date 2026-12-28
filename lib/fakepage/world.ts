@@ -22,6 +22,7 @@ import { Runner } from '../core/runner';
 import { INBOX, type Facts, type ThreadId } from '../core/types';
 import { cleanHash } from '../engine/dom';
 import { GmailPort } from '../engine/gmailPort';
+import { lastUp } from '../engine/peek';
 import { rng, Sched } from '../sim/sched';
 import type { Call } from '../sim/world';
 import { Neighbours } from './neighbours';
@@ -225,7 +226,12 @@ export function pageWorld(mails: readonly Facts[], o: PageWorldOptions = {}): Pa
     },
     hurry: () => engine.hurry(),
     open: (id, noted) => (note({ type: 'open', id }), gmail.wants(id), engine.open(id, noted)),
-    close: () => (note({ type: 'close' }), engine.close()),
+    close: () => {
+      note({ type: 'close' });
+      // (One the user went to by its address, and left for a list of ours before it was up, is not to be read any more either.)
+      gmail.turnedAway();
+      engine.close();
+    },
   };
   const runner = new Runner(core, port);
   core.lastMessage = (id) => engine.lastMessage(id);
@@ -239,7 +245,7 @@ export function pageWorld(mails: readonly Facts[], o: PageWorldOptions = {}): Pa
   // (Each tab begins a day after the one before: the page's clock begins anew with it.)
   const day = o.over ? o.over.day + 1 : 0;
   const now = (): number => DAY + day * 86_400_000 + sched.now;
-  const owed = o.owes ? new Owed(core, runner, (id) => engine.lastMessage(id), new OwedNotes(() => store, 'u0', new Neighbours(sched).join(), now), { now, after: gmail.env.after }, () => engine.arrivesOn) : null;
+  const owed = o.owes ? new Owed(core, runner, (id) => engine.lastMessage(id), new OwedNotes(() => store, 'u0', new Neighbours(sched).join(), now), { now, after: gmail.env.after }, () => engine.arrivesOn, (id) => lastUp(gmail.doc, id)) : null;
   if (owed) core.watch(() => owed.look());
   const elsewhere = o.numbers ? new Elsewhere(gmail.env, core, runner, () => engine.numbers, () => settings.hidden) : null;
   gmail.emit = (ev) => {
@@ -367,7 +373,7 @@ export function clockOf(sched: Sched, doc: Document): Clock {
 export const ACCOUNT = 'someone@example.com';
 
 /** Both pages have one mailbox. What either does to it the other's list shows when it is loaded afresh, as on real Gmail. */
-function sharesWith(gmail: TestPage, was: TestPage): void {
+export function sharesWith(gmail: TestPage, was: TestPage): void {
   const { box, order, messages, category } = was;
   Object.assign(gmail, { box, order, messages, category, more: (was as unknown as { more: unknown }).more });
 }

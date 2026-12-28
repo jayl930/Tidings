@@ -23,6 +23,12 @@
  * looked at. Whether it does the same on its way to its list was not seen
  * either: a scene can have it do so (`fromList`).
  *
+ * The pictures in the text get their height later than the text is there, one by
+ * one: the email read 1483px down, the text the user read stood 304px too high,
+ * then 262px, until 700 to 770ms after the z (live round 26). That it was the
+ * pictures is read from the numbers. A scene says when (`pictures`), and gives
+ * the email a text with some (`FakePage.texts`).
+ *
  * What else has it do so was not seen: a scene can have it after a label, a
  * star, or mail marked read or unread in the reader (`when`), with the text gone
  * for as long as it says (`gone`). With a reply being written it was not looked
@@ -35,6 +41,8 @@ export type Cause = 'undo' | 'again' | 'label' | 'star' | 'read';
 /** What stands above the text and comes after it. */
 export const LATE = 'fake-late';
 const LATE_MS = 50;
+/** A picture in the text of an email. How high it is is written on it. */
+export const PICTURE = 'fake-picture';
 
 export class Rebuilds {
   /** So long after each of them, ms, from and to. Those left out do not have Gmail do it. */
@@ -47,6 +55,8 @@ export class Rebuilds {
   fromList = false;
   /** So long after a reply came in it stands at the end of the email, ms. Null: that shows none. */
   grows: number | null = null;
+  /** So long after the text each picture in it gets its height, ms, first to last (those beyond get theirs with the last). Empty: with it. */
+  pictures: readonly number[] = [];
   /** How often it did. */
   times = 0;
   private asked = 0;
@@ -89,6 +99,7 @@ export class Rebuilds {
     const parent = was.parentElement!;
     const back = (): void => {
       parent.append(next);
+      this.picturesLate(next);
       if (cause === 'undo' && this.undone.short) this.shorten(next.querySelector<HTMLElement>('div.a3s'));
       page.touch(el);
       if (late) page.late(el, LATE_MS);
@@ -102,6 +113,20 @@ export class Rebuilds {
     if (!gone) return back();
     page.touch(el);
     page.after(gone, back);
+  }
+
+  /** The pictures in this text are not there yet: they have no height. */
+  picturesLate(within: Element): void {
+    const { pictures, page } = this;
+    if (!pictures.length) return;
+    [...within.querySelectorAll<HTMLElement>('.' + PICTURE)].forEach((el, i) => {
+      const { height } = el.dataset;
+      el.style.height = '0px';
+      // (As an <img> says it of itself.)
+      const loaded = (is: boolean): void => void Object.defineProperty(el, 'complete', { value: is, configurable: true });
+      loaded(false);
+      page.after(pictures[Math.min(i, pictures.length - 1)]!, () => (loaded(true), (el.style.height = `${height}px`)));
+    });
   }
 
   private shorten(text: HTMLElement | null): void {

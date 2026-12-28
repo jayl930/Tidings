@@ -70,7 +70,7 @@ function page(o: { key?: string; area?: Area | null; beside?: boolean } = {}) {
   const more = { sheet: no, close: no, step: no, to: no, choose: no };
   const never = (): boolean => false;
   const theirs = { here: never, empty: never, move: never, open: never, close: no, remove: no, row: never, forGood: never };
-  installKeys(doc, () => 'list', { core, beside: () => false, fold: no, unfold: no, refresh: no, pin: no, label: () => false, toolbar: () => false, gmails: () => false, tick: no, unseen: () => false, reading: { step: (by) => core.move(by), page: () => false, pageStill: () => {}, arrow: () => false, changed: no }, later: no, inbox: no, allMail: no, home: no, theirs, more });
+  installKeys(doc, () => 'list', { core, beside: () => false, fold: no, unfold: no, refresh: no, pin: no, label: () => false, unopened: no, toolbar: () => false, gmails: () => false, tick: no, unseen: () => false, reading: { step: (by) => core.move(by), page: () => false, pageStill: () => {}, arrow: () => false, changed: no }, later: no, inbox: no, allMail: no, home: no, theirs, more });
   /** What Gmail got to hear. */
   const heard: string[] = [];
   for (const type of ['keydown', 'keypress', 'keyup']) doc.addEventListener(type, (e) => heard.push(`${type} ${(e as KeyboardEvent).key}`));
@@ -240,6 +240,16 @@ describe('opening and closing', () => {
     expect(p.picker.isOpen).toBe(true);
     p.core.left(['t1']);
     expect(p.picker.isOpen).toBe(false);
+  });
+
+  it('opened with the keys in the panel it has them in the list, and they are the panel\'s again also where it goes by itself', () => {
+    // (Random use, 2828,paged,calm and 2830,tabs: a reading of the inbox takes its mail out of the bundle on screen.)
+    const p = page();
+    p.core.zone('panel');
+    p.press('l');
+    expect([p.picker.isOpen, p.core.view.zone]).toEqual([true, 'list']);
+    p.core.left(['t1']);
+    expect([p.picker.isOpen, p.core.view.zone]).toEqual([false, 'panel']);
   });
 });
 

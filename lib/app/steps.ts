@@ -17,6 +17,7 @@
  *   own, as it does for what is archived: that step goes as well, or the next email comes in its place (Env.go). (Each
  *   email read and archived was two steps more, and Back led through all of them again, one after the other.) A bundle clicked with an email up has the step
  *   of that.
+ * - It leads to no email that was archived or deleted since, but on to the list that was opened from. Taken back (z), it is there again.
  * - "View all" is no step: Back leads to what was on show before the bundle.
  * - Neither is a way the screen went by itself, from a bundle that was emptied to
  *   the next one: an empty bundle is no place to go back to.
@@ -40,6 +41,7 @@ import type { Core } from '../core/core';
 import { bundleOf, type ThreadId, type ViewKey } from '../core/types';
 import { cleanHash, emailIn, isHome, mainView, pageOf } from '../engine/dom';
 import type { Env } from '../engine/env';
+import { longId } from '../engine/token';
 
 /** A screen that was on show for less than this is not come back to, ms. */
 export const PASS_MS = 200;
@@ -47,13 +49,17 @@ export const PASS_MS = 200;
 export const MAX_STEPS = 50;
 export const STEPS_NOTE = 'tidings-steps';
 /** The address of an email, and of no page of a list. */
-const AN_EMAIL = /^(inbox|all)\/(?!p\d+$)/;
+const AN_EMAIL = /^(?:inbox|all)\/(?!p\d+$)(.+)$/;
 
 /** What a step shows, and whether it holds that screen or is one of an email over it. */
 export interface Held {
   key: ViewKey;
   cursor: ThreadId | null;
   holds: boolean;
+  /** It is that of an email Gmail has left by itself, for its list and by a step of its own on top: nobody comes back to it, until something is up on it again. */
+  left?: boolean;
+  /** It is that of an email (`cursor`) which was in the inbox as it was up: archived or deleted since, nobody comes back to it. */
+  mail?: boolean;
 }
 export type Known = [step: string, is: Held][];
 
@@ -75,14 +81,14 @@ export function stepNotes(store: () => Store | null | undefined): StepNotes {
         if (!Array.isArray(all)) return [];
         return all.flatMap((one: unknown): Known => {
           const [step, key, cursor, holds] = Array.isArray(one) ? (one as unknown[]) : [];
-          return typeof step === 'string' && typeof key === 'string' && key ? [[step, { key, cursor: typeof cursor === 'string' ? cursor : null, holds: holds === 1 }]] : [];
+          return typeof step === 'string' && typeof key === 'string' && key ? [[step, { key, cursor: typeof cursor === 'string' ? cursor : null, holds: holds === 1, ...(holds === 2 ? { mail: true } : {}) }]] : [];
         });
       } catch {
         return [];
       }
     },
     keep(known) {
-      const now = JSON.stringify(known.map(([step, { key, cursor, holds }]) => [step, key, cursor, holds ? 1 : 0]));
+      const now = JSON.stringify(known.map(([step, { key, cursor, holds, mail }]) => [step, key, cursor, holds ? 1 : mail ? 2 : 0]));
       if (now === said) return;
       said = now;
       try {
@@ -122,6 +128,8 @@ export class Steps {
   private bare = false;
   /** The step it is on its way back to, for that. */
   private returns: string | null = null;
+  /** It is on its way on from the step of such an email: whether our screen was on show as the user pressed Back. (By the address, that is so as soon as the step is written over.) */
+  private went: boolean | null = null;
   private off: () => void;
 
   constructor(
@@ -162,12 +170,19 @@ export class Steps {
       else this.goes();
     }
     // (An email the user came to by its address is a step of their own, until it is closed.)
-    if (!env.mine() && !env.held() && open === null && guest === null && pageOf(env.hash()) === 1) this.holds(false);
-    this.note({ key, cursor: open ?? guest ?? cursor, holds: env.held() });
+    if (!env.mine() && !env.held() && open === null && guest === null && pageOf(env.hash()) === 1) {
+      if (env.by() === 'page') this.parted();
+      this.holds(false);
+    }
+    // (Closed a moment ago, and Gmail sent on by the user before it was told: the step is that of the email still.)
+    const left = open === null && guest === null && this.now?.mail && AN_EMAIL.test(cleanHash(env.hash())) ? this.now.cursor : null;
+    const on = this.leadsTo(open ?? guest ?? left);
+    this.note({ key, cursor: on ?? cursor, holds: env.held(), ...(this.ofInbox(on) ? { mail: true } : {}) });
     const under = env.held() ? this.known.get(this.under() ?? '') : undefined;
     if (under?.holds && same(under.key, key) && pageOf(env.hash()) === 1) {
       env.steps.spares();
       this.note({ ...this.now!, holds: false });
+      this.parted();
     }
     this.notes.keep([...this.known]);
   }
@@ -194,6 +209,36 @@ export class Steps {
     // them the screens below were forgotten, with their steps still there, and Back to one changed nothing.)
     if (this.known.size > MAX_STEPS) for (const [step] of this.known) if (!this.env.steps.there(step)) this.known.delete(step);
     for (const [step] of this.known) if (this.known.size > MAX_STEPS && step !== at) this.known.delete(step);
+  }
+
+  /**
+   * The email the step leads to, with this one up for the user. That is the one before where they went on from it and Gmail is
+   * not at the next one yet: left like that (archived, and Gmail's Sent clicked right after), the step has its address for good.
+   */
+  private leadsTo(up: ThreadId | null): ThreadId | null {
+    const was = this.now;
+    if (up === null || !was?.mail || was.cursor === null) return up;
+    const [, named] = AN_EMAIL.exec(cleanHash(this.env.hash())) ?? [];
+    return named !== undefined && named === longId(was.cursor) ? was.cursor : up;
+  }
+
+  /** This email is on the step, and in the inbox, or was as it came up there. */
+  private ofInbox(up: ThreadId | null): boolean {
+    if (up === null) return false;
+    const was = this.now;
+    return this.core.facts(up)?.inbox === true || (was?.mail === true && was.cursor === up);
+  }
+
+  /** The step is that of an email which was archived or deleted since. */
+  private archived({ cursor, mail }: Held): boolean {
+    return !!mail && cursor !== null && this.core.facts(cursor)?.inbox === false && AN_EMAIL.test(cleanHash(this.env.hash()));
+  }
+
+  /** Gmail has left the email of the step below by itself, where that is one of ours. (An email the user went to by its address keeps its place, and so does one they left themselves.) */
+  private parted(): void {
+    const { below, list } = this.env.steps;
+    const [step, is] = [below(), this.known.get(below() ?? '')];
+    if (is && step !== list()) this.known.set(step!, { ...is, left: true });
   }
 
   /** The step holds the screen from here on. */
@@ -259,8 +304,18 @@ export class Steps {
     const is = this.now;
     const { key, open, guest } = core.view;
     const due = this.returns;
-    this.returns = null;
+    const home = this.went ?? this.home;
+    this.returns = this.went = null;
     if (due !== null && due === env.steps.at()) return;
+    // (The step of an email that was archived, say. It goes with the one Gmail has put on top of it, but only once nothing is
+    // asked of Gmail any more, and until then Back brought that email up again. Gmail does not get to hear of its address.)
+    // (Nor to that of an email they archived from a list since, wherever they press it.)
+    if (by < 0 && is && ((is.left && home) || this.archived(is)) && open === null && guest === null) {
+      this.went = home;
+      env.go('inbox');
+      if (!env.steps.on(by)) this.went = null;
+      return;
+    }
     if (is && !same(is.key, key)) {
       // (Asked for while Gmail was busy with something else, the email has no step yet: Back went over that of its list.)
       if (by > 0 || !this.bare || !this.reads()) return this.comes(is);
@@ -272,7 +327,7 @@ export class Steps {
     if (by < 0 && this.leaves()) return core.close();
     if (!is) return;
     // (Nothing would be any different.)
-    if (this.home && open === null && guest === null && pageOf(env.hash()) === 1) env.steps.on(by);
+    if (home && open === null && guest === null && pageOf(env.hash()) === 1) env.steps.on(by);
   }
 }
 

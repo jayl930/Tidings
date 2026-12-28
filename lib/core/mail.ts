@@ -96,6 +96,14 @@ export class Mail {
    * end of the order until the inbox shows them, or was read in full.
    */
   private adrift = new Set<ThreadId>();
+  /**
+   * Conversations nobody in this tab has told of: they are as the inbox was
+   * noted the last time, and stand where they stood then (`place`), until a
+   * page of the inbox or a search shows them, or shows that they are gone.
+   */
+  private noted = new Set<ThreadId>();
+  /** Those of them that a page of the inbox has no row of, where it should have had one. */
+  private missed: ThreadId[] = [];
   /** Those a page of the inbox has shown. (The others were found by a search, or are known by a look at themselves.) */
   private paged = new Set<ThreadId>();
   /** When a list of the inbox last had a conversation above others that it was not above before. */
@@ -221,6 +229,49 @@ export class Mail {
     this.adrift.delete(id);
     this.recs.delete(id);
     this.order = this.order.filter((x) => x !== id);
+  }
+
+  /** All that is known of it, and where it stands, is what was noted the last time (`place`). */
+  isNoted(id: ThreadId): boolean {
+    return this.noted.has(id);
+  }
+
+  /**
+   * These rows of the note of the last time, in its order, stand below `after`,
+   * a row that Gmail's first page has now. One that is known keeps what is
+   * known of it. No look has shown any of the others: nothing is taken for
+   * made on the strength of what is said of them. Returns those nobody knew.
+   */
+  place(rows: readonly Facts[], after: ThreadId): ThreadId[] {
+    const came: ThreadId[] = [];
+    for (const f of rows) {
+      if (this.recs.has(f.id) && !this.adrift.delete(f.id)) continue;
+      if (!this.recs.has(f.id)) {
+        came.push(f.id);
+        this.recs.set(f.id, { seen: f, seenAt: 0, rowAt: 0, selfAt: 0, placeAt: 0, listAt: 0, leftAt: 0, toldAt: 0, otherAt: 0, changes: [] });
+      }
+      this.noted.add(f.id);
+    }
+    const known = this.order.filter((id) => !this.adrift.has(id) && !this.noted.has(id));
+    this.order = [...mergeOrder(known, [after, ...rows.map((f) => f.id)]), ...this.adrift];
+    return came;
+  }
+
+  /** The noted ones a page has shown to be gone from their place, once. */
+  strays(): ThreadId[] {
+    return this.missed.splice(0).filter((id) => this.noted.has(id));
+  }
+
+  /** Such a one is not gone by any more. `up`: the user has it before them: only its place is not known. True: nothing is known of it now. */
+  unplace(id: ThreadId, up: boolean): boolean {
+    const r = this.recs.get(id);
+    if (!r || !this.noted.delete(id)) return false;
+    // (Changed here, it is as any other that was seen a while ago: the inbox read in full tells.)
+    if (!up && (r.changes.some((c) => c.cmd) || r.toldAt)) return false;
+    this.order = this.order.filter((x) => x !== id);
+    if (up) this.adrift.add(id), this.order.push(id);
+    else this.recs.delete(id);
+    return !up;
   }
 
   /** Every conversation we know of, wherever it is, newest first. */
@@ -368,8 +419,9 @@ export class Mail {
     const present = new Set<ThreadId>();
     const asOf = loaded ? this.tick() : stamp;
     const known = this.adrift.size ? this.order.filter((id) => !this.adrift.has(id)) : this.order;
-    if (list === INBOX && complete) this.adrift.clear();
+    if (list === INBOX && complete) this.adrift.clear(), this.noted.clear();
     for (const { id } of rows) {
+      if (!list.startsWith(BY_ID)) this.noted.delete(id);
       if (list === INBOX) this.adrift.delete(id);
       else if (list.startsWith(BY_ID) && !this.recs.has(id)) this.adrift.add(id);
     }
@@ -392,6 +444,11 @@ export class Mail {
     const left = (id: ThreadId): boolean => this.paged.has(id) && !!this.recs.get(id)?.leftAt;
     this.order = isSearch(list) ? fitOrder(known, seen, (id) => !!this.recs.get(id)?.seen.inbox, left) : mergeOrder(known, seen, left);
     if (list === INBOX) for (const id of seen) this.paged.add(id);
+    // (A page has all that stands between its first row and its last.)
+    if (list === INBOX && this.noted.size && seen.length) {
+      const [from, to] = [seen[0]!, seen.at(-1)!].map((id) => this.order.indexOf(id));
+      this.missed.push(...this.order.slice(from, to).filter((id) => this.noted.has(id)));
+    }
     this.order.push(...this.adrift);
     return out;
   }

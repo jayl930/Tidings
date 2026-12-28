@@ -1,7 +1,8 @@
 /**
- * The switch between the old structure and the new one: off unless it was
- * switched on, for one tab or for the browser. And the same on the day
- * everybody gets the new one, when it is on unless it was switched off.
+ * The switch between the new structure and the one before it: a tab runs the
+ * new one unless the other was asked for, for one tab or for the browser. And
+ * the same in a build made to run the earlier one where nobody asks
+ * (`--mode runs-old`), as every build did until everybody got the new one.
  */
 import { describe, expect, it } from 'vitest';
 import { AHEAD_KEY, V2_KEY, WITHOUT_WORD, settled, standsAhead, tabMode, type TabMode } from './flag';
@@ -12,44 +13,47 @@ const blocked = () => {
 };
 
 describe('the new structure', () => {
-  // (On the day everybody gets it this word is changed, here and in flag.ts, and what the next test expects.)
-  it('is not what everybody gets yet', () => {
-    expect(WITHOUT_WORD).toBe('old');
+  it('is what everybody gets', () => {
+    expect(WITHOUT_WORD).toBe('new');
+    expect(tabMode(store(null), store(null))).toBe('new');
   });
 
+  // From here on: in a build that runs the earlier one where nobody asks.
+  const unasked = (session: Parameters<typeof tabMode>[0], local: Parameters<typeof tabMode>[1]) => tabMode(session, local, 'old');
+
   it('is off when nothing says otherwise', () => {
-    expect(tabMode(store(null), store(null))).toBe('old');
-    expect(tabMode(() => null, () => undefined)).toBe('old');
-    expect(tabMode(store(''), store('0'))).toBe('old');
-    expect(tabMode(store('yes'), store('true'))).toBe('old');
+    expect(unasked(store(null), store(null))).toBe('old');
+    expect(unasked(() => null, () => undefined)).toBe('old');
+    expect(unasked(store(''), store('0'))).toBe('old');
+    expect(unasked(store('yes'), store('true'))).toBe('old');
   });
 
   it('is on in the tab that was switched on, whatever the browser says', () => {
-    expect(tabMode(store('1'), store(null))).toBe('new');
-    expect(tabMode(store('1'), store('0'))).toBe('new');
+    expect(unasked(store('1'), store(null))).toBe('new');
+    expect(unasked(store('1'), store('0'))).toBe('new');
   });
 
   it('is on in every tab once the browser was switched on, but for a tab switched off', () => {
-    expect(tabMode(store(null), store('1'))).toBe('new');
-    expect(tabMode(store('0'), store('1'))).toBe('old');
+    expect(unasked(store(null), store('1'))).toBe('new');
+    expect(unasked(store('0'), store('1'))).toBe('old');
   });
 
   it('and the one in use both stay out of a tab set to run neither, whatever the browser says', () => {
-    expect(tabMode(store('none'), store(null))).toBe('none');
-    expect(tabMode(store('none'), store('1'))).toBe('none');
+    expect(unasked(store('none'), store(null))).toBe('none');
+    expect(unasked(store('none'), store('1'))).toBe('none');
     // Only the tab's own storage can say so: the browser's setting is on or off.
-    expect(tabMode(store(null), store('none'))).toBe('old');
+    expect(unasked(store(null), store('none'))).toBe('old');
   });
 
   it('is told all the same where storage cannot be reached', () => {
-    expect(tabMode(blocked, blocked)).toBe('old');
-    expect(tabMode(blocked, store('1'))).toBe('new');
-    expect(tabMode(store('1'), blocked)).toBe('new');
+    expect(unasked(blocked, blocked)).toBe('old');
+    expect(unasked(blocked, store('1'))).toBe('new');
+    expect(unasked(store('1'), blocked)).toBe('new');
   });
 
   it('goes by its own key alone', () => {
     const other = () => ({ getItem: (key: string) => (key === V2_KEY ? null : '1') });
-    expect(tabMode(other, other)).toBe('old');
+    expect(unasked(other, other)).toBe('old');
     expect(V2_KEY).toBe('tidings-v2');
   });
 });

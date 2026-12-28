@@ -15,6 +15,7 @@ import { mainView } from './dom';
 import { STILL_ID } from './emailStill';
 import { NOT_DONE } from '../screen/nobodys';
 import { PICKER_ID } from '../screen/picker';
+import { PAUSE_MS } from '../screen/replyKeys';
 import { LIST_MS, REST_MS, TRIES, UNKNOWN_MS } from './strays';
 
 const SEEDS = [1, 2, 3, 4];
@@ -413,7 +414,8 @@ describe('never stuck', () => {
     s.key(key);
     s.pass(500);
     expect([s.gmail.address, stage(s), box(s), keys, says(s)]).toEqual(['inbox', 'list', was, [], NOT_DONE]);
-    // (And the next one is our list's again.)
+    // (And the next one is our list's again. Behind l, whose picker did not open, only after a pause: until then it is of the name of a label, replyKeys.ts.)
+    if (key === 'l') s.pass(PAUSE_MS);
     s.key('s');
     s.pass(2000);
     expect(box(s)).not.toBe(was);

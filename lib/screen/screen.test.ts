@@ -15,6 +15,7 @@ import { ACCOUNT, appWorld, type AppWorld, type AppWorldOptions } from '../fakep
 import { mail } from '../sim/world';
 import { ROW } from './list';
 import { PICKER_ID } from './picker';
+import { WINDOW_MS } from './replyKeys';
 
 const t = (n: number): ThreadId => 'thread-f:' + n;
 const m = (n: number, more: Partial<Facts> = {}): Facts => mail(t(n), [], more);
@@ -1265,7 +1266,8 @@ describe('the panel of bundles', () => {
     for (const k of ['e', 'x', '#', 'o', 'ArrowLeft', 'Delete', 's']) expect(key(w, k), k).toBe(false);
     expect(panel(w)).toBe('Home: - Work:3 News:2 None:1');
     expect(panelHasKeys(w)).toBe(true);
-    for (const k of ['/', 'c']) expect(key(w, k), k).toBe(true);
+    // (Each by itself: what is typed right behind c or / is for the box that is to come, replyKeys.ts.)
+    for (const k of ['/', 'c']) expect(key(w, k), k).toBe(true), w.sched.advance(WINDOW_MS);
     // Keys held with Ctrl are the browser's, as in the list.
     expect(key(w, 'j', { ctrlKey: true })).toBe(true);
     expect(panel(w)).toBe('Home: - Work:3 News:2 None:1');
@@ -1611,7 +1613,8 @@ describe('the panel of bundles', () => {
     for (const type of ['mousedown', 'mouseup', 'click']) button.addEventListener(type, () => heard.push(type));
     click(w, panelRoot(w).querySelector('.compose')!);
     expect([heard, stage(w)]).toEqual([['mousedown', 'mouseup', 'click'], 'list']);
-    // The key for it is Gmail's own, and gets to it.
+    // The key for it is Gmail's own, and gets to it. (Right behind the click it would be typed for that window.)
+    w.sched.advance(WINDOW_MS);
     expect(key(w, 'c')).toBe(true);
     w.dispose();
   });
@@ -2170,7 +2173,8 @@ describe('the keys', () => {
 
   it('that have nothing to do with a list go on to Gmail', () => {
     const w = up(box(3));
-    for (const k of ['c', '/', '?', ' ', 'Tab', 'F5', 'Shift', 'PageDown', 'g']) expect(key(w, k), k).toBe(true);
+    // (Each by itself: what is typed right behind c or / is for the box that is to come, replyKeys.ts.)
+    for (const k of ['c', '/', '?', ' ', 'Tab', 'F5', 'Shift', 'PageDown', 'g']) expect(key(w, k), k).toBe(true), w.sched.advance(WINDOW_MS);
     expect(key(w, 'j', { ctrlKey: true })).toBe(true);
     expect(cursorAt(w)).toBe('3');
     w.dispose();
@@ -3818,6 +3822,8 @@ describe('the motion of our list', () => {
     el: HTMLElement;
     what: string;
     startTime: number | null;
+    /** The browser has not begun it yet. */
+    pending?: boolean;
     on: boolean;
     /** What it left is out of sight once it is over, until it is taken away. */
     stays: boolean;
@@ -4057,6 +4063,41 @@ describe('the motion of our list', () => {
     expect(s.row(5)).not.toBe(old);
     expect(s.runs.filter((r) => r.on && r.el === s.row(5)).map((r) => [r.what, r.startTime])).toEqual([['translateY(40px) > translateY(0px) in 200 after 50', 123]]);
     expect(s.of(old)).toEqual([]);
+    s.w.dispose();
+  });
+
+  it('goes on to its end where the browser began it later than the page heard of its first frame, and is over then', () => {
+    const s = moving(box(8));
+    key(s.w, 'e');
+    s.w.sched.advance(40);
+    // (Set off with the key, 50ms of waiting and 200ms on the way: the browser began 60ms after the frame.)
+    const began = s.w.sched.now + 20;
+    for (const r of s.runs) if (r.on) r.startTime = began;
+    s.w.sched.advance(began + 245 - s.w.sched.now);
+    expect(s.does(5)).toEqual(['translateY(40px) > translateY(0px) in 200 after 50']);
+    s.w.sched.advance(100);
+    expect(s.left()).toEqual([]);
+    s.w.dispose();
+  });
+
+  it('goes all its way where the browser has not begun it by the time it should be over, and does not wait for that in a tab nobody paints', () => {
+    const s = moving(box(8));
+    key(s.w, 'e');
+    for (const r of s.runs) if (r.on) r.pending = true;
+    s.w.sched.advance(400);
+    expect(s.does(5)).toEqual(['translateY(40px) > translateY(0px) in 200 after 50']);
+    const began = s.w.sched.now;
+    for (const r of s.runs) if (r.on) (r.pending = false), (r.startTime = began);
+    s.w.sched.advance(240);
+    expect(s.does(5)).toEqual(['translateY(40px) > translateY(0px) in 200 after 50']);
+    s.w.sched.advance(600);
+    expect(s.left()).toEqual([]);
+
+    (s.w.gmail.env as { -readonly [K in keyof typeof s.w.gmail.env]: (typeof s.w.gmail.env)[K] }).frame = () => () => {};
+    key(s.w, 'e');
+    for (const r of s.runs) if (r.on) r.pending = true;
+    s.w.sched.advance(1_200);
+    expect(s.left()).toEqual([]);
     s.w.dispose();
   });
 

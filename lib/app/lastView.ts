@@ -7,6 +7,8 @@
  * - The key of the screen is noted at every change, and the mail the cursor is
  *   on, or that is being read. And what the header says of the bundle, for the
  *   first frame, in which nothing else is known (boot.ts).
+ * - How far down our list the cursor's row stood in sight is noted as the page
+ *   goes, for the list to stand as it did.
  * - It is kept in the tab's own storage (as errand.ts does), and is gone with
  *   the tab: a label's name stands nowhere else for this.
  * - It is for the same tab loaded anew, or come back to. A tab the browser
@@ -29,6 +31,8 @@ export interface LastView {
   /** The mail the cursor was on. */
   cursor: ThreadId | null;
   bundle: NamedBundle;
+  /** So far below the upper end of what is in sight of our list its row stood, px. Left out: nobody knows. */
+  down?: number;
 }
 export interface ViewNote {
   read(): LastView | null;
@@ -41,16 +45,16 @@ export function lastView(store: () => Store | null | undefined): ViewNote {
   return {
     read() {
       try {
-        const { key, cursor, kind, name, color } = fields(JSON.parse(store()?.getItem(VIEW_NOTE) ?? 'null'));
+        const { key, cursor, kind, name, color, down } = fields(JSON.parse(store()?.getItem(VIEW_NOTE) ?? 'null'));
         const its = KINDS.find((k) => k === kind);
         if (typeof key !== 'string' || !key || !its || typeof name !== 'string') return null;
-        return { key, cursor: typeof cursor === 'string' ? cursor : null, bundle: { kind: its, name, color: typeof color === 'string' ? color : '' } };
+        return { key, cursor: typeof cursor === 'string' ? cursor : null, bundle: { kind: its, name, color: typeof color === 'string' ? color : '' }, ...(typeof down === 'number' && Number.isFinite(down) ? { down } : {}) };
       } catch {
         return null;
       }
     },
-    keep({ key, cursor, bundle: { kind, name, color } }) {
-      const now = JSON.stringify({ key, cursor, kind, name, color });
+    keep({ key, cursor, down, bundle: { kind, name, color } }) {
+      const now = JSON.stringify({ key, cursor, kind, name, color, down });
       if (now === said) return;
       said = now;
       try {

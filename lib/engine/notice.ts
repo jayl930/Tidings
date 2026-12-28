@@ -14,8 +14,14 @@
  *
  * - Ours stands right after Gmail's own element, never before it, and
  *   Gmail's own is never changed: its Undo is still there to be pressed.
- *   While ours stands, a rule of ours keeps Gmail's from being laid out:
- *   ours is what shows, in the very place Gmail's has.
+ *   While ours stands, a rule of ours keeps Gmail's out of sight: ours is
+ *   what shows, in the very place Gmail's has.
+ * - Nothing on the page moves for any of it. The box of the notice is fixed
+ *   in the window, but the element it is in is a line of the page above the
+ *   row with our list, whether a notice is up or not: with display:none on
+ *   it the whole list stood 18px higher for just as long (live, round 26).
+ *   So Gmail's is kept out of sight by its visibility and stays in the
+ *   layout, and ours is out of the layout: there is no second line for it.
  * - Ours has a mark of its own (OUR_NOTICE), and whoever reads Gmail's
  *   notice (dom.ts, and `noticeUp` here) passes it over.
  * - It is a new element each time, so that a screen reader says it again.
@@ -44,13 +50,17 @@ export const HUSHED = 'data-tidings-hushed';
 /** The button that closes the notice. */
 const CLOSE = 'div.bBe';
 
+/** What `sel` finds is out of sight with all that is in it, and has its room on the page as ever. */
+const unseen = (sel: string): string => `${sel}, ${sel} * { visibility: hidden !important; }`;
+
 /** The style sheet for the place both notices have. */
 export const noticeCss = (): string => `
 html[${PANEL}="wide"] .b8.bAp .vh { translate: var(--tidings-panel-w, ${PANEL_W}px) 0; }
 html[${PANEL}="rail"] .b8.bAp .vh { translate: ${RAIL_W}px 0; }
-div.b8.UC:has(~ ${OURS}) { display: none !important; }
+${unseen(`div.b8.UC:has(~ ${OURS})`)}
 ${OURS} ${CLOSE}:hover:not(:focus)::before { content: ""; display: block; position: absolute; top: -10px; left: -10px; width: 40px; height: 40px; box-sizing: border-box; border: 0; border-radius: 50%; background: rgba(255, 255, 255, 0.08); box-shadow: none; opacity: 1; transform: none; }
-html[${HUSHED}] div.b8.UC:not([${OUR_NOTICE}]) { display: none !important; }
+${unseen(`html[${HUSHED}] div.b8.UC:not([${OUR_NOTICE}])`)}
+${OURS} { position: absolute !important; }
 `;
 
 /**

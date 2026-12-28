@@ -7,6 +7,9 @@
 // - Gmail goes there with nothing asked of it: our list, or the email beside it, stands still in every frame;
 // - a click of the user's on Gmail's own menu, and the browser's Back, lead where they lead;
 // - Gmail insists on its list: it is on show, and Escape leads to ours. So does a while with nothing touched.
+// - j every half second, onto mail that takes 0.7s, with each email Gmail was sent on from up late all the same: what
+//   stands beside our list is the one the cursor is on or the picture of the last one there. The one they come to rest on
+//   stays theirs, with no picture over it, and what they passed by is unread, in Gmail once they have closed it.
 import { begun, check, ELSEWHERE, fakeGmail, GMAIL, idOf, launch, mail, report, resting, stageIs, switchTab, toInbox, until } from './lib/v2.mjs';
 import { eyes } from './lib/eyes.mjs';
 
@@ -117,6 +120,52 @@ await wanders(5);
 const stood = await stage();
 await late.waitForTimeout(5500);
 check('and so does a while with nothing touched', [stood, await stage()], [['native', '#all'], ['list', '#inbox']]);
+
+// ---- j, j, j onto mail that takes longer than they wait ----
+b.serve('<!doctype html><title>Gmail</title>');
+await late.goto(ELSEWHERE);
+await switchTab(late, '1');
+b.serve(await fakeGmail({ mails: MAILS, split: true, quirks: { bySelf: 0, comesLate: 1 } }));
+await late.goto(GMAIL + '#inbox');
+await toInbox(late);
+await begun(late);
+await late.evaluate(() => {
+  window.gmail.newAfter = [700, 700];
+  window.__late = [];
+  window.__over = [];
+  let last = null;
+  const look = () => {
+    const cursor = document.querySelector('#tidings-list [data-tidings-row].btb')?.getAttribute('data-tidings-row');
+    const picture = document.getElementById('tidings-email-still');
+    const up = document.querySelector('div.nH.bkK div[role="main"] h2.hP')?.getAttribute('data-thread-perm-id') ?? null;
+    if (/^read/.test(document.documentElement.getAttribute('data-tidings-stage'))) {
+      if (!picture && up !== cursor) window.__late.push(`${up} beside the cursor on ${cursor}`);
+      if (picture && last && picture.querySelector('h2.hP')?.textContent !== last) window.__late.push(`a picture of ${picture.querySelector('h2.hP')?.textContent}, and the last one there was ${last}`);
+      if (!picture && up) last = document.querySelector('div.nH.bkK div[role="main"] h2.hP').textContent;
+    }
+    window.__over.push(!!picture);
+    requestAnimationFrame(look);
+  };
+  requestAnimationFrame(look);
+});
+await late.keyboard.press('Enter');
+await until(late, (id) => document.querySelector('div.nH.bkK div[role="main"] h2.hP')?.getAttribute('data-thread-perm-id') === id, idOf(8));
+await late.waitForTimeout(600);
+for (let n = 0; n < 5; n++) {
+  await late.keyboard.press('j');
+  await late.waitForTimeout(500);
+}
+await until(late, (id) => document.querySelector('div.nH.bkK div[role="main"] h2.hP')?.getAttribute('data-thread-perm-id') === id && !document.getElementById('tidings-email-still'), idOf(3));
+await late.evaluate(() => window.__over.splice(0));
+await late.waitForTimeout(5000);
+const passed = [7, 6, 5, 4];
+const unread = () => late.evaluate((ids) => [ids.every((id) => window.gmail.box.get(id).unread), ids.every((id) => document.querySelector(`#tidings-list [data-tidings-row="${id}"]`).classList.contains('zE'))], passed.map(idOf));
+const rested = await unread();
+check('j every half second, onto mail that takes longer: beside our list is the email the cursor is on, or a picture of the last one there', await late.evaluate(() => [...new Set(window.__late)]), []);
+check('the email they come to rest on is not taken from them: no picture over it for five seconds', await late.evaluate(() => [window.__over.some(Boolean), window.__eyes.now().stage, window.__eyes.now().email]), [false, 'read-split', idOf(3)]);
+await late.keyboard.press('Escape');
+await until(late, (ids) => ids.every((id) => window.gmail.box.get(id).unread), passed.map(idOf), 10_000).catch(() => {});
+check(`what they passed by shows as unread all along (Gmail had some of it up, and as read: ${!rested[0]}), and is unread in Gmail once the email is closed`, [rested, await unread()], [[false, true], [true, true]]);
 
 report(b.errs);
 await b.close();

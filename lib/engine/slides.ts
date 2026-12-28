@@ -145,9 +145,20 @@ export class Slides {
 
   /**
    * When each thing really began is the browser's to say, and is written
-   * down before it is stopped, for it may go on from there: the page hears
-   * of the start only a frame or more after it (lib/gmail-dom/rowGlide.ts).
+   * down before it is stopped, for it may go on from there, and before it
+   * counts as over: the page hears of the start only a frame or more after
+   * it (lib/gmail-dom/rowGlide.ts), and on a slow machine it is later than
+   * the frame the page was told of. `painted`: the page is being painted, so
+   * what the browser has not begun yet it is about to.
    */
+  began(painted: boolean): void {
+    for (const { acts, runs } of this.playing.values())
+      runs.forEach((r, i) => {
+        if (typeof r.startTime === 'number') acts[i]!.at = r.startTime;
+        else if (painted && r.pending) acts[i]!.at = null;
+      });
+  }
+
   private cancel(el: HTMLElement): void {
     const was = this.playing.get(el);
     if (!was) return;

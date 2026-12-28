@@ -20,6 +20,12 @@
  *   nobody: they were told in words that this one stays, and two z's stand for
  *   the two newest changes. In the structure in use z is Gmail's own key, and
  *   does nothing then, however often it is pressed.
+ * - But one of which it was never known what mail it is about (`unnamed`: a
+ *   draft discarded, a message sent, a filter made) is for z only while Gmail's
+ *   Undo for it is on offer. After that z goes on to the change before it.
+ *   Nothing in our list was ever changed by it, so whoever presses z then means
+ *   the mail that went before. (That z was spent on the draft, and the mail
+ *   stayed archived: live round 26.)
  */
 import type { Commands } from './commands';
 import type { Mail } from './mail';
@@ -54,8 +60,10 @@ export function adopt(cs: Queue, mail: Mail, t: Theirs): Command {
   const only = t.only || !ids.length;
   const was = cs.get(t.cmd);
   const out = only ? ids.filter((id) => !mail.believed(id)!.inbox) : [];
-  if (!was) return cs.enter(t.op, ids, only ? { hand: t.cmd, only: true, ...(out.length ? { out } : {}) } : { hand: t.cmd }, t.stamp);
+  const unnamed = !t.ids.length;
+  if (!was) return cs.enter(t.op, ids, only ? { hand: t.cmd, only: true, ...(unnamed ? { unnamed } : {}), ...(out.length ? { out } : {}) } : { hand: t.cmd }, t.stamp);
   // Its notice was there before it was known which mail it is about.
+  if (!unnamed) delete was.unnamed;
   if (was.ids.length || !ids.length) return was;
   was.op = t.op;
   was.ids = ids;

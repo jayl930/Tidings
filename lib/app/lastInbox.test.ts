@@ -126,7 +126,7 @@ describe('the panel at the start of a tab', () => {
 
   it('reads the note as either structure writes it, and none that has something else in it', () => {
     const row = { id: '#' + t(1), unread: true, labels: ['Work'], labelColors: { Work: 'red', Odd: 5 }, senders: [], subject: '' };
-    expect(asNoted({ at: 1, rows: [row] })).toEqual([{ id: t(1), unread: true, labels: ['Work'], labelColors: { Work: 'red' } }]);
+    expect(asNoted({ at: 1, rows: [row] })).toEqual([{ id: t(1), unread: true, labels: ['Work'], labelColors: { Work: 'red' }, senders: [], subject: '' }]);
     for (const odd of [null, undefined, 5, {}, { rows: [] }, { rows: [row, null] }, { rows: [{ ...row, labels: 'Work' }] }, { rows: [{ ...row, unread: 1 }] }]) expect(asNoted(odd), JSON.stringify(odd)).toBeNull();
   });
 });

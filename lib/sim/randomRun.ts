@@ -28,6 +28,7 @@ import type { Runner } from '../core/runner';
 import type { Then } from '../core/view';
 import { allOf, allView, BY_ID, bundleOf, HOME, INBOX, labelView, NO_LABEL, type Command, type Facts, type ListKey, type Op, type ThreadId, type ViewKey } from '../core/types';
 import { atHand } from './atHand';
+import { keysDue, ownView } from './lentKeys';
 import { BY_MESSAGE, madeBefore } from './madeBefore';
 import { outdone } from './outdone';
 import { rng, type Sched } from './sched';
@@ -117,6 +118,8 @@ export interface Profile {
    * the trace. Left out: the core is told directly.
    */
   label?(stack: Stack, dice: () => number, pass: (ms: number) => void): string;
+  /** That picker is up at this moment. */
+  picking?(stack: Stack): boolean;
   /**
    * What the user does on this stack's own page, with the mouse or with keys
    * that are about no mail. `pass`: time goes by. `change`: a click on
@@ -283,8 +286,8 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
   let handAt = -Infinity;
   /** The user went to an email in Gmail's own way, and it came up since time last began to pass: the screen is where that email is. */
   let went = false;
-  /** The view of Gmail's own that was on show when time last stopped. */
-  let theirs: string | null = null;
+  /** The views of Gmail's own that are on show. */
+  const own = ownView(() => profile.theirs?.(w) ?? null);
 
   const w = profile.make(mails, { seed, page, grouping, goesOn, before: door });
   /** What of the mail that came up unread was on show, and for how long. */
@@ -655,7 +658,9 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
   function label(): void {
     pickers.push(underKeys());
     const from = sched.now;
+    lends = core.view.zone === 'panel';
     const did = profile.label!(w, dice, (ms) => (check(), pass(ms), check()));
+    lends = false;
     trace.push(`${from}-${sched.now} label picker on ${JSON.stringify(pickers.at(-1))}: ${did}`);
   }
 
@@ -1120,8 +1125,13 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
     profile.check?.(w);
   }
 
+  /** The label picker was asked for with the keys in the panel (`label`): while it is up they are lent to the list (lentKeys.ts). */
+  let lends = false;
+  const lent = (): boolean => lends && !!profile.picking?.(w);
+
   /** Time passes. Whatever comes back from Gmail, the cursor and the ticks only move when their row leaves. */
   function pass(ms: number): void {
+    const wereLent = lent();
     const { cursor, picked, key, zone, guest } = core.view;
     const was = [...picked];
     const before = core.rows();
@@ -1131,6 +1141,7 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
     /** What the bundle on screen still had in it at the moment the screen left it. */
     let behind: ThreadId[] | undefined;
     const stop = core.watch(() => {
+      own.look();
       // (The rows of the bundle the screen was on: once that one has nothing left the screen goes on to another, which may hold the same conversation.)
       const rows = core.rows(key);
       if ((cursor !== null && !rows.includes(cursor)) || was.some((id) => !rows.includes(id))) left = true;
@@ -1149,9 +1160,7 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
     sched.advance(ms);
     if (quiet) runner.quiet((quiet = false));
     stop();
-    const now = profile.theirs?.(w) ?? null;
-    const came = now !== null && now !== theirs;
-    theirs = now;
+    const came = own.ends();
     // On Home a row stays whatever becomes of it, unless it is deleted, or the user asked for a refresh or set other
     // sections. (Or went to an email that has no row there: then another screen is up.)
     if (key === HOME && core.view.key === HOME && !renewing) {
@@ -1164,7 +1173,7 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
     // where they are. (Nothing left at that moment: what a change that could not be made had taken out of it comes back
     // later, and the screen does not go back for it.)
     if (core.view.key !== key) expect(goesOn ? (behind ?? core.rows(key)) : 'going on is turned off', `the screen left ${key} by itself`).toEqual([]);
-    if (!(zone === 'panel' && came)) expect(core.view.zone, 'the keys stay where they are').toBe(zone);
+    if (!(zone === 'panel' && came)) expect(core.view.zone, 'the keys stay where they are').toBe(keysDue(zone, wereLent, lent()));
     if (left || takenIn(guest, core.view)) return;
     if (cursor !== null) expect(core.view.cursor, 'the cursor stays on its row').toBe(cursor);
     expect(core.view.picked, 'the ticks stay').toEqual(was.filter((id) => !usedUp.has(id)));

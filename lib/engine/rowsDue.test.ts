@@ -54,6 +54,18 @@ describe('the rows of mail brought back behind an open email', () => {
     }
   });
 
+  it('that come by themselves with the list, or 0.2s after it: Refresh is not pressed, for it takes Gmail\'s own Undo away', () => {
+    const { sched, drawn, due, presses } = trip({ refresh: true });
+    expect(due.waits(UP!)).toBe(true);
+    drawn.add(A!);
+    sched.advance(200);
+    expect([presses(), due.waits(UP!)]).toEqual([0, true]);
+    drawn.add(B!);
+    expect(due.waits(UP!)).toBe(false);
+    sched.advance(LOAD_MS);
+    expect(presses()).toBe(0);
+  });
+
   it("with no email wanted it is said once that Gmail's list lacks them, a moment after it came on show", () => {
     const { sched, due, drawn, looks } = trip();
     expect(due.late()).toBe(false);

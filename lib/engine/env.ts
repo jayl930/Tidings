@@ -115,6 +115,13 @@ export interface Env {
    */
   sizes(els: readonly Element[], fn: () => void): () => void;
   /**
+   * What the browser knows of the user's hands that the page around a frame is
+   * not told. `touch`: the screen can be touched. `pressed`: something was
+   * pressed in this tab since it was loaded, wherever that was. (False too
+   * where the browser does not say.)
+   */
+  hands(): { touch: boolean; pressed: boolean };
+  /**
    * `fn` runs after Gmail's address changed, or the tab went to another
    * step of its history. Returns the call that stops it.
    */

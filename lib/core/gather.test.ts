@@ -250,13 +250,14 @@ describe('a bundle of 80 conversations all over five pages of the inbox', () => 
     expect([asked(w, from), inbox(w), w.core.failures()]).toEqual(['[80] [30]', idsOf(mails, 'News'), []]);
   });
 
-  it('an email asked for before Gmail was told anything of it comes first: it does not wait for those of the bundle that are at hand', () => {
+  // (What is archived waits for the email anyway, also a single one. What is deleted goes first where it is at hand, but not a part of what goes together.)
+  it.each(['archive', 'trash'] as const)('an email asked for before Gmail was told anything of it comes first: it does not wait for those of the bundle that are at hand (%s)', (type) => {
     const mails = scattered();
     const w = start(mails);
     // (Gmail has a star to see to as the bundle is cleared, and the email is asked for before that is done.)
     w.core.actOn(['t4'], { type: 'star', on: true }, 'list');
     const from = w.calls.length;
-    w.core.clear({ type: 'archive' });
+    w.core.clear({ type });
     w.core.open('t1');
     expect(w.gmail.kept(idsOf(mails, 'Work')).length, 'some of them are rows of its first page').toBeGreaterThan(10);
     until(w, () => w.gmail.opened === 't1');

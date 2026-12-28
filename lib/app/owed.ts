@@ -24,6 +24,17 @@
  * archived. Taken back out of Trash is written down: lost, it would be gone
  * for good after 30 days.)
  *
+ * Its last message is told by its row, and by the email itself while that is
+ * up: a tab that was opened on an email of a further page of Gmail's has no row
+ * of it until it is closed. A row that is there only as the tab before noted it
+ * (lib/core/lastInbox.ts) says nothing of that. What the user does to such a
+ * one is written down without (''), and with the newest message of the whole
+ * inbox at the key instead: the numbers of messages count up with the time
+ * (lib/core/clearing.ts), so a last message above that one came since, and the
+ * mail is left as it is. So it is where no newest one was known either. And the
+ * next tab does it within two minutes of the key only, as with what Gmail may
+ * have lost (told.ts).
+ *
  * What the next tab makes of it:
  * - Only mail that is as it was at the key: another message since, and it is
  *   left as it is. So is what the user does to that same thing here first, and
@@ -59,15 +70,25 @@
  * It is out of our list all the same, and Gmail is told nothing before a
  * row has said so.
  */
+import { isAfter, newestOf } from '../core/clearing';
 import type { Core } from '../core/core';
 import type { Runner } from '../core/runner';
 import { aspect, isNoop } from '../core/ops';
 import { byId, INBOX, type Command, type Facts, type Op, type ThreadId } from '../core/types';
 import type { OwedNotes, Owing } from './owedNotes';
-import { fresh, Told } from './told';
+import { fresh, HELD_MS, Told } from './told';
 
 /** What an earlier tab left. `late`: it went while this one was there. `after`: what this tab knew of the mail by then (the counter's value, Mail.tick) says nothing of it. */
 type Left = Owing & { late?: true; after?: number };
+
+/** `last`: its last message then. Not known, `newest` is that of the whole inbox. `at`: when that was. */
+interface Given {
+  c: Command;
+  id: ThreadId;
+  last: string | null;
+  newest?: string;
+  at: number;
+}
 
 const thing = (id: ThreadId, op: Op): string => `${id} ${aspect(op)}`;
 
@@ -76,6 +97,9 @@ const thing = (id: ThreadId, op: Op): string => `${id} ${aspect(op)}`;
  * was told only for mail that was brought back: for all else it takes the mail as it is there, which was lost most
  * likely where the inbox still has it.
  */
+/** That message was there before anything newer than `newest` came. */
+const stoodThen = (last: string, newest: string | undefined): boolean => newest !== undefined && !isAfter(last, newest);
+
 const looked = ({ op, told }: Owing): boolean => op.type !== 'archive' && (told === undefined || op.type === 'inbox');
 
 /**
@@ -92,8 +116,8 @@ export class Owed {
   private asked = new Set<ThreadId>();
   /** Of that, what goes on being read here, by its command. */
   private again = new Map<number, Owing>();
-  /** The last message each conversation had as its key was pressed, and when that was, by the command and its id. */
-  private given = new Map<string, { c: Command; id: ThreadId; last: string | null; at: number }>();
+  /** What was known of each conversation as its key was pressed, by the command and its id. */
+  private given = new Map<string, Given>();
   /** What Gmail has made of it a moment ago. */
   private told: Told;
   /** When the user last decided each thing of each conversation in this tab. */
@@ -114,10 +138,12 @@ export class Owed {
     private clock: { now(): number; after(ms: number, fn: () => void): () => void },
     /** The email the tab was opened on, on its way to its place. */
     private due: () => ThreadId | null = () => null,
+    /** The last message of the email that is up in Gmail, as that shows it. Null: it is not up. */
+    private shows: (id: ThreadId) => string | null = () => null,
   ) {
     runner.unsure = (c) => {
       const o = this.again.get(c.id);
-      return !!o && this.last(o.id) !== o.last;
+      return !!o && !this.asItWas(o, this.last(o.id));
     };
     this.told = new Told(clock, () => this.write());
     notes.found = (all, late) => this.found(all, late);
@@ -133,6 +159,7 @@ export class Owed {
   private found(all: readonly Owing[], late: boolean): void {
     const after = late && this.begun ? this.core.mail.tick() : undefined;
     for (const o of all) {
+      if (!o.last && this.clock.now() - o.at > HELD_MS) continue;
       const same = this.left.find((x) => thing(x.id, x.op) === thing(o.id, o.op));
       if (same && same.at > o.at) continue;
       if (same) this.left.splice(this.left.indexOf(same), 1);
@@ -140,6 +167,13 @@ export class Owed {
     }
     this.look();
     if (after !== undefined && this.left.length) this.runner.refresh();
+  }
+
+  /** No other message has come into it since the key, by what its last one is now. */
+  private asItWas(o: Owing, last: string | null): boolean {
+    // (Which one that was then is not known, but this one was there already: it is this one from here on.)
+    if (!o.last && last !== null && stoodThen(last, o.newest)) o.last = last;
+    return last === o.last;
   }
 
   /** It is about to be the email being read: whatever is due to it waits for that. */
@@ -158,7 +192,7 @@ export class Owed {
       if (!this.left.includes(o) || !this.tells(o)) continue;
       this.left.splice(this.left.indexOf(o), 1);
       const last = this.last(o.id);
-      if (last === null || last === o.last) this.make(o);
+      if (last === null || this.asItWas(o, last)) this.make(o);
     }
     // (With an email up the inbox is not read any further: what is looked at by its id can be, in a quiet moment. Whatever page that email is on: after F5 one of a further page has no row.)
     if (this.core.view.open !== null) for (const o of [...this.left]) if (looked(o) && !this.isRead(o) && o.id !== this.core.view.open && !this.core.facts(o.id)) this.ask(o);
@@ -167,7 +201,7 @@ export class Owed {
       const last = this.last(o.id);
       if (c.state !== 'queued') this.again.delete(id);
       // Another message has come into it since: it is in the inbox for that.
-      else if (last !== null && last !== o.last) this.core.withdraw(c);
+      else if (last !== null && !this.asItWas(o, last)) this.core.withdraw(c);
     }
     this.write();
   }
@@ -175,27 +209,36 @@ export class Owed {
   /** The user has given commands since: when that was, and what the mail was then. And Gmail has made some of them. */
   private hear(): void {
     const given: typeof this.given = new Map();
-    for (const [key, { c, id, last, at }] of this.given) if (c.proven.includes(id)) this.given.delete(key), this.made(c, id, last, at);
+    for (const [key, g] of this.given) if (g.c.proven.includes(g.id)) this.given.delete(key), this.made(g);
     for (const c of this.core.commands.open())
       for (const id of c.ids) {
         if (c.proven.includes(id)) continue;
         const key = `${c.id} ${id}`;
-        const was = this.given.get(key);
-        const at = was?.at ?? this.clock.now();
-        given.set(key, { c, id, last: was?.last ?? this.last(id), at });
+        const had = this.given.get(key);
+        const g = had ?? this.atKey(c, id);
+        // (Not known at the key, its row says it as soon as it has one, unless that came since.)
+        const last = g.last ? null : this.last(id);
+        if (last !== null && stoodThen(last, g.newest)) g.last = last;
+        given.set(key, g);
         // (What this tab does of itself is no word of the user's.)
-        if (!was && !c.mends) this.said.set(thing(id, c.op), at);
+        if (!had && !c.mends) this.said.set(thing(id, c.op), g.at);
       }
     this.given = given;
   }
 
+  private atKey(c: Command, id: ThreadId): Given {
+    const last = this.last(id) ?? this.shows(id);
+    const newest = last === null ? newestOf(this.core.rows(INBOX), this.last) : null;
+    return { c, id, last, at: this.clock.now(), ...(newest === null ? {} : { newest }) };
+  }
+
   /** Gmail shows that it made that change. */
-  private made(c: Command, id: ThreadId, last: string | null, at: number): void {
+  private made({ c, id, last, newest, at }: Given): void {
     if (c.mends) return;
     // (What the user did with Gmail itself is not ours to do again, but it is the later word. So is that they deleted it.)
-    if (c.hand !== undefined || c.op.type === 'trash' || last === null) return this.told.drop(thing(id, c.op));
+    if (c.hand !== undefined || c.op.type === 'trash') return this.told.drop(thing(id, c.op));
     const f = this.core.facts(id);
-    this.told.add(thing(id, c.op), { id, last, op: c.op, at, unread: !!f?.unread, starred: !!f?.starred });
+    this.told.add(thing(id, c.op), { id, last: last ?? '', newest, op: c.op, at, unread: !!f?.unread, starred: !!f?.starred });
   }
 
   /** It is known how that conversation is, and with it whether this is still to be done. */
@@ -223,7 +266,7 @@ export class Owed {
     if (op.type === 'inbox' && !f.inbox && !!f.trash !== (op.from === 'trash')) return;
     const { commands } = core;
     const known = (c: Command | null): Command | null => {
-      if (c) this.given.set(`${c.id} ${id}`, { c, id, last: o.last, at: o.at });
+      if (c) this.given.set(`${c.id} ${id}`, { c, id, last: o.last, newest: o.newest, at: o.at });
       if (c) this.said.set(thing(id, op), o.at);
       return c;
     };
@@ -241,6 +284,11 @@ export class Owed {
       if (c && o.unseen) c.unseen = true;
       return c;
     });
+  }
+
+  /** An earlier tab took it out of the inbox, and what has become of that is not known yet. */
+  takes(id: ThreadId): boolean {
+    return this.left.some((o) => o.id === id && (o.op.type === 'archive' || o.op.type === 'trash'));
   }
 
   /** The inbox was read, as it was at `stamp`. `complete`: from end to end. */
@@ -301,8 +349,8 @@ export class Owed {
           continue;
         }
         const f = this.core.facts(id);
-        const { last, at } = this.given.get(`${c.id} ${id}`)!;
-        all.set(it, { id, last: last ?? '', op: c.op, at, unread: !!f?.unread, starred: !!f?.starred, ...(c.unseen ? { unseen: true } : {}) });
+        const { last, newest, at } = this.given.get(`${c.id} ${id}`)!;
+        all.set(it, { id, last: last ?? '', newest, op: c.op, at, unread: !!f?.unread, starred: !!f?.starred, ...(c.unseen ? { unseen: true } : {}) });
       }
     }
     return [...all.values()];
