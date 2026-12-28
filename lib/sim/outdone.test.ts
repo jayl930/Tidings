@@ -4,7 +4,7 @@ import { DEFAULT_GROUPING, inView } from '../core/bundles';
 import { Commands } from '../core/commands';
 import { Mail } from '../core/mail';
 import { INBOX, type Op } from '../core/types';
-import { outdone } from './outdone';
+import { outdone, takenBack } from './outdone';
 import { mail } from './world';
 
 const READ: Op = { type: 'read', on: true };
@@ -43,5 +43,40 @@ describe('"mark as unread" that Gmail said nothing about, and "mark as read" aft
     const { cs, theirs, ours, row } = scene(false);
     expect([ours.state, theirs.state]).toEqual(['queued', 'checking']);
     expect(outdone(cs, theirs, 't1', row)).toBe(false);
+  });
+});
+
+describe('"mark as unread" that is taken back with z before Gmail was told of all its mail', () => {
+  /** Two are marked as unread, Gmail has made the first so. `z`: the user takes it back. */
+  function parts(z: boolean) {
+    const m = new Mail((v, f) => inView(v, f, DEFAULT_GROUPING));
+    const rows = [mail('t1', [], { unread: false }), mail('t2', [], { unread: false })];
+    m.observe(INBOX, m.tick(), rows, true);
+    const cs = new Commands(m);
+    const c = cs.add(UNREAD, ['t1', 't2'])!;
+    cs.start(c, ['t1'], ['t2']);
+    cs.told(c);
+    cs.acked(c);
+    cs.start(c, ['t2']);
+    const back = z ? cs.undo()! : null;
+    cs.told(c);
+    cs.acked(c);
+    expect(c.state).toBe('done');
+    return { cs, c, back, read: rows[0]! };
+  }
+
+  it('is not held against it where the mail is read, as the z asks', () => {
+    const { cs, c, back, read } = parts(true);
+    expect([back!.op, back!.state]).toEqual([READ, 'queued']);
+    expect(takenBack(cs, c, 't1', read)).toBe(true);
+    // (Not for mail the z is not about, and not once nothing came of the z.)
+    expect(takenBack(cs, c, 't3', read)).toBe(false);
+    cs.fail(back!);
+    expect(takenBack(cs, c, 't1', read)).toBe(false);
+  });
+
+  it('is held against it where nobody took it back: the unread mail is lost', () => {
+    const { cs, c, read } = parts(false);
+    expect([takenBack(cs, c, 't1', read), outdone(cs, c, 't1', read)]).toEqual([false, false]);
   });
 });
