@@ -3036,6 +3036,8 @@
     "our own Refresh has the rows taken for fresh though Gmail had something else on show while it was on its way": "lib/engine/gmailPort.test.ts 2 of such a list for a Refresh of our own either, and is pressed again",
     "an email that was left before it was up is put before the user as Gmail is at it for us and it comes up late, and counts as read": "lib/app/unseen.test.ts 2 for us as it comes up late > is never put before the user, and is unread as it was",
     "the user goes to an email Gmail is at for us, and is sent away from it again": "lib/app/unseen.test.ts 2 is theirs where they go to it themselves by then: it is up, and read",
+    "Gmail is sent out over a step of ours with none of our screens below it, the user goes to Gmail's Starred meanwhile, and Back leads to where it was for us": "lib/engine/away.test.ts 2 is no place to come back to where the user goes on to a view of Gmail's own meanwhile, however it stands below",
+    "the step Gmail was sent out over is not ours any more once it is back": "lib/engine/away.test.ts 2 goes there and comes back: our screen stands all the while, and nothing is told of it",
     "Gmail's Undo for a discarded draft is taken for that of an archive Gmail gave no notice for: z says the mail is back, and it is not": "lib/screen/otherUndo.test.ts 6 s Undo is for the draft, and the next z brings the mail back",
     "the Undo of a change of ours that comes right after a Discard is taken for that of the draft": "lib/screen/otherUndo.test.ts 6 e of the two is taken for the other, and z z takes ours back",
     "z right behind a Discard, before Gmail has said so, is for older mail": "lib/screen/otherUndo.test.ts 6 n, and z is pressed before Gmail says so: z is for the draft",

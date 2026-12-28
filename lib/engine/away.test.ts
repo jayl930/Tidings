@@ -119,6 +119,21 @@ describe('Gmail sent behind our list', () => {
     expect(s.said).toEqual(['page', 'news']);
   });
 
+  it("is no place to come back to where the user goes on to a view of Gmail's own meanwhile, however it stands below", () => {
+    const s = scene();
+    // (From here on it goes out over the step of ours that is there, with a plain one of Gmail's below it.)
+    s.away.back(s.up(t(2)));
+    s.sched.drain();
+    expect(s.steps()).toEqual(['inbox', '>inbox*']);
+    s.up(t(3));
+    s.gmail.visit('starred');
+    s.sched.advance(3000);
+    expect(s.gmail.address).toBe('starred');
+    s.gmail.browserBack();
+    s.sched.advance(3000);
+    expect([s.gmail.address, s.engine.showing(), s.engine.atHome()]).toEqual(['inbox', null, true]);
+  });
+
   it('is for one request: nothing else is asked of Gmail before its list is on show again', () => {
     const s = scene();
     const trip = s.up(t(3));
