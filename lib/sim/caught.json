@@ -1399,7 +1399,10 @@
     "a read that is made again in a moment is said to be all there is": "lib/engine/gmailPort.test.ts 12 again for as long as it takes, after a longer wait each time",
     "Gmail's Back button right after a change of the user's own that Gmail did not take counts as Gmail leaving the email for that": "lib/engine/hands.test.ts 5 its Back button right after that: the user left the email",
     "mail Gmail had up late, after it was sent on, takes the email the user reads from them to be made unread again": "lib/engine/strays.test.ts 12 he user stays on comes to be seen, and the others are unread",
-    "a step from one email to the next is over before Gmail is sent on": "lib/fakepage/pace.test.ts 12 each email is there as soon after its key as in plain Gmail"
+    "a step from one email to the next is over before Gmail is sent on": "lib/fakepage/pace.test.ts 12 each email is there as soon after its key as in plain Gmail",
+    "random use takes the picture of an email Gmail lost, and is sent back to, for one that nobody takes away": "lib/fakepage/screenRules.test.ts 4 back to that email, which it lost for one that came up late",
+    "random use lets that picture stand where Gmail is not on its way back to the email": "lib/fakepage/screenRules.test.ts 4 is not on its way back to it, or none can have come up late",
+    "random use lets it stand for good": "lib/fakepage/screenRules.test.ts 2 is not on its way back to it, or none can have come up late"
   },
   "screen": {
     "Gmail's column comes on show the moment an email is asked for, with whatever Gmail has in it": "lib/screen/screen.test.ts 15 ch it comes up there, and left as Gmail has it anywhere else",

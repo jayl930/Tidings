@@ -60,6 +60,7 @@ import { NOTICE_MS, wordsFor } from '../screen/notice';
 import { freshOf } from '../widgets/header';
 import { countOf, KEY } from '../widgets/panel';
 import { keptBy } from './changed';
+import { gmailLongId, legacyOf } from './page';
 import type { PageWorld } from './world';
 
 const stageOf = (w: PageWorld): string | null => w.gmail.doc.documentElement.getAttribute(STAGE);
@@ -215,6 +216,16 @@ function noticeRules(w: PageWorld, fail: (text: string) => never): void {
   }
 }
 
+/**
+ * Nothing is asked of Gmail, and it has lost the email being read all the same, for one it was sent on from a moment
+ * before that came up late (lib/engine/strays.ts). It was sent back in that very look, and the runner hears nothing of
+ * it. Not where its address is another one, nor once none can come up like that any more: then nobody fetches it.
+ */
+function comesBack({ core, gmail, engine }: PageWorld): boolean {
+  const { open } = core.view;
+  return open !== null && engine.mayLose && [gmailLongId(open), legacyOf(open)].includes(/^(?:inbox|all)\/([^?]+)/.exec(gmail.address)?.[1] ?? '');
+}
+
 /** There is something for our list to show: mail in the inbox, or on Home, where that is on screen. */
 const something = ({ core }: PageWorld): boolean => core.rows(INBOX).length > 0 || (core.view.key === HOME && (core.waiting || core.rows().length > 0)) || (allOf(core.view.key) !== null && core.rows().length > 0);
 /** Gmail's address is an email's. */
@@ -247,8 +258,8 @@ export function screenSight(w: PageWorld): void {
   const reads = stage === 'read' || stage === 'read-split';
   const rest = w.runner.idle();
   if (reads) {
-    // (Between two emails a still picture of the one that left may stand there, over whatever Gmail has up, if anything: lib/engine/emailStill.ts. Once all is done the email itself has to be there.)
-    const pictured = !rest && gmail.doc.getElementById(STILL_ID) !== null;
+    // (Between two emails a still picture of the one that left may stand there, over whatever Gmail has up, if anything: lib/engine/emailStill.ts. Once all is done the email itself has to be there, or on its way back: `comesBack`.)
+    const pictured = (!rest || comesBack(w)) && gmail.doc.getElementById(STILL_ID) !== null;
     const ok = v.open !== null && (pictured || (gmail.opened !== null && (rest ? gmail.opened === v.open : trail.has(gmail.opened))));
     if (!ok) fail(`Gmail's column is in sight with ${gmail.opened ?? 'no email'} in it, and the email being read is ${v.open ?? 'none'}${rest ? '' : ` (on the way: ${[...trail].join(' ')})`}`);
   }

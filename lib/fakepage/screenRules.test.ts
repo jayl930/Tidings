@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { DEFAULT_PANEL } from '../core/panel';
 import { HOME, INBOX, labelView, type ThreadId } from '../core/types';
 import { HOST_ID, PANEL_ID } from '../engine/column';
+import { STILL_ID } from '../engine/emailStill';
 import { LOOK_MS } from '../engine/gmailPort';
 import { HUSHED } from '../engine/notice';
 import { ROW } from '../screen/list';
@@ -88,6 +89,50 @@ describe('the rows of our list', () => {
     expect(() => screenAtRest(w)).not.toThrow();
     w.gmail.doc.querySelector(`#${HOST_ID} [${ROW}="${t(3)}"]`)!.remove();
     expect(() => screenRules(w)).toThrow('our list has');
+  });
+});
+
+describe('the still picture of the email being read, with nothing asked of Gmail', () => {
+  const pictured = (): boolean => w.gmail.doc.getElementById(STILL_ID) !== null;
+  const until = (is: () => boolean): void => {
+    for (let ms = 0; !is(); ms++) {
+      if (ms > 3000) throw new Error('it never came to that');
+      w.sched.advance(1);
+      screenSight(w);
+    }
+  };
+  /** A star for mail of the second page has Gmail on its way there, the user opens another email and takes the star back: that is up, and then the first one comes up in its place. */
+  const lost = (): void => {
+    w = pageStarted([8, 7, 6, 5, 4, 3, 2, 1].map((n) => mail(t(n))), { screen: true, page: 4, split: true, seed: 3, quirks: { bySelf: 0, comesLate: 1 } });
+    w.core.show(INBOX, 'list');
+    w.sched.advance(4000);
+    for (let i = 0; i < 5; i++) w.core.move(1);
+    w.core.act({ type: 'star', on: true });
+    w.sched.advance(100);
+    w.core.open(t(2));
+    until(() => w.gmail.opened === t(2));
+    w.core.undo();
+    until(() => w.gmail.opened === null);
+    expect([w.core.view.open, w.runner.idle(), pictured()]).toEqual([t(2), true, true]);
+  };
+
+  // (Seed 3330.)
+  it('may stand there while Gmail is sent back to that email, which it lost for one that came up late', () => {
+    lost();
+    until(() => !pictured());
+    expect(w.gmail.opened).toBe(t(2));
+  });
+
+  it('may not where Gmail is not on its way back to it, or none can have come up late', () => {
+    const red = "Gmail's column is in sight with no email in it, and the email being read is " + t(2);
+    lost();
+    const address = w.gmail.address;
+    w.gmail.tab.go('inbox/' + gmailLongId(t(3)), false, false);
+    expect(() => screenSight(w)).toThrow(red);
+    w.gmail.tab.go(address, false, false);
+    expect(() => screenSight(w)).not.toThrow();
+    Object.defineProperty(w.engine, 'mayLose', { value: false });
+    expect(() => screenSight(w)).toThrow(red);
   });
 });
 
