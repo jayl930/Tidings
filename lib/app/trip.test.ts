@@ -13,9 +13,13 @@ import { isOurs } from '../engine/press';
 import { CLICKED_MS, QUIET_MS } from '../engine/quiet';
 import { owedIn, owedNotesIn } from '../fakepage/neighbours';
 import { gmailLongId } from '../fakepage/page';
+import { LONG_MS } from '../screen/reading';
 import { REST_MS } from '../screen/stay';
 import { appWorld, type AppWorld, type AppWorldOptions } from '../fakepage/world';
 import { mail } from '../sim/world';
+
+/** So long after the head of an email is up a frame with its text was painted, ms: two frames. */
+const PAINTS = 35;
 
 const t = (n: number): ThreadId => 'thread-f:' + n;
 const num = (id: ThreadId | null): string => id?.slice(9) ?? '-';
@@ -168,7 +172,7 @@ describe('what waits because an email is up', () => {
     ['j', (w) => key(w, 'j'), 100],
     ['e', (w) => key(w, 'e'), 450],
     ['a click', (w) => clickRow(w, t(3)), 100],
-  ])('%s in the middle of it: the email stays pale until the next one is up, and Gmail goes there at once', (_, does, soon) => {
+  ])('%s in the middle of it: the email stays until the next one can be read, pale once that takes long, and Gmail goes there at once', (_, does, soon) => {
     // (On its way to its list, there, at the first of the two, and on its way back.)
     for (const after of [0, 60, 250, 450, 700]) {
       const w = broughtBack();
@@ -179,17 +183,19 @@ describe('what waits because an email is up', () => {
       const [open, asked]: [Port['open'], string[]] = [port.open.bind(port), []];
       port.open = (id, ...more) => (asked.push(num(id)), open(id, ...more));
       does(w);
-      expect([after, num(w.app.core.view.open), place(w)]).toEqual([after, '3', '4 pale']);
+      expect([after, num(w.app.core.view.open), place(w)]).toEqual([after, '3', '4 as it is']);
       const [seen, went]: [string[], string[]] = [[place(w)], []];
-      let sent = 0;
+      let [sent, full] = [0, 0];
       for (let ms = 0; ms < 1500 && seen.at(-1) !== '3'; ms += 2) {
         w.sched.advance(2);
         if (seen.at(-1) !== place(w)) seen.push(place(w));
+        if (place(w) === '4 as it is') full = ms + 2;
         const at = w.gmail.address;
         if (went.at(-1) !== at) went.push(at);
         if (!sent && at === `inbox/${gmailLongId(t(3))}`) sent = ms;
       }
-      expect([after, seen]).toEqual([after, ['4 pale', '3']]);
+      expect([after, seen]).toEqual([after, ['4 as it is', ...(seen.length > 2 ? ['4 pale'] : []), '3']]);
+      expect(full, `${after}`).toBeLessThanOrEqual(LONG_MS);
       expect(went, `${after}`).not.toContain(`inbox/${gmailLongId(t(4))}`);
       expect(asked, `${after}`).not.toContain('4');
       expect(sent, `${after}: ${went.join(', ')}`).toBeLessThan(soon);
@@ -210,6 +216,8 @@ describe('what waits because an email is up', () => {
     const went = new Set<string>();
     while (w.gmail.opened !== t(3)) (w.sched.advance(1), went.add(w.gmail.address));
     expect([...went]).not.toContain(`inbox/${gmailLongId(t(4))}`);
+    // (A frame with its text is painted.)
+    w.sched.advance(PAINTS);
     expect(place(w)).toBe('3');
   });
 
@@ -220,8 +228,9 @@ describe('what waits because an email is up', () => {
     let ms = 0;
     while (w.gmail.opened !== t(3)) (w.sched.advance(5), (ms += 5));
     const n = w.gmail.did.length;
-    // (The email is there, and nothing stands over it.)
-    expect(sees(w, REST_MS - 100)).toBe('3');
+    // (The email is there, and nothing stands over it once a frame with its text was painted.)
+    w.sched.advance(PAINTS);
+    expect(sees(w, REST_MS - 100 - PAINTS)).toBe('3');
     expect([still(w), w.gmail.did.length, w.gmail.opened]).toEqual([null, n, t(3)]);
     w.sched.advance(400);
     expect(still(w)).not.toBeNull();
