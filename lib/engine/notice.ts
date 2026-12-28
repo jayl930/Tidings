@@ -37,8 +37,7 @@
  *
  * And both start at our list, not over the foot of the panel of bundles:
  * Gmail puts its notice 24px right of where its menu ends, which is where
- * the panel stands, so both are moved by the width the panel has at the
- * moment (as in the structure in use, lib/gmail-dom/skin.ts).
+ * the panel stands, so both are moved by the width the panel has at the moment.
  */
 import { PANEL, PANEL_W, RAIL_W } from './column';
 import { notice, OUR_NOTICE } from './dom';

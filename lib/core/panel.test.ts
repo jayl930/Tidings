@@ -1,29 +1,48 @@
 /**
- * The bundles the panel lists: the same ones, in the same order and with the
- * same counts as the panel in use lists (groupRows), and an order that holds
- * still while the counts change.
+ * The bundles the panel lists: which ones, in what order and with what
+ * counts, and an order that holds still while the counts change.
  */
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_SETTINGS, groupRows, type Bundle, type RowData } from '../bundles/group';
 import { rng } from '../sim/sched';
 import { mail } from '../sim/world';
 import { inView } from './bundles';
 import { bundlesOf, DEFAULT_PANEL, homeEntry, inboxEntry, keepOrder, orderOf, type BundleInfo, type PanelSettings } from './panel';
-import { labelView, NO_LABEL } from './types';
+import { labelView, NO_LABEL, type Facts } from './types';
 
-/** What the panel in use shows of a bundle, in the new one's words. */
-const asInfo = (b: Bundle): BundleInfo => ({
-  key: b.key,
-  kind: b.kind,
-  ...(b.label === undefined ? {} : { label: b.label }),
-  name: b.name,
-  ...(b.parent === undefined ? {} : { parent: b.parent }),
-  total: b.total,
-  unread: b.unread,
-  color: b.color,
-  pinned: b.pinned,
-  done: b.done,
-});
+/**
+ * The panel reckoned in another way, to hold `bundlesOf` against: from the
+ * bundles there could be, each with its mail, and not from the mail. (When
+ * it was written it gave what the panel of the version before gave, for all
+ * of the random cases below.)
+ */
+function reckoned(rows: readonly Facts[], s: PanelSettings): BundleInfo[] {
+  const parent = s.nested === 'parent';
+  const top = (l: string) => l.replace(/\/.*/, '');
+  /** A label of the bundle `b` that counts. */
+  const its = (b: string) => (l: string) => (parent ? top(l) : l) === b && !s.hidden.includes(l) && !s.hidden.includes(b);
+  const entry = (b: string | null): BundleInfo => {
+    const mails = rows.filter((r) => (b === null ? !r.labels.some((l) => its(parent ? top(l) : l)(l)) : r.labels.some(its(b))));
+    const colors = b === null ? [] : mails.flatMap((r) => r.labels.filter(its(b)).map((l) => [l, r.labelColors[l]] as const)).filter(([, c]) => c);
+    const [total, unread] = [mails.length, mails.filter((r) => r.unread).length];
+    const cut = parent || b === null ? -1 : b.lastIndexOf('/');
+    return {
+      ...(b === null ? { key: NO_LABEL, kind: 'nolabel', name: 'No label' } : { key: labelView(b), kind: 'label', label: b, name: b.slice(cut + 1), ...(cut < 0 ? {} : { parent: b.slice(0, cut) }) }),
+      total,
+      unread,
+      // The last word its own label had on it, else the first a label under it had.
+      color: (colors.findLast(([l]) => l === b) ?? colors[0])?.[1] ?? '',
+      pinned: b !== null && s.pinned.some((p) => (parent ? top(p) : p) === b),
+      done: !(s.countMode === 'unread' ? unread : total),
+    };
+  };
+  const names = [...new Set([...s.pinned, ...rows.flatMap((r) => r.labels)].map((l) => (parent ? top(l) : l)))];
+  const all = names.filter((b) => !s.hidden.includes(b)).map(entry);
+  // (The best place first: most unread, then most mail, then by name.)
+  const before = (a: BundleInfo, b: BundleInfo) => a.unread > b.unread || (a.unread === b.unread && (a.total > b.total || (a.total === b.total && a.name < b.name)));
+  const others = all.filter((b) => !b.pinned && b.total > 0);
+  const sorted = others.map((b) => [others.filter((x) => before(x, b)).length, b] as const).sort(([a], [b]) => a - b).map(([, b]) => b);
+  return [...all.filter((b) => b.pinned), ...[...sorted, ...(s.showNoLabel ? [entry(null)] : [])].filter((b) => !s.hideDone || !b.done)];
+}
 
 const read = (id: string, labels: string[] = []) => mail(id, labels, { unread: false });
 const unread = (id: string, labels: string[] = []) => mail(id, labels, { unread: true });
@@ -78,7 +97,7 @@ describe('the bundles of the panel', () => {
     expect(bundlesOf([mail('3', ['Plain'])], s)[0]!.color).toBe('');
   });
 
-  it('are those of the panel in use, for any labels and settings', () => {
+  it('are those one comes to by another way of counting, for any labels and settings', () => {
     const rand = rng(11);
     const labels = ['A', 'B', 'P/x', 'P/y', 'P', 'Q/z', 'R'];
     const some = (p: number) => labels.filter(() => rand() < p);
@@ -97,9 +116,8 @@ describe('the bundles of the panel', () => {
         for (const l of m.labels) if (rand() < 0.5) m.labelColors[l] = `rgb(${Math.floor(rand() * 255)}, 0, 0)`;
         return m;
       });
-      const old = groupRows(rows as RowData[], { ...DEFAULT_SETTINGS, hidden: [...s.hidden], nested: s.nested, pinned: [...s.pinned], countMode: s.countMode, showNoLabel: s.showNoLabel, hideDone: s.hideDone });
       const ours = bundlesOf(rows, s);
-      expect(ours, JSON.stringify(s)).toEqual(old.map(asInfo));
+      expect(ours, JSON.stringify(s)).toEqual(reckoned(rows, s));
       // And each one's list is the mail counted for it.
       for (const b of ours) expect(rows.filter((r) => inView(b.key, r, s)).length, b.key).toBe(b.total);
     }

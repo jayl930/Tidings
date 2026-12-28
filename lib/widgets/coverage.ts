@@ -1,12 +1,11 @@
 /**
  * The words at the foot of the panel for an inbox that is not known in
- * full: the counts above are of a part of it. It is the note of the
- * structure in use (ui/panel/Panel.tsx, Coverage), in the same words, look
- * and place: over the card about Gmail's shortcuts, and not on the rail.
- * Where Gmail has fewer than 100 emails on a page, more fit into the pages
- * that are read once it has 100: that is the tip, and leads to the setting.
- * While a tab reads an inbox that nobody ever noted, the counts are of a part
- * of it too, and grow: the words say so, and ask for nothing.
+ * full: the counts above are of a part of it. It stands over the card about
+ * Gmail's shortcuts, and not on the rail. Where Gmail has fewer than 100 emails
+ * on a page, more fit into the pages that are read once it has 100: that is the
+ * tip, and leads to the setting. While a tab reads an inbox that nobody ever
+ * noted, the counts are of a part of it too, and grow: the words say so, and
+ * ask for nothing.
  */
 import { el } from './el';
 

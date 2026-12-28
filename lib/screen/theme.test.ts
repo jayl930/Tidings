@@ -1,7 +1,6 @@
 /**
- * Gmail's theme, on the whole of the new structure: everything of ours is in
- * Gmail's colours, and follows when the user picks another theme with the
- * tab open.
+ * Gmail's theme, on the whole app: everything of ours is in Gmail's colours,
+ * and follows when the user picks another theme with the tab open.
  */
 import { describe, expect, it } from 'vitest';
 import type { Facts, ThreadId } from '../core/types';

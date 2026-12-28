@@ -13,8 +13,7 @@
  * the elements. The boxes stand in one div.yi before the subject (.y6); a
  * row without a chip has no div.yi. In a search each row whose mail is in
  * the inbox has the chip "Inbox" before its labels, in the page's language.
- * The labels stand in the order of their paths (as the structure in use has
- * them, lib/gmail-dom/rowChips.ts).
+ * The labels stand in the order of their paths.
  *
  * How the chip of a label looks is learned from every row that is read
  * (dom.ts): a label's colours are the same wherever it is. One that was on

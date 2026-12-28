@@ -25,12 +25,11 @@
  *   every row once more, a frame late.
  * - Rows that take another shape (one line, or three beside an email) glide
  *   from where they stood as they looked before to where they stand now
- *   (`reshape`), as in the structure in use (lib/gmail-dom/listAnchor.ts).
- *   Getting higher they start closer together than they are high: each lies
- *   over the lower lines of the one above until it has moved off them, and
- *   has the colour of the card behind it for as long (look.ts). Getting
- *   lower they start further apart: they reach below the end of a list that
- *   fits, which gets no scroll bar for that.
+ *   (`reshape`). Getting higher they start closer together than they are high:
+ *   each lies over the lower lines of the one above until it has moved off
+ *   them, and has the colour of the card behind it for as long (look.ts).
+ *   Getting lower they start further apart: they reach below the end of a list
+ *   that fits, which gets no scroll bar for that.
  */
 import { GLIDES, GROWS, markRow, NEAR, type Frame } from './copy';
 import { FIRST } from './places';
@@ -146,10 +145,10 @@ export class Slides {
   /**
    * When each thing really began is the browser's to say, and is written
    * down before it is stopped, for it may go on from there, and before it
-   * counts as over: the page hears of the start only a frame or more after
-   * it (lib/gmail-dom/rowGlide.ts), and on a slow machine it is later than
-   * the frame the page was told of. `painted`: the page is being painted, so
-   * what the browser has not begun yet it is about to.
+   * counts as over: the page hears of the start only a frame or more after it,
+   * and on a slow machine it is later than the frame the page was told of.
+   * `painted`: the page is being painted, so what the browser has not begun yet
+   * it is about to.
    */
   began(painted: boolean): void {
     for (const { acts, runs } of this.playing.values())

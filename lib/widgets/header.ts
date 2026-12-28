@@ -1,13 +1,12 @@
 /**
  * The header above our list: which bundle is on screen (its colour as a
  * dot, or the house for Home and for the whole inbox, and its name) and
- * how much of it is new. It looks as the header of the structure in use
- * does (ui/header/header.css): the name starts on the column of the rows'
- * stars. At its right end are the buttons for the whole bundle
- * (headerActs.ts), while it is a label's and something is left in it, and
- * for a pinned one that of "View all". While that is on, the header says
- * "All mail" in the place of how much is new, and the buttons that clear the
- * bundle are not there: what is on screen is more than what they would clear.
+ * how much of it is new. The name starts on the column of the rows' stars. At
+ * its right end are the buttons for the whole bundle (headerActs.ts), while it
+ * is a label's and something is left in it, and for a pinned one that of "View
+ * all". While that is on, the header says "All mail" in the place of how much
+ * is new, and the buttons that clear the bundle are not there: what is on
+ * screen is more than what they would clear.
  */
 import type { BundleInfo } from '../core/panel';
 import { el, HOUSE, icon, rootOf, setTheme } from './el';
@@ -49,7 +48,7 @@ export const freshOf = (b: BundleInfo): string => (b.done ? 'All clear' : b.unre
 
 const says = ({ bundle: b, all, canAll }: HeaderState): string => (b ? JSON.stringify([b.kind, b.name, b.parent ?? '', b.color, freshOf(b), b.done, !!all, canAll?.key]) : '');
 
-/** The buttons that clear the whole bundle are there: "No label" has none, as in the structure in use (its keys do it). */
+/** The buttons that clear the whole bundle are there: "No label" has none (its keys do it). */
 const clearable = (b: BundleInfo): boolean => b.kind === 'label' && !b.done;
 
 export class Header {

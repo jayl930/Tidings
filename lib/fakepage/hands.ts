@@ -5,19 +5,18 @@
  * out of the inbox, with Gmail's notice and its Undo, and Gmail leaves the
  * email it was done to by itself.
  *
- * Seen on real Gmail for the structure in use (lib/keys/controller.ts):
- * Snooze's menu is div.brx, and its "Pick date & time" (icon .bsJ) opens a
- * dialog; Mute has the icon .vObQUe under More. An item is taken as the
- * mouse goes up on it, and a click seldom follows; Enter takes the one that
- * is lit up (.J-N-JT). The button of Snooze has the number 290, that of
- * Report spam 9, over the reader and over a split list with an email beside
+ * Seen on real Gmail: Snooze's menu is div.brx, and its "Pick date & time"
+ * (icon .bsJ) opens a dialog; Mute has the icon .vObQUe under More. An item is
+ * taken as the mouse goes up on it, and a click seldom follows; Enter takes the
+ * one that is lit up (.J-N-JT). The button of Snooze has the number 290, that
+ * of Report spam 9, over the reader and over a split list with an email beside
  * it (2026-12-16). Taken to be the same, and not looked up yet: that a list's
  * toolbar has them with the same marks while rows are ticked, and that these
- * menus are right under body like the others. Nor was it looked up what
- * marking as important by + and - looks like: here Gmail says so with an Undo,
- * as it does for the rest. What _ does to ticked rows is not known: nothing here.
- * The two entries for a star under More were seen since (round 20): what they
- * do is in page.ts. Of the two the one that does not apply is there, and not shown.
+ * menus are right under body like the others. Nor was it looked up what marking
+ * as important by + and - looks like: here Gmail says so with an Undo, as it
+ * does for the rest. What _ does to ticked rows is not known: nothing here. The
+ * two entries for a star under More were seen since (round 20): what they do is
+ * in page.ts. Of the two the one that does not apply is there, and not shown.
  * How Snooze's comes and goes was seen since (round 19). How that of More is
  * hidden while it is closed was not: a scene says it (shut.ts).
  */

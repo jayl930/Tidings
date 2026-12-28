@@ -1,7 +1,7 @@
 /**
- * Gmail's other apps in the same tab (Meet, Chat), on the whole of the new
- * structure: nothing of ours is there while one of them is on show, and
- * everything is as it was when the mail is back.
+ * Gmail's other apps in the same tab (Meet, Chat), on the whole app: nothing of
+ * ours is there while one of them is on show, and everything is as it was when
+ * the mail is back.
  */
 import { describe, expect, it } from 'vitest';
 import type { Facts, ThreadId } from '../core/types';

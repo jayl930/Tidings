@@ -1,9 +1,9 @@
 /**
  * Letters typed in Gmail's search box stay there, and the caret with them
  * (searchBox.ts, caret.ts), whatever Gmail is sent to do, or does by itself,
- * just before, meanwhile or right after: on the whole of the new structure.
- * And from the first letter, or the click into the box, until the user leaves
- * it, Gmail goes nowhere behind our list.
+ * just before, meanwhile or right after: on the whole app. And from the first
+ * letter, or the click into the box, until the user leaves it, Gmail goes
+ * nowhere behind our list.
  *
  * The caret comes there by the user's own hand here: the mouse goes down on the
  * box, and the browser puts it there. (It was only put there before. In the first

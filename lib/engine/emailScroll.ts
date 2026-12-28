@@ -1,7 +1,6 @@
 /**
- * How far the email in Gmail's reader is scrolled: by the keys, as in the
- * structure in use (lib/keys/controller.ts, lib/gmail-dom/readMotion.ts),
- * and at its start.
+ * How far the email in Gmail's reader is scrolled: by the keys, and at its
+ * start.
  *
  * - Space goes a page down, but for 80px that stay in sight, Shift+Space a
  *   page up. At the end of an email it does nothing more: it does not go on

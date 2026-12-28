@@ -1,13 +1,11 @@
 /**
  * A search on the page made for tests: what its words find, how its list
  * comes and goes, and what Gmail's search box shows meanwhile. As seen on
- * real Gmail (page.ts says what, and when). What the words find is held
- * against the way the structure in use tests a row by the same words.
+ * real Gmail (page.ts says what, and when).
  */
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_GROUPING } from '../core/bundles';
 import type { Facts } from '../core/types';
-import { queryPred, type RowFacts } from '../home/query';
 import { rng, Sched } from '../sim/sched';
 import { mail } from '../sim/world';
 import { NO_QUIRKS, type Quirks } from './page';
@@ -76,22 +74,36 @@ describe('what the words of a search find', () => {
     expect(found('size:5m')).toBe('');
   });
 
-  it('is what the structure in use makes of the same words, wherever a row can tell', () => {
-    const terms = ['is:starred', 'is:important', 'is:unread', 'is:read', 'in:inbox', 'label:work', 'label:"Projects/To do"', 'has:attachment', 'has:userlabels', 'has:nouserlabels', 'has:red-bang', 'has:yellow-star', '-is:starred', '-in:inbox', '-label:home'];
+  it('is, for two terms put together in any way, what the two find by themselves', () => {
+    /** What each of them finds of the mail that is not in Trash. */
+    const alone: Record<string, string> = {
+      'is:starred': '9 8 5', 'is:important': '7 6 5', 'is:unread': '9 7 4', 'is:read': '8 6 5', 'in:inbox': '9 7 4', 'label:work': '9 5', 'label:"Projects/To do"': '8', 'has:attachment': '7',
+      'has:userlabels': '9 8 5', 'has:nouserlabels': '7 6 4', 'has:red-bang': '8', 'has:yellow-star': '9 5', '-is:starred': '7 6 4', '-in:inbox': '8 6 5', '-label:home': '9 8 7 6 4',
+    };
+    type In = (id: string) => boolean;
+    const of = (term: string): In => (id) => alone[term]!.split(' ').includes(id);
+    const [unread, important] = [of('is:unread'), of('is:important')];
     const mails = MAILS.filter((f) => !f.trash);
+    const ids = mails.map((f) => f.id.replace('thread-f:', ''));
     let told = 0;
-    for (const a of terms) {
-      for (const b of terms) {
-        for (const q of [`${a} ${b}`, `${a} OR ${b}`, `(${a}) OR (${b} is:unread)`, `{${a} ${b}} is:important`, `is:unread ${a} OR ${b}`]) {
-          const row = queryPred(q);
-          if (!row) continue;
+    for (const a of Object.keys(alone)) {
+      for (const b of Object.keys(alone)) {
+        const [inA, inB] = [of(a), of(b)];
+        const ways: [string, In][] = [
+          [`${a} ${b}`, (id) => inA(id) && inB(id)],
+          [`${a} OR ${b}`, (id) => inA(id) || inB(id)],
+          [`(${a}) OR (${b} is:unread)`, (id) => inA(id) || (inB(id) && unread(id))],
+          [`{${a} ${b}} is:important`, (id) => (inA(id) || inB(id)) && important(id)],
+          [`is:unread ${a} OR ${b}`, (id) => unread(id) && (inA(id) || inB(id))],
+          [`${a} OR ${b} OR is:important`, (id) => inA(id) || inB(id) || important(id)],
+        ];
+        for (const [q, holds] of ways) {
           told++;
-          const now = finds(q);
-          expect(mails.filter(now).map((f) => f.id), q).toEqual(mails.filter((f) => row({ ...f, star: f.star ?? null } as RowFacts)).map((f) => f.id));
+          expect(mails.filter(finds(q)).map((f) => f.id.replace('thread-f:', '')), q).toEqual(ids.filter(holds));
         }
       }
     }
-    expect(told).toBeGreaterThan(1000);
+    expect(told).toBe(1350);
   });
 
   it('is read from the address as Gmail writes it, and nothing is read from any other', () => {

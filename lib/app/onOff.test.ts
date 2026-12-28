@@ -1,7 +1,7 @@
 /**
- * Bundles switched off and on with the tab open: the whole of the new
- * structure, with the switch around it, on Gmail's page as it was seen live
- * (lib/fakepage). How it moves is tried in a browser (e2e/v2-onoff.mjs).
+ * Bundles switched off and on with the tab open: the whole app, with the switch
+ * around it, on Gmail's page as it was seen live (lib/fakepage). How it moves
+ * is tried in a browser (e2e/v2-onoff.mjs).
  */
 import { describe, expect, it } from 'vitest';
 import { HOME } from '../core/types';

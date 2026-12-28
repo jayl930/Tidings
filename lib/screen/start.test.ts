@@ -1,9 +1,8 @@
 /**
  * Emails the user goes to by one of Gmail's own ways, as the user sees it: a
  * tab opened on an email's address, a reload while reading, the browser's
- * Forward, an address typed in. The whole of the new structure on Gmail's
- * page (lib/fakepage), and what is in sight is looked at at every single
- * moment.
+ * Forward, an address typed in. The whole app on Gmail's page (lib/fakepage),
+ * and what is in sight is looked at at every single moment.
  */
 import { afterEach, describe, expect, it } from 'vitest';
 import { INBOX, type Facts, type ThreadId } from '../core/types';

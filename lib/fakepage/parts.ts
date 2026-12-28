@@ -3,8 +3,8 @@
  * category, or into sections under one another. Off by default: a scene
  * says which (`FakePage.divided`), before the page starts.
  *
- * Known from the structure in use, tried on real Gmail (2026-12-20) with
- * tabs, with Important first and with Unread first:
+ * Tried on real Gmail (2026-12-20) with tabs, with Important first and with
+ * Unread first:
  * - With tabs there is a [role="tablist"] in Gmail's view. '#inbox' is the
  *   tab Primary, with its own count; another tab is '#category/social'. Mail
  *   of a category that is no tab of the inbox stands under such an address

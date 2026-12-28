@@ -1,8 +1,7 @@
 /**
  * The sign that the inbox is being read because the user asked for it:
  * Google's round progress, an arc that grows and shrinks while the whole
- * turns, 18px wide. It is the one the structure in use shows in the place
- * of Gmail's refresh icon (lib/gmail-dom/spinner.ts).
+ * turns, 18px wide.
  *
  * It moves by transforms alone, which the browser runs beside the page:
  * Gmail keeps the page busy just then, and anything drawn frame by frame

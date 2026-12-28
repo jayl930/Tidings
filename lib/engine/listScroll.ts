@@ -1,13 +1,12 @@
 /**
  * Our list scrolls after the cursor as the user goes from row to row by the
- * keys, as it does in the structure in use:
+ * keys:
  *
- * - Where to is as in Gmail's own list (live 2026-12-21, noted in
- *   lib/keys/jumpGlide.ts): a row that is not in sight as a whole comes to
- *   the middle, or as near to it as the list goes.
- * - A way of more than a row and a half is made in a glide of 0.2s, that
- *   structure's own. A shorter one is made at once, and so is any for whoever
- *   asked the browser for less motion.
+ * - Where to is as in Gmail's own list (live 2026-12-21): a row that is not in
+ *   sight as a whole comes to the middle, or as near to it as the list goes.
+ * - A way of more than a row and a half is made in a glide of 0.2s. A shorter
+ *   one is made at once, and so is any for whoever asked the browser for less
+ *   motion.
  * - A step in the middle of a glide goes by where the list is on its way to:
  *   a row that is in sight there leaves it as it is. A new way begins where
  *   the list shows at that moment.

@@ -1,8 +1,8 @@
 /**
  * An email Gmail was sent on from before it had it up comes up all the same,
- * with its address over the later one (strays.ts): on the whole of the new
- * structure, looked at every ms. Nobody sees it, nothing is told of it, and
- * Gmail is at the email the user asked for, or at its list.
+ * with its address over the later one (strays.ts): on the whole app, looked at
+ * every ms. Nobody sees it, nothing is told of it, and Gmail is at the email
+ * the user asked for, or at its list.
  */
 import { afterEach, describe, expect, it } from 'vitest';
 import { gmailLongId } from '../fakepage/page';

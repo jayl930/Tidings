@@ -17,8 +17,7 @@
  * stands beside it until then, that of Primary as it is, the first rows of
  * all sections as one list (`asOne`).
  *
- * What it goes by, from the structure in use, tried on real Gmail
- * (2026-12-20):
+ * What it goes by, tried on real Gmail (2026-12-20):
  * - With tabs there is a [role="tablist"] in Gmail's view. The other tabs
  *   have addresses of their own ('#category/social').
  * - With sections there is more than one list in the view (div.ae4), each

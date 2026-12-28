@@ -2,8 +2,7 @@
  * The keys in the very first moment of a tab: our card stands on Gmail's
  * page already, and the script that has the keys (keys.ts) is not there yet.
  * Gmail's own list may be, behind our card, with its cursor on a row: a key
- * that got to it would archive or open mail nobody has seen. (In the
- * structure in use they do get there.)
+ * that got to it would archive or open mail nobody has seen.
  *
  * So the first script (lib/app/boot.ts) keeps from Gmail what our list would
  * keep from it, and writes it down. The script that has the keys asks for

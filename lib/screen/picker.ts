@@ -3,8 +3,7 @@
  * close it, ask whether it is open, stop it. It comes up over the list, is
  * about what is under the keys at that moment, and stays for one label
  * after the other until it is closed. What it is about and what a label
- * picked does: picking.ts. How it looks: lib/widgets/picker.ts. Look, words
- * and keys are those of the picker in the structure in use.
+ * picked does: picking.ts. How it looks: lib/widgets/picker.ts.
  *
  * Its keys: while it is open it is the only thing on the page. Every key is
  * its own, wherever the browser's focus is, and neither our list nor Gmail
@@ -34,8 +33,7 @@
  * is on, or the ticked ones. No row is marked at that moment, so nobody could
  * see which mail gets the label: for as long as the picker is open the keys
  * count as the list's, the row is marked and is brought into sight. Then they
- * are the panel's again. (As in the structure in use, where the panel loses
- * its mark with the browser's focus and gets it back.)
+ * are the panel's again.
  *
  * To be made before the keys of our list are installed (screen/keys.ts):
  * both listen at the window, and the first to listen is the first to hear.
@@ -239,7 +237,7 @@ export class Picker {
 
   // ---- what it shows ----
 
-  /** Over the list, near its top, in the middle of its width: where the picker of the structure in use stands. */
+  /** Over the list, near its top, in the middle of its width. */
   private place(): void {
     const area = this.screen.area();
     const width = area?.width ?? this.doc.defaultView?.innerWidth ?? 0;

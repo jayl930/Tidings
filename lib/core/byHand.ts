@@ -18,8 +18,8 @@
  *   told Gmail since), z changes nothing. The user is told so, and the change
  *   is off the list: the next z is about the one before it. That surprises
  *   nobody: they were told in words that this one stays, and two z's stand for
- *   the two newest changes. In the structure in use z is Gmail's own key, and
- *   does nothing then, however often it is pressed.
+ *   the two newest changes. (Gmail's own z does nothing then, however often it
+ *   is pressed.)
  * - But one of which it was never known what mail it is about (`unnamed`: a
  *   draft discarded, a message sent, a filter made) is for z only while Gmail's
  *   Undo for it is on offer. After that z goes on to the change before it.

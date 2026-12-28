@@ -1,9 +1,8 @@
 /**
  * The bundles the panel lists: which ones, in what order, with what counts.
- * The same rules as groupRows (lib/bundles/group.ts) has for the panel in
- * use (panel.test.ts checks one against the other), over what the core
- * knows of the inbox. A bundle's key is the key of its screen (inView), so
- * the panel's count and the list it opens always agree.
+ * They are made from what the core knows of the inbox (panel.test.ts checks
+ * them against a reckoning of its own). A bundle's key is the key of its screen
+ * (inView), so the panel's count and the list it opens always agree.
  */
 import type { Grouping } from './bundles';
 import { DEFAULT_HOME, type HomeSection } from './home';
@@ -180,9 +179,9 @@ export function inboxEntry(rows: readonly Counted[]): BundleInfo {
  * first bundle below it that has something left, else to the nearest such
  * one above it, else to the whole inbox. Never to Home. `order`: the
  * panel's keys as they stood while the bundle was still among them;
- * `live`: the bundles as they are now. (The rule the structure in use has: at the bottom of the panel
- * the screen went to the top, and the bundle just above was wanted,
- * decided 2026-12-17.)
+ * `live`: the bundles as they are now. (Without the second step the screen went
+ * to the top from the bottom of the panel, and the bundle just above was
+ * wanted, decided 2026-12-17.)
  */
 export function nextOf(order: readonly ViewKey[], key: ViewKey, live: readonly BundleInfo[]): ViewKey {
   const i = order.indexOf(key);

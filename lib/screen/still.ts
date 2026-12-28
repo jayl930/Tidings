@@ -19,7 +19,7 @@
  *   the row under the cursor had the whole list jump by as many rows with
  *   nobody touching anything (e2e/v2-hammer.mjs, seed 21).
  * - New mail at the very top of a list that stands at its top is shown, as in
- *   Gmail and in the structure in use: the rows below it make room.
+ *   Gmail: the rows below it make room.
  * - And a list at its top stays there for as long as the row under the cursor
  *   is in sight then. Mail that came back over that row 2.6s after F5 and
  *   Escape had the whole list scroll by one row, and the first one went out of

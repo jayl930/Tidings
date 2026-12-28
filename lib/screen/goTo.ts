@@ -3,8 +3,7 @@
  * place. g i is the inbox, g s Starred, g t Sent, g d Drafts, g a All Mail,
  * g l a label. Both keys are Gmail's, wherever the keys are: were the
  * letter one of ours, g d would delete what is under the cursor and g l
- * open our label picker over Gmail's own box for it (live 2026-12-18, in
- * the structure in use).
+ * open our label picker over Gmail's own box for it (live 2026-12-18).
  *
  * - Gmail waits for the letter (live: g, half a second, i went to the
  *   inbox). It is taken for g's for one second. After that it is what it is

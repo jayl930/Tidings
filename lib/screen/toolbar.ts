@@ -12,8 +12,8 @@
  *   account (Automate), More.
  * - An email is read beside the list with nothing ticked: the box and
  *   Refresh alone. What else Gmail has then is about that email, and stands
- *   over it (as in the structure in use). Over the whole inbox the count and
- *   the button for the split layout stay, as there.
+ *   over it. Over the whole inbox the count and the button for the split layout
+ *   stay.
  * The toolbar is drawn from the core in the same step as the rows: a button
  * never comes a frame after the tick it is there for.
  *
@@ -36,10 +36,10 @@
  * The keys: a press with the mouse leaves the focus where it is. Tab comes
  * to the buttons as it does to Gmail's own. Enter and the space bar press
  * the one it is on. Any other key takes the focus off it and is the list's
- * again: the arrow down moves the cursor there and opens no menu, as in the
- * structure in use. An open menu has the keys to itself, as Gmail's has:
- * down and up, Enter, Esc. It is to be made before the keys of the list are
- * (keys.ts): the first to listen is the first to hear.
+ * again: the arrow down moves the cursor there and opens no menu. An open menu
+ * has the keys to itself, as Gmail's has: down and up, Enter, Esc. It is to be
+ * made before the keys of the list are (keys.ts): the first to listen is the
+ * first to hear.
  */
 import type { Core } from '../core/core';
 import { allOf, HOME, type Facts, type Op, type ThreadId } from '../core/types';

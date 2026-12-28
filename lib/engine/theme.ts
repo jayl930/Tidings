@@ -3,11 +3,11 @@
  * computer: Gmail has themes of its own, and the user can change them in
  * its quick settings while the tab is open.
  *
- * What Gmail does then (live 2026-12-20, in the structure in use): it swaps
- * a style element in the head of its page, and a class on its body. Nothing
- * in its lists changes, so nobody who follows those hears of it, and what we
- * had drawn kept the old colours (dark words on dark) until the next click.
- * So the head and that class are followed here.
+ * What Gmail does then (live 2026-12-20): it swaps a style element in the head
+ * of its page, and a class on its body. Nothing in its lists changes, so nobody
+ * who follows those hears of it, and what we had drawn kept the old colours
+ * (dark words on dark) until the next click. So the head and that class are
+ * followed here.
  *
  * - The colours are looked at once Gmail's script is through with its page,
  *   before that is painted: ours is in the new ones in the frame in which
@@ -23,18 +23,17 @@
  * is a dark one, and for our list's place the colours Gmail has under names
  * of its own (--gm3-...). It writes those on elements inside its column, not
  * on the body, so the copies of its rows in our list, which stand beside
- * that column, took the light ones in a dark theme (live 2026-12-20, there
- * for the copies the structure in use makes).
+ * that column, took the light ones in a dark theme (live 2026-12-20).
  *
  * Two things do not say what theme Gmail is in:
  * - A page that is still loading. It has no view for a second and more, and what
  *   we draw goes by the note of the last tab, which is wrong once after every
  *   change of theme made elsewhere: our panel stood white in a dark Gmail until
  *   the list was there. The card the view will stand on is there as soon as our
- *   panel is, and Gmail's page behind it (that is what the structure in use goes
- *   by). A dark one is taken at once (`darkAlready`). A light one is not: any
- *   page is white before its style sheets are in, and a user of a dark Gmail
- *   would see ours flash white at every start.
+ *   panel is, and Gmail's page behind it. A dark one is taken at once
+ *   (`darkAlready`). A light one is not: any page is white before its style
+ *   sheets are in, and a user of a dark Gmail would see ours flash white at
+ *   every start.
  * - An email. It is dark on white in a dark Gmail too (live 2026-12-20). So its
  *   view alone never makes a dark Gmail a light one: that takes a list.
  */

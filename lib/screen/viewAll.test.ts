@@ -258,7 +258,7 @@ describe('v with a pinned bundle on screen', () => {
   });
 
   it('with nothing known of it our list says what Gmail says of a search that finds nothing, until there are rows', () => {
-    // As in the structure in use: the bundle with nothing in it says so, and its "View all" goes on saying so meanwhile.
+    // The bundle with nothing in it says so, and its "View all" goes on saying so meanwhile.
     const w = up([mail(t(9)), old(8), old(6)]);
     expect([rows(w), says(w)]).toEqual(['', SAYS]);
     key(w, 'v');

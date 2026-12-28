@@ -72,7 +72,7 @@ describe('where a tab starts', () => {
     const { w } = tab(20_000);
     const { core } = w.app;
     until(w, () => core.rows(INBOX).length > 0);
-    // (As long as the structure in use does: lib/gmail-dom/startHome.ts.)
+    // (HOME_WAIT_MS.)
     expect(until(w, () => !core.waiting)).toBe(10_000);
     expect(num(w)).toBe('4 2');
     // What it finds in the end joins the rows that are there.

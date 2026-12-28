@@ -1,10 +1,8 @@
 /**
  * The buttons at the right end of the header above our list: what can be
- * done with the whole bundle on screen. They look and move as in the
- * structure in use (ui/header: the drawings and the lines of the style
- * sheet are copied from there), which has them look like the ones in
- * Gmail's own toolbar: a 20px drawing, a round spot under the mouse, and
- * below it what the button does.
+ * done with the whole bundle on screen. They look like the ones in Gmail's own
+ * toolbar: a 20px drawing, a round spot under the mouse, and below it what the
+ * button does.
  *
  * - They are the same elements for as long as the header has any: the
  *   header says another bundle after each click, and a button that was made
@@ -13,8 +11,8 @@
  *   Tab still goes to them.
  * - "View all" is the last one: it stays while the other two go, and must
  *   not move under the mouse then. (A second click landed on Trash all, live
- *   2026-12-21, in the structure in use.) It is lit while every conversation
- *   with the bundle's label is on screen, and leads back then.
+ *   2026-12-21.) It is lit while every conversation with the bundle's label is
+ *   on screen, and leads back then.
  */
 import { el, icon } from './el';
 

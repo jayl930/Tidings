@@ -69,10 +69,9 @@
  *   user is told. Else nothing is said: what it did is Gmail's to show.
  * - What Gmail has no button for that is always there is done by its key
  *   (`key:<the key>`), typed at Gmail's page once exactly those rows are
- *   ticked. Where Gmail's keys are turned off nothing comes of it, as in the
- *   structure in use. = and - mark mail as important or not. That is no change
- *   our list has a word for: it shows once Gmail's rows do, and z is Gmail's
- *   own Undo.
+ *   ticked. Where Gmail's keys are turned off nothing comes of it. = and - mark
+ *   mail as important or not. That is no change our list has a word for: it
+ *   shows once Gmail's rows do, and z is Gmail's own Undo.
  * - What Gmail does then is a change of the user's own (../hands.ts): our
  *   list shows it once Gmail has done it, and z takes it back by Gmail's Undo.
  * - The ticks stay until that is seen, or until there is nothing more to wait

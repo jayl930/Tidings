@@ -6,7 +6,7 @@
  * Home: the email never showed, only Home's grey loading rows (QA Q75, live
  * 2026-12-19).
  */
-export function isGmailApp(loc: Pick<Location, 'pathname' | 'search'> = location): boolean {
+export function isGmailApp(loc: Pick<Location, 'pathname' | 'search'>): boolean {
   if (!/^\/mail(\/u\/\d+)?\/?$/.test(loc.pathname)) return false;
   const view = new URLSearchParams(loc.search).get('view');
   // view=cm is a compose link: Gmail opens it in the app itself.

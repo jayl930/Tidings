@@ -1,15 +1,15 @@
 /**
  * What is in the inbox, noted down for the options page: it knows an
  * account by this, and which labels there are with their colours, to be
- * pinned or hidden (lib/options/store.ts). The structure in use keeps the
- * same note, under the same name and in the same shape (lib/persist.ts), and
- * starts with it: whoever goes back to it finds the panel as it was.
+ * pinned or hidden (lib/options/store.ts). Browsers of today hold it, written
+ * by any version, so its name and its shape stay as they are
+ * (inboxNote.test.ts).
  *
- * The new structure starts with it as well: until this tab has read the inbox
- * the panel lists it as it was (lib/core/lastInbox.ts, which says what that may
- * be used for and what not). A note that is not as either structure writes it
- * is as none, and so is one without a single conversation: that nothing is
- * left is only said once it is known.
+ * A tab starts with it as well: until this tab has read the inbox the panel
+ * lists it as it was (lib/core/lastInbox.ts, which says what that may be used
+ * for and what not). A note that is not as it is written here is as none, and
+ * so is one without a single conversation: that nothing is left is only said
+ * once it is known.
  *
  * It is written once the whole inbox was read, and again when it is another,
  * a moment after the last change: a run of changes is one write. It is kept

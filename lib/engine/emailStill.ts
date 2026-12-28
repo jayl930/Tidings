@@ -10,8 +10,7 @@
  *   Gmail leaves it by itself after 0.13s, and the next one takes 0.2s and
  *   more: the place was empty for 0.5 to 0.9s (live 2026-12-26).
  * - It was closed, and is opened again in the next moment (lib/screen/reopen.ts).
- * The structure in use keeps such a picture for the same reasons
- * (lib/gmail-dom/paneFreeze.ts). When which one shows: lib/screen/reading.ts.
+ * When which one shows: lib/screen/reading.ts.
  *
  * - It is a copy of the card Gmail's reader stands on, made while the email
  *   is still in it, and lies over that card, in Gmail's column: so Gmail's

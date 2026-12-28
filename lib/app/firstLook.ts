@@ -5,15 +5,15 @@
  * storage of Gmail's site, which answers at once.
  *
  * - The panel's width (its rail where the user folded it by hand) and its
- *   colour stand under the name and in the words of the structure in use
- *   (lib/gmail-dom/bootSlot.ts): a tab of either structure starts by what the
- *   other noted last. Neither a width that is just being dragged nor the rail
- *   an email folds the panel to is noted.
- * - What that structure has no word for stands beside it: how our list shares
- *   the width with an empty pane, and with an email, how many bundles the
- *   panel listed, whether Home had cards, how much room the label chips of an
- *   email took. Numbers, no names: the names of the user's labels are not
- *   for the storage of a site.
+ *   colour stand under a name and in words every version has used (`gb-slot`):
+ *   browsers of today hold such a note, so they stay as they are
+ *   (firstLook.test.ts). Neither a width that is just being dragged nor the
+ *   rail an email folds the panel to is noted.
+ * - What that note has no word for stands beside it: how our list shares the
+ *   width with an empty pane, and with an email, how many bundles the panel
+ *   listed, whether Home had cards, how much room the label chips of an email
+ *   took. Numbers, no names: the names of the user's labels are not for the
+ *   storage of a site.
  *
  * It is a note, no more: what the user set is in the browser's storage
  * (stored.ts), and holds as soon as that has answered.

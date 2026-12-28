@@ -2,13 +2,12 @@
  * One value the user's settings are kept in: read once, followed from then
  * on, and changed.
  *
- * The value belongs to others too: the options page, the structure in use,
- * the same code in another tab. So a change never writes down what is
- * remembered here. It is the few fields that change, made from the value as
- * it stands: the value is read again, those fields go over it, and
- * everything else in it stays as it was found, also what this code does not
- * know. Whoever draws by the value goes by the change at once, without
- * waiting for any of that.
+ * The value belongs to others too: the options page, the same code in another
+ * tab. So a change never writes down what is remembered here. It is the few
+ * fields that change, made from the value as it stands: the value is read
+ * again, those fields go over it, and everything else in it stays as it was
+ * found, also what this code does not know. Whoever draws by the value goes by
+ * the change at once, without waiting for any of that.
  *
  * - Until a change is kept it goes over whatever comes in: a word about the
  *   value as it was before must not take it back for a moment.

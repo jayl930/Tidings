@@ -1,9 +1,8 @@
 /**
  * Gmail's own keys for what no command of ours stands for, in our list:
  * snooze (b), report spam (!), mute (m), add to Tasks (Shift+T), More (.),
- * and * with a letter, which ticks rows by their kind. As in the structure
- * in use, where Gmail's own list has the keys. And what the mouse does on a row
- * that is Gmail's way too: the Snooze button, Shift on a box, a drag.
+ * and * with a letter, which ticks rows by their kind. And what the mouse does
+ * on a row that is Gmail's way too: the Snooze button, Shift on a box, a drag.
  * (How Gmail is made to do it: lib/engine/act/gmails.test.ts.)
  */
 import { describe, expect, it } from 'vitest';

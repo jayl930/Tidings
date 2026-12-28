@@ -2,8 +2,8 @@
  * The card at the foot of the panel that says that Gmail's keyboard
  * shortcuts are off (lib/engine/shortcuts.ts, lib/widgets/keysCard.ts): in
  * the whole app, on a page that marks a row with its cursor only while they
- * are on, as Gmail does. It is there as soon as the structure in use has it:
- * 1.5 s for the cursor to show by itself, 0.6 s more after a j.
+ * are on, as Gmail does. It is there after 1.5 s for the cursor to show by
+ * itself, 0.6 s more after a j.
  */
 import { afterEach, describe, expect, it } from 'vitest';
 import { INBOX, type Facts } from '../core/types';

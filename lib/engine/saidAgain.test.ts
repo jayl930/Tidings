@@ -1,7 +1,7 @@
 /**
  * e, e, Enter in a hurry, and Gmail lets the address of the email that was
- * asked for go by (saidAgain.ts): it is said once more, on the whole of the new
- * structure, and until that email is up Gmail is sent nowhere for what waits.
+ * asked for go by (saidAgain.ts): it is said once more, on the whole app, and until that email is up Gmail is sent
+ * nowhere for what waits.
  */
 import { afterEach, describe, expect, it } from 'vitest';
 import { HOME } from '../core/types';

@@ -7,9 +7,9 @@
  * plain Gmail from its first frame. So a note of all that is kept in the
  * storage of Gmail's own site, which answers at once.
  *
- * The words are those of the structure in use (lib/gmail-dom/searchHint,
- * OFF_KEY and TEXT_KEY; entrypoints/gmail.content, "gb-dark"): a tab of either structure
- * goes by what the other noted last.
+ * The names and the words are those every version has used (gb-off, gb-dark,
+ * gb-q-hint): browsers of today hold such notes, so they stay as they are
+ * (atHand.test.ts).
  *
  * They are notes, no more. Whether bundles are on is said by the item in the
  * browser's storage (onOff.ts), and Gmail's page itself says how dark it is.

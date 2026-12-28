@@ -1,6 +1,5 @@
 /**
- * One email takes the place of another beside our list: the motion of the
- * structure in use (lib/gmail-dom/readMotion.ts), copied with its numbers.
+ * One email takes the place of another beside our list, in a motion.
  *
  * - The one that was up goes pale as it goes a little way up, and the next
  *   one rises in from below. To the email above both run the other way.
@@ -11,8 +10,8 @@
  *   go along, so that the two are one. (By `translate`: they are tied to the
  *   scrolling by `transform`, see reader.ts.)
  * - It stays to be seen, pale, in the place of the next one until that is
- *   there. (In the structure in use it is gone after 110ms. Gmail takes a second
- *   and more for one email in ten, and that long the place was empty.) What is
+ *   there. (Gone after 110ms, as it once was, it left the place empty for a
+ *   second and more: that is what Gmail takes for one email in ten.) What is
  *   seen of it is a picture (emailStill.ts): Gmail leaves the email itself, or
  *   has one there that the user only passed by.
  * - The browser runs all of it by itself, whatever the page is busy with.

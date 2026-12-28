@@ -673,8 +673,8 @@ export const isTrashName = (doc: Document, name: string): boolean => namesOf(doc
  * and each says besides where its conversation is, in a chip of Gmail's own
  * like a label's: "Inbox", "Trash" (live 2026-12-23). One that says neither
  * is archived. But where the words ask for mail of the inbox alone
- * (`onlyInbox`), Gmail leaves the chip "Inbox" out on all of them (seen with
- * the structure in use): then none has it, and all are in the inbox.
+ * (`onlyInbox`), Gmail leaves the chip "Inbox" out on all of them (seen live):
+ * then none has it, and all are in the inbox.
  */
 export function readFound(view: HTMLElement, onlyInbox = false): Row[] {
   const doc = view.ownerDocument;

@@ -1,17 +1,17 @@
 /**
- * The label log in the new structure: which changes of a label are written
- * down, and as what. The scenes run on a page made for the test, where the
- * log is read as the options page reads it. (labelLogBoth.test.ts holds the
- * log against the one of the structure in use.)
+ * The label log: which changes of a label are written down, and as what. The
+ * scenes run on a page made for the test, where the log is read as the
+ * options page reads it.
  */
 import { afterEach, describe, expect, it } from 'vitest';
 import { Core } from '../core/core';
 import { DEFAULT_PANEL } from '../core/panel';
+import { applyOp } from '../core/ops';
 import { INBOX, type Facts, type Labelled } from '../core/types';
 import { ACCOUNT, appWorld, type AppWorld, type AppWorldOptions } from '../fakepage/world';
 import { mail } from '../sim/world';
 import { LabelLog, logKey, MERGE_MS, withChange, type Clock, type LabelChange } from './labelLog';
-import { DEFAULT_PREFS } from './stored';
+import { asPrefs, DEFAULT_PREFS } from './stored';
 
 const NOON = Date.UTC(2026, 11, 25, 12);
 const MINUTE = 60_000;
@@ -44,6 +44,70 @@ describe('an entry', () => {
     const one = add([], change('A', true, []), NOON);
     expect(add(one, change('B', true, ['A']), NOON + MERGE_MS).length).toBe(2);
     expect(add(one, change('B', true, ['A']), NOON + MERGE_MS - 1).length).toBe(1);
+  });
+});
+
+/** Browsers of today have a log. So what is written in it stays as it was: what stands here was measured from the code that wrote it first. */
+describe('the log a browser has', () => {
+  /** One change to a conversation, `min` minutes after noon. */
+  type Step = [min: number, id: string, label: string, on: boolean];
+
+  /** The log after these changes, made to mail that had these labels at first. */
+  function after(start: Record<string, string[]>, steps: Step[], max?: number): LabelChange[] {
+    const mails = new Map(Object.entries(start).map(([id, labels]) => [id, mail(id, labels)]));
+    return steps.reduce<LabelChange[]>((log, [min, id, label, on]) => {
+      const was = mails.get(id)!;
+      mails.set(id, applyOp({ type: 'label', label, on }, was));
+      const about = { subject: 'About ' + id, from: 'Someone <someone@example.com>', link: 'https://mail.google.com/mail/u/1/#all/ab' };
+      return withChange(log, { id: 'thread-f:' + id, label, on, before: was.labels, undo: false }, about, NOON + min * MINUTE, asPrefs({ logMax: max }).logMax, clock);
+    }, []);
+  }
+  /** An entry in one line: when, whose, which labels before and after, which came and which went. */
+  const line = (e: LabelChange): string => `${e.at.slice(11, 16)} ${e.updated.slice(11, 16)} ${e.thread.slice(10)}: ${e.before.join()} > ${e.after.join()} +${e.added.join()} -${e.removed.join()}`;
+
+  it('has its name, and entries with these fields', () => {
+    expect(logKey('me@example.com')).toBe('local:labellog:me@example.com');
+    expect(after({ 9: ['A', 'Z'] }, [[1, '9', 'A', false], [4, '9', 'B', true]])).toEqual([
+      {
+        at: '2026-12-25T12:01:00.000Z',
+        updated: '2026-12-25T12:04:00.000Z',
+        thread: '#thread-f:9',
+        subject: 'About 9',
+        from: 'Someone <someone@example.com>',
+        before: ['A', 'Z'],
+        after: ['B', 'Z'],
+        added: ['B'],
+        removed: ['A'],
+        seen: 'live',
+        link: 'https://mail.google.com/mail/u/1/#all/ab',
+      },
+    ]);
+  });
+
+  it.each<[string, Record<string, string[]>, Step[], string[], number?]>([
+    ['one label on', { a: [] }, [[1, 'a', 'Work', true]], ['12:01 12:01 a:  > Work +Work -']],
+    ['one label off', { a: ['Work', 'Home'] }, [[1, 'a', 'Work', false]], ['12:01 12:01 a: Home,Work > Home + -Work']],
+    ['A to B, within five minutes', { a: ['A'] }, [[1, 'a', 'A', false], [4, 'a', 'B', true]], ['12:01 12:04 a: A > B +B -A']],
+    ['the second part later than that', { a: ['A'] }, [[1, 'a', 'A', false], [6, 'a', 'B', true]], ['12:06 12:06 a:  > B +B -', '12:01 12:01 a: A >  + -A']],
+    ['a third part, five minutes after the second', { a: ['A'] }, [[1, 'a', 'A', false], [5, 'a', 'B', true], [9, 'a', 'C', true]], ['12:01 12:09 a: A > B,C +B,C -A']],
+    ['put on and taken off again', { a: ['A'] }, [[1, 'a', 'B', true], [2, 'a', 'B', false]], []],
+    ['two conversations in turns', { a: ['A'], b: ['Z', 'C'] }, [[1, 'a', 'B', true], [2, 'b', 'A', true], [3, 'a', 'A', false], [4, 'b', 'Z', false]], ['12:02 12:04 b: C,Z > A,C +A -Z', '12:01 12:03 a: A > B +B -A']],
+    ['more than are kept', { a: [], b: [], c: [], d: [] }, [[1, 'a', 'X', true], [2, 'b', 'X', true], [3, 'c', 'X', true], [4, 'd', 'X', true]], ['12:04 12:04 d:  > X +X -', '12:03 12:03 c:  > X +X -', '12:02 12:02 b:  > X +X -'], 3],
+  ])('%s', (_name, start, steps, lines, max) => {
+    expect(after(start, steps, max).map(line)).toEqual(lines);
+  });
+
+  it('is gone on with: what stands in it stays, and an entry a moment old takes in the next part of its change', () => {
+    const theirs = (more: Partial<LabelChange>): LabelChange => ({ at: '2026-12-25T11:58:00.000Z', updated: '2026-12-25T11:58:00.000Z', thread: '#thread-f:1', subject: 'Plan', from: 'Someone <someone@example.com>', before: ['A'], after: [], added: [], removed: ['A'], seen: 'live', link: 'x', ...more });
+    // ('later': found changed since the last visit. Only versions before this one wrote such entries.)
+    const found = theirs({ thread: '#thread-f:2', at: '2026-12-01T08:00:00.000Z', updated: '2026-12-01T08:00:00.000Z', seen: 'later' });
+    const log = withChange([theirs({}), found], change('B', true, []), ABOUT, NOON, 10, clock);
+    expect(log.map(line)).toEqual(['11:58 12:00 1: A > B +B -A', '08:00 08:00 2: A >  + -A']);
+    expect(log[1]).toBe(found);
+  });
+
+  it('is kept where nobody said otherwise, 3000 entries of it', () => {
+    expect([DEFAULT_PREFS.logOn, DEFAULT_PREFS.logMax]).toEqual([true, 3000]);
   });
 });
 

@@ -1,7 +1,7 @@
 /**
- * The user's settings as the new structure reads them: under the names
- * the structure in use keeps them, the defaults until they were read, and
- * a word whenever they change.
+ * The user's settings as a tab reads them: under the names browsers of today
+ * have them, the defaults until they were read, and a word whenever they
+ * change.
  */
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_PANEL } from '../core/panel';
@@ -104,7 +104,7 @@ describe("the user's settings", () => {
     expect(stored.settingsKnown()).toBe(false);
   });
 
-  it("are read under the account's name, as the structure in use keeps them", () => {
+  it("are read under the account's name", () => {
     const s = shelf({ [settingsKey('me@example.com')]: { pinned: ['Work'] }, [settingsKey('other@example.com')]: { pinned: ['Play'] } });
     expect(settingsKey('me@example.com')).toBe('sync:settings:me@example.com');
     expect(PREFS_KEY).toBe('sync:prefs');

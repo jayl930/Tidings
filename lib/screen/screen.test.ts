@@ -1,7 +1,7 @@
 /**
- * The screen of the new structure on Gmail's page as it was seen live
- * (lib/fakepage), with everything behind it: what is on show, what our own
- * list says, what the keys do, and what never reaches Gmail.
+ * The screen on Gmail's page as it was seen live (lib/fakepage), with
+ * everything behind it: what is on show, what our own list says, what the keys
+ * do, and what never reaches Gmail.
  */
 import { afterEach, describe, expect, it } from 'vitest';
 import { ACCOUNT_ASK_MS, ACCOUNT_WAIT_MS, FRESHEN_EVERY_MS, FRESHEN_GAP_MS } from '../app/app';
@@ -3239,7 +3239,7 @@ describe('a key the user turned off', () => {
     w.dispose();
   });
 
-  it("is Gmail's own while an email is up, as in the structure in use", () => {
+  it("is Gmail's own while an email is up", () => {
     for (const split of [true, false]) {
       const w = up(box(4), { split, prefs: { keysOff: ['archiveRow'] } });
       key(w, 'Enter');
@@ -4161,7 +4161,7 @@ describe('the motion of our list', () => {
     s.w.dispose();
   });
 
-  it('nothing of a motion stays when the new structure is gone from the page', () => {
+  it('nothing of a motion stays when the app is gone from the page', () => {
     const s = moving(box(8));
     key(s.w, 'e');
     s.w.app.stop();
@@ -4429,7 +4429,7 @@ describe('the motion of our list', () => {
       s.w.dispose();
     });
 
-    it('nothing of it stays when the new structure is gone from the page', () => {
+    it('nothing of it stays when the app is gone from the page', () => {
       const s = on(3);
       key(s.w, 'e');
       s.w.app.stop();

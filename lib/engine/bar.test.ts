@@ -140,7 +140,7 @@ describe('the toolbar in the room there is', () => {
     expect([place.style.visibility, count.textContent, place.textContent]).toEqual(['', '1–50 of 60', '1–3 of 3']);
   });
 
-  it('first leaves out what we know nothing of, as the structure in use does', () => {
+  it('first leaves out what we know nothing of', () => {
     const all: BarPart[] = [...ALL, 'other'];
     const t = narrow(892, all);
     const whole = t.names().split(' ');

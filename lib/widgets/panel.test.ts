@@ -234,7 +234,7 @@ describe('the panel of bundles', () => {
     // Some of it is known by now: there is nothing to say yet.
     panel.render(state([home(0)], { read: false }));
     expect(words()).toBeNull();
-    // The whole of it is: nothing in any bundle. (What is on Home does not count, nor mail that is in none, as in the structure in use.)
+    // The whole of it is: nothing in any bundle. (What is on Home does not count, nor mail that is in none.)
     panel.render(state([home(0), label('Work', 0, { pinned: true })], { inbox: empty }));
     const zero = words()!;
     expect(zero.textContent).toBe('✓Inbox zeroEvery bundle is clear.');
@@ -414,7 +414,7 @@ describe('the panel of bundles', () => {
 describe('the note that the counts are of a part of the inbox', () => {
   const note = (host: HTMLElement): HTMLElement | null => root(host).querySelector('.coverage');
 
-  it('says so in the words of the structure in use, right under the bundles, over the card about the shortcuts', () => {
+  it('says so in words, right under the bundles, over the card about the shortcuts', () => {
     const { host, panel } = made(state(ALL, { keys: 'off', short: { seen: 100, total: 230, size: 50 } }));
     expect(note(host)!.querySelector('span')!.textContent).toBe('Counting 100 of 230 inbox emails. Refresh to count all.');
     expect([...aside(host).children].map((x) => x.className).slice(1, 5)).toEqual(['list', 'coverage', 'keys-off', 'foot']);

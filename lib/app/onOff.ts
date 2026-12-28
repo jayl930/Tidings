@@ -1,10 +1,8 @@
 /**
  * Bundles switched off and on, so people can fall back to plain Gmail: by
  * the button in Gmail's top bar or by its key (Shift+\). Off, Gmail is
- * exactly as it is without us, but for the button itself. It is the switch
- * of the structure in use (lib/onoff.ts, ui/topbar): one for this browser,
- * kept in the same place, so every Gmail tab of either structure follows it
- * at once.
+ * exactly as it is without us, but for the button itself. There is one switch
+ * for this browser, so every Gmail tab follows it at once.
  *
  * This is what a tab starts, and it starts everything else. It stands
  * around the app (app.ts): on, there is one, and off there is none.

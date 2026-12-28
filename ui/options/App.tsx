@@ -10,7 +10,6 @@ import {
   account,
   accounts,
   clearLog,
-  earlier,
   filterList,
   runSort,
   sortJob,
@@ -26,15 +25,14 @@ import {
   prefs,
   resetSettings,
   selectAccount,
-  setEarlier,
   setPrefs,
   setSettings,
   settings,
 } from '../../lib/options/store';
-import { download, LOG_MAX, labelLogCsv, labelLogJson, type LabelChange } from '../../lib/labelLog';
-import { KEYS } from '../../lib/keys/catalog';
-import { WITHOUT_WORD } from '../../lib/app/flag';
-import type { HomeSection } from '../../lib/bundles/group';
+import type { LabelChange } from '../../lib/app/labelLog';
+import type { HomeSection } from '../../lib/core/home';
+import { KEYS } from '../../lib/options/keys';
+import { download, LOG_MAX, labelLogCsv, labelLogJson } from '../../lib/options/logFile';
 import { STALE_MS, type FilterInfo } from '../../lib/sort/protocol';
 
 const SECTIONS = [
@@ -119,8 +117,6 @@ function Empty() {
     <section>
       <h2>Nothing here yet</h2>
       <p class="sub">Open Gmail once with the extension on. Its settings show up here after that.</p>
-      {/* (Should the new structure not get going in Gmail at all, nothing ever shows up here, and this is what is needed.) */}
-      <Version />
     </section>
   );
 }
@@ -183,17 +179,6 @@ function Sq({ label }: { label: string }) {
 
 const leaf = (l: string) => l.split('/').pop() ?? l;
 
-/** The way back from the new structure (lib/app/earlier.ts). Until everybody gets that one there is nothing to go back from. */
-function Version() {
-  if (WITHOUT_WORD === 'old') return null;
-  return (
-    <>
-      <h3>Version</h3>
-      <Switch label="Use the earlier version" note="Gmail tabs that are open change when you reload them." on={earlier.value} onChange={setEarlier} />
-    </>
-  );
-}
-
 /* ---------- General ---------- */
 
 function General() {
@@ -215,7 +200,6 @@ function General() {
         <input type="range" class="range" min={208} max={440} step={4} value={p.width} onInput={(e) => setPrefs({ width: +(e.currentTarget as HTMLInputElement).value })} aria-label="Panel width" />
         <span class="val">{p.width} px</span>
       </div>
-      <Version />
     </section>
   );
 }

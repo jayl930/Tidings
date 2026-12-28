@@ -1,7 +1,6 @@
 /**
  * The cursor of our list glides to its new row as the user goes on to the
- * next email beside it: the motion of the structure in use
- * (lib/gmail-dom/readMotion.ts), copied with its numbers.
+ * next email beside it.
  *
  * The cursor is the background of its row, which cannot move. So a copy of
  * it slides behind the rows from the one to the other, and the new row's own

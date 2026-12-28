@@ -1,11 +1,18 @@
 /**
- * Home's sections: the tests of their searches are those of the structure
- * in use, for any search and any row, and Gmail is only asked where a row
- * cannot say it all.
+ * Home's sections: what the tests of their searches say, for any search and
+ * any row, and that Gmail is only asked where a row cannot say it all.
+ *
+ * Two readers of a search, written apart from each other, once stood side by
+ * side here and said the same of every case below. One of them is gone. What
+ * it said is written down: as a table to read, and for the thousands of cases
+ * made at random as a digest of the answers. A digest that is another one
+ * means that some search finds something else than it did: the table and the
+ * tests around it say which rule. (Or `queries`, `rows`, `rng` or `mail` make
+ * other cases. Then take the new digests from code that still gives the old
+ * ones for the old cases.)
  */
+import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_SETTINGS, homeQuery as homeQueryInUse } from '../bundles/group';
-import { OTHER_ID, planSections, queryPred, sectionOf as sectionInUse, type RowFacts } from '../home/query';
 import { rng } from '../sim/sched';
 import { mail } from '../sim/world';
 import { DEFAULT_HOME, homeQuery, importanceBy, needsSearch, onlyInbox, OTHER, planOf, sectionOf, testOf, type HomeSection } from './home';
@@ -46,20 +53,58 @@ const rows = (seed: number, many: number): Facts[] => {
   );
 };
 
+/** A digest for each `many` lines, so that it can be told about where they differ. */
+const digests = (lines: readonly string[], many: number): string[] =>
+  Array.from({ length: Math.ceil(lines.length / many) }, (_, i) =>
+    createHash('sha256')
+      .update(lines.slice(i * many, (i + 1) * many).join('\n'))
+      .digest('hex')
+      .slice(0, 12),
+  );
+
+/** Six mails, each with something the others have not. */
+const TELLING: Record<string, Facts> = {
+  a: mail('a', [], { starred: true, star: 'yellow-star' }),
+  b: mail('b', ['Projects/To reply'], { inbox: false, unread: false, starred: true, star: 'red-bang' }),
+  c: mail('c', [], { unread: false, important: true, attachment: true }),
+  d: mail('d', ['To reply', 'inbox'], { inbox: false, important: true }),
+  e: mail('e', ["It's (me)"], { unread: false, starred: true }),
+  f: mail('f', ['a@b'], { inbox: false, starred: true, star: 'blue-star' }),
+};
+/** Which of them a search finds. */
+const FOUND: Record<string, string> = {
+  'is:starred': 'abef', 'is:unstarred': 'cd', 'is:important': 'cd', 'is:unread': 'adf', 'IS:Read': 'bce', 'has:attachment': 'c', 'has:userlabels': 'bdef',
+  'has:nouserlabels': 'ac', 'has:yellow-star': 'ae', 'has:red-bang': 'b', 'has:"blue-star"': 'f', 'in:inbox': 'ace', 'in:anywhere': 'abcdef', 'in:all': 'abcdef',
+  'label:inbox': 'ace', 'label:starred': 'abef', 'label:important': 'cd', 'label:unread': 'adf', 'label:to-reply': 'd', 'label:"To reply"': 'd',
+  'label:projects-to-reply': 'b', 'label:"Projects/To reply"': 'b', "label:it's-me": 'e', 'label:"It\'s (me)"': 'e', 'label:a@b': 'f', 'label:a--b': 'f', '()': 'abcdef',
+  '{}': '', 'is:starred is:unread': 'af', 'is:starred OR is:important': 'abcdef', 'is:starred | is:important': 'abcdef', 'is:starred AND is:unread': 'af',
+  'is:unread is:starred OR is:important': 'adf', 'is:starred OR is:important is:unread': 'adf', '(is:unread is:starred) OR is:important': 'acdf',
+  'is:starred -in:inbox': 'bf', '-is:starred -is:important': '', '-is:starred OR is:unread': 'acdf', '{is:important label:a@b}': 'cdf',
+  '{is:important label:a@b} in:inbox': 'c', 'is:unread {is:starred (is:important -in:inbox)}': 'adf', '{is:starred is:important OR in:inbox}': 'abcdef',
+  '(is:starred) OR (is:important in:inbox)': 'abcef', '-label:to-reply': 'abcef', '-label:"It\'s (me)" is:starred': 'abf', 'has:userlabels is:unread': 'df',
+};
+
 describe("the tests of a section's search", () => {
-  it('are those of the structure in use, for any search and any row', () => {
+  it('find these mails, search by search', () => {
+    const found = (q: string): string => {
+      const test = testOf(q);
+      return test ? Object.keys(TELLING).filter((name) => test(TELLING[name]!)).join('') : '?';
+    };
+    expect(Object.fromEntries(Object.keys(FOUND).map((q) => [q, found(q)]))).toEqual(FOUND);
+    // (No word is left out.)
+    expect(WORDS.filter((w) => !(w in FOUND))).toEqual([]);
+    for (const q of [...LOST, '', '   ', 'is:starred )', '(is:starred', 'is:starred OR', 'OR is:starred']) expect(found(q), q).toBe('?');
+  });
+
+  it('are what they were, for any search and any row', () => {
     const all = rows(5, 60);
-    let told = 0;
-    for (const q of [...queries(3, 4000), ...WORDS, ...LOST, '', '   ', '()', '{}', 'is:starred )', '(is:starred', 'is:starred OR', 'OR is:starred', '{is:starred} is:unread']) {
-      const old = queryPred(q);
-      const ours = testOf(q);
-      expect(ours === null, `"${q}" can be told by a row or not`).toBe(old === null);
-      if (!old || !ours) continue;
-      told++;
-      for (const f of all) if (ours(f) !== old(f as RowFacts)) throw new Error(`"${q}" is ${ours(f)} for ${JSON.stringify(f)}, and ${old(f as RowFacts)} in use`);
-    }
+    const said = queries(3, 4000).map((q) => {
+      const test = testOf(q);
+      return `${q}: ${test ? all.map((f) => (test(f) ? 1 : 0)).join('') : 'a row cannot tell'}`;
+    });
     // (Most of them say something.)
-    expect(told).toBeGreaterThan(2500);
+    expect(said.filter((line) => !line.endsWith('tell')).length).toBeGreaterThan(2500);
+    expect(digests(said, 500)).toEqual(['077e9750b800', '7d68d5ad9915', 'ca535a1223b9', 'bc4fe84d88b4', '136cb99c7793', '3e7bd1f6fff3', '3b40d3fdb63e', '3cdacf835f51']);
   });
 
   it('a word no row answers can be answered by whoever knows more of the mail', () => {
@@ -95,25 +140,41 @@ describe("the tests of a section's search", () => {
 });
 
 describe('the sections', () => {
-  it('put a conversation where the structure in use does, for any sections, and one search finds all of them', () => {
+  it('put a conversation in the first one that finds it, and one search finds all of them', () => {
+    const put = (...qs: string[]): string[] => {
+      const plan = planOf(qs.map((q) => section(q)));
+      return [...plan.map((_, n) => n), -1].map((n) => Object.keys(TELLING).filter((name) => sectionOf(plan, TELLING[name]!) === n).join(''));
+    };
+    expect(put('is:starred', 'is:important in:inbox')).toEqual(['abef', 'c', 'd']);
+    expect(put('is:important in:inbox', 'is:starred')).toEqual(['c', 'abef', 'd']);
+    // One without a search is not there, and one no row can tell of takes nothing.
+    expect(put('label:to-reply', ' ', 'from:someone@example.com', 'is:unread')).toEqual(['d', '', 'af', 'bce']);
+    expect(homeQuery(['is:starred', ' ', ' is:unread in:inbox '].map((q) => section(q)))).toBe('(is:starred) OR (is:unread in:inbox)');
+    expect(homeQuery([section(' is:unread ')])).toBe('is:unread');
+    expect(OTHER.id).toBe('__other');
+    expect(DEFAULT_HOME).toEqual([
+      { id: 'starred', name: 'Starred', query: 'is:starred' },
+      { id: 'important', name: 'Important', query: 'is:important in:inbox' },
+    ]);
+    expect(homeQuery(DEFAULT_HOME)).toBe('(is:starred) OR (is:important in:inbox)');
+  });
+
+  it('put it where they did, for any sections', () => {
     const all = rows(9, 40);
     const made = queries(21, 900);
+    const said: string[] = [];
     for (let i = 0; i + 3 <= made.length; i += 3) {
       const home = [...made.slice(i, i + 3), i % 2 ? ' ' : ''].map((q, n) => ({ id: 's' + n, name: 'S' + n, query: q }));
-      const [plan, old] = [planOf(home), planSections(home)];
-      expect(plan.map((s) => [s.id, s.name, s.query])).toEqual(old.map((s) => [s.id, s.name, s.query]));
-      for (const f of all) expect(sectionOf(plan, f), JSON.stringify(home)).toBe(sectionInUse(old, f as RowFacts));
-      expect(homeQuery(home)).toBe(homeQueryInUse(home));
+      const plan = planOf(home);
+      expect(plan.map((s) => [s.id, s.name, s.query])).toEqual(home.slice(0, 3).map((s) => [s.id, s.name, s.query]));
+      said.push(`${homeQuery(home)}: ${all.map((f) => sectionOf(plan, f)).join(' ')}`);
     }
-    expect(OTHER.id).toBe(OTHER_ID);
-    expect(DEFAULT_HOME).toEqual(DEFAULT_SETTINGS.home);
-    expect(homeQuery(DEFAULT_HOME)).toBe('(is:starred) OR (is:important in:inbox)');
+    expect(digests(said, 100)).toEqual(['197e1753b1b2', 'd482b29141e1', '4efa96828357']);
   });
 
   it('are "Other" with everything that has a star when there are none', () => {
     for (const none of [[], [section('  ')]]) {
       expect(homeQuery(none)).toBe('is:starred');
-      expect(homeQuery(none)).toBe(homeQueryInUse(none));
       expect(planOf(none).map((s) => [s.id, s.name])).toEqual([[OTHER.id, 'Other']]);
       expect([true, false].map((starred) => sectionOf(planOf(none), mail('1', [], { starred })))).toEqual([0, -1]);
     }

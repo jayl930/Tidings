@@ -5,8 +5,7 @@
  * matching conversations" and presses Update filter. Gmail then sorts the
  * old mail on its own servers. Afterwards the tab goes back where it was.
  *
- * Both structures use it: it touches nothing of either, and knows of the tab
- * only its address (`Way`).
+ * It touches nothing of ours, and knows of the tab only its address (`Way`).
  */
 import { storage } from 'wxt/utils/storage';
 import { countFromLabel, filterId, jobKey, listKey, reqKey, STALE_MS, type FilterInfo, type SortJob, type SortReq } from './protocol';
@@ -19,20 +18,11 @@ const lockKey = (a: string) => `local:sortLock:${a}` as const;
 export interface Way {
   out(): Promise<() => void>;
 }
-/** By the address alone. (Opening the filters goes there by itself.) */
-const BY_ADDRESS: Way = {
-  out: async () => {
-    const back = location.hash;
-    return () => {
-      if (location.hash !== back) location.hash = back;
-    };
-  },
-};
 
 /** (The storage cannot be written to any more once the extension was reloaded under this tab: nobody has to hear of it.) */
 const quiet = (p: Promise<unknown>): void => void p.catch(() => {});
 
-export function installSortRunner(account: string, way: Way = BY_ADDRESS): () => void {
+export function installSortRunner(account: string, way: Way): () => void {
   const started = Date.now();
   let busy = false;
   let stop = false;

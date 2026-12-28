@@ -1,12 +1,11 @@
 /**
  * What our list says while the bundle on screen has no mail, or all mail of
  * a label none: the words Gmail puts there, at their place and in their look
- * (its own classes). So it is in the structure in use, where the list is
- * Gmail's own (looked at on 2026-12-25, e2e/v2-view-all.mjs):
+ * (its own classes; looked at on 2026-12-25, e2e/v2-view-all.mjs):
  *
  * - A bundle with nothing in it says so. "View all" of it goes on saying so
  *   until the first page is there, and then has rows, or still these words.
- *   Nothing grey stands there meanwhile, there or here.
+ *   Nothing grey stands there meanwhile.
  * - In Gmail's own words, in the user's language, once a search of ours has
  *   found nothing in this tab. Before that nobody has seen them, and they
  *   are what Gmail says in English.

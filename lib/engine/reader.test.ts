@@ -2,8 +2,7 @@
  * Gmail's reader beside our list: which rules it is laid out by and when
  * they hold, and where its buttons and label chips are put for the sizes
  * things have. The page has no layout here: a small one is made of the
- * same rules. In a real browser, against the structure in use:
- * e2e/v2-parity.mjs.
+ * same rules. In a real browser: e2e/v2-parity.mjs.
  */
 import { Window } from 'happy-dom';
 import { describe, expect, it } from 'vitest';

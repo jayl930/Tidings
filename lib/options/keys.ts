@@ -1,10 +1,8 @@
 /**
- * Every shortcut the extension adds, for the ? sheet and the options page.
+ * Every shortcut the extension adds, for the options page.
  * Keys with an id can be turned off there (prefs.keysOff); the arrow keys
  * are how the panel works at all, so they stay.
  */
-import { prefs } from '../state';
-
 export type KeyId = 'collapse' | 'archiveBundle' | 'trashBundle' | 'viewAll' | 'archiveRow' | 'deleteRow' | 'pin' | 'refresh' | 'label';
 
 export interface KeyInfo {
@@ -31,7 +29,3 @@ export const KEYS: KeyInfo[] = [
   { id: 'pin', keys: ['p'], what: 'Pin', note: 'In the panel' },
   { id: 'refresh', keys: ['r'], what: 'Refresh', note: 'In the panel. Reads every inbox page' },
 ];
-
-export function keyOn(id: KeyId): boolean {
-  return !prefs.peek().keysOff?.includes(id);
-}

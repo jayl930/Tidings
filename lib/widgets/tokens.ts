@@ -1,7 +1,6 @@
 /**
- * The colours, type and measures everything we draw ourselves shares (the
- * values of the structure in use, ui/tokens.css). They are set on the
- * widget's own element, light or dark by its `data-theme`.
+ * The colours, type and measures everything we draw ourselves shares. They are
+ * set on the widget's own element, light or dark by its `data-theme`.
  */
 export const TOKENS = `
 :host {

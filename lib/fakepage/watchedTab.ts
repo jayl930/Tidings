@@ -1,8 +1,8 @@
 /**
- * A tab with the whole of the new structure on it, looked at every ms: which
- * emails the user saw, which Gmail had up behind them, and which stages the
- * screen went through. For the scenes about Gmail being somewhere nobody of
- * the user's asked for (lib/engine/strays.ts).
+ * A tab with the whole app on it, looked at every ms: which emails the user
+ * saw, which Gmail had up behind them, and which stages the screen went
+ * through. For the scenes about Gmail being somewhere nobody of the user's
+ * asked for (lib/engine/strays.ts).
  *
  * What holds at every look, until the user goes to a view of Gmail's own
  * (`gone`): an email Gmail has up that they are not at is behind our own

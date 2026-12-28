@@ -5,7 +5,7 @@
  * the screen: screen.test.ts.)
  */
 import { describe, expect, it } from 'vitest';
-import { KEYS as CATALOG } from '../keys/catalog';
+import { KEYS as CATALOG } from '../options/keys';
 import { entryOf, KEYS, stops, type KeyMode } from './keyTable';
 
 const MODES: readonly KeyMode[] = ['starting', 'rowless', 'list', 'panel', 'coming', 'changing', 'reading', 'reading-split', 'gmail', 'gmail-email', 'gmail-panel', 'guest', 'empty', 'menu', 'sheet'];

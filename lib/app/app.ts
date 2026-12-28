@@ -1,8 +1,7 @@
 /**
- * The new structure, started in Gmail's tab: the core, the runner, the
- * engine and the screen wired together, and the few decisions that belong
- * to none of them: when Gmail's list is brought up to date without anyone
- * asking.
+ * The app, started in Gmail's tab: the core, the runner, the engine and the
+ * screen wired together, and the few decisions that belong to none of them:
+ * when Gmail's list is brought up to date without anyone asking.
  *
  * Gmail does not keep the list it has on show up to date by itself (seen
  * live, 2026-12-23), so its Refresh is pressed for it:
@@ -15,9 +14,8 @@
  * That is its first page. What was changed elsewhere on a further one the numbers
  * in Gmail's menu tell, after each of these: elsewhere.ts.
  *
- * A tab opened on Gmail's bare inbox starts on Home, as in the structure in
- * use. Opened on anything else it is where the user asked to be. (When Home
- * asks Gmail: homeSearch.ts.)
+ * A tab opened on Gmail's bare inbox starts on Home. Opened on anything else it
+ * is where the user asked to be. (When Home asks Gmail: homeSearch.ts.)
  *
  * What the user set (lib/app/stored.ts) is read here too: how the screen
  * is laid out, and, once Gmail's page says whose mail it is, which labels
@@ -192,7 +190,7 @@ export interface App {
   stop(): void;
 }
 
-/** Gmail's list gets this long to come at the start of a tab, ms (as long as the structure in use shows its grey cards at most). After that Gmail's own page is on show, with what it says. */
+/** Gmail's list gets this long to come at the start of a tab, ms. After that Gmail's own page is on show, with what it says. */
 export const SLOW_MS = 12_500;
 
 /** The row of an email that was closed before any list had shown it gets this long to come in, ms, counted from the last rows that did. */
@@ -208,8 +206,8 @@ export const FRESHEN_EVERY_MS = 120_000;
 
 /**
  * How long Gmail's page gets to say whose mail it is once its inbox is
- * there. After that its place among the signed-in accounts stands in for
- * the address, as it does in the structure in use.
+ * there. After that its place among the signed-in accounts stands in for the
+ * address.
  */
 export const ACCOUNT_WAIT_MS = 5000;
 /** How often it is asked meanwhile. */
@@ -794,7 +792,7 @@ export function startApp(env: Env, outside: Outside, kept: Kept, byHand = false,
     stored.use(name);
     log.use(name);
     note.use(name);
-    stops.push(emptyLeftovers(env, kept, name, () => doc.defaultView?.localStorage));
+    stops.push(emptyLeftovers(env, kept, name));
   };
   /** Gmail's page is asked whose it is, until it says. */
   const who = (): void => {

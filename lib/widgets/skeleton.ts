@@ -1,10 +1,8 @@
 /**
  * Home before it is known what is on it: its cards with their names, and
- * grey shapes where the rows will stand, so that nothing moves when they
- * come in. It is the one the structure in use shows there, to the number
- * (lib/gmail-dom/skeleton.ts): each row has the box and the star Gmail's
- * rows have, and a bar where its senders, its subject and its date go.
- * Nothing pulses.
+ * grey shapes where the rows will stand, so that nothing moves when they come
+ * in. Each row has the box and the star Gmail's rows have, and a bar where its
+ * senders, its subject and its date go. Nothing pulses.
  *
  * - It lies over the rows of our list and begins right under the place it
  *   is handed (the band above them). It has no ground of its own.
@@ -50,7 +48,7 @@ export interface SkeletonState {
 /** Drawings of the Material icons (Apache 2.0), as masks: the theme picks their colour. */
 const mask = (d: string): string => `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='${d}'/%3E%3C/svg%3E")`;
 const BOX = mask('M19 5v14H5V5h14m0-2H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2z');
-/** The icons of the toolbar, and how far each stands from the left edge, px (measured on real Gmail by the structure in use). */
+/** The icons of the toolbar, and how far each stands from the left edge, px (measured on real Gmail). */
 const TOOLS: readonly (readonly [icon: string, left: number])[] = [
   [BOX, 24],
   [mask('M7 10l5 5 5-5z'), 44],
@@ -59,7 +57,7 @@ const TOOLS: readonly (readonly [icon: string, left: number])[] = [
 ];
 const STAR = mask('M22 9.24l-7.19-.62L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21 12 17.27 18.18 21l-1.63-7.03L22 9.24zM12 15.4l-3.76 2.27 1-4.28-3.32-2.88 4.38-.38L12 6.1l1.71 4.04 4.38.38-3.32 2.88 1 4.28L12 15.4z');
 
-/** (Measured on real Gmail by the structure in use, from the edge of a card: the box 24px, the star 54px, the senders 98px, the subject 298px, and the date ends 24px before the other edge.) */
+/** (Measured on real Gmail, from the edge of a card: the box 24px, the star 54px, the senders 98px, the subject 298px, and the date ends 24px before the other edge.) */
 const CSS = `
 :host { --tint: #f6f8fc; --ink: #1f1f1f; --faint: #444746; --part: #c4c7c5; --bar: #e1e5ea; position: absolute; inset: 0; z-index: 1; pointer-events: none; }
 :host([data-theme="dark"]) { --tint: color-mix(in srgb, #fff 5.88%, var(--tidings-card, #1f1f1f)); --ink: #e3e3e3; --faint: #c4c7c5; --part: #ffffff3d; --bar: #ffffff1f; }

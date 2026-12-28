@@ -38,9 +38,8 @@
  *   that is held down and for the focus of the keyboard. Ours get the same
  *   ones from here. A press with the mouse takes no focus, so the keys stay
  *   with the list.
- * - It has the place and the room it has in the structure in use
- *   (lib/gmail-dom/skin.ts): 2px of air above the 20px of an icon, 16px
- *   under it, 24px at either side.
+ * - Its place and its room are those of the approved look: 2px of air above the
+ *   20px of an icon, 16px under it, 24px at either side.
  * - At the right stand Gmail's count and the buttons it has there: the one
  *   for the split layout, the one for the input tools, and an arrow beside
  *   each (live 2026-12-25). They are Gmail's to work: a press on ours is a
@@ -48,16 +47,13 @@
  *   Gmail's (barMenu.ts). The count says how many rows our
  *   list has, all on one page. (In "View all" of a bundle more of them come in
  *   as the user goes down, and it says of how many, as Gmail does.) While an email of a bundle or of Home is read beside the list
- *   nothing stands there (`quiet`), and it fades in again afterwards, as in the
- *   structure in use (lib/gmail-dom/readTop.ts). (There it also fades out,
- *   where it was. Here it goes at once: the list is narrow by then, and it
- *   would be seen jumping to the end of it.) Over the whole inbox it stays,
- *   as there.
+ *   nothing stands there (`quiet`), and it fades in again afterwards. (It goes
+ *   at once and does not fade out: the list is narrow by then, and it would be
+ *   seen jumping to the end of it.) Over the whole inbox it stays.
  * - In a narrow list what stands at the right gives way first: the count
  *   with its arrows, then the rest. Then the buttons move closer, down to
  *   4px on either side of an icon, and then the gaps between their groups.
- *   Then the ones used least go, in the order the structure in use has for
- *   it. More and Select always stay.
+ *   Then the ones used least go. More and Select always stay.
  */
 import { bare } from './bare';
 import { BAND_H, HOST_ID, THEME } from './column';

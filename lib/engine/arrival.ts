@@ -12,9 +12,9 @@
  * So Gmail is taken to its inbox once, as soon as the email is up, and back
  * to the email as soon as the list is there:
  * - The email first. While Gmail starts it writes addresses of its own (it
- *   put '#inbox' back over the one it was sent to, seen in the structure in
- *   use), so nothing is asked of it before it shows what it was opened on.
- *   Nor before its text has come to its place (textStands.ts).
+ *   put '#inbox' back over the one it was sent to, seen live), so nothing is
+ *   asked of it before it shows what it was opened on. Nor before its text has
+ *   come to its place (textStands.ts).
  * - The email comes back in 0.07 to 0.12s, for Gmail has it by then.
  * - The user sees none of this. Until the email is back the first moment of
  *   the tab goes on (lib/screen/stage.ts), with a still picture of the email in

@@ -16,8 +16,7 @@
  * - The menu comes where the user sees it, 12 to 36ms after its button was
  *   pressed, and its filter box takes the focus by itself. Out of sight by
  *   visibility:hidden Gmail works with it all the same, and nothing in it
- *   can take the focus (also in the structure in use, which fills a label's
- *   bundle that way). So the user's focus never moves: what is typed goes
+ *   can take the focus. So the user's focus never moves: what is typed goes
  *   where it went, and a syllable that is being put together (Korean) is not
  *   broken.
  * - The button says whether Gmail counts the menu as open (`menuSays` in

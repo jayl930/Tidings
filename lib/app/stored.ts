@@ -1,9 +1,8 @@
 /**
- * What the user set, as the new structure reads it: which labels are
- * bundles and in what order (per Gmail account), and how the screen is laid
- * out (for the whole browser). Kept where the structure in use keeps it,
- * under the same names, so both go by the same settings and the options
- * page sets them for both.
+ * What the user set, as a tab reads it: which labels are bundles and in what
+ * order (per Gmail account), and how the screen is laid out (for the whole
+ * browser). The options page sets it under the same names. Browsers of today
+ * hold these settings, so the names and the shapes stay as they are.
  *
  * It is handed the place they are kept in (`Kept`): the browser's synced
  * storage in Gmail's tab, a plain map in a test. Until a value was read the
@@ -46,7 +45,7 @@ export const DEFAULT_PREFS: Prefs = { width: 264, collapsed: false, autoCollapse
 export const MIN_WIDTH = 208;
 export const MAX_WIDTH = 440;
 
-/** The names the settings are kept under: the ones the structure in use has. */
+/** The names the settings are kept under. Browsers of today have them. */
 export const PREFS_KEY = 'sync:prefs';
 export const settingsKey = (account: string): string => 'sync:settings:' + account;
 

@@ -3,9 +3,8 @@
  * inbox only a search of Gmail's tells (lib/core/onHome.ts). It takes Gmail
  * a second or two, so it is asked for
  * - when the tab starts: on Home before anything else is asked of Gmail
- *   (lib/core/runner.ts), as in the structure in use. That it is the user's
- *   own Home it asks for, it waits until their settings are read, which
- *   takes a moment;
+ *   (lib/core/runner.ts). That it is the user's own Home it asks for, it waits
+ *   until their settings are read, which takes a moment;
  * - when the user asks for a refresh;
  * - when Home comes on screen and the last one is more than a minute old;
  * - while Home is on screen, whenever the inbox is brought up to date;
@@ -26,9 +25,8 @@
  * rows that come in a second later would push the cards down under the
  * user's eyes. Its cards stand there meanwhile, with grey shapes for their
  * rows (lib/screen/around.ts). But not for longer than 10 s once Gmail has
- * its inbox there, which is as long as the structure in use waits. The rest
- * of the inbox is read after that, and moves nothing that is on screen
- * (lib/core/onHome.ts).
+ * its inbox there. The rest of the inbox is read after that, and moves nothing
+ * that is on screen (lib/core/onHome.ts).
  */
 import type { Core } from '../core/core';
 import type { Runner } from '../core/runner';

@@ -1,9 +1,8 @@
 /**
- * The look of the rows of our own list: the rules of the structure in use
- * (lib/gmail-dom/skin.ts, row style B), for the rows in our list's place
- * and for nothing else on Gmail's page. What a browser makes of them, and
- * that they draw the rows as the structure in use draws its own, is tried
- * in a real browser (e2e/v2-look.mjs); here: what the rules say.
+ * The look of the rows of our own list: the rules of the approved look, for the
+ * rows in our list's place and for nothing else on Gmail's page. What a browser
+ * makes of them is tried in a real browser (e2e/v2-look.mjs); here: what the
+ * rules say.
  */
 import { Window } from 'happy-dom';
 import { describe, expect, it } from 'vitest';
@@ -93,7 +92,7 @@ describe('the look of our rows', () => {
     expect(of(`${L} tr.zA.x7:has(+ tr.zA.x7)`)).toBe('border-bottom-left-radius: 0; border-bottom-right-radius: 0;');
   });
 
-  it('has the colours of the structure in use, and its dark ones in a dark theme', () => {
+  it('has the approved colours, and the dark ones in a dark theme', () => {
     const light = of(L);
     expect(['hover', 'cursor', 'picked', 'both', 'faint'].map((n) => color(light, n))).toEqual(['#f3f4f6', '#eef2f7', '#d3e3fd', '#c3d7fb', '#80868b']);
     const dark = of(DARK);

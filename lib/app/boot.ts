@@ -1,33 +1,30 @@
 /**
- * The first moment of a tab that runs the new structure, before Gmail has
- * drawn anything.
+ * The first moment of a tab, before Gmail has drawn anything.
  *
  * - Gmail's column is kept out of sight from the start, so that its own list
  *   never shows before ours stands in its place. Should nothing of ours ever
  *   get going, the column comes into sight by itself (lib/engine/column.ts).
  * - Our panel stands in its place from the frame in which Gmail's row is put
- *   on the page: put there later it pushed Gmail's column aside in front of
- *   the user (QA 2026-12-17, in the structure in use). It is as wide as it
- *   was, or folded to its rail, with Home and a row in grey for each bundle.
- *   Beside it stand our header and Home's cards in grey, or, in a tab opened
- *   on an email, Gmail's card with nothing in it (in the split layout our
- *   list's card and an empty pane, and the panel as an email has it there), or,
- *   in a tab loaded anew on a bundle, that one's header and no card of Home, or,
- *   on another view of Gmail's own, that view as Gmail draws it. All of it goes by how it stood
- *   last (firstLook.ts). Where nothing was noted yet there is none of it.
- *   The script that starts everything goes on with the same elements, also
- *   where it is there before Gmail's row is (handOver.ts). Should it not come
- *   they go by themselves, and Gmail is as it is without us.
- *   What is typed there meanwhile is not for Gmail's list behind it
- *   (lib/screen/earlyKeys.ts).
+ *   on the page: put there later it pushed Gmail's column aside in front of the
+ *   user (QA 2026-12-17). It is as wide as it was, or folded to its rail, with
+ *   Home and a row in grey for each bundle. Beside it stand our header and
+ *   Home's cards in grey, or, in a tab opened on an email, Gmail's card with
+ *   nothing in it (in the split layout our list's card and an empty pane, and
+ *   the panel as an email has it there), or, in a tab loaded anew on a bundle,
+ *   that one's header and no card of Home, or, on another view of Gmail's own,
+ *   that view as Gmail draws it. All of it goes by how it stood last
+ *   (firstLook.ts). Where nothing was noted yet there is none of it. The script
+ *   that starts everything goes on with the same elements, also where it is
+ *   there before Gmail's row is (handOver.ts). Should it not come they go by
+ *   themselves, and Gmail is as it is without us. What is typed there meanwhile
+ *   is not for Gmail's list behind it (lib/screen/earlyKeys.ts).
  * - Gmail's search box says from its first frame what Gmail settled on last
  *   time (lib/engine/searchHint.ts).
  * - Not with bundles switched off: such a tab is plain Gmail from its first
  *   frame. Nor in a tab opened on another app of Gmail's (Meet, Chat).
  * - The button that switches bundles off and on stands in Gmail's top bar in
  *   the first frame the bar is drawn in: put there later it pushed the bar's
- *   other buttons aside in front of the user (QA 2026-12-17, in the
- *   structure in use).
+ *   other buttons aside in front of the user (QA 2026-12-17).
  *
  * How bundles stand is known from the notes at hand (atHand.ts). The script
  * that starts everything (onOff.ts) goes on with the same button, and puts
@@ -54,7 +51,7 @@ import { isBareInbox } from './homeSearch';
 
 /** Gmail's top bar and its row are waited for this long, ms: after that they are the other script's to look for. */
 export const BAR_MS = 20_000;
-/** What nobody has taken over by then goes again, ms (as in the structure in use). */
+/** What nobody has taken over by then goes again, ms. */
 export const ORPHAN_MS = 8_000;
 
 /** What the first moment needs of the tab. */
@@ -110,7 +107,7 @@ function standAsLast(door: Door, look: FirstLook, notes: Notes): boolean {
   return true;
 }
 
-/** All that the first script does in a tab that runs the new structure. */
+/** All that the first script does in a tab. */
 export function bootTab(door: Door, notes: Notes): void {
   const { doc } = door;
   const off = notes.off.read() === true;

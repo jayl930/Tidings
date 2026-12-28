@@ -1,8 +1,7 @@
 /**
- * The screen this tab was on, for the tab as it is loaded anew. In the
- * structure in use Gmail's own address is that of the bundle's search, and F5
- * on a bundle has it on show again. Here Gmail stands at its inbox behind our
- * list, and its address says nothing of the bundle: the user found Home.
+ * The screen this tab was on, for the tab as it is loaded anew. Gmail stands at
+ * its inbox behind our list, and its address says nothing of the bundle:
+ * without this F5 on a bundle led to Home.
  *
  * - The key of the screen is noted at every change, and the mail the cursor is
  *   on, or that is being read. And what the header says of the bundle, for the

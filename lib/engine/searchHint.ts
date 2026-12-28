@@ -2,8 +2,8 @@
  * The text in Gmail's empty search box in the first seconds of a tab. Gmail
  * first says "Search mail" there, and about three seconds later another text,
  * "Ask Gmail" (live 2026-12-16): a word that changes at the top of a page
- * that stands still otherwise. So the box says from its first frame what
- * Gmail settled on last time, as in the structure in use.
+ * that stands still otherwise. So the box says from its first frame what Gmail
+ * settled on last time.
  *
  * It is Gmail's own box with another text for its hint and nothing more: the
  * browser draws that, where the box is empty, and moves it with the box when
@@ -15,7 +15,7 @@
  */
 import type { Env } from './env';
 
-/** Gmail has said by then what it has to say there, ms (as in the structure in use). */
+/** Gmail has said by then what it has to say there, ms. */
 export const SETTLE_MS = 8_000;
 
 /** The text Gmail settled on, from tab to tab. */

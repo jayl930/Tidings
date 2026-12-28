@@ -5,8 +5,7 @@
  * (`held`, in gmailPort.ts), and the little that is no request there too
  * (`leaveFor`).
  *
- * What it goes by, seen on real Gmail (2026-12-19, 2026-12-20, in the
- * structure in use: lib/keys/replyDraft.ts):
+ * What it goes by, seen on real Gmail (2026-12-19, 2026-12-20):
  * - A reply is saved some 2s after the last key. The line under its box
  *   says so (span.oG): words that end in dots while it is being saved, other
  *   words once it is. It is drawn with the first save, and can be empty.

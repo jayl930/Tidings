@@ -1,7 +1,8 @@
 /**
- * The shape of the new structure, checked on every run so that it cannot
- * erode: which folder may use which, no import cycles, and what the core
- * must stay free of. A folder joins LAYERS when it is added.
+ * The shape of the code, checked on every run so that it cannot erode:
+ * which folder may use which, no import cycles, what the core must stay
+ * free of, and that nothing lies about that nobody uses. A folder joins
+ * LAYERS when it is added.
  *
  * - lib/core: what Tidings knows and what it asked of Gmail. Plain
  *   TypeScript: no page, no timers, no clock, no chance. "Later" is always
@@ -29,23 +30,26 @@
  *   from one email to the next (reading.ts: Gmail is asked for the one the
  *   keys rest on) and the notice, which goes by itself (notice.ts). Nothing
  *   else waits for any of them.
- * - lib/app: the layers put together, and the switch that decides whether
- *   they run. Time and the page come to it through the engine's door too,
- *   and what it hears of the tab it is handed the tab's window for. What
- *   the user set comes to it through a door of its own (stored.ts): the
- *   browser's storage stays with the script that starts everything.
+ * - lib/app: the layers put together, and the switch for bundles, which
+ *   decides whether they run. Time and the page come to it through the
+ *   engine's door too, and what it hears of the tab it is handed the tab's
+ *   window for. What the user set comes to it through a door of its own
+ *   (stored.ts): the browser's storage stays with the script that starts
+ *   everything.
  * - lib/fakepage: Gmail's page for tests, drawn the way Gmail draws its
  *   own. Its document, its tab and its clock are handed to it: the model's
  *   in a unit test (testPage.ts), the browser's own in a browser test.
  *
- * One folder is shared with the structure in use, as it is:
- * - lib/sort, "Sort existing mail". It works in Gmail's own Filters settings,
- *   where neither structure has anything on screen but its panel, and talks
- *   with the options page alone, which is shared too. So it is not made
- *   twice. It knows nothing of either structure: the script that starts
- *   everything hands it to lib/app/sorting.ts, which has the way there and
- *   back. (It has its own hands for Gmail's dialogs there. When the structure
- *   in use goes, it becomes a folder like the others.)
+ * Two folders work in a page of their own, and reach for it by themselves:
+ * - lib/sort: "Sort existing mail". It works in Gmail's own Filters
+ *   settings, where nothing of ours is on screen but the panel, and has its
+ *   own hands for Gmail's dialogs there. It talks with the options page
+ *   alone, through the browser's storage, and knows nothing of the rest: the
+ *   script that starts everything hands it to lib/app/sorting.ts, which has
+ *   the way there and back.
+ * - lib/options: what stands behind the options page (ui/options): the
+ *   settings and the label log as they are kept, and the list of keys. The
+ *   page is an ordinary one of ours, not Gmail's.
  */
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, normalize, relative } from 'node:path';
@@ -71,8 +75,11 @@ const MENUS = ['lib/fakepage/message.ts', 'lib/fakepage/windows.ts', 'lib/fakepa
 /** The box of a reply on the page made for tests: as on Gmail's, the caret goes into it by itself, and it tells of input that nobody typed. */
 const REPLY = 'lib/fakepage/replyBox.ts';
 
+/** The folders with a page of their own to work in. */
+const OWN_PAGE = ['lib/sort', 'lib/options'];
+
 /**
- * Each new folder: the folders it may import from, the packages it may
+ * Each folder: the folders it may import from, the packages it may
  * (none when left out), and the names that must not appear in its code.
  */
 const LAYERS: Record<string, { may: string[]; packages?: string[]; without: string[] }> = {
@@ -84,15 +91,19 @@ const LAYERS: Record<string, { may: string[]; packages?: string[]; without: stri
   'lib/screen': { may: ['lib/core', 'lib/engine', 'lib/widgets', 'lib/screen'], without: [...PAGE, ...TIME, ...CHANCE] },
   'lib/app': { may: ['lib/core', 'lib/engine', 'lib/widgets', 'lib/screen', 'lib/app'], without: [...PAGE, ...TIME, ...CHANCE] },
   'lib/fakepage': { may: ['lib/core', 'lib/sim', 'lib/engine', 'lib/widgets', 'lib/screen', 'lib/app', 'lib/fakepage'], packages: ['happy-dom'], without: [...PAGE, ...TIME, ...CHANCE] },
+  'lib/sort': { may: ['lib/sort'], packages: ['wxt/utils/storage'], without: [] },
+  'lib/options': { may: ['lib/core', 'lib/app', 'lib/sort', 'lib/options'], packages: ['wxt/utils/storage', '@preact/signals'], without: [] },
 };
+/** What only tests use, and may. */
+const FOR_TESTS = ['lib/sim', 'lib/fakepage'];
 
-/** The source files of a folder (tests left out), as paths from the repo root. */
-function sources(dir: string): string[] {
+/** The source files of a folder (tests left out), as paths from the repo root. `kind`: which files count as such. */
+function sources(dir: string, kind = /\.tsx?$/): string[] {
   const out: string[] = [];
   for (const name of readdirSync(join(ROOT, dir))) {
     const path = join(dir, name);
-    if (statSync(join(ROOT, path)).isDirectory()) out.push(...sources(path));
-    else if (/\.tsx?$/.test(name) && !/\.test\.tsx?$/.test(name)) out.push(path);
+    if (statSync(join(ROOT, path)).isDirectory()) out.push(...sources(path, kind));
+    else if (kind.test(name) && !/\.test\.tsx?$/.test(name)) out.push(path);
   }
   return out;
 }
@@ -123,6 +134,17 @@ function strip(src: string): { text: string; code: string; strings: string[] } {
     } else if (two === '/*') {
       i = src.indexOf('*/', i + 2);
       i = i < 0 ? src.length : i + 2;
+    } else if (src[i] === '/' && /(?:^|[(,=:[!&|?{};]|=>|\breturn)\s*$/.test(code.slice(-40))) {
+      // A pattern: a quote in it begins no string.
+      let j = i + 1;
+      for (let set = false; j < src.length && (set || src[j] !== '/'); j++) {
+        if (src[j] === '\\') j++;
+        else if (src[j] === '[') set = true;
+        else if (src[j] === ']') set = false;
+      }
+      text += src.slice(i, j + 1);
+      code += src.slice(i, j + 1);
+      i = j + 1;
     } else if (src[i] === "'" || src[i] === '"' || src[i] === '`') {
       const quote = src[i]!;
       let j = i + 1;
@@ -143,7 +165,8 @@ function strip(src: string): { text: string; code: string; strings: string[] } {
 /** What a file imports, as paths from the repo root without extension; a package or an alias as it is written. */
 function imports(file: string, text: string): string[] {
   const out: string[] = [];
-  const re = /\bfrom\s*['"]([^'"]+)['"]|\bimport\s*\(\s*['"]([^'"]+)['"]|\bimport\s*['"]([^'"]+)['"]/g;
+  // (The word in a list of words, 'from', 'subject', is no import.)
+  const re = /(?<!['"])\bfrom\s*['"]([^'"]+)['"]|\bimport\s*\(\s*['"]([^'"]+)['"]|\bimport\s*['"]([^'"]+)['"]/g;
   for (const m of text.matchAll(re)) {
     const spec = (m[1] ?? m[2] ?? m[3])!;
     out.push(spec.startsWith('.') ? normalize(join(dirname(file), spec)).replace(/\\/g, '/') : spec);
@@ -151,16 +174,45 @@ function imports(file: string, text: string): string[] {
   return out;
 }
 
-const files = Object.keys(LAYERS).flatMap(sources);
+const files = Object.keys(LAYERS).flatMap((dir) => sources(dir));
 const parsed = new Map(files.map((f) => [f, strip(readFileSync(join(ROOT, f), 'utf8'))]));
 const layerOf = (path: string) => Object.keys(LAYERS).find((l) => path.startsWith(l + '/'));
 
-describe('the new structure', () => {
-  it('has the folders it is made of', () => {
+/**
+ * What the browser is given: the scripts and pages of the extension, with all
+ * they import, and what that imports. A page names its scripts as `src`.
+ */
+function reached(all: readonly string[]): Set<string> {
+  const there = new Set(all);
+  const out = new Set<string>();
+  const go = (file: string): void => {
+    if (out.has(file)) return;
+    out.add(file);
+    const src = readFileSync(join(ROOT, file), 'utf8');
+    const named = file.endsWith('.html') ? [...src.matchAll(/\bsrc="(\.[^"]+)"/g)].map((m) => normalize(join(dirname(file), m[1]!))) : file.endsWith('.css') ? [] : imports(file, strip(src).text);
+    for (const target of named) for (const path of [target, target + '.ts', target + '.tsx', target + '/index.ts']) if (there.has(path)) go(path);
+  };
+  // (As WXT finds them: a file in entrypoints, or the index of a folder there.)
+  for (const file of all) if (/^entrypoints\/([^/]+|[^/]+\/index)\.(tsx?|html)$/.test(file)) go(file);
+  return out;
+}
+
+describe('the structure', () => {
+  it('has the folders it is made of, and no other', () => {
     for (const layer of Object.keys(LAYERS)) expect(sources(layer).length, layer).toBeGreaterThan(0);
+    expect(readdirSync(join(ROOT, 'lib')).filter((name) => statSync(join(ROOT, 'lib', name)).isDirectory()).map((name) => 'lib/' + name).sort()).toEqual(Object.keys(LAYERS).sort());
   });
 
-  it('each folder imports only from the folders it may: never from the old code, and no package but the ones named for it', () => {
+  it('has no file that nobody uses: each is reached from the scripts and pages of the extension, or is there for the tests', () => {
+    const all = ['lib', 'ui', 'entrypoints'].flatMap((dir) => sources(dir, /\.(tsx?|css|html)$/));
+    const used = reached(all);
+    expect(all.filter((f) => !used.has(f) && !FOR_TESTS.includes(layerOf(f) ?? ''))).toEqual([]);
+    // And what is there for the tests is not given to the browser.
+    expect([...used].filter((f) => FOR_TESTS.includes(layerOf(f) ?? ''))).toEqual([]);
+    expect(used.size).toBeGreaterThan(100);
+  });
+
+  it('each folder imports only from the folders it may, and no package but the ones named for it', () => {
     const wrong: string[] = [];
     for (const f of files) {
       const { may, packages = [] } = LAYERS[layerOf(f)!]!;
@@ -169,13 +221,6 @@ describe('the new structure', () => {
       }
     }
     expect(wrong).toEqual([]);
-  });
-
-  it('shares with the structure in use only what knows nothing of either', () => {
-    for (const f of sources('lib/sort')) {
-      const { text } = strip(readFileSync(join(ROOT, f), 'utf8'));
-      for (const target of imports(f, text)) expect(target.startsWith('lib/sort/') || target === 'wxt/utils/storage', `${f} imports ${target}`).toBe(true);
-    }
   });
 
   it('keeps the core free of the engine and of everything made for tests', () => {
@@ -206,7 +251,8 @@ describe('the new structure', () => {
     expect(cycles).toEqual([]);
   });
 
-  it('keeps the page, timers, the clock and chance out of every folder: the engine is handed them', () => {
+  it('keeps the page, timers, the clock and chance out of every folder but the two with a page of their own: the engine is handed them', () => {
+    expect(Object.keys(LAYERS).filter((l) => !LAYERS[l]!.without.length)).toEqual(OWN_PAGE);
     const wrong: string[] = [];
     for (const f of files) {
       const { code } = parsed.get(f)!;
@@ -222,7 +268,7 @@ describe('the new structure', () => {
   it('lets one file alone make Gmail believe the user did something', () => {
     const wrong: string[] = [];
     for (const f of files) {
-      if (f === HANDS || USER.includes(f)) continue;
+      if (f === HANDS || USER.includes(f) || OWN_PAGE.includes(layerOf(f)!)) continue;
       const { code } = parsed.get(f)!;
       for (const name of ACTS) {
         if ((f === BOX || MENUS.includes(f)) && name === 'focus') continue;
@@ -260,6 +306,11 @@ describe('the checks themselves', () => {
     expect(code).not.toMatch(/window|document|setTimeout/);
     expect(text).toContain("'./c'");
     expect(imports('lib/core/a.ts', text)).toEqual(['lib/core/c']);
+    expect(imports('lib/core/a.ts', "const head = ['from', 'subject'];")).toEqual([]);
+    // A quote in a pattern begins no string, and a division is no pattern.
+    const odd = strip("const q = (s: string) => (/[\",/\\n]/.test(s) ? s.replace(/'/g, 'window') : s.length / 2); document.title; const h = 1 / 2;");
+    expect(odd.code).toContain('document.title');
+    expect(odd.strings).toEqual(['window']);
   });
 
   it('would catch a timer, a page object and a clock', () => {

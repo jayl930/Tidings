@@ -14,7 +14,7 @@
  * It takes Gmail some seconds after a tab starts to say what is on Home.
  * Until then Home shows its cards as they were when that was last known,
  * with grey shapes for their rows (lib/widgets/skeleton.ts), and the panel
- * says Home's last count, as the structure in use does both.
+ * says Home's last count.
  *
  * In the first moment of a tab (stage "boot") what will be on screen counts
  * as being there. Until it is known which bundles there are, rows in grey

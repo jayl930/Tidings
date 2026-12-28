@@ -3,9 +3,7 @@
  * off, as in Gmail. Taken back with z the user is where they were before the
  * key: the rows are ticked again and the cursor is where it was, so that the
  * next key is about the same mail. (Live round 19: two ticked, e, z, e, and
- * the second e archived only the mail under the cursor. The structure in use
- * leaves the rows without ticks after z, and takes off those Gmail puts back
- * on, lib/gmail-dom/watch.ts: there every e puts a tick of its own.)
+ * the second e archived only the mail under the cursor.)
  *
  * It holds for as long as the ticks would have been there without the
  * change. Whatever takes ticks off (an email that is opened, another

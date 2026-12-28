@@ -1,8 +1,8 @@
 /**
  * The cards of our list, on a page: what stands where, what of it is in
  * motion, and that the body of our list has rows in it and nothing else.
- * How they look is tried in a real browser beside the structure in use
- * (e2e/v2-cards.mjs); here: what the rules say, and what is on the page.
+ * How they look is tried in a real browser (e2e/v2-cards.mjs); here: what the
+ * rules say, and what is on the page.
  */
 import { Window } from 'happy-dom';
 import { describe, expect, it } from 'vitest';
@@ -173,7 +173,7 @@ describe('the look of the cards', () => {
   const L = '#tidings-list';
   const DARK = 'html[data-tidings-theme="dark"] #tidings-list';
 
-  it('is that of the structure in use: 16px from the edge of the list, 8px more to the rows, 16px round', () => {
+  it('is the approved one: 16px from the edge of the list, 8px more to the rows, 16px round', () => {
     expect(of(`${L} .${CARDED} table.F.zt`)).toBe('position: relative; z-index: 999; margin: 0 24px; width: calc(100% - 48px) !important; background: transparent !important;');
     expect(of(`${L} .tidings-card`)).toContain('left: 16px; right: 16px;');
     // As high as a heading, its rows and the 8px under them; each card 68px and the rows above it further down.

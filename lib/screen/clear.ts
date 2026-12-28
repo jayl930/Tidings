@@ -1,10 +1,8 @@
 /**
  * The motion of a whole bundle: its rows leave one after the other from the
- * top, and then the rows of the next bundle come in. It is the motion of
- * the structure in use, copied with its numbers (lib/keys/bundleArchive.ts;
- * recorded there on 2026-12-25). How one row leaves a list that stays on
- * screen, or comes back to it, is in motion.ts, and so is what a motion is
- * made of.
+ * top, and then the rows of the next bundle come in. (Its numbers were read off
+ * a recording, 2026-12-25.) How one row leaves a list that stays on screen, or
+ * comes back to it, is in motion.ts, and so is what a motion is made of.
  *
  * - It shows where the screen went by itself (lib/core/trail.ts): a change
  *   emptied the bundle on screen. A bundle the user picks just shows.

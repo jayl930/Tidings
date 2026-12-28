@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_SETTINGS, groupRows, type RowData } from '../bundles/group';
 import { rng } from '../sim/sched';
 import { mail } from '../sim/world';
 import { bundleLabels, DEFAULT_GROUPING, inView, type Grouping } from './bundles';
+import { bundlesOf, DEFAULT_PANEL } from './panel';
 import { INBOX, labelView, NO_LABEL } from './types';
 
 describe('inView', () => {
@@ -43,7 +43,20 @@ describe('inView', () => {
 });
 
 describe('the panel and the list agree', () => {
-  it("every bundle's list holds exactly the mail groupRows counts for it, for any labels and settings", () => {
+  /** How much mail each bundle has, counted conversation by conversation. */
+  const counted = (rows: readonly { labels: string[] }[], g: Grouping): Map<string, number> => {
+    const of = new Map<string, number>();
+    for (const { labels } of rows) {
+      const names = labels.flatMap((l) => {
+        const name = g.nested === 'parent' ? /^[^/]*/.exec(l)![0] : l;
+        return g.hidden.some((h) => h === l || h === name) ? [] : [labelView(name)];
+      });
+      for (const key of names.length ? new Set(names) : [NO_LABEL]) of.set(key, (of.get(key) ?? 0) + 1);
+    }
+    return of;
+  };
+
+  it("every bundle's list holds exactly the mail the panel counts for it, for any labels and settings", () => {
     const rand = rng(7);
     const labels = ['A', 'B', 'P/x', 'P/y', 'P', 'Q/z'];
     for (let round = 0; round < 200; round++) {
@@ -54,16 +67,18 @@ describe('the panel and the list agree', () => {
           labels.filter(() => rand() < 0.25),
         ),
       );
-      const bundles = groupRows(rows as RowData[], { ...DEFAULT_SETTINGS, hidden: [...g.hidden], nested: g.nested, hideDone: false, showNoLabel: true });
-      for (const b of bundles) {
+      const want = counted(rows, g);
+      // Every bundle there could be, those with nothing in them too.
+      for (const key of [NO_LABEL, ...labels.map(labelView), labelView('Q')]) {
         expect(
-          rows.filter((r) => inView(b.key, r, g)).length,
-          `${b.key} with ${JSON.stringify(g)}`,
-        ).toBe(b.total);
+          rows.filter((r) => inView(key, r, g)).length,
+          `${key} with ${JSON.stringify(g)}`,
+        ).toBe(want.get(key) ?? 0);
       }
-      // And no bundle is missing from the panel: every conversation is in one that groupRows lists.
-      const keys = bundles.map((b) => b.key);
-      for (const r of rows) expect(keys.some((k) => inView(k, r, g))).toBe(true);
+      // And the panel lists those that have something, with that count: every conversation is in one of them.
+      const bundles = bundlesOf(rows, { ...DEFAULT_PANEL, ...g, hideDone: false });
+      expect(new Map(bundles.map((b) => [b.key, b.total]))).toEqual(new Map([[NO_LABEL, 0], ...want]));
+      for (const r of rows) expect(bundles.some((b) => inView(b.key, r, g))).toBe(true);
     }
   });
 });

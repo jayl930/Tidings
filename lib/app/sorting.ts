@@ -1,9 +1,8 @@
 /**
- * "Sort existing mail" (lib/sort) in a tab of the new structure. The options
- * page asks for it, and a tab of Gmail does it, in Gmail's own settings: it
- * has nothing to do with our list, and works with bundles on or off. What
- * works there is shared with the structure in use, and knows neither. This
- * hands it what it needs of the tab:
+ * "Sort existing mail" (lib/sort) in a tab of Gmail. The options page asks for
+ * it, and a tab of Gmail does it, in Gmail's own settings: it has nothing to do
+ * with our list, and works with bundles on or off. What works there knows
+ * nothing of the app. This hands it what it needs of the tab:
  *
  * - Whose mail it is, as the bundle settings are kept (app.ts): the address
  *   Gmail's page names, and the account's place where it names none.

@@ -1,6 +1,6 @@
 /**
  * What the app hears of the world around Gmail's page in a real tab, and
- * the first moment of a tab that runs the new structure.
+ * the first moment of a tab.
  */
 import { Window } from 'happy-dom';
 import { describe, expect, it } from 'vitest';
@@ -75,7 +75,7 @@ describe('the world around the page', () => {
   });
 });
 
-describe('the first moment of a tab that runs the new structure', () => {
+describe('the first moment of a tab', () => {
   it("keeps Gmail's column out of sight before Gmail has drawn anything, and lets it come by itself if nothing of ours starts", () => {
     const win = new Window({ url: 'https://mail.google.com/mail/u/0/' });
     const doc = win.document as unknown as Document;
