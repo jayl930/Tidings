@@ -139,6 +139,47 @@ describe('a star where several kinds are in use', () => {
     }
   });
 
+  it("asked for while Gmail builds the email anew after its own Undo, with no message in it, it waits for them: no key goes nowhere, and the star is right by the one that comes (random use, seed 17,calm)", () => {
+    for (const op of [ON, OFF]) {
+      for (const gone of [20, 200]) {
+        for (let seed = 1; seed <= 6; seed++) {
+          const at = `${op.on ? 'on' : 'off'}, gone ${gone}ms, seed ${seed}`;
+          const w = world(box(4, { starred: !op.on }), 'soon', 1, { seed });
+          w.core.open(t(3));
+          w.sched.drain();
+          w.gmail.rebuilds.undone = { gone, short: 0 };
+          w.gmail.rebuilds.after('undo');
+          const stars = (): number => w.gmail.doc.querySelectorAll('.adn .T-KT').length;
+          w.until(() => !stars(), 1_000);
+          const c = w.core.act(op)!;
+          const took = w.until(() => c.state === 'done', 3_000);
+          expect([took <= gone + 10, stars(), w.s(), w.gmail.opened, w.gmail.outOfSight], at).toEqual([true, 1, 1, t(3), []]);
+          w.sched.drain();
+          expect([w.gmail.box.get(t(3))!.starred, w.core.facts(t(3))!.starred, w.s(), w.core.failures(), w.gmail.outOfSight], at).toEqual([op.on, op.on, 1, [], []]);
+          w.dispose();
+        }
+      }
+    }
+  });
+
+  it('where the messages never come back it is left to the row in the list, and none is asked of while another email is on its way', () => {
+    for (const next of [false, true]) {
+      const w = world(box(4), 'soon', 1);
+      w.core.open(t(3));
+      w.sched.drain();
+      w.gmail.doc.querySelector('.adn')!.parentElement!.remove();
+      const c = w.core.act(ON)!;
+      w.sched.advance(20);
+      expect([w.s(), c.state === 'done']).toEqual([0, false]);
+      if (next) w.core.open(t(2));
+      w.sched.advance(20);
+      w.core.close();
+      w.sched.drain();
+      expect([c.state, w.starred(), w.core.failures(), w.gmail.outOfSight], `${next}`).toEqual(['done', '3', [], []]);
+      w.dispose();
+    }
+  });
+
   it('of several messages in the reader the one the key is about loses its star, also where it had none; one that others have is clicked off, from kind to kind too', () => {
     for (const sKey of ['soon', 'round'] as const) {
       const w = world(box(4, { starred: true }), sKey, 3);
