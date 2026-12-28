@@ -45,6 +45,8 @@ export interface Owing {
   id: ThreadId;
   /** The last message it had. */
   last: string;
+  /** Where that is not known (''): the newest message of the whole inbox then (newestOf). */
+  newest?: string;
   op: Op;
   /** When the user did it, on the clock all tabs go by. 0: a version that did not say. */
   at: number;
@@ -58,7 +60,7 @@ export interface Owing {
 }
 
 /** As it is written. An archive has its last message under another name than the rest, as it always had. */
-const written = ({ id, last, op, at, told, unread, starred, unseen }: Owing): object => (op.type === 'archive' ? { id, last, at, told } : { id, msg: last, op, at, told, unread, starred, unseen });
+const written = ({ id, last, newest, op, at, told, unread, starred, unseen }: Owing): object => (op.type === 'archive' ? { id, last, newest, at, told } : { id, msg: last, newest, op, at, told, unread, starred, unseen });
 
 /** A change that a note may ask for. Null: anything else. */
 function opOf(v: unknown): Op | null {
@@ -70,9 +72,9 @@ function opOf(v: unknown): Op | null {
 }
 
 function readOne(v: unknown): Owing[] {
-  const { id, last, msg, op, at, told, unread, starred, unseen } = fields(v);
+  const { id, last, msg, newest, op, at, told, unread, starred, unseen } = fields(v);
   if (typeof id !== 'string') return [];
-  const when = { at: typeof at === 'number' ? at : 0, ...(typeof told === 'number' ? { told } : {}) };
+  const when = { at: typeof at === 'number' ? at : 0, ...(typeof told === 'number' ? { told } : {}), ...(typeof newest === 'string' ? { newest } : {}) };
   if (typeof last === 'string') return [{ id, last, op: { type: 'archive' }, ...when }];
   const is = opOf(op);
   return is && typeof msg === 'string' ? [{ id, last: msg, op: is, ...when, unread: unread === true, starred: starred === true, ...(unseen === true ? { unseen } : {}) }] : [];

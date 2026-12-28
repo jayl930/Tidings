@@ -13,7 +13,7 @@ import { gmailLongId } from '../fakepage/page';
 import { appWorld, type AppWorld, type AppWorldOptions } from '../fakepage/world';
 import { mail } from '../sim/world';
 import { Owed } from './owed';
-import { OWED_KEY, OwedNotes, readNote } from './owedNotes';
+import { OWED_KEY, OwedNotes, readNote, TOLD_KEY } from './owedNotes';
 
 /** Time stands still. */
 const CLOCK = { now: () => 1, after: () => () => {} };
@@ -279,6 +279,56 @@ describe('mail that was archived while it is being read', () => {
       expect([archives(), items.size]).toEqual([[], 1]);
       core.entered(t(2));
       expect([core.view.open, core.rows('inbox'), archives()]).toEqual([t(2), [t(3), t(1)], [`archive ${t(2)}`]]);
+    });
+
+    it('with no row at the key, its last message is what its row says later, but none that came since; with no message known at all, nothing is done', () => {
+      const number = (id: string): string => ({ [t(3)]: '30', [t(1)]: '10' })[id]!;
+      for (const [listed, says, wrote, stays] of [
+        [true, '20', '20', false],
+        [true, '31', '', true],
+        [false, '20', '', true],
+      ] as const) {
+        items = new Map();
+        let row: string | null = null;
+        const make = (): Core => {
+          const core = new Core(() => DEFAULT_PANEL);
+          const owed = new Owed(core, { unsure: () => false } as unknown as Runner, (id) => (id === t(2) ? row : number(id)), new OwedNotes(() => storeOf(items), 'u0', ALONE, () => 1), CLOCK);
+          core.watch(() => owed.look());
+          return core;
+        };
+        const core = make();
+        if (listed) core.loaded('inbox', core.mail.tick(), [MAILS[0]!, MAILS[2]!], false);
+        core.loaded(byId([t(2)]), core.mail.tick(), [MAILS[1]!], false);
+        core.actOn([t(2)], { type: 'archive' });
+        const note = new Map(items);
+        row = says;
+        core.unpick();
+        expect([...items.values()].flatMap(readNote)).toMatchObject([{ id: t(2), last: wrote }]);
+        // The next tab, with what was written at the key, and with what was written last.
+        for (const kept of [note, new Map(items)]) {
+          // (Of a tab that is gone, so not under the name of this one.)
+          items = new Map([...kept.values()].map((text) => [`${OWED_KEY}:u0`, text]));
+          const next = make();
+          next.loaded('inbox', next.mail.tick(), MAILS, true);
+          expect([says, next.rows('inbox').includes(t(2))]).toEqual([says, stays]);
+        }
+      }
+    });
+
+    it('told to Gmail with its last message known by nobody, it is still written down that Gmail may lose it', () => {
+      items = new Map();
+      const core = new Core(() => DEFAULT_PANEL);
+      const owed = new Owed(core, { unsure: () => false } as unknown as Runner, (id) => (id === t(2) ? null : '30'), new OwedNotes(() => storeOf(items), 'u0', ALONE, () => 1), CLOCK);
+      core.watch(() => owed.look());
+      core.loaded('inbox', core.mail.tick(), [MAILS[0]!, MAILS[2]!], false);
+      core.loaded(byId([t(2)]), core.mail.tick(), [MAILS[1]!], false);
+      const c = core.actOn([t(2)], { type: 'archive' })!;
+      core.update(() => (core.commands.start(c, c.ids), core.commands.told(c)));
+      core.update(() => core.commands.acked(c));
+      core.loaded('inbox', core.mail.tick(), [MAILS[0]!, MAILS[2]!], true);
+      expect([core.commands.open(), [...items].map(([k, v]) => [k, readNote(v)])]).toMatchObject([[], [[`${TOLD_KEY}:u0:alone`, [{ id: t(2), last: '', told: 1 }]]]]);
+      expect(readNote([...items.values()][0]!)[0]!.newest).toMatch(/30$/);
+      owed.stop();
     });
 
     it('what the user does with its row meanwhile is the later word: archived and brought back, it stays', () => {

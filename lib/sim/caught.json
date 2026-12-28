@@ -3043,6 +3043,17 @@
     "a label Gmail has on an email for good is never seen beside its subject again": "lib/app/headLabels.test.ts 6",
     "what was taken off one email is kept out of sight on the next": "lib/app/headLabels.test.ts 6",
     "without bundles, a label that was taken off stays hidden beside the subject": "lib/app/headLabels.test.ts 6",
-    "Gmail does not draw a label once more that was taken back, on the page made for tests": "lib/app/headLabels.test.ts 6"
+    "Gmail does not draw a label once more that was taken back, on the page made for tests": "lib/app/headLabels.test.ts 6",
+    "archived with e in a tab opened on an email of a further page, mail is back where the next tab is opened some minutes later": "lib/app/left.test.ts 5 ich its last message is: the next tab does it an hour later too",
+    "what the user did to mail no list has shown is not done where the page goes before Gmail was told, and the mail is back": "lib/app/left.test.ts 5 opened 100000 ms later the mail is in the inbox: false",
+    "what the user did to mail no list has shown is done by the next tab however much later, though it may have changed since": "lib/app/left.test.ts 5 opened 121000 ms later the mail is in the inbox: true",
+    "what Gmail was told of mail no list has shown is lost with the page": "lib/app/owed.test.ts 3 known by nobody, it is still written down that Gmail may lose it",
+    "loaded anew on an email that was archived a moment ago, Escape puts the cursor on the first row": "lib/app/left.test.ts 5 it is archived by the next tab, and its row does not come back",
+    "the same where Gmail had archived it by then": "lib/core/adrift.test.ts 1 its place by the inbox as it was noted has the cursor",
+    "the cursor goes to the last row there is where the ones from below the archived email are still to come": "lib/core/adrift.test.ts 1 its place by the inbox as it was noted has the cursor",
+    "with the last email of the inbox archived the cursor is on the first row, and not on the one above it": "lib/core/adrift.test.ts 1 its place by the inbox as it was noted has the cursor",
+    "mail no list has shown is archived by the next tab though a message came in between, which nobody has seen": "lib/app/left.test.ts 5 keeps it in the inbox, unread: written down only",
+    "a message that came right after the key is taken for the one the mail had then, and the next tab archives it": "lib/app/owed.test.ts 3 e since; with no message known at all, nothing is done",
+    "mail no list has shown is archived by the next tab though nothing tells whether a message came in between": "lib/app/owed.test.ts 3 e since; with no message known at all, nothing is done"
   }
 }

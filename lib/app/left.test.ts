@@ -156,6 +156,14 @@ describe('a key on an email that no list has shown in that tab', () => {
     expect([it_(w).inbox, told(w), noted(w)]).toEqual([false, 'archive', []]);
   });
 
+  it('it is up, and says itself which its last message is: the next tab does it an hour later too', () => {
+    const a = noRow({ split: true });
+    key(a, 'e');
+    const w = keep(nextTab(a, { split: true, page: 5, way: 'closed', at: 'inbox', later: 3_600_000 }));
+    w.sched.advance(20_000);
+    expect([it_(w).inbox, told(w), noted(w)]).toEqual([false, 'archive', []]);
+  });
+
   it('with another message in it since it stays in the inbox', () => {
     const a = noRow({ split: true });
     key(a, 'e');
@@ -204,5 +212,21 @@ describe('a key on an email that no list has shown in that tab', () => {
     const w = keep(nextTab(a, { split: true, page: 5, way: 'closed', at: 'inbox', later: ms }));
     w.sched.advance(15_000);
     expect([w.gmail.box.get(t(3))!.inbox, w.gmail.did.length, noted(w)]).toEqual([stays, stays ? 0 : 1, []]);
+  });
+
+  // (Told: Gmail had it archived, its server never heard of it, and the message came to mail that was in the inbox.)
+  it.each([
+    ['written down only', false],
+    ['told to Gmail already', true],
+  ])('and a message that came meanwhile, whose mail that was, keeps it in the inbox, unread: %s', (_, tells) => {
+    const a = noRow({ split: true });
+    const before = structuredClone(a.gmail.box.get(t(3))!);
+    a.app.core.actOn([t(3)], { type: 'archive' });
+    if (tells) a.sched.advance(20_000);
+    expect(a.gmail.did).toHaveLength(tells ? 1 : 0);
+    const w = keep(nextTab(a, { split: true, page: 5, way: 'closed', at: 'inbox', lost: [before], later: 5000 }));
+    w.gmail.bump(t(3));
+    w.sched.advance(30_000);
+    expect([w.gmail.box.get(t(3)), w.gmail.did, noted(w), num(w.app.core.rows(INBOX)[0])]).toMatchObject([{ inbox: true, unread: true }, [], [], '3']);
   });
 });
