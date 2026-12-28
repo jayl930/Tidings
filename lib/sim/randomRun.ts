@@ -30,7 +30,7 @@ import { allOf, allView, BY_ID, bundleOf, HOME, INBOX, labelView, NO_LABEL, type
 import { atHand } from './atHand';
 import { keysDue, ownView } from './lentKeys';
 import { BY_MESSAGE, madeBefore } from './madeBefore';
-import { outdone } from './outdone';
+import { outdone, takenBack } from './outdone';
 import { rng, type Sched } from './sched';
 import type { Truth } from './truth';
 import { TripLooks } from './tripLooks';
@@ -440,7 +440,7 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
         for (const t of c.ids) {
           // Mail that was deleted for good meanwhile has no way to be: nothing is left to compare.
           const f = gmail.box.get(t);
-          if (!f || asAsked(c.op, f, gmail.category?.get(t)) || overtaken.has(`${id} ${t}`) || undoneByHand.has(`${id} ${t}`) || waited.get(`${id} ${t}`)?.some((x) => didTo(x, t)) || outdone(core.commands, c, t, f)) continue;
+          if (!f || asAsked(c.op, f, gmail.category?.get(t)) || overtaken.has(`${id} ${t}`) || undoneByHand.has(`${id} ${t}`) || waited.get(`${id} ${t}`)?.some((x) => didTo(x, t)) || outdone(core.commands, c, t, f) || (didTo(id, t) && takenBack(core.commands, c, t, f))) continue;
           if (!misled(t)) throw new Error(`#${id} is called done, but ${t} is not that way in Gmail`);
           lied.add(`${id} ${t}`);
         }

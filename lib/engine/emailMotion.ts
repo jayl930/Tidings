@@ -1,19 +1,21 @@
 /**
  * One email takes the place of another beside our list, in a motion.
  *
- * - The one that was up goes pale as it goes a little way up, and the next
- *   one rises in from below. To the email above both run the other way.
+ * - The one that was up goes a little way up and out, and at the same time the
+ *   next one rises in from below. To the email above both run the other way.
  * - Past the last email, or the first, the one that is up gives a little and
  *   comes back.
  * - What moves is what stands in the part of Gmail's reader that scrolls, not
  *   that part itself: its scroll bar stays put. Gmail's buttons over the email
  *   go along, so that the two are one. (By `translate`: they are tied to the
  *   scrolling by `transform`, see reader.ts.)
- * - It stays to be seen, pale, in the place of the next one until that is
- *   there. (Gone after 110ms, as it once was, it left the place empty for a
- *   second and more: that is what Gmail takes for one email in ten.) What is
- *   seen of it is a picture (emailStill.ts): Gmail leaves the email itself, or
- *   has one there that the user only passed by.
+ * - Until the next one can be read the one that was up stays, in full. Where that
+ *   takes long it goes pale in its place, once: the user is on another one
+ *   by then. What is seen of it is a picture (emailStill.ts): Gmail leaves the
+ *   email itself, or has one there that the user only passed by.
+ * - Both halves are one motion. (They were two: the one went pale at the key and
+ *   stood still, and the next one rose in when Gmail had it. That was a stop and
+ *   go at every step, and "in jerks" to who used it, 2026-12-29.)
  * - The browser runs all of it by itself, whatever the page is busy with.
  *
  * When any of this happens is told in lib/screen/reading.ts.
@@ -25,19 +27,16 @@ import { maySlide } from './slides';
 export const OUT = { ms: 110, by: 10, curve: 'ease-in' };
 export const IN = { ms: 220, by: 18, curve: 'cubic-bezier(.2,0,0,1)' };
 export const NUDGE = { ms: 260, by: 10, curve: 'ease-out' };
-/** The user is back at the one that went pale: it is there again. */
-export const BACK = { ms: 150, curve: 'ease-out' };
-/** So much is seen of the email that was up, until the next one is there. */
+/** The one that was up goes pale in its place, for the next one takes long, or is there in full again: the user is back at it, or was sooner than the motion it came in with. */
+export const DIM = { ms: 150, curve: 'ease-out' };
+/** So much is seen of it then. */
 export const PALE = 0.4;
-
-/** From this long after the next one began to come in, ms, more is seen of it than of the pale one it takes the place of. */
-export const SEEN_MS = 36;
 
 /** To the email below, or to the one above. */
 export type Way = 1 | -1;
 
 /** How the email shows at one point of a motion: how much of it, and how far down from its place, px. */
-interface Pose {
+export interface Pose {
   seen?: number;
   down: number;
 }
@@ -47,28 +46,36 @@ export class EmailMotion {
 
   constructor(private doc: Document) {}
 
-  /** The email in this picture goes pale, on its way to the next one that way. 0: right where it is. (`parts`: what of it moves. Who wants no motion has it pale at once.) */
-  pale(way: Way | 0, parts: HTMLElement[]): void {
+  /** How the email in these parts shows at this moment, and what stands there for that. Null: there is none. */
+  now(parts: HTMLElement[] = turningParts(this.doc)): Required<Pose> | null {
+    const view = this.doc.defaultView;
+    if (!parts[0] || !view) return null;
+    const { opacity, translate } = view.getComputedStyle(parts[0]);
+    return { seen: opacity === '' ? 1 : Number(opacity), down: parseFloat((translate ?? '').split(' ')[1]!) || 0 };
+  }
+
+  /** The email in this picture goes pale where it is. (Who wants no motion has it pale at once.) */
+  dim(parts: HTMLElement[]): void {
+    const from = this.now(parts) ?? { seen: 1, down: 0 };
+    this.still();
     for (const part of parts) part.style.opacity = String(PALE);
-    if (maySlide(this.doc)) this.play([{ seen: 1, down: 0 }, { seen: PALE, down: -way * OUT.by }], OUT, true, parts);
-    else this.still();
+    if (maySlide(this.doc)) this.play([from, { seen: PALE, down: 0 }], DIM, parts);
   }
 
-  /** It is all there again. `way`: the one it had gone. */
-  back(way: Way | 0, parts: HTMLElement[]): void {
-    this.full(parts);
-    this.play([{ seen: PALE, down: -way * OUT.by }, { seen: 1, down: 0 }], BACK, false, parts);
-  }
-
-  /** The same with no motion. */
-  full(parts: HTMLElement[]): void {
+  /** It comes to its place and is there in full, from how it showed (`from`). */
+  full(parts: HTMLElement[], from: Pose | null): void {
     this.still();
     for (const part of parts) part.style.opacity = '';
+    if (from && maySlide(this.doc)) this.play([from, { seen: 1, down: 0 }], DIM, parts);
   }
 
-  /** The next one, which is up now, comes in. `parts`: what of it moves, where it is a picture of an email (emailStill.ts). */
-  come(way: Way, parts?: HTMLElement[]): void {
-    this.play([{ seen: 0, down: way * IN.by }, { seen: 1, down: 0 }], IN, false, parts);
+  /** The one in the picture `old` goes, from how it shows now, and the next one comes in as it does. (`next`: where that is a picture as well.) Returns when the old one is out of sight, and what ends its motion. */
+  swap(way: Way, old: HTMLElement[], next: HTMLElement[] = turningParts(this.doc)): { gone: Promise<unknown>; over: () => void } {
+    const from = this.now(old) ?? { seen: 1, down: 0 };
+    this.still();
+    const runs = this.run([from, { seen: 0, down: from.down - way * OUT.by }], OUT, old, 'forwards');
+    this.play([{ seen: 0, down: way * IN.by }, { seen: 1, down: 0 }], IN, next);
+    return { gone: Promise.allSettled(runs.map((run) => run.finished)), over: () => runs.forEach((run) => run.cancel()) };
   }
 
   /** There is no other email that way. */
@@ -76,26 +83,22 @@ export class EmailMotion {
     this.play([{ down: 0 }, { down: -way * NUDGE.by }, { down: 0 }], NUDGE);
   }
 
-  /** What moves there goes on, and is not this one's any more: whoever has what it moves ends it, by the call this returns. */
-  letGo(): () => void {
-    const { runs } = this;
-    this.runs = [];
-    return () => runs.forEach((run) => run.cancel());
-  }
-
   /** The email shows as it is, in its place. */
   still(): void {
     for (const run of this.runs.splice(0)) run.cancel();
   }
 
-  private play(poses: readonly Pose[], how: { ms: number; curve: string }, stays = false, parts = turningParts(this.doc)): void {
-    this.still();
+  private run(poses: readonly Pose[], how: { ms: number; curve: string }, parts: HTMLElement[], fill: FillMode = 'none'): Animation[] {
     const frames = poses.map(({ seen, down }): Keyframe => ({ ...(seen === undefined ? {} : { opacity: seen }), translate: `0 ${down}px` }));
-    const runs = parts.map((part) => part.animate(frames, { duration: how.ms, easing: how.curve, fill: stays ? 'forwards' : 'none' }));
-    this.runs = runs;
+    return parts.map((part) => part.animate(frames, { duration: how.ms, easing: how.curve, fill }));
+  }
+
+  private play(poses: readonly Pose[], how: { ms: number; curve: string }, parts = turningParts(this.doc)): void {
+    this.still();
+    const runs = (this.runs = this.run(poses, how, parts));
     // (Settled also when it is called off before its end.)
     void Promise.allSettled(runs.map((run) => run.finished)).then(() => {
-      if (!stays && this.runs === runs) this.runs = [];
+      if (this.runs === runs) this.runs = [];
     });
   }
 }

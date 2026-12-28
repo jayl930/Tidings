@@ -19,3 +19,15 @@ export function outdone(commands: Pick<Commands, 'get'>, c: Command, id: ThreadI
   for (let n = c.id + 1, x = commands.get(n); x; x = commands.get(++n)) if (x.state === 'done' && !x.mends && x.ids.includes(id) && aspect(x.op) === 'read' && isNoop(x.op, f)) return true;
   return false;
 }
+
+/**
+ * The user has taken `c` back, that is not over yet, and Gmail has this mail as
+ * their z asks (`f`): it was opened behind our list since Gmail made `c` for
+ * it. A change that goes in parts is called done with its last part, and says
+ * nothing of this one then. (Seed 3529 of lib/fakepage. Whether Gmail made it
+ * for this mail is for whoever asks to know.)
+ */
+export function takenBack(commands: Pick<Commands, 'get'>, c: Command, id: ThreadId, f: Facts): boolean {
+  const z = c.undoneBy === undefined ? undefined : commands.get(c.undoneBy);
+  return !!z && c.op.type === 'read' && !c.op.on && z.state !== 'failed' && z.state !== 'cancelled' && z.ids.includes(id) && isNoop(z.op, f);
+}

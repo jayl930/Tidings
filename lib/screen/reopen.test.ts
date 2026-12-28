@@ -9,6 +9,7 @@ import { STAGE } from '../engine/column';
 import { STILL_ID } from '../engine/emailStill';
 import { appWorld, type AppWorld, type AppWorldOptions } from '../fakepage/world';
 import { mail } from '../sim/world';
+import { LONG_MS } from './reading';
 import { KEPT_MS, WAIT_MS } from './reopen';
 
 const t = (n: number): ThreadId => 'thread-f:' + n;
@@ -128,7 +129,7 @@ describe('an email that is closed and opened again', () => {
     expect(s.sees()).not.toContain('picture');
   });
 
-  it('a key on the picture is about that email. Closed, the picture is gone. Gone on from, it stays, pale, until the next one is there', () => {
+  it('a key on the picture is about that email. Closed, the picture is gone. Gone on from, it stays until the next one is there, pale once that takes long', () => {
     for (const [k, then, open] of [['Escape', ['list'], '-'], ['j', ['read-split picture of 6', 'read-split 5'], '5']] as const) {
       const s = tab();
       s.key('Escape');
@@ -136,9 +137,13 @@ describe('an email that is closed and opened again', () => {
       s.key('Enter');
       s.w.sched.advance(20);
       expect(s.sees()).toBe('read-split picture of 6');
+      s.w.gmail.newAfter = [900, 900];
       s.key(k);
       expect(num(s.w.app.core.view.open)).toBe(open);
-      expect(!!s.still()?.querySelector('[style*="opacity: 0.4"]')).toBe(k === 'j');
+      const pale = (): boolean => !!s.still()?.querySelector('[style*="opacity: 0.4"]');
+      expect([pale(), !!s.still()]).toEqual([false, k === 'j']);
+      s.w.sched.advance(LONG_MS + 5);
+      expect(pale()).toBe(k === 'j');
       expect(s.over(4000)).toEqual(then);
       expect(num(s.w.gmail.opened)).toBe(open);
       s.w.dispose();

@@ -409,7 +409,11 @@ export class Mail {
    * rows, so a conversation that is not among them is not in the inbox. Of
    * any other rows nothing is made here of what they leave out. A
    * conversation looked up by its id says where it is and which labels it
-   * has: the rest of what is known of it stays as it was. What a search
+   * has: the rest of what is known of it stays as it was. And where a row of
+   * it came while that look was on its way, the row stands: the look is of
+   * the mail as it was asked for, and its chips are at times older still. (z
+   * z: the mail was back in Gmail's list, and gone from ours for 0.9s by what
+   * its head said. Seed "3477,paged" of lib/fakepage.) What a search
    * finds says nothing of the order the inbox is in (see fitOrder). `after`:
    * what they stand below, for a further page of a search.
    * Returns what the rows prove about the commands Gmail was told of.
@@ -429,6 +433,7 @@ export class Mail {
       present.add(f.id);
       const r = list.startsWith(BY_ID) ? this.recs.get(f.id) : undefined;
       if (!r) this.see(f, stamp, asOf, out);
+      else if (r.rowAt > stamp) continue;
       else this.see({ ...r.seen, inbox: f.inbox, trash: f.trash, labels: f.labels, labelColors: { ...r.seen.labelColors, ...f.labelColors } }, stamp, asOf, out, itself);
     }
     // The inbox, read in full, speaks for every conversation: it is in it or it is not.

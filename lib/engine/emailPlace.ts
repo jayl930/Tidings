@@ -43,6 +43,8 @@
  * - While a picture stands over the email (emailStill.ts) that is what the user
  *   sees and scrolls: the place is the one in the picture. The email is put
  *   there by whoever takes the picture away (giveWay.ts), and stays there after that.
+ *   But not a picture of the email before, which stands there until the text of this one
+ *   can be read (lib/screen/reading.ts): the place in that is none in this one.
  *
  * A reply that comes in goes to the end, and moves nothing. Who says that another email is
  * up, and scrolls by the keys: emailScroll.ts.
@@ -153,6 +155,8 @@ export class EmailPlace {
   private theirs = false;
   private touched = -Infinity;
   private pictured = false;
+  /** This picture is of the email before. */
+  private before: Element | null = null;
   /** The text that has room above it for a moment, and what takes back the word that this is over. */
   private above: { text: HTMLElement; stop: () => void } | null = null;
   /** Gmail's column, which is watched for changes, and what in it is watched for its size. */
@@ -181,12 +185,22 @@ export class EmailPlace {
     );
   }
 
-  /** Another email is up since this moment, and stands as it is to start. */
-  fresh(id: ThreadId): void {
+  /** Another email is up since this moment, and stands as it is to start. `of`: a picture stands over it, of that email: of this one, or of the one before. */
+  fresh(id: ThreadId, of: ThreadId | null = null): void {
+    const still = of === null ? null : this.doc.getElementById(STILL_ID);
+    this.before = of === id ? null : still;
     this.id = id;
     this.came = this.env.now();
     this.theirs = false;
     this.stands();
+    // (Back at the email whose picture still stands there: that may go in this very step, and nothing else would tell of it.)
+    if (still && of === id) this.picture(still);
+  }
+
+  /** The picture the user has of the email they read. (Back at the one before, that one's is it.) */
+  private still(): HTMLElement | null {
+    const el = this.doc.getElementById(STILL_ID);
+    return el === this.before && this.id === this.open() ? null : el;
   }
 
   /** The user scrolls it, by a key of ours too: from here on it goes by that alone. `down`: that leads down and nowhere else. */
@@ -199,12 +213,12 @@ export class EmailPlace {
   private hand = (e: Event): void => {
     if (isOurs(e)) return;
     const at = e.target as Node;
-    const its = e.type === 'keydown' ? SCROLLS.test((e as KeyboardEvent).key) : scrollerOf(this.doc)?.contains(at) || this.doc.getElementById(STILL_ID)?.contains(at);
+    const its = e.type === 'keydown' ? SCROLLS.test((e as KeyboardEvent).key) : scrollerOf(this.doc)?.contains(at) || this.still()?.contains(at);
     if (its) this.moved(isDown(e));
   };
 
   private scrolled = (e: Event): void => {
-    const still = this.doc.getElementById(STILL_ID);
+    const still = this.still();
     if (still?.contains(e.target as Node)) return this.picture(still);
     const el = this.up();
     if (!el || e.target !== el || still) return;
@@ -220,7 +234,7 @@ export class EmailPlace {
   private changed(size: boolean): void {
     const now = this.env.now();
     if (this.prior && now - this.prior.at > PRIOR_MS) this.prior = null;
-    const still = this.doc.getElementById(STILL_ID);
+    const still = this.still();
     if (still) return void (this.pictured || this.picture(still));
     const anew = this.known.some((el) => !el.isConnected);
     if (!this.pictured && !anew && !size && !this.keeps()) return;

@@ -6,7 +6,8 @@
  * opacity counts as none, whatever the screen calls itself.
  *
  * - Once one is up its place is never empty until the reading is over.
- * - It has the email the user is on, or, pale, the one that was there before.
+ * - It has the email the user is on, or the one that was there before: in full
+ *   for a moment, and pale if the next one takes longer than that.
  *   Never one that is neither: one they only passed by, one they have archived
  *   by now, one Gmail was sent out for.
  * - Up alone, over the whole width, the one before stays as it is until the next
@@ -18,9 +19,11 @@ import { afterEach, describe, expect, it } from 'vitest';
 import type { ThreadId } from '../core/types';
 import { HOST_ID, STAGE } from '../engine/column';
 import { LAST_ID, mainView } from '../engine/dom';
+import { DIM } from '../engine/emailMotion';
 import { STILL_ID } from '../engine/emailStill';
 import { CARD, turningIn, turningParts } from '../engine/reader';
 import { ROW } from '../screen/list';
+import { LONG_MS } from '../screen/reading';
 import { mail } from '../sim/world';
 import { type } from './userHand';
 import { appWorld, type AppWorld } from './world';
@@ -31,9 +34,9 @@ const num = (id: ThreadId | null): string => id?.slice(9) ?? '-';
 const SLOW = 3000;
 /** Less of an email than this is none. */
 const SEEN = 0.1;
-/** More than this of one the user has gone on from is one that looks as if they were on it. It may, for so long as it takes to go pale, ms. */
+/** More than this of one the user has gone on from is one that looks as if they were on it. It may, for so long as it stays in full and then takes to go pale, ms. */
 const FULL = 0.45;
-const FADES = 150;
+const FADES = LONG_MS + DIM.ms;
 
 let world: AppWorld | null = null;
 let undo = (): void => {};
@@ -83,12 +86,13 @@ function user(o: { split?: boolean; view?: string } = {}) {
     const much = (parts: HTMLElement[]): number => (parts[0] ? seenOf(parts[0]) : 0);
     const still = doc.getElementById(STILL_ID);
     const last = doc.getElementById(LAST_ID);
-    // (A picture lies over the email, on a ground of its own.)
+    // (A picture lies over the email, on a ground of its own. The one on its way out has none: of the two it is the one there is more of.)
     const top = still ?? last;
-    if (top && much(turningIn(top)) >= SEEN) return { id: idOf(top), seen: much(turningIn(top)) };
+    const over = top ? much(turningIn(top)) : 0;
     const up = still ? null : (mainView(doc)?.closest(CARD) ?? null);
     const id = idOf(up);
-    return id === '-' ? { id, seen: 0 } : { id, seen: much(turningParts(doc)) };
+    const under = id === '-' ? 0 : much(turningParts(doc));
+    return top && over >= SEEN && over >= under ? { id: idOf(top), seen: over } : { id, seen: under };
   };
   let ms = 0;
   let before = '-';

@@ -188,7 +188,8 @@ describe('an email counts as read', () => {
     let ms = 0;
     for (; s.w.app.core.facts(t(5))!.unread && ms < 2000; ms++) s.wait(1);
     expect(ms).toBeGreaterThanOrEqual(SEEN_MS);
-    expect(ms).toBeLessThan(SEEN_MS + 60);
+    // (Counted from the first frame with it: one more, and it would be 16 ms late.)
+    expect(ms).toBeLessThanOrEqual(SEEN_MS + 17);
   });
 
   it('at once where the user does something in it: a star, a label, an answer, the wheel, a click', () => {

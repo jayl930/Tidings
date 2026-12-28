@@ -26,12 +26,14 @@
  *   to that place.
  * - Once the email is there again it gives way to it, and nothing moves
  *   (giveWay.ts). It scrolls like the email until then.
- * - Another email takes its place (it was archived): that one rises in, and
- *   begins with nothing to be seen of it. The picture stays over it for that
- *   moment (`lingers`), or the place was empty for a frame or two between
- *   the two. It has another id by then: whoever asks for the picture of the
- *   email that is read finds none, and the place the user reads at is that
- *   in the next one (emailPlace.ts).
+ * - Another email takes its place: that one rises in as the picture goes out
+ *   over it (`goesOut`), and the card of the picture is clear for that, so that
+ *   both are seen. It goes when it is out of sight, by its own motion and by no
+ *   clock: Gmail holds the page up for 70 to 120ms as it builds an email (live
+ *   2026-12-29), a clock runs out in that, and the place was empty until the next
+ *   frame. It has another id by then: whoever asks for the picture of the email
+ *   that is read finds none, and the place the user reads at is that in the
+ *   next one (emailPlace.ts).
  * - It is no email: a press on it does nothing, and does not reach what lies
  *   behind it, which is another email at that moment, or Gmail's list. But
  *   where it is of the very email the user is reading (`live`) its links open,
@@ -75,6 +77,9 @@ export interface Taken {
 const WRITES = '[contenteditable="true"], textarea';
 const writtenIn = (card: Element | null): boolean => [...(card?.querySelectorAll(WRITES) ?? [])].some((el) => el.getClientRects().length > 0);
 
+/** The picture on its way out: what is pressed goes through it, and what is behind it is seen. */
+const OUT_OF_THE_WAY = [['pointer-events', 'none'], ['background', 'none']] as const;
+
 /** Since when each picture stands there. (It may be handed on, and is the same one to the user.) */
 const came = new WeakMap<HTMLElement, number>();
 
@@ -87,6 +92,8 @@ export class EmailStill {
   private sized: Taken['sizes'] = [];
   /** Takes away the picture that is on its way out, nobody's any more. */
   private last: (() => void) | null = null;
+  /** Ends its motion. */
+  private stop: () => void = () => {};
 
   /** `again`: the email is up again, and it is to be asked once more whether the picture can go (`gives`). */
   constructor(private env: Pick<Env, 'doc' | 'now' | 'after'>, again: () => void) {
@@ -161,16 +168,30 @@ export class EmailStill {
     return el;
   }
 
-  /** This picture, which was handed out, stays for `ms` more over the email that comes in behind it. A press goes to that one. `over`: it is gone. */
-  lingers(el: HTMLElement, ms: number, over: () => void): void {
+  /** This picture, which was handed out, goes out over the email that comes in behind it. A press goes to that one. `gone`: it is out of sight. `over`: it is taken away. */
+  goesOut(el: HTMLElement, gone: Promise<unknown>, over: () => void): void {
+    this.ends();
     el.id = LAST_ID;
-    el.style.setProperty('pointer-events', 'none', 'important');
-    const late = this.env.after(ms, () => this.ends());
-    this.last = () => {
-      late();
+    for (const [name, value] of OUT_OF_THE_WAY) el.style.setProperty(name, value, 'important');
+    const last = (this.last = () => {
       el.remove();
       over();
-    };
+    });
+    this.stop = over;
+    void gone.then(() => this.last === last && this.ends());
+  }
+
+  /** The user goes on while one picture is still on its way out, and more is seen of that than of the email behind it (`seen` of that): it is the one that stays, and is the picture again. Returns how it shows (by `now`). Null: there is none, or less is seen of it. */
+  stays<P extends { seen: number }>(seen: number, now: (parts: HTMLElement[]) => P | null): P | null {
+    const el = this.doc.getElementById(LAST_ID);
+    const its = this.last && el ? now(turningIn(el)) : null;
+    if (!el || !its || its.seen <= seen) return null;
+    this.last = null;
+    this.stop();
+    el.id = STILL_ID;
+    for (const [name] of OUT_OF_THE_WAY) el.style.removeProperty(name);
+    this.adopt(el);
+    return its;
   }
 
   private ends(): void {

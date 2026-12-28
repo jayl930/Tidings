@@ -916,9 +916,14 @@ export class Commands {
     return this.spoiled.filter(([, id]) => !this.owed.has(id) && !mends.some((c) => c.ids.includes(id)));
   }
 
-  /** The change still to be told that says in the end whether this conversation is read. */
+  /**
+   * The change still to be told that says in the end whether this conversation is read. (Not one that goes in parts and has
+   * made this one unread already: it came up after that, and is read by now. It was called done with the last of the others,
+   * and the mail stayed read: seed 3529 of lib/fakepage. Marked as read by it, it is as the user wants it.)
+   */
   private decides(id: ThreadId): Command | null {
-    return this.open().filter((c) => c.op.type === 'read' && c.ids.includes(id) && (!c.told || c.later.includes(id))).pop() ?? null;
+    const c = this.open().filter((c) => c.op.type === 'read' && c.ids.includes(id) && (!c.told || c.later.includes(id))).pop();
+    return c && !(c.op.type === 'read' && !c.op.on && c.proven.includes(id)) ? c : null;
   }
 
   /** Mail that is to be unread again, and nothing else decides about that (any more). Or it is, and a change of the user's waited for that. */

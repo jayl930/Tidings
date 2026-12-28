@@ -523,3 +523,61 @@ describe('order', () => {
     expect(m.shown('t1')!.labels).toEqual(['A']);
   });
 });
+
+describe('a look at a mail by itself, and its row', () => {
+  const BACK: Op = { type: 'inbox', from: 'archive' };
+  /** t1 was archived, and is brought back: Gmail was told so. A label waits for a look at it by its id, asked for at `asked`. */
+  function broughtBack() {
+    const { m, rows } = inbox();
+    m.change(1, ARCHIVE, ['t1']);
+    m.told(1);
+    m.left(['t1'], m.tick());
+    m.change(2, BACK, ['t1']);
+    m.told(2);
+    const asked = m.tick();
+    const row = rows[0]!;
+    return { m, row, asked, news: (f: Facts) => m.observe(INBOX, m.tick(), [f], false), look: (f: Partial<Facts>, stamp = asked) => m.observe(byId(['t1']), stamp, [{ ...row, trash: false, ...f }], false, true) };
+  }
+
+  it('a row that came while the look was on its way is believed, not the chips that say how it was before', () => {
+    const { m, row, news, look } = broughtBack();
+    expect(news(row)).toEqual([{ cmd: 2, id: 't1', ok: true }]);
+    look({ inbox: false, labels: ['A', 'B'] });
+    expect(m.list(INBOX)).toEqual(['t1', 't2', 't3']);
+    expect(m.shown('t1')!.labels).toEqual(['A']);
+  });
+
+  it('with no row since it was asked for, the look says where the mail is', () => {
+    const { m, look } = broughtBack();
+    expect(look({ inbox: false })).toEqual([{ cmd: 2, id: 't1', ok: false }]);
+    expect(m.shown('t1')!.inbox).toBe(false);
+  });
+
+  it('archived on a phone after that, it is gone as soon as anything of Gmail shows it: a look asked for since, its list, or the inbox read in full', () => {
+    const ways: ((s: ReturnType<typeof broughtBack>) => void)[] = [
+      ({ m, look }) => void look({ inbox: false }, m.tick()),
+      ({ m }) => void m.left(['t1'], m.tick()),
+      ({ m, row }) => void m.observe(INBOX, m.tick(), [{ ...row, id: 't2' }, { ...row, id: 't3' }], true, true),
+    ];
+    for (const shows of ways) {
+      const s = broughtBack();
+      s.news(s.row);
+      s.look({ inbox: false });
+      expect(s.m.list(INBOX)).toContain('t1');
+      shows(s);
+      expect(s.m.list(INBOX)).not.toContain('t1');
+    }
+  });
+
+  it('mail that was archived and gets a new message is back with its row, whatever a look on its way says', () => {
+    const { m, rows } = inbox();
+    m.change(1, ARCHIVE, ['t2']);
+    m.told(1);
+    m.left(['t2'], m.tick());
+    const asked = m.tick();
+    m.observe(INBOX, m.tick(), [{ ...rows[1]!, unread: true }, rows[0]!, rows[2]!], false);
+    m.observe(byId(['t2']), asked, [{ ...rows[1]!, inbox: false, trash: false }], false, true);
+    expect(m.list(INBOX)).toEqual(['t2', 't1', 't3']);
+    expect(m.shown('t2')!.unread).toBe(true);
+  });
+});

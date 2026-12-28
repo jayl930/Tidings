@@ -81,20 +81,25 @@ export class Unseen {
     this.see();
   }
 
+  /** This one is on show. Another one than before counts from its own first frame. */
+  private is(id: ThreadId | null): void {
+    if (id === this.id) return;
+    this.id = id;
+    this.since = null;
+    this.timer?.();
+    this.timer = null;
+  }
+
   private see(): void {
-    const id = this.at.email();
-    if (id !== this.id) {
-      this.id = id;
-      this.since = null;
-      this.timer?.();
-      this.timer = null;
-    }
+    this.is(this.at.email());
     if (!this.waits()) return;
     if (this.since !== null) return this.count();
     this.frame ??= this.env.frame(() => {
       this.frame = null;
       const still = this.at.email();
-      if (still !== null && still === this.id) this.since = this.env.now();
+      this.is(still);
+      // (It is in its place as this frame is made: this is the first one with it.)
+      if (still !== null) this.since ??= this.env.now();
       if (still !== null || this.left-- > 0) this.see();
     });
   }

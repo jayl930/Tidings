@@ -1,14 +1,16 @@
 // Reading one email after the other by the keys, as it is painted (on Gmail's page as it was seen
 // live: e2e/lib/v2.mjs). The rules are in lib/screen/reading.ts, their scenes in reading.test.ts. Here:
-// - Down and up beside our list: the email that is up and Gmail's buttons over it go pale as one, the next one rises
-//   in, and the cursor glides to its new row, each at the approved place at every moment, and as
-//   strong (its numbers: lib/gmail-dom/readMotion.ts), but that the one that leaves stays at 40% until the next one is
-//   there. The motions are read at the same moments however fast the machine is: each is halted in the frame it begins
+// - Down and up beside our list: the cursor glides to its new row, and once the next email can be read the one that is up
+//   and Gmail's buttons over it go out as one as the next one rises in, each at the approved place at every moment, and as
+//   strong (its numbers: lib/engine/emailMotion.ts). Until then the one before stays, in full, and at 40% where that takes
+//   long. The motions are read at the same moments however fast the machine is: each is halted in the frame it begins
 //   in, looked at moment by moment, and let go on.
 // - Half way, the colour of the cursor is painted there and nowhere else, behind the rows, on one line and in cards.
 // - The next email stands, once it is in, where it stands when it is opened from the list.
 // - A run of quick steps, and a key held down: an email is on show in every frame that was painted, in its place: the
-//   one before, pale, until the one the keys rest on is there. Of the unread ones only the first of the run and the last come up, and what was passed by is unread in Gmail.
+//   one before, until the one the keys rest on is there and rises in. Of the unread ones only the first of the run and the last come up, and what was passed by is unread in Gmail.
+// - On a page as busy as the real one, where the text of an email comes 100ms after its head and in a frame that takes
+//   120ms: no frame without an email in it, at any pace. (It was empty at every step, live 2026-12-29.)
 // - Our list scrolls after the cursor: a row out of sight comes to the middle in a glide, and the wheel stops it.
 // - Space and Shift+Space page the email, the arrows scroll one that is up alone, the next one starts at its top.
 // - Nothing of it moves for a user who asked for less motion.
@@ -115,14 +117,21 @@ const motions = (what, got, want) => {
     check(`${what}: the ${who} at every moment`, got[i] && near(got[i].at, expected) ? 'as it is to be' : { is: got[i]?.at, should: expected }, 'as it is to be');
   }
 };
-const leaves = (way) => (m) => [1 - 0.6 * GOES(m), -way * 10 * GOES(m)];
+/** `seen`: so much of it was there. */
+const leaves = (way, seen = 1) => (m) => [seen * (1 - GOES(m)), -way * 10 * GOES(m)];
+const pales = (m) => [1 - 0.6 * EASE_OUT(m), 0];
 const rises = (way) => (m) => [COMES(m), way * 18 * (1 - COMES(m))];
-const step = (way) => [['email', 110, leaves(way)], ['buttons', 110, leaves(way)], ['cursor', 150, (m) => [1, -way * 80 * (1 - COMES(m))]], ['email', 220, rises(way)], ['buttons', 220, rises(way)]];
+const step = (way) => [['cursor', 150, (m) => [1, -way * 80 * (1 - COMES(m))]], ['email', 110, leaves(way)], ['buttons', 110, leaves(way)], ['email', 220, rises(way)], ['buttons', 220, rises(way)]];
+/** The same where the next email takes longer than the one before stays in full. */
+const slow = (way) => [step(way)[0], ['email', 150, pales], ['buttons', 150, pales], ['email', 110, leaves(way, 0.4)], ['buttons', 110, leaves(way, 0.4)], ...step(way).slice(3)];
+/** So long Gmail takes for the next email, ms. */
+const takes = (ms) => page.evaluate((ms) => Object.assign(window.gmail, { newAfter: [ms, ms], againAfter: ms }), ms);
 
 // ---- one step at a time ----
 await open(true);
 await press('Enter');
 await upNow(N);
+await takes(60);
 await watch();
 await press('ArrowDown');
 await upNow(N - 1);
@@ -138,9 +147,10 @@ await press('ArrowUp');
 await upNow(N - 1);
 motions('up', await met(), step(-1));
 check('the email stands where it stood when it came up from the other side', await places(), byKey);
+await takes(900);
 await press('k');
 await upNow(N);
-motions('k', await met(), step(-1));
+motions('k, and Gmail takes long', await met(), slow(-1));
 check('an email with a subject as long stands in the same place, though the one before was laid out another way', await places(), long);
 await press('k');
 await rest();
@@ -157,6 +167,7 @@ check('it stands where it stands when it is opened from the list', await places(
 check('nothing of a motion is left on the page', await page.evaluate(() => [document.querySelectorAll('.tidings-cursor-layer').length, document.querySelectorAll('.tidings-cursor-glides').length]), [0, 0]);
 
 // ---- quick steps ----
+await page.evaluate(() => Object.assign(window.gmail, { newAfter: null, againAfter: undefined }));
 const rec = await record(page);
 /** Whether a picture has the text of an email in it where the reader stands: in full strength, or down to the 40% of one that is on its way out, on white. */
 const hasText = (png) => {
@@ -179,9 +190,9 @@ const run = async (what, last, passed, cursor) => {
   const [pictures, all, moved] = [rec.cut(), await frames(), await met()];
   const ids = [...new Set(all.map(([, id]) => id))].map((id) => id && Number(id.slice(9)) - 1000);
   check(`${what}: of the unread emails only the first and the last of the run come up`, ids, passed);
-  check(`${what}: an email is up beside our list in every frame, and that itself is in its place and in full`, all.filter(([stage, id, o, y]) => stage !== 'read-split' || id === null || o !== 1 || y !== 0), []);
+  check(`${what}: an email is up beside our list in every frame`, all.filter(([stage, id]) => stage !== 'read-split' || id === null), []);
   check(`${what}: and in every frame the browser painted`, pictures.filter((p) => !hasText(p)).length, 0);
-  check(`${what}: the email before goes pale, once, and the last one just shows`, moved.map((m) => `${m.who} ${m.ms}`), ['email 110', 'buttons 110', ...cursor]);
+  check(`${what}: the email before goes pale, once, and goes out as the last one rises in`, moved.map((m) => `${m.who} ${m.ms}`), [...cursor, ...[150, 110, 220].flatMap((ms) => [`email ${ms}`, `buttons ${ms}`])]);
 };
 // (Two at once to begin with: the second one ends the motion of the first before a frame of it was painted.)
 rec.cut();
@@ -200,6 +211,35 @@ await marked(N - 7);
 /** Of the emails around that run: unread in Gmail, and on our list. */
 const around = (n) => n > N - 9 && n < N - 2;
 check('what was passed by is unread in Gmail, and so it is on our list', [(await unreadIn()).filter(around), (await page.evaluate(() => [...document.querySelectorAll('#tidings-list [data-tidings-row].zE')].map((r) => Number(r.getAttribute('data-tidings-row').slice(9)) - 1000))).filter(around)], [[37, 36, 35, 34, 32], [37, 36, 35, 34, 32]]);
+
+// The text of an email comes later than its head, and Gmail holds the page up as it lays it out.
+await page.evaluate(() => {
+  Object.assign(window.gmail, { newAfter: [40, 40], againAfter: 40, textAfter: 100 });
+  const had = new WeakSet();
+  window.__busy = 0;
+  window.__held = new MutationObserver((all) => {
+    if (!all.some(({ target: el }) => el.matches?.('div.a3s') && !el.closest('[id^="tidings-email-still"]') && el.style.display === '' && !had.has(el) && had.add(el))) return;
+    window.__busy++;
+    for (const till = performance.now() + 120; performance.now() < till; );
+  });
+  window.__held.observe(document.body, { subtree: true, attributes: true, attributeFilter: ['style'] });
+});
+for (const pace of [600, 350, 200]) {
+  rec.cut();
+  for (const key of ['k', 'k', 'k', 'j', 'j', 'j']) {
+    await press(key);
+    await rest(pace);
+  }
+  await upNow(N - 7);
+  await rec.now();
+  const painted = rec.cut();
+  check(`text that comes late, on a page that is held up, one step every ${pace} ms: an email is seen in every frame`, [painted.filter((p) => !hasText(p)).length, painted.length > 10], [0, true]);
+}
+check('(the page was held up at each of them)', await page.evaluate(() => window.__busy) >= 12, true);
+await page.evaluate(() => {
+  window.__held.disconnect();
+  Object.assign(window.gmail, { newAfter: null, againAfter: undefined, textAfter: 0 });
+});
 
 // A key held down: the first press goes at once, and comes up before the keyboard begins to repeat it.
 await page.keyboard.down('j');
