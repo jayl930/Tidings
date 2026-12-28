@@ -9,6 +9,7 @@ import { STILL_ID } from '../engine/emailStill';
 import { QUIET_MS } from '../engine/quiet';
 import { readersButton } from '../fakepage/hands';
 import { owedIn } from '../fakepage/neighbours';
+import { gmailLongId } from '../fakepage/page';
 import { appWorld, type AppWorld, type AppWorldOptions } from '../fakepage/world';
 import { SEEN_MS } from '../screen/unseen';
 import { mail } from '../sim/world';
@@ -223,5 +224,63 @@ describe('an email counts as read', () => {
     s.key('s');
     s.wait(3000);
     expect(s.w.app.core.facts(t(5))!.unread).toBe(true);
+  });
+});
+
+/**
+ * An email of a further page is asked for, left before it is up, and archived: it has no row in Gmail's list, so Gmail is
+ * sent to it once more, behind our list. What it was asked for first comes up late, and Gmail writes that address over ours.
+ */
+describe('an email that was left before it was up, and that Gmail is at for us as it comes up late', () => {
+  const X = t(2);
+  function scene(seed: number, ms: number, change = 'e') {
+    const w = appWorld([6, 5, 4, 3, 2, 1].map((n) => mail(t(n))), { split: true, page: 3, seed, quirks: { bySelf: 0, comesLate: 1 } });
+    worlds.push(w);
+    Object.assign(w.gmail, { newAfter: [1800, 1800], allAfter: [700, 700], againAfter: 300 });
+    const { doc } = w.gmail;
+    const key = (k: string): void => {
+      for (const type of ['keydown', 'keyup']) doc.body.dispatchEvent(new (doc.defaultView!.KeyboardEvent)(type, { key: k, code: /^[a-z]$/i.test(k) ? 'Key' + k.toUpperCase() : k, bubbles: true, cancelable: true }) as unknown as Event);
+    };
+    w.sched.advance(15_000);
+    for (let n = 0; n < 8 && w.app.core.view.cursor !== X; n++) key('j'), w.sched.advance(50);
+    expect(w.app.core.view.cursor).toBe(X);
+    key('Enter');
+    w.sched.advance(ms);
+    w.app.engine.goHome(true);
+    // (Gmail is back at its list.)
+    for (let n = 0; n < 3000 && !(w.gmail.address === 'inbox' && w.gmail.onShow === 'home'); n++) w.sched.advance(1);
+    key(change);
+    return w;
+  }
+  const inGmail = (w: AppWorld) => [w.gmail.box.get(X)!.inbox, w.gmail.box.get(X)!.unread];
+
+  it('is never put before the user, and is unread as it was', () => {
+    const late = new Set<number>();
+    for (const seed of [1, 2, 3, 4, 5, 6])
+      for (const ms of [600, 900, 1200]) {
+        const w = scene(seed, ms);
+        for (let i = 0; i < 8000; i += 2) {
+          w.sched.advance(2);
+          const { open, guest } = w.app.core.view;
+          if (w.gmail.visited === X && w.gmail.box.get(X)!.inbox) late.add(seed);
+          expect([open, guest, w.app.engine.showing()], `seed ${seed}, left after ${ms}ms, ${i}ms later`).toEqual([null, null, null]);
+        }
+        w.sched.advance(12_000);
+        expect([inGmail(w), w.app.core.commands.open()], `seed ${seed}, left after ${ms}ms`).toEqual([[false, true], []]);
+      }
+    expect(late.size).toBeGreaterThan(0);
+  }, 60_000);
+
+  it('is theirs where they go to it themselves by then: it is up, and read', () => {
+    for (const seed of [1, 2, 3, 4]) {
+      const w = scene(seed, 900, 's');
+      for (let i = 0; i < 4000 && w.gmail.address !== 'all/' + gmailLongId(X); i++) w.sched.advance(1);
+      expect(w.gmail.address).toBe('all/' + gmailLongId(X));
+      w.gmail.visit('inbox/' + gmailLongId(X));
+      // (What we had sent Gmail to does not come up late in its turn.)
+      w.gmail.quirks.comesLate = 0;
+      w.sched.advance(20_000);
+      expect([w.app.engine.showing(), w.gmail.box.get(X)!.starred, w.gmail.box.get(X)!.unread], `seed ${seed}`).toEqual([X, true, false]);
+    }
   });
 });
