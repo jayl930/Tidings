@@ -2,7 +2,7 @@
 // it was seen live: e2e/lib/v2.mjs). The rules are in lib/screen/reading.ts, the picture in lib/engine/emailStill.ts,
 // their scenes in lib/screen/reading.test.ts. Here, with Gmail as quick as the real one:
 // - An email that was archived or deleted, or that lost the bundle's label by one of Gmail's own means, stays to be
-//   seen, pale, until the next one is there: no frame has an empty place, and none has Gmail's own list. It stands where
+//   seen, pale after a moment, until the next one is there: no frame has an empty place, and none has Gmail's own list. It stands where
 //   it stood, as far down as it was read, and is as strong as it is to be.
 // node e2e/v2-pane.mjs <extension dir>
 import { check, clickBundle, ELSEWHERE, fakeGmail, GMAIL, idOf, launch, mail, report, until } from './lib/v2.mjs';

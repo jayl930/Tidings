@@ -154,6 +154,12 @@ export const turningParts = (doc: Document): HTMLElement[] => {
 export const turningIn = (card: HTMLElement): HTMLElement[] =>
   [card.querySelector<HTMLElement>(SCROLLER)?.firstElementChild as HTMLElement | null | undefined, card.querySelector<HTMLElement>(BAR)].filter((el) => !!el);
 
+/** The text of a message. */
+const TEXT = 'div.a3s';
+
+/** The text of the email that is up is laid out: it can be read. */
+export const textUp = (doc: Document): boolean => turningParts(doc).some((part) => [...part.querySelectorAll(TEXT)].some((el) => el.getClientRects().length > 0));
+
 /** What scrolls the email in this card. */
 export const scrollsIn = (card: HTMLElement): HTMLElement | null => card.querySelector<HTMLElement>(SCROLLER);
 

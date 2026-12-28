@@ -463,6 +463,22 @@ describe('the place the user reads at', () => {
     expect(e.down()).toBe(340);
   });
 
+  it('but not a picture of the email before, which stands there until the text of this one is there', () => {
+    for (const behind of [true, false]) {
+      const e = email();
+      const card = e.doc.querySelector('.bkK > .nH')!;
+      const still = card.cloneNode(true) as HTMLElement;
+      still.id = STILL_ID;
+      card.after(still);
+      still.querySelector<HTMLElement>('.Tm')!.scrollTop = 200;
+      e.place.fresh(A, behind);
+      e.changed();
+      still.remove();
+      e.changed();
+      expect([behind, e.down()]).toEqual([behind, behind ? 0 : 200]);
+    }
+  });
+
   it('it is nothing to another email, nor to one the user has left', () => {
     const e = email();
     e.read(200);

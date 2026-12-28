@@ -24,6 +24,7 @@ import { HOST_ID } from '../engine/column';
 import { PALE } from '../engine/emailMotion';
 import { STILL_ID, turningIn } from '../engine/reader';
 import { ROW } from '../screen/list';
+import { LONG_MS } from '../screen/reading';
 import { SEEN_MS } from '../screen/unseen';
 import { mail } from '../sim/world';
 import { gmailLongId } from './page';
@@ -107,7 +108,7 @@ describe('a bundle read with j, onto mail Gmail has still to load', () => {
     ours.forEach((ms, i) => expect(ms ?? Infinity, says).toBeLessThanOrEqual((theirs[i] ?? Infinity) + FRAME));
   });
 
-  it.each(PACES)('one every %i ms: the cursor is on the email they are on, its place has that or, pale, the last one there, and what they have not seen is unread', (pace) => {
+  it.each(PACES)('one every %i ms: the cursor is on the email they are on, its place has that or the last one there, pale after a while, and what they have not seen is unread', (pace) => {
     for (const seed of [1, 2, 3]) {
       const w = bundle(seed, [500, 1100], 0.5);
       const { core, engine } = w.app;
@@ -119,6 +120,8 @@ describe('a bundle read with j, onto mail Gmail has still to load', () => {
       const shown = new Map<ThreadId, number>();
       let since = { id: null as ThreadId | null, at: 0 };
       let last = '';
+      /** Since when they are off the one in the picture. */
+      let left: number | null = null;
       const look = (): void => {
         const { open } = core.view;
         if (open === null) return;
@@ -132,8 +135,13 @@ describe('a bundle read with j, onto mail Gmail has still to load', () => {
         if (up) shown.set(up, Math.max(shown.get(up) ?? 0, w.sched.now - since.at));
         if (picture) {
           expect(subject(picture), is).toBe(last);
-          expect(Number(turningIn(picture)[0]!.style.opacity), is).toBe(PALE);
+          left ??= w.sched.now;
+          const { opacity } = turningIn(picture)[0]!.style;
+          // (Looked at every STEP.)
+          if (w.sched.now - left > LONG_MS + STEP) expect(Number(opacity), is).toBe(PALE);
+          else if (w.sched.now - left < LONG_MS - STEP) expect(opacity, is).toBe('');
         } else if (last) expect(num(up), is).toBe(num(open));
+        if (!picture) left = null;
         if (up) last = w.gmail.box.get(up)!.subject;
         for (const id of core.rows()) if ((shown.get(id) ?? 0) < SEEN_MS) expect(row(id).className, `${is}: ${num(id)}, on show for ${shown.get(id) ?? 0} ms`).toContain('zE');
       };

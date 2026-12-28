@@ -94,7 +94,7 @@ export class EmailScroll {
   }
 
   /** Another email is up since this moment, or the same one opened once more: it shows from its top. */
-  anew(id: ThreadId): void {
+  anew(id: ThreadId, behind = false): void {
     this.goal = null;
     const el = scrollerOf(this.doc);
     if (!el) return;
@@ -103,7 +103,7 @@ export class EmailScroll {
     const left = (this.stood > 0 && Math.abs(at - this.stood) <= LEFT_NEAR) || (at < this.stood && at >= el.scrollHeight - el.clientHeight - 1);
     if (at > 0 && left) el.scrollTop = 0;
     this.stood = el.scrollTop;
-    this.place.fresh(id);
+    this.place.fresh(id, behind);
   }
 
   stop(): void {

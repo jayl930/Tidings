@@ -118,7 +118,7 @@ for (const [own, css] of [[46, ''], [72, 'div.fake-top, div.bh { padding-left: 7
   const inE = seenIn(onWay);
   check(`${what}, e on the email being read: in every frame the reader shows that email, nothing, or the next one, each in its place`, elsewhere(inE, still[N - 2], still[N - 3]), []);
   check(`${what}, e on the email being read: the next one stands as when it is opened from the list`, onE, still[N - 3]);
-  // (The pale picture of the one stands there until as much is seen of the next one, which rises in from nothing: SEEN_MS in lib/engine/emailMotion.ts.)
+  // (The one goes out as the next one rises in from nothing, and both are seen: `goesOut` in lib/engine/emailStill.ts.)
   check(`${what}, e on the email being read: in no frame there is neither of the two to be seen`, onWay.length ? onWay.map(textIn).filter((n) => n < 25) : 'no frame', []);
   // The next email comes up while the rows make room for the one that comes back: pressed in the page, in the step
   // the next one comes on show.
