@@ -1403,7 +1403,22 @@
     "random use takes the picture of an email Gmail lost, and is sent back to, for one that nobody takes away": "lib/fakepage/screenRules.test.ts 4 back to that email, which it lost for one that came up late",
     "random use lets that picture stand where Gmail is not on its way back to the email": "lib/fakepage/screenRules.test.ts 4 is not on its way back to it, or none can have come up late",
     "random use lets it stand for good": "lib/fakepage/screenRules.test.ts 2 is not on its way back to it, or none can have come up late",
-    "the page made for tests takes an email the user has left before it was up, for a list of ours, for one they read": "lib/fakepage/visit.test.ts 4 e: its mail is unread in the end. One they stay with is read"
+    "the page made for tests takes an email the user has left before it was up, for a list of ours, for one they read": "lib/fakepage/visit.test.ts 4 e: its mail is unread in the end. One they stay with is read",
+    "a change after the one that may have had the only notice is waited for as long as if nothing had come": "lib/engine/quickHands.test.ts 30",
+    "the same where the notice came before that change was told": "lib/engine/answers.test.ts 1",
+    "of two labels within a moment the notice is not asked which one it is for": "lib/engine/quickHands.test.ts 30",
+    "a label the next one took the notice of is not known to be made as the subject shows it": "lib/engine/quickHands.test.ts 30",
+    "the second of two notices is taken for the one of the label pressed before": "lib/engine/quickHands.test.ts 30",
+    "z comes before what the user pressed in Gmail in that very moment is said": "lib/engine/quickHands.test.ts 30",
+    "a notice is held to name a label where another change is among those it can be for": "lib/engine/named.test.ts 1",
+    "Gmail has a notice for each of two labels within a moment": "lib/fakepage/labels.test.ts 1",
+    "an Undo that comes after its change was waited for no more is taken for the one of a change told since": "lib/engine/answers.test.ts 1",
+    "such an Undo that came with nothing told since is looked for once more": "lib/engine/answers.test.ts 1",
+    "such an Undo is looked for though the one of a later label has come": "lib/engine/answers.test.ts 1",
+    "such an Undo is looked for though one has come that was for it or for a later change": "lib/engine/answers.test.ts 1",
+    "the last of three Undos is taken for ours, though it may be for what the user pressed before that": "lib/engine/answers.test.ts 1",
+    "a label whose name is a word of the notice is taken for one whose name was cut short": "lib/engine/named.test.ts 1",
+    "a label with another kind of space in its name is not found in the notice": "lib/engine/named.test.ts 1"
   },
   "screen": {
     "Gmail's column comes on show the moment an email is asked for, with whatever Gmail has in it": "lib/screen/screen.test.ts 15 ch it comes up there, and left as Gmail has it anywhere else",

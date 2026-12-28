@@ -109,6 +109,24 @@ describe("Gmail's label menu on the page made for tests", () => {
     ]);
   });
 
+  it('two labels within a tenth of a second have one notice from the second on, which is for that', () => {
+    for (let seed = 1; seed <= 12; seed++) {
+      const g = gmail([mail(t(2), ['A']), mail(t(1), ['B', 'C'])], seed);
+      g.page.noticeMs = [36, 120];
+      g.tick(2);
+      let before = 0;
+      for (const label of ['B', 'C']) {
+        g.press(g.button());
+        g.sched.advance(50);
+        // (The one for the first may be there by now, before the second is pressed.)
+        before = g.page.noticesShown;
+        g.pick(label);
+      }
+      g.sched.advance(400);
+      expect([g.page.noticesShown - before, g.said(), g.labels(2)], `seed ${seed}`).toEqual([1, 'Conversation added to "C". Undo', 'A+B+C']);
+    }
+  });
+
   it('with several it waits for its Apply, and Undo gives back the labels each had', () => {
     const g = gmail([mail(t(3), ['A']), mail(t(2)), mail(t(1))]);
     g.tick(3);

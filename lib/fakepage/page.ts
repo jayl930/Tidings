@@ -347,6 +347,8 @@ export interface Quirks extends MenuHabits {
 /** So soon after it was sent to an email under '#all' Gmail may let the next address go by (`swallows`). */
 const SWALLOWS_MS = 400;
 
+/** Two labels within this get one notice, that of the second (seen at 23 and 29ms, live round 26). */
+const NEAR_MS = 100;
 /** The inline style Gmail's notice has while it is not on show (live 2026-12-24). */
 const UNSEEN = 'position: relative; top: -10000px;';
 
@@ -532,6 +534,8 @@ export class FakePage implements Truth {
   sKey: 'soon' | 'round' | 'ring' | 'off' = 'soon';
   /** Its notice for a change comes this long after the press (ms, from and to): often much later than on real Gmail, which has the one for a label in its reader up in 60 to 120 (live 2026-12-24). */
   noticeMs: [number, number] = [80, 1800];
+  /** A label is at the subject of the email that is up, or gone from there, this long after the press (ms, from and to): on real Gmail after 24 to 44 (live round 14). */
+  chipMs: [number, number] = [50, 400];
   /** Its rows show a change this long after the press (ms, from and to). */
   rowsMs: [number, number] = [50, 300];
   /** Which buttons over a list say for a moment that they cannot be pressed, once several rows are ticked. (Snooze does. The other menus are taken to.) */
@@ -607,6 +611,8 @@ export class FakePage implements Truth {
   private departing: { from: HTMLElement | null; since: number; held: boolean } | null = null;
   /** How many notices there were so far. (One may be gone again within the moment it came in.) */
   noticesShown = 0;
+  /** The last label that is to get a notice: when it was put on or taken off, and whether another one came so soon after it that it gets none. */
+  private lastLabel: { at: number; passed: boolean } | null = null;
   /** Each notice gets a number: one that another took the place of does nothing more. */
   private notes = 0;
   /** Each change that is to get a notice gets a number, and the time its notice is due. */
@@ -2756,13 +2762,21 @@ export class FakePage implements Truth {
               : op.type === 'inbox' ? (several ? `${ids.length} conversations moved to Inbox.` : 'Conversation moved to Inbox.') : 'Done.';
     // Notices come in the order of the changes they are for.
     this.noteAt = Math.max(this.sched.now + this.between(...(soon ?? this.noticeMs)), this.noteAt + 1);
+    const label = op.type === 'label' ? this.nextLabel() : null;
     this.sched.after(this.noteAt - this.sched.now, () => {
       // Of two changes made within a moment, only the second may get its notice.
-      if (mine !== this.changes && this.chance(0.5)) return;
+      if (mine !== this.changes && (this.chance(0.5) || label?.passed)) return;
       this.note(says ?? words, { op, ids: back, ticked, binned });
       this.signs.add(cmd);
     });
     return true;
+  }
+
+  /** Two labels by the user's hand 23 and 29ms apart had one notice, and it was the second one's (live round 26). (Of two changes of another kind 19ms apart each had its own, one after the other: that is left to chance.) */
+  private nextLabel(): { at: number; passed: boolean } {
+    const now = this.sched.now;
+    if (this.lastLabel && now - this.lastLabel.at <= NEAR_MS) this.lastLabel.passed = true;
+    return (this.lastLabel = { at: now, passed: false });
   }
 
   // ---- stars, and Gmail's own keys ----
@@ -3059,7 +3073,7 @@ export class FakePage implements Truth {
       this.were.set(id, { labels: this.box.get(id)!.labels, category: this.category.get(id), at: this.sched.now });
       if (CATEGORIES.has(op.label) && category) this.category.set(id, category);
       else if (CATEGORIES.has(op.label)) this.category.delete(id);
-      this.sched.after(this.between(50, 400), () => {
+      this.sched.after(this.between(...this.chipMs), () => {
         const head = this.shown === 'reader' && (this.opened ?? this.visited) === id ? this.reader!.querySelector('.ha .J-J5-Ji') : null;
         const f = this.box.get(id);
         if (!head || !f) return;

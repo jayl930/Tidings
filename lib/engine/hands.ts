@@ -127,7 +127,7 @@ interface Parts {
   loop: Turn & Reader;
   inbox: Pick<Asked, 'takenOutUnseen' | 'comingBack' | 'starredUnseen'>;
   ticks: Pick<Ticks, 'owe'>;
-  answers: Pick<Answers, 'byHand' | 'known' | 'offered' | 'onShow' | 'part' | 'isParting' | 'led' | 'pressed' | 'turnedOut' | 'takesOut' | 'whose' | 'begun' | 'untold' | 'ended' | 'hear' | 'since'>;
+  answers: Pick<Answers, 'byHand' | 'known' | 'offered' | 'onShow' | 'part' | 'isParting' | 'led' | 'pressed' | 'turnedOut' | 'takesOut' | 'whose' | 'begun' | 'untold' | 'ended' | 'hear' | 'since' | 'waits'>;
   /** The engine is at work with Gmail right now: a press that is made is one of its own. */
   working: () => boolean;
   /** The next number of the core's counter. */
@@ -153,8 +153,8 @@ export class ByHand {
   picks = false;
   /** z went to Gmail while this was on offer: whether Gmail took it is yet to be seen. */
   private z: { offer: Offer; at: number } | null = null;
-  /** The labels they pressed a moment ago and that were told before the subject showed them: found there later they are no news. */
-  private known: { op: LabelOp; id: ThreadId; at: number }[] = [];
+  /** The labels they pressed a moment ago and that were told before the subject showed them: found there later they are no news, but what `told` stands for is made (`showsKnown`). */
+  private known: { op: LabelOp; id: ThreadId; at: number; told?: Told }[] = [];
   /** The place of Gmail's notice: nothing else tells when it comes or goes. */
   private place: { el: Element; stop: () => void } | null = null;
   private stops: (() => void)[] = [];
@@ -363,11 +363,31 @@ export class ByHand {
     // (Its Undo has come already.)
     if (d.told) return answers.known(d.told, { op: d.label, ids: d.ids });
     const t = answers.byHand({ op: d.label, ids: d.ids, stamp: d.stamp });
+    // (Where the subject had it that way at the press already, that says nothing.)
+    if (d.labels!.includes(d.label.label) !== d.label.on) this.known.at(-1)!.told = t;
     answers.turnedOut(d, t.cmd);
   }
 
   private knows(op: LabelOp, ids: readonly ThreadId[]): void {
     this.known = [...this.known.filter((k) => k.op.label !== op.label), { op, id: ids[0]!, at: this.parts.loop.env.now() }];
+  }
+
+  /**
+   * A label that was told as the user went on to the next one is at the subject
+   * now, or gone from there: Gmail made it. Its notice may never come, for the
+   * next one's took its place, and until it is known to be made the z that takes
+   * it off waits, and that of the next one with it.
+   */
+  private showsKnown(): void {
+    const waits = this.known.filter((k) => k.told && this.parts.answers.waits(k.told));
+    const view = waits.length ? this.parts.loop.view() : null;
+    const up = view && !isList(view) ? emailIn(view) : null;
+    for (const k of waits) {
+      if (k.id !== up || this.labels().includes(k.op.label) !== k.op.on) continue;
+      k.told!.seen.add(k.id);
+      delete k.told;
+      this.soon();
+    }
   }
 
   /** Gmail does this at the press: the user has told it. */
@@ -474,6 +494,7 @@ export class ByHand {
     const { answers } = this.parts;
     const { env } = this.parts.loop;
     this.watch();
+    this.showsKnown();
     const now = env.now();
     if (this.z) {
       // "Action undone.": the notice stands there with no Undo in it.
