@@ -877,12 +877,16 @@ export class FakePage implements Truth {
       },
       // (Nothing has a size where this page is not in a browser: a test that gives it a layout says when it changed, `resized`.)
       sizes: (_, fn) => (this.sizers.add(fn), () => void this.sizers.delete(fn)),
+      hands: () => ({ ...this.hands }),
       onHash: (fn) => {
         this.hashers.add(fn);
         return () => this.hashers.delete(fn);
       },
     };
   }
+
+  /** What the browser says of the user's hands (Env.hands). A test that has a finger on the screen, or a press in a frame, says so here. */
+  readonly hands = { touch: false, pressed: false };
 
   /** What has a size on this page may have another one now. (A browser says so before it paints.) */
   resized(): void {

@@ -310,6 +310,7 @@ export function browserEnv(win: Tab): Env {
       for (const el of els) seen.observe(el);
       return () => seen.disconnect();
     },
+    hands: () => ({ touch: win.navigator.maxTouchPoints > 0, pressed: !!win.navigator.userActivation?.hasBeenActive }),
     onHash(fn) {
       const heard = () => coming || fn();
       win.addEventListener('hashchange', heard);

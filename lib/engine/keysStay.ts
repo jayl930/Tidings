@@ -143,7 +143,7 @@ export class KeysStay {
 
   /** Something may have been pressed in a frame, and nobody out here has heard of it. */
   private get unheard(): boolean {
-    const { navigator } = this.env.doc.defaultView!;
-    return navigator.maxTouchPoints > 0 || (!this.ours && !!navigator.userActivation?.hasBeenActive);
+    const { touch, pressed } = this.env.hands();
+    return touch || (!this.ours && pressed);
   }
 }

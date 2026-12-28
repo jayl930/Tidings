@@ -118,9 +118,9 @@ describe('the focus in the first seconds of a tab, with our list on show', () =>
   });
 
   it('stays in a frame where a finger may have been on it, or something was pressed in the tab that nobody out here has heard of', () => {
-    for (const [name, is] of [['maxTouchPoints', 5], ['userActivation', { hasBeenActive: true, isActive: true }]] as const) {
+    for (const name of ['touch', 'pressed'] as const) {
       up();
-      Object.defineProperty(doc().defaultView!.navigator, name, { value: is, configurable: true });
+      w.gmail.hands[name] = true;
       takes(put(CHAT));
       expect(has(), name).toBe('chat');
       w.dispose();

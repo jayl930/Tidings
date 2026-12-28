@@ -8,7 +8,8 @@
 // - Gmail's open drafts ('?compose=…' in the address) go along, an attachment on show does not;
 // - who had the tab go somewhere is known: us, the user by the browser's own means, or the page;
 // - the page's own history.state is never touched;
-// - a change of address, a change under an element, each change of one attribute and a change of size are told.
+// - a change of address, a change under an element, each change of one attribute and a change of size are told;
+// - a press in a frame of the page is known of outside it.
 // The extension itself is not loaded: nothing in it uses this file yet.
 import { chromium } from 'playwright';
 import fs from 'node:fs';
@@ -52,6 +53,8 @@ const check = (what, got, want) => {
   checks.push({ what, ok });
   if (!ok) console.log(`FAIL ${what}: got ${JSON.stringify(got)}, wanted ${JSON.stringify(want)}`);
 };
+
+check('nothing was pressed in the tab yet, and there is no touch screen', await ours('env.hands()'), { touch: false, pressed: false });
 
 // ---- the tab's history ----
 const start = await state();
@@ -306,6 +309,12 @@ check(
   })`),
   { close: true, taken: false },
 );
+
+// ---- the user's hands ----
+await page.evaluate(() => document.body.insertAdjacentHTML('beforeend', '<iframe id="frame" style="position:fixed;left:0;top:200px;width:200px;height:100px" srcdoc="<p>a frame</p>"></iframe>'));
+await settle();
+await page.mouse.click(50, 250);
+check('a press in a frame is known of outside it', await ours('env.hands()'), { touch: false, pressed: true });
 
 const failed = checks.filter((c) => !c.ok);
 console.log(JSON.stringify({ checks: checks.length, failed: failed.map((c) => c.what), errs }));
