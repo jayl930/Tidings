@@ -115,6 +115,8 @@ const lineOf = ({ mode, sel }) => {
 // ---- the structure in use, on its own stand-in page: in a bundle, Gmail's split layout ----
 const old = await b.ctx.newPage();
 await old.addInitScript(() => localStorage.setItem('fake-split', '1'));
+// (Asked for by name: a tab where nobody says anything runs the new one. It is said before anything of the page runs.)
+await old.addInitScript(() => location.hostname === 'mail.google.com' && sessionStorage.setItem('tidings-v2', '0'));
 b.serve(OLD);
 await old.goto(GMAIL + '#inbox');
 await until(old, () => !!document.querySelector('gmail-bundles-panel')?.shadowRoot?.querySelector('.bun'));
