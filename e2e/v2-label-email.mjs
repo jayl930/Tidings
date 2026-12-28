@@ -9,6 +9,8 @@
 //   Gmail's Labels button is pressed once as the picker opens, to read the labels, and once for the label. (Closed
 //   for the first time Gmail's menu comes back by itself, and that once cost a label two more presses and 1.8s.
 //   How long each took from the Enter is printed.)
+// - z 169ms after the Enter: the label is gone from beside the subject in every frame from then on, though Gmail draws
+//   it there once more for 28ms (lib/engine/headLabels.ts);
 // - the menu the user opens in Gmail's own toolbar is seen as ever, comes back once by itself as in plain Gmail, and is
 //   closed by the user;
 // - Gmail's menu Move to, opened with its key right behind a label: seen at once, with the focus in its box, and
@@ -90,6 +92,34 @@ for (const [how, noticeMs] of [
   await comesTo(how, box({ 7: '(7 Alpha)' }));
   check(`${how}: and nothing more after that`, (await told(page)).length, 2);
 }
+
+// ---- a label, and z right behind it: what is seen of it beside the subject ----
+await open({ split: true });
+await press('j', 'Enter');
+await emailIs(idOf(7));
+await stageIs(page, 'read-split');
+await page.waitForTimeout(1500);
+await page.evaluate(() => Object.assign(window.gmail, { noticeMs: [36, 60], chipMs: [24, 44], labelEcho: 260 }));
+await press('l', 'a', 'l');
+await page.evaluate(() => {
+  const log = (window.__heads = { seen: [], gmails: [] });
+  const look = () => {
+    const chip = document.querySelector('div[role="main"] h2.hP + div .hN[data-name="Alpha"]');
+    log.seen.push(!!chip?.getClientRects().length);
+    log.gmails.push(!!chip);
+    requestAnimationFrame(look);
+  };
+  requestAnimationFrame(look);
+});
+await press('Enter');
+await page.waitForTimeout(169);
+await press('Escape', 'z');
+await page.waitForTimeout(1200);
+const heads = await page.evaluate(() => window.__heads);
+/** How often it was there and then not. */
+const goes = (is) => is.filter((on, i) => on && is[i + 1] === false).length;
+check('a label and z 169ms later: it is seen once and then no more, though Gmail has it there twice', [goes(heads.seen), goes(heads.gmails), heads.seen.at(-1)], [1, 2, false]);
+await comesTo('a label and z 169ms later', box({}));
 
 // ---- the menu the user opens in Gmail's own toolbar ----
 await open({ split: true });
