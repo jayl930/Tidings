@@ -367,7 +367,7 @@ export function clockOf(sched: Sched, doc: Document): Clock {
 export const ACCOUNT = 'someone@example.com';
 
 /** Both pages have one mailbox. What either does to it the other's list shows when it is loaded afresh, as on real Gmail. */
-function sharesWith(gmail: TestPage, was: TestPage): void {
+export function sharesWith(gmail: TestPage, was: TestPage): void {
   const { box, order, messages, category } = was;
   Object.assign(gmail, { box, order, messages, category, more: (was as unknown as { more: unknown }).more });
 }

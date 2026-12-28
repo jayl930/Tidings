@@ -16,7 +16,7 @@ import { rng, Sched } from '../sim/sched';
 import { Neighbours } from './neighbours';
 import { NO_QUIRKS } from './page';
 import { TestPage } from './testPage';
-import { ACCOUNT, clockOf, TestKept, type AppWorldOptions } from './world';
+import { ACCOUNT, clockOf, sharesWith, TestKept, type AppWorldOptions } from './world';
 
 export interface SwitchWorld {
   sched: Sched;
@@ -35,6 +35,8 @@ export interface SwitchWorld {
   shown: boolean;
   /** The accounts our options page was opened on. */
   options: (string | null)[];
+  /** The tabs of its browser, where they share (`shares`). */
+  tabs: Neighbours;
   dispose(): void;
 }
 
@@ -55,6 +57,8 @@ export interface SwitchOptions extends Omit<AppWorldOptions, 'home' | 'keptDelay
   site?: Record<string, string>;
   /** The second script never comes. */
   alone?: boolean;
+  /** The tabs of this browser have one mailbox and one storage of the site, and know of each other (leaves.ts). */
+  shares?: boolean;
   /** Gmail's page as it is before anything of ours runs. */
   first?: (gmail: TestPage) => void;
 }
@@ -62,17 +66,31 @@ export interface SwitchOptions extends Omit<AppWorldOptions, 'home' | 'keptDelay
 /** How long after the first script the second one runs, ms. */
 export const SECOND_MS = 100;
 
+/** The clock for a page: what is still to happen on one that is gone by then does not. */
+function whilst(sched: Sched, there: () => boolean): Sched {
+  const its = (fn: () => void) => () => void (there() && fn());
+  return Object.assign(Object.create(sched) as Sched, { after: (ms: number, fn: () => void) => sched.after(ms, its(fn)), next: (fn: () => void) => sched.next(its(fn)) });
+}
+
 /** The first script has run, and Gmail is loading. The second runs SECOND_MS later. */
 export function switchWorld(mails: readonly Facts[], o: SwitchOptions = {}): SwitchWorld {
   const other = o.anew ?? o.beside;
   const sched = other?.sched ?? new Sched();
-  const gmail = new TestPage(sched, rng(o.seed ?? 1), { ...NO_QUIRKS, bySelf: 0, ...o.quirks }, DEFAULT_GROUPING, o.page, o.at);
+  let gone = false;
+  const gmail = new TestPage(o.shares ? whilst(sched, () => !gone) : sched, rng(o.seed ?? 1), { ...NO_QUIRKS, bySelf: 0, ...o.quirks }, DEFAULT_GROUPING, o.page, o.at);
   gmail.split = !!o.split;
   gmail.account = ACCOUNT;
   gmail.firstList = o.firstList;
   for (const f of mails) {
     gmail.box.set(f.id, f);
     gmail.order.push(f.id);
+  }
+  const tabs = other?.tabs ?? new Neighbours(sched);
+  const self = o.shares ? tabs.join() : null;
+  if (self) {
+    if (other) sharesWith(gmail, other.gmail);
+    const win = gmail.doc.defaultView!;
+    Object.defineProperty(win, 'localStorage', { value: tabs.hears(self, win.localStorage) });
   }
   const kept =
     other?.kept ??
@@ -104,8 +122,11 @@ export function switchWorld(mails: readonly Facts[], o: SwitchOptions = {}): Swi
     wake: () => wakers.forEach((fn) => fn()),
     shown: true,
     options: [],
+    tabs,
     dispose: () => {
       tab?.stop();
+      self?.stop();
+      gone = true;
       gmail.dispose();
     },
   };
@@ -123,7 +144,7 @@ export function switchWorld(mails: readonly Facts[], o: SwitchOptions = {}): Swi
     visible: () => w.shown,
     options: (account: string | null) => void w.options.push(account),
     clock: clockOf(sched, env.doc),
-    joins: () => new Neighbours(sched).join(),
+    joins: () => self ?? new Neighbours(sched).join(),
   };
   if (!o.alone)
     sched.after(SECOND_MS, () => {
