@@ -275,7 +275,7 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
   // (Before the keys of the list: one pressed on a button of it, or with its menu open, is the toolbar's.)
   const bar = new Toolbar(env, core, {
     gmails: () => engine.homeView(),
-    drawn: (id) => engine.row(id) !== undefined,
+    drawn: (id) => engine.row(id) !== undefined || core.mail.isNoted(id),
     rowOf: (id) => list.rowOf(id),
     refresh: () => refresh(),
     label: () => void picker.open(),
