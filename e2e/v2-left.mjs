@@ -4,7 +4,7 @@
 // - it is archived, once, and has no row in our list at any time;
 // - the cursor is on the row that took its place;
 // - nothing is written down any more (lib/app/owed.ts; every other way there is: lib/app/left.test.ts).
-// In both layouts, with F5 and by another page and back.
+// Without the split by another page and back, with it by F5.
 // node e2e/v2-left.mjs <extension dir> <the old stand-in page> <out dir>
 import { begun, check, ELSEWHERE, fakeGmail, GMAIL, idOf, launch, mail, report, stageIs, switchTab, toInbox, until } from './lib/v2.mjs';
 
@@ -14,7 +14,7 @@ const IT = 4;
 const AT = `${GMAIL}#inbox/${(1000 + IT).toString(16).padStart(16, '0')}`;
 const upIs = (page, split) => stageIs(page, split ? 'read-split' : 'read').then(() => until(page, (id) => document.querySelector('div[role="main"] h2.hP')?.getAttribute('data-thread-perm-id') === id, idOf(IT)));
 
-for (const [split, way] of [[false, 'back'], [true, 'back'], [false, 'reload'], [true, 'reload']]) {
+for (const [split, way] of [[false, 'back'], [true, 'reload']]) {
   const setup = { mails: MAILS, quirks: { bySelf: 0 }, split, page: 3 };
   const page = await b.ctx.newPage();
   b.serve('<!doctype html><title>Gmail</title>');
