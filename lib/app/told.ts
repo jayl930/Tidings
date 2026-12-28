@@ -21,8 +21,10 @@
  *
  * The same two minutes hold for a change that Gmail was given and had not shown
  * yet to have made as the tab went: it may have come through just as well, and
- * the mail be brought back elsewhere since. They count from the moment it was
- * given (`given`). What Gmail was never given has no such end. Gmail cannot have
+ * the mail be brought back elsewhere since. They count from when that tab was
+ * last there with it (`given`): from the press, and made new every RENEW_MS for
+ * as long as it stays open. A tab that is there sees for itself what becomes of
+ * the mail. What Gmail was never given has no such end. Gmail cannot have
  * made it, and the archive of a tab that was closed is made the next day.
  *
  * What Gmail itself does to send it is no measure: that the tab was out of
@@ -38,6 +40,9 @@ import type { Owing } from './owedNotes';
 
 /** So long after Gmail was told a change may be lost, and is made again by the next tab, ms. */
 export const HELD_MS = 120_000;
+
+/** So often a tab says that it is still there with a change Gmail was given and has not shown to have made, ms. (Out of sight its timers run once a minute.) */
+export const RENEW_MS = 30_000;
 
 export class Told {
   /** By what it is about. */

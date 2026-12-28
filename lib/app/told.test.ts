@@ -232,6 +232,28 @@ describe('what Gmail was given, and has not shown yet to have made, as the page 
     expect([did(n), notes(n)]).toEqual(['', []]);
   });
 
+  /** Gmail was given it five minutes ago, and has said and shown nothing since: it stays open in a tab that is there all the while. */
+  function unanswered(op: Op): { w: AppWorld; was: Facts } {
+    const w = before(op);
+    const was = { ...box(w, 3) };
+    given(w, op);
+    w.app.runner.handle = () => {};
+    w.sched.advance(5 * 60_000);
+    expect([w.app.core.commands.open().length, notes(w).length]).toEqual([1, 1]);
+    return { w, was };
+  }
+
+  it.each(OPS)('%s that stayed open for minutes in a tab that was there all the while is made by the next one, loaded at once', (_, op) => {
+    const { w, was } = unanswered(op);
+    expect(did(next(w, was, 1000))).toBe(`${op.type} 3`);
+  });
+
+  it.each(OPS)('%s that stayed open for minutes is left alone two minutes after that tab went', (_, op) => {
+    const { w, was } = unanswered(op);
+    const n = next(w, was, HELD_MS + 1000);
+    expect([did(n), notes(n)]).toEqual(['', []]);
+  });
+
   it.each(OPS)('%s that Gmail was never given is made by a tab that is opened hours later', (_, op) => {
     const w = before(op);
     const was = { ...box(w, 3) };

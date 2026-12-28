@@ -25,14 +25,14 @@ import { screenRules } from './screenRules';
 import { pageWorld, type PageWorld } from './world';
 
 /** How many tabs were loaded anew in all runs so far, how many archives a later tab made for an earlier one, and how many other changes, and how many runs left one to it that was kept back. */
-export const reloaded = { tabs: 0, archives: 0, others: 0, kept: 0 };
+export const reloaded = { tabs: 0, archives: 0, others: 0, kept: 0, late: 0 };
 
 const wrong = (what: string): never => {
   throw new Error(what);
 };
 /** What is written down, by whatever tab. */
-const noted = (w: PageWorld): { id: ThreadId; last: string; op: Op; unread: boolean }[] =>
-  owedIn(w.gmail.doc.defaultView!.localStorage).map(({ id, last, op, unread }) => ({ id, last, op, unread: !!unread }));
+const noted = (w: PageWorld): { id: ThreadId; last: string; op: Op; unread: boolean; given: boolean }[] =>
+  owedIn(w.gmail.doc.defaultView!.localStorage).map(({ id, last, op, unread, given }) => ({ id, last, op, unread: !!unread, given: given !== undefined }));
 const thing = (id: ThreadId, op: Op): string => `${id} ${aspect(op)}`;
 /** Gmail has this mail as it was left, or somebody has decided otherwise since: deleted it, or taken it out of Trash. */
 const settled = (op: Op, f: Facts): boolean => isNoop(op, f) || (op.type === 'inbox' && !!f.trash !== (op.from === 'trash'));
@@ -197,6 +197,14 @@ export const reloads = (quirks: Quirks, ahead = false): NonNullable<Profile['lea
         for (const n of notes) if (n.op.type !== 'archive' && !n.unread) blind.add(n.id);
         say(`--- the tab is loaded anew at ${at}: ${left() || 'nothing'} due, written down: ${JSON.stringify(notes)} ---`);
         for (const { id, op } of due.values()) if (!notes.some((n) => n.id === id && aspect(n.op) === aspect(op))) wrong(`${op.type} ${id} is not done, and not written down for the next tab`);
+        // What Gmail was given a moment ago and has not made is not made by a tab that begins a day later, as each does here: it may
+        // have been taken back elsewhere since (lib/app/told.ts). It stays as Gmail has it, and a tab that makes it is wrong. Seed
+        // "12,paged,reload".
+        for (const { id, op } of notes.filter((n) => n.given)) {
+          if (!due.delete(thing(id, op))) continue;
+          reloaded.late++;
+          if (op.type === 'read') want.set(id, { ...want.get(id)!, unread: w.gmail.box.get(id)!.unread });
+        }
         if (email(at)) for (const id of want.keys()) if (at.endsWith(gmailLongId(id))) read.add(id);
         // (The email that is up is read by that, whatever was to become of it.)
         for (const id of read) due.delete(`${id} read`);
