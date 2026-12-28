@@ -107,6 +107,27 @@ export function linesIn(png, box, wide) {
 /** The colour the mark of `now()` had last, over all recorders. */
 let marks = 0;
 
+/** So high are the bars of a window on a Mac, px. */
+const BARS = 87;
+/**
+ * On a Mac the film is of what the window has room for, and not of the page as it was told to be: 1280x713 of a page of
+ * 1280x800, from its third frame or so on. An email ended 71px too high in it, and the mark of `now()`, down in the corner,
+ * was never found (2026-12-29). So the window is made higher by its bars. The page itself sees nothing of it.
+ * A page that has just been opened can miss that: a frame that is cut all the same is left out, and the film begun anew.
+ */
+async function wholePage(page, cdp) {
+  const size = page.viewportSize();
+  if (process.platform !== 'darwin' || !size) return;
+  const { windowId } = await cdp.send('Browser.getWindowForTarget');
+  await cdp.send('Browser.setWindowBounds', { windowId, bounds: { width: size.width, height: size.height + BARS } });
+}
+
+/** Whether this frame lacks a part of the page. Its size stands at the start of a PNG. */
+const isCut = (data, size) => {
+  const head = Buffer.from(data.slice(0, 32), 'base64');
+  return process.platform === 'darwin' && !!size && (head.readUInt32BE(16) < size.width || head.readUInt32BE(20) < size.height);
+};
+
 /**
  * Every frame the browser hands on for a tab, from now on. `cut()`: the frames since the last cut, as pixels;
  * `now()`: waits for a frame of the page as it stands (below); `stop()`: no more of them.
@@ -119,11 +140,20 @@ let marks = 0;
 export async function record(page) {
   const cdp = await page.context().newCDPSession(page);
   const shots = [];
+  const film = async () => {
+    await wholePage(page, cdp);
+    await cdp.send('Page.startScreencast', { format: 'png', everyNthFrame: 1 });
+  };
+  let anew = 0;
   cdp.on('Page.screencastFrame', (f) => {
-    shots.push({ data: f.data, at: f.metadata.timestamp ?? 0, n: shots.length });
     cdp.send('Page.screencastFrameAck', { sessionId: f.sessionId }).catch(() => {});
+    if (!isCut(f.data, page.viewportSize())) return void shots.push({ data: f.data, at: f.metadata.timestamp ?? 0, n: shots.length });
+    // (Not at every one of them: the new film takes a moment to come.)
+    if (Date.now() - anew < 250) return;
+    anew = Date.now();
+    cdp.send('Page.stopScreencast').then(film).catch(() => {});
   });
-  await cdp.send('Page.startScreencast', { format: 'png', everyNthFrame: 1 });
+  await film();
   return {
     // (In the order they were painted: the browser makes the pictures side by side, and now and then hands on a
     // later one first.)
