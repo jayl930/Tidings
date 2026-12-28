@@ -624,13 +624,16 @@ export class GmailPort implements Port {
 
   /**
    * Gmail is on its way to an email the user went to by themselves: by the
-   * browser's Back to its step, or by its address. It is not up, nobody was told
-   * of it (the core knows of none it could close), and it was not asked for here.
+   * browser's Back to its step, or by its address. It is not up, and nobody was
+   * told of it (the core knows of none it could close). So it may be to one they
+   * asked us for. The core closes that one, and Gmail goes to its inbox either way.
+   * (It was left out for as long as one was asked for or closed here. Its address
+   * could be that of another one by then, which they had gone to right after
+   * that, and it came up over the bundle they clicked: bundleMeanwhile.test.ts.)
    * (The one the tab was opened on has a way of its own: arrival.ts.)
    */
   private get toEmail(): boolean {
-    const asked = this.job?.type === 'open' || this.job?.type === 'close';
-    return !asked && this.arrival.now === null && this.behind.errand === null && this.visits.isDue(this.whereIs(this.view()));
+    return this.arrival.now === null && this.behind.errand === null && this.visits.isDue(this.whereIs(this.view()));
   }
 
   /** Gmail goes to its inbox, by our hand and at once: where it goes next is not the user's for that, nor for what they did with it before. */

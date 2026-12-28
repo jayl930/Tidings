@@ -644,6 +644,22 @@ describe.each([undefined, false] as const)('an email the user went to is still o
   });
 });
 
+// (Walk 131 of walkBack.test.ts. The key is about what they see, and it is their last word: Gmail's Back button is pressed for it, over the email of before.)
+describe.each([undefined, false] as const)("Escape with the email of before still up on the way to a search of Gmail's: our list is there, and stays (Gmail ahead: %s)", (ahead) => {
+  it.each([0, 40, 100])('%s ms after', (ms) => {
+    const w = up({ split: true, ...(ahead === undefined ? {} : { ahead }) });
+    pick(w, WORK!);
+    press(w, 'Enter');
+    w.gmail.visit('search/from%3Asomeone');
+    w.sched.advance(ms);
+    expect([w.app.engine.atHome(), w.gmail.onShow]).toEqual([false, 'reader']);
+    press(w, 'Escape', 1000);
+    noEmail(w, WORK!);
+    expect(at(w)).toBe(WORK);
+    expect(backAll(w).slice(-1)).toEqual([HOME]);
+  });
+});
+
 // (Seen in a walk of eighty keys, walkBack.test.ts. A search takes Gmail 1.2 to 3 s. It has the list it was at for us up until then.)
 describe.each([undefined, false] as const)("a bundle is clicked before a view of Gmail's own is in that they went to: it does not come up over the bundle (Gmail ahead: %s)", (ahead) => {
   it.each([0, 40, 100])('%s ms after', (ms) => {
