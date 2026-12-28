@@ -1,7 +1,7 @@
 /* A user in a hurry, for the real Gmail: the brother of e2e/v2-hammer.mjs, with the same eyes (e2e/lib/eyes.mjs), for a
  tab that a person or a tool sends the keys to. It only says which keys to send, and judges what came of them.
  `sh e2e/live/make.sh live-keys.js` puts it together with the eyes into one file. HOW TO USE THAT FILE:
- 1. The new structure is on in this tab, our list is on show and has the keys (press Escape once), nothing is ticked or open. The list has all of the inbox: with more than one page of it wait some 20 s after the page load, for rows that come in later count as mail that changed. (Where Gmail is behind our list is no matter: with nothing asked of it, it stands on the list the user looks at, and the tab's address is that of a search or of a further page then.)
+ 1. Bundles are on in this tab, our list is on show and has the keys (press Escape once), nothing is ticked or open. The list has all of the inbox: with more than one page of it wait some 20 s after the page load, for rows that come in later count as mail that changed. (Where Gmail is behind our list is no matter: with nothing asked of it, it stands on the list the user looks at, and the tab's address is that of a search or of a further page then.)
  2. Paste this whole file with the JavaScript tool. It answers "ready". (Again in every new page load.)
  3. hammer.start(['thread-f:...', ...], { seed: 1, keys: 200, open: ['thread-f:...', ...] }): the conversations it may archive, star and open, and the ones it may only open on the way through with j and k. All else is walked over in the list and never opened: look first that those of `open` are read, and may be seen.
  4. hammer.next() answers one of: { send: 'j j j' }: send exactly these keys with the key tool, all in ONE call, at once (Space is "Space"); { wait: 300 }: ask again after so many ms; { stop } or { done }: send nothing more.
@@ -177,7 +177,7 @@
     const by = r.then === 'nothing' ? movedBy(r.lines) : 0;
     if (by === null) return `what was read in the email is not there any more: ${r.lines.map((x) => x.says.slice(0, 40)).join(', ')}`;
     if (Math.abs(by) > 2) return `what is read in the email stands ${by} px from its place (it was ${r.down} px down and is ${down()} px down)`;
-    // (An email that comes in beside the list is there from the first frame, and out of sight for the first 60 ms of its motion, as in the structure in use: 81 to 108 ms in all, by the frames.)
+    // (An email that comes in beside the list is there from the first frame, and out of sight for the first 60 ms of its motion: 81 to 108 ms in all, by the frames.)
     const comes = (p) => p.before === 'list' && p.holds.length === 1 && r.due.some((id) => p.holds[0][0].startsWith(id)) && p.ms <= 200;
     const panes = E.log.panes.slice(r.panes).filter((p) => !comes(p)).map((p) => p.ms).filter((ms) => ms > (r.due.length > 1 ? state.limits.opens : state.limits.empty));
     return panes.length ? `the place of the email was empty for ${panes.join(' and ')} ms: ${JSON.stringify(E.log.panes.slice(r.panes).map((p) => [p.ms, p.holds, p.before, p.since]))}` : null;

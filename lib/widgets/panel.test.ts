@@ -428,3 +428,41 @@ describe('the note that the counts are of a part of the inbox', () => {
     expect(note(host)).toBeNull();
   });
 });
+
+describe('a panel with more bundles than fit', () => {
+  const MANY = [home(9), ...Array.from({ length: 20 }, (_, i) => label(`B${i}`, 2))];
+  /** Its list is `high` px high, and a row stands 35px below the one before it, whatever it shows as on the way there (the page has no layout here). */
+  function low(high: number) {
+    const m = made(state(MANY));
+    const list = root(m.host).querySelector<HTMLElement>('.list')!;
+    let down = 0;
+    const set: number[] = [];
+    Object.defineProperty(list, 'clientHeight', { get: () => high });
+    Object.defineProperty(list, 'scrollTop', { get: () => down, set: (v: number) => void set.push((down = v)) });
+    const proto = m.host.ownerDocument.defaultView!.HTMLElement.prototype;
+    Object.defineProperty(proto, 'offsetHeight', { configurable: true, get: () => 34 });
+    Object.defineProperty(proto, 'offsetTop', { configurable: true, get(this: HTMLElement) { return 35 * [...root(m.host).querySelectorAll('.bun:not(.leaving)')].indexOf(this); } });
+    const to = (n: number, bundles = MANY): void => m.panel.render(state(bundles, { on: bundles[n]!.key, focused: true }));
+    return { set, to, scroll: (px: number) => void (down = px), sees: (n: number) => 35 * n >= down && 35 * n + 34 <= down + high };
+  }
+
+  it('scrolls its list for the bundle that comes on screen, down and up again, and only where that is out of sight', () => {
+    const p = low(200);
+    for (const n of [1, 2, 3, 4]) p.to(n);
+    expect(p.set).toEqual([]);
+    for (let n = 5; n <= 20; n++) p.to(n), expect(p.sees(n), `down to ${n}`).toBe(true);
+    const far = p.set.length;
+    for (const n of [19, 18, 17, 16]) p.to(n);
+    expect(p.set.length).toBe(far);
+    for (let n = 15; n >= 0; n--) p.to(n), expect(p.sees(n), `up to ${n}`).toBe(true);
+  });
+
+  it('leaves it where the user scrolled it while the same bundle is on screen', () => {
+    const p = low(200);
+    p.to(12);
+    p.scroll(0);
+    const { length } = p.set;
+    p.to(12, MANY.map((b, i) => (i === 3 ? { ...b, total: 1 } : b)));
+    expect(p.set.length).toBe(length);
+  });
+});

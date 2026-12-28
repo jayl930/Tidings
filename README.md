@@ -53,7 +53,6 @@ Runs entirely in your browser: no sign-up, no server, no Gmail API. [Privacy pol
 - **Room to read.** In Gmail's right split, an open email goes up to the top of the card, and the bundle's title and Gmail's toolbar stay over the list.
 - **Every account.** Each Gmail account you open gets its own bundles and settings.
 - **One switch off.** <kbd>Shift</kbd>+<kbd>&#92;</kbd> or the layers button turns Tidings off and gives you plain Gmail.
-- **A way back.** "Use the earlier version" in Settings (General) brings back the Tidings from before the new list. Gmail tabs that are open change when you reload them.
 
 ## Install
 
@@ -118,7 +117,7 @@ npm run dev      # opens Chrome with the extension and hot reload
 npm run build    # production build
 npm run compile  # type-check
 npm test         # unit tests
-npm run e2e      # e2e scripts on a fake Gmail page (after build)
+npm run e2e      # e2e scripts on a stand-in for Gmail's page (after build)
 npm run check    # all of the above, what CI runs
 ```
 
@@ -126,31 +125,20 @@ The version is set by the build (see `wxt.config.ts`); don't edit it by hand.
 
 ### Layout
 
-- `entrypoints/gmail.content/` — starts the new structure in Gmail's tab (`lib/app/`),
-  or the earlier one, whose UI it mounts in Shadow DOM.
-- `entrypoints/gmail-main.content.ts` — tiny page-world helper that sends
-  keys to Gmail the way Gmail expects them.
-- `lib/gmail-dom/`, `lib/keys/`, `lib/bundles/`, `lib/home/`, `ui/` — the earlier
-  structure, for whoever asked for it (`lib/app/flag.ts`). `lib/gmail-dom/` is the
-  only code of it that knows Gmail's markup. (`ui/options/` is for both.)
-- `lib/probe/` — debug checks against real Gmail (debug mode only).
-- `lib/core/` — the core of the new structure, which everybody gets (see
-  `lib/app/`): what Tidings knows about the mail and what it has
+- `entrypoints/` — what the browser starts: `gmail.content/` in Gmail's tab,
+  `gmail-boot.content.ts` there before Gmail draws its page, the options page and
+  the background script (it opens the welcome page and the options page).
+- `lib/core/` — the core: what Tidings knows about the mail and what it has
   asked Gmail to do, which bundles the panel lists and in what order
   (`panel.ts`), which one is on screen and whether the keys are with the
   panel or with the list. Plain TypeScript: no page, no timers.
-- `lib/sim/` — a model of Gmail that the core is tested against with random
-  keys (part of `npm test`; `TIDINGS_SEEDS=500 npx vitest run lib/sim` runs
-  more). `node lib/sim/mutants.mjs` breaks the core on purpose, one way at a
-  time, and checks that a test notices each.
-- `lib/engine/` — the engine of the new structure: the only
-  code that reads Gmail's page and makes Gmail do something, and the only code
-  that knows Gmail's markup (also for the copies our own list is made of:
-  `copy.ts`, `column.ts`). It reads Gmail's lists, opens and closes emails, and
-  changes mail with Gmail's own buttons and menus. The page,
+- `lib/engine/` — the only code that reads Gmail's page and makes Gmail do
+  something, and the only code that knows Gmail's markup (also for the copies our
+  own list is made of: `copy.ts`, `column.ts`). It reads Gmail's lists, opens and
+  closes emails, and changes mail with Gmail's own buttons and menus. The page,
   timers and the browser come to it through one door
   (`env.ts`; in Gmail's tab that is `browser.ts`).
-- `lib/widgets/` — what the new structure draws itself: the panel of bundles
+- `lib/widgets/` — what Tidings draws itself: the panel of bundles
   (`panel.ts`) with what moves in it (`moves.ts`), the names beside its rail
   (`railTip.ts`) and the menu and the sheet of keys at its foot (`more.ts`),
   what of all this stands there in the first frame of a tab (`early.ts`),
@@ -159,35 +147,36 @@ The version is set by the build (see `wxt.config.ts`); don't edit it by hand.
   (`keysCard.ts`) and the label picker (`picker.ts`). Plain DOM in a
   shadow root, drawn from the state they are handed; they know nothing of
   Gmail, of the engine or of the keys.
-- `lib/screen/` — the screen of the new structure: our own
-  list in front of Gmail's column (`list.ts`), the panel and the header around
-  it (`around.ts`), what folds the panel (`fold.ts`), its menu (`more.ts`),
-  what is on show at any moment (`stage.ts`) and the keys. What every key does
+- `lib/screen/` — the screen: our own list in front of Gmail's column
+  (`list.ts`), the panel and the header around it (`around.ts`), what folds the
+  panel (`fold.ts`), its menu (`more.ts`), what is on show at any moment
+  (`stage.ts`) and the keys. What every key does
   is one table (`keyTable.ts`, whose head says how to add one;
   `keyTable.test.ts` lists what each of them does everywhere), and `keys.ts`
   takes them from Gmail. The screen is drawn from the core in one go whenever
   something changed, and knows none of Gmail's markup.
   The label picker is there too (`picker.ts`: open, close and its keys;
   `picking.ts`: what it is about and what a label picked does).
-- `lib/app/` — the new structure put together (`app.ts`: core, engine, screen,
+- `lib/app/` — all of it put together (`app.ts`: core, engine, screen,
   and when Gmail's list is brought up to date by itself; `boot.ts`: its first
   moment in a tab, before anything can be asked: it goes by how the screen
-  stood last, `firstLook.ts`;
+  stood last, `firstLook.ts`; `onOff.ts`: bundles switched off and on;
   `outside.ts`: what it hears of the tab; `stored.ts`: what
-  the user set, read and kept where the earlier structure keeps it, `item.ts`:
-  so that nothing else there is lost; `steps.ts`: the browser's Back and Forward
+  the user set, read and kept, `item.ts`: so that nothing else there is lost;
+  `steps.ts`: the browser's Back and Forward
   through our screens, `lastView.ts`: the one a tab is on after a reload;
-  `width.ts`: the panel's edge while it is dragged; `labelLog.ts` and `inboxNote.ts`: the label log and the last look at
-  the inbox, for the options page; `elsewhere.ts`: mail changed on the phone or in
-  another tab, which the numbers in Gmail's menu tell of; `sorting.ts`: the way to Gmail's filters for
-  `lib/sort/`, which both structures share) and the switch
-  between the new structure and the earlier one (`flag.ts`). A tab runs the new
-  one unless the earlier one was asked for, and never both.
-  For one tab: `sessionStorage['tidings-v2'] = '0'` in the Gmail tab, then
-  reload (`'1'` is the new one whatever the browser says, `'none'` runs neither
-  in that tab: Gmail as it is, to measure against). For the browser it is "Use
-  the earlier version" on the options page (`earlier.ts`), or
-  `localStorage['tidings-v2'] = '0'` by hand.
+  `width.ts`: the panel's edge while it is dragged; `labelLog.ts` and
+  `inboxNote.ts`: the label log and the last look at the inbox; `elsewhere.ts`:
+  mail changed on the phone or in another tab, which the numbers in Gmail's menu
+  tell of; `sorting.ts`: the way to Gmail's filters for `lib/sort/`).
+  `sessionStorage['tidings-v2'] = 'none'` in a Gmail tab, then reload, makes that
+  tab Gmail as it is without us, to measure against (`flag.ts`).
+- `lib/sort/` — "Sort existing mail": Gmail's list of filters, read and applied.
+- `lib/options/`, `ui/options/` — the options page (Preact) and what it keeps.
+- `lib/sim/` — a model of Gmail that the core is tested against with random
+  keys (part of `npm test`; `TIDINGS_SEEDS=500 npx vitest run lib/sim` runs
+  more). `node lib/sim/mutants.mjs` breaks the core on purpose, one way at a
+  time, and checks that a test notices each.
 - `lib/fakepage/` — Gmail's page for tests, drawn the way real Gmail was seen
   to draw its own (`page.ts`). The engine and the screen are tested against it
   scene by scene (`lib/engine/*.test.ts`, `lib/screen/screen.test.ts`) and
@@ -197,18 +186,30 @@ The version is set by the build (see `wxt.config.ts`); don't edit it by hand.
   runs at a time, they take memory).
   `node lib/fakepage/mutants.mjs` breaks the engine on purpose, as above, and
   `node lib/screen/mutants.mjs` the screen.
-  The same page runs in a real tab for the browser tests of the new structure
-  (`e2e/v2-*.mjs`; `e2e/v2/gmail.ts` hands it the browser's document, address
-  and timers, `e2e/lib/v2.mjs` bundles it and loads the extension beside it).
-  One of them reads what the browser really painted, frame by frame
-  (`e2e/v2-frames.mjs`, `e2e/lib/frames.mjs`): a list that is painted empty
-  for one frame shows in nothing the page says of itself. Another is a user in
-  a hurry: random keys at the pace of someone quick, with every frame looked at
-  (`e2e/v2-hammer.mjs`, `e2e/lib/eyes.mjs`; it runs one seed, and
-  `HAMMER="7,300,split,paged"` before it runs another, longer). Another holds the
-  label picker against the one of the earlier structure, element by element
-  (`e2e/v2-picker.mjs`, with ours in a page of its own: `e2e/v2/picker.ts`).
-- `ui/` — Preact components and design tokens.
+- `e2e/` — the browser tests, below.
+
+### The browser tests
+
+`npm run build`, then `node e2e/run-all.mjs` runs every script of `e2e/` in
+headless Chromium (Playwright's own: `npx playwright install chromium`), or only
+those named after it. The built extension is loaded beside the same stand-in for
+Gmail's page that the unit tests use (`e2e/v2/gmail.ts` hands it the browser's
+document, address and timers, `e2e/lib/v2.mjs` bundles it). They prove what only
+a browser shows (layout, painting, real keys and clicks), not Gmail itself.
+`--jobs=2` runs 2 at a time and `--shard=2/6` one of 6 parts of about equal time
+(CI runs all 6 at once, balanced by `e2e/timings.json` and by what else each part
+runs).
+
+- `e2e/v2-frames.mjs` reads what the browser really painted, frame by frame
+  (`e2e/lib/frames.mjs`): a list that is painted empty for one frame shows in
+  nothing the page says of itself.
+- `e2e/v2-hammer.mjs` is a user in a hurry: random keys at the pace of someone
+  quick, with every frame looked at (`e2e/lib/eyes.mjs`; it runs one seed, and
+  `HAMMER="7,300,split,paged"` before it runs another, longer).
+- `e2e/v2-parity.mjs`, `v2-picker.mjs` and others hold the look, element by
+  element, against the one that was approved.
+- `e2e/tools/` says numbers and is no test: what our code costs the browser
+  (`cost.mjs`), and how long an email takes to be up (`ahead-times.mjs`).
 
 ### The long checks
 
@@ -264,33 +265,9 @@ bring it up to date after each run, by giving it the logs:
 node lib/sim/parallel.mjs learn part-1.log part-2.log
 ```
 
-### Rules for the keyboard layer of the earlier structure
-
-(Those of the new one are in the heads of `lib/screen/keys.ts` and `keyTable.ts`.)
-
-- Listen after Gmail (window, bubble phase). Claim a key in the capture phase
-  only where Gmail would misuse it (← → ↑ ↓ Esc on the list and open email,
-  e, d, # and l in the list; Shift+E / Shift+D are swallowed so Gmail never reads them as e), never in fields, menus or dialogs.
-- Never act inside text fields, compose, search, menus or dialogs.
-- Never reorder or hide Gmail's rows.
-
-### Smoke test without Gmail
-
-`e2e/fake-gmail.html` is a tiny stand-in for Gmail's markup and shortcuts, for the
-scripts of the earlier structure (all but `e2e/v2-*.mjs`; `e2e/lib/close-welcome.mjs`
-asks for it by name).
-`node e2e/smoke.mjs .output/chrome-mv3 e2e/fake-gmail.html <shots-dir>` loads
-the built extension in headless Chrome against it (needs `playwright`). It
-proves mounting, layout, grouping and the arrow-key flow, not Gmail itself.
-`node e2e/run-all.mjs` runs every script; `--jobs=2` runs 2 at a time and
-`--shard=2/10` one of 10 parts of about equal time (CI runs all 10 at
-once, balanced by `e2e/timings.json` and by what else each part runs). For real Gmail, set
-`localStorage['gb-debug'] = '1'` in the Gmail tab and reload: a debug trace
-goes to the console and a "Bundles probe" pill (checks, reload) appears.
-
 ### Label corrections log
 
-When you change a conversation's labels in Gmail (label menu, Move to, the chips on an open email), the panel records it: date, sender, subject, labels before and after, what was added and removed, and a link to the mail. Changes to one conversation within 5 minutes merge into one entry; one that is undone is dropped. The extension's own label fixes are not logged. `seen` is `live` when the change happened on screen, `later` when it was found changed since the last visit (phone, filter, another tab). Open it in Settings (panel footer ··· → Settings → Label log) and download CSV or JSON, or copy JSON. Stored on this computer, per Gmail account.
+When you change a conversation's labels in Gmail (label menu, Move to, the chips on an open email), the panel records it: date, sender, subject, labels before and after, what was added and removed, and a link to the mail. Changes to one conversation within 5 minutes merge into one entry; one that is undone is dropped. What a filter or your phone changes is not logged. Open it in Settings (panel footer ··· → Settings → Label log) and download CSV or JSON, or copy JSON. Stored on this computer, per Gmail account.
 
 ## Contributing
 
