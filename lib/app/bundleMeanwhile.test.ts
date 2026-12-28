@@ -6,10 +6,14 @@
  *   Nobody sees that one, and it does not come up over the bundle. Gmail goes on
  *   with it: turned back there, the change would have to be begun once more.
  * - One the user asked us for. The core knows of it and closes it, as ever.
+ * But it turns back from one they went to themselves right after they had asked us
+ * for another, or had closed one: Gmail is told to by us still, and is at the
+ * address of theirs already.
  */
 import { afterEach, describe, expect, it } from 'vitest';
 import { HOME, type ThreadId } from '../core/types';
 import { PANEL_ID } from '../engine/column';
+import { gmailLongId } from '../fakepage/page';
 import { appWorld, type AppWorld } from '../fakepage/world';
 import { mail } from '../sim/world';
 import { KEY } from '../widgets/panel';
@@ -30,6 +34,11 @@ function up(late = 0): AppWorld {
 function pick(w: AppWorld, key: string, ms = 0): void {
   const row = [...w.gmail.doc.getElementById(PANEL_ID)!.shadowRoot!.querySelectorAll(`[${KEY}]`)].find((r) => r.getAttribute(KEY) === key)!;
   row.dispatchEvent(new w.gmail.doc.defaultView!.MouseEvent('click', { bubbles: true, cancelable: true }) as unknown as Event);
+  w.sched.advance(ms);
+}
+function press(w: AppWorld, key: string, ms: number): void {
+  const { doc } = w.gmail;
+  for (const type of ['keydown', 'keyup']) (doc.activeElement ?? doc.body).dispatchEvent(new doc.defaultView!.KeyboardEvent(type, { key, code: key, bubbles: true, cancelable: true }) as unknown as Event);
   w.sched.advance(ms);
 }
 function until(w: AppWorld, is: () => boolean): void {
@@ -88,6 +97,26 @@ describe('a bundle is clicked with Gmail on its way to an email', () => {
         pick(w, NEWS!);
         stands(w, NEWS!);
         expect(backAll(w), `after ${ms} ms, late ${late}`).toEqual([WORK, HOME]);
+        w.dispose();
+      }
+  });
+
+  it.each([undefined, false] as const)('that they went to themselves right after a key of ours for another one: what they asked for last is the bundle (Gmail ahead: %s)', (ahead) => {
+    for (const key of ['j', 'Escape', 'Enter'])
+      for (const ms of [20, 80]) {
+        const w = (world = appWorld(MAILS, { home: true, page: 10, split: true, quirks: { bySelf: 0 }, ...(ahead === undefined ? {} : { ahead }) }));
+        w.sched.advance(20_000);
+        pick(w, WORK!, 3000);
+        if (key !== 'Enter') press(w, 'Enter', 3000);
+        press(w, key, ms);
+        w.gmail.visit('inbox/' + gmailLongId(t(7)));
+        w.sched.advance(10);
+        expect(w.app.engine.showing() === t(7), `${key}, ${ms} ms: on its way`).toBe(false);
+        pick(w, NEWS!);
+        for (let i = 0; i < 4000; i += 5) {
+          expect([w.app.core.view.key, w.app.core.view.open, w.app.core.view.guest, w.gmail.opened === t(7)], `${key}, ${ms} ms: ${i} ms after it`).toEqual([NEWS, null, null, false]);
+          w.sched.advance(5);
+        }
         w.dispose();
       }
   });
