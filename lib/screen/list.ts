@@ -28,10 +28,12 @@
  *   take another shape in the same step and glide to their new places with
  *   the page (lib/engine/glide.ts). Anything else that changes our list
  *   just shows, and ends a motion that is under way.
- * - Our list scrolls for the cursor: after a key that goes from row to row as
- *   Gmail's own does (lib/engine/listScroll.ts), after anything else no
- *   further than it takes. On the way to the next email the cursor is shown
- *   gliding to its new row (lib/engine/cursorGlide.ts).
+ * - Our list scrolls for the cursor, at once and no further than it takes to
+ *   have its row in sight: a step past the last one moves it by that row.
+ *   (Gmail's own brings the row to the middle. Ours did too, in a glide, and
+ *   half the list went by for one step: the owner, 2026-12-29.) On the way to
+ *   the next email the cursor is shown gliding to its new row
+ *   (lib/engine/cursorGlide.ts).
  * - Rows that come in while the inbox is read never move what the user looks
  *   at (still.ts). The row of the email they have just closed is brought into
  *   sight as it comes, seconds later where the tab was loaded anew on an email of
@@ -57,7 +59,6 @@ import { CursorGlide } from '../engine/cursorGlide';
 import type { Env } from '../engine/env';
 import { snoozeAt } from '../engine/dom';
 import { FOLD } from '../engine/glide';
-import { ListScroll } from '../engine/listScroll';
 import { hideChip, keepChips } from '../engine/look';
 import { longIs, rowTops, sameCards, spotsOf, type Cards } from '../engine/places';
 import { watchHigh } from '../engine/rowHigh';
@@ -134,7 +135,6 @@ export class List {
   stood: { id: ThreadId; down: number } | null = null;
   /** The keys are taking the cursor to another row right now (see `step`), and it is shown gliding there. */
   private stepping: { glides: boolean } | null = null;
-  private scroll: ListScroll | null = null;
   /** How our list stood before the email being read, and with which bundle. */
   private then: (Drawn & { key: ViewKey | null }) | null = null;
   private glide: CursorGlide | null = null;
@@ -180,7 +180,6 @@ export class List {
     const { frame } = this;
     if (!frame) return;
     this.still();
-    this.scroll?.stop();
     this.then = null;
     const { scrollTop, clientHeight } = frame.scroller;
     const tops = rowTops(this.cut, this.ids.length, was);
@@ -199,13 +198,11 @@ export class List {
     this.unhook?.();
     this.still();
     this.cards?.stop();
-    this.scroll?.stop();
     this.glide?.stop();
     this.ids = [];
     this.then = null;
     this.slides = new Slides(frame);
     this.cards = new CardLayer(frame);
-    this.scroll = new ListScroll(frame, this.clock);
     this.glide = new CursorGlide(frame, this.clock);
     this.unwatch?.();
     this.unwatch = watchHigh(frame, this.clock, (was) => this.otherHigh(was));
@@ -352,7 +349,7 @@ export class List {
     } finally {
       this.stepping = null;
     }
-    if (cursor !== null && this.core.view.cursor === cursor && this.core.view.zone === 'list') this.reveal(true);
+    if (cursor !== null && this.core.view.cursor === cursor && this.core.view.zone === 'list') this.reveal();
   }
 
   /** The screen went on to another bundle by itself, and its rows have not come in yet. */
@@ -363,7 +360,7 @@ export class List {
   /** An email is about to take the place of our list, or part of its width: how the list stands now is noted. */
   note(): void {
     const now = this.frame && !isNarrow(this.frame) ? standing(this.frame) : null;
-    if (now) this.then = { ...now, scroll: this.scroll?.goal ?? now.scroll, ids: this.ids, cut: this.cut, key: this.key };
+    if (now) this.then = { ...now, ids: this.ids, cut: this.cut, key: this.key };
   }
 
   /** No email is up any more: so far our list was scrolled before one was, px (still.ts). Null: that says nothing about how it is to stand now. */
@@ -373,13 +370,10 @@ export class List {
     return then && then.key === this.core.view.key ? asBefore(then, this.ids, this.cut, this.core.view.cursor) : null;
   }
 
-  /** The row under the cursor is brought into sight, wherever the user has scrolled our list to. `asStep`: as after a key that goes from row to row. */
-  reveal(asStep = false): void {
+  /** The row under the cursor is brought into sight, wherever the user has scrolled our list to. */
+  reveal(): void {
     const row = this.core.view.cursor === null ? undefined : this.entries.get(this.core.view.cursor)?.el;
-    if (!row || !this.frame) return;
-    if (asStep) return this.scroll?.follow(row);
-    this.scroll?.stop();
-    reveal(this.frame, row, true);
+    if (row && this.frame) reveal(this.frame, row, true);
   }
 
   /** So far below the upper end of what is in sight the row of the cursor stands, px. Null: it has none, or our list is not on show. */
@@ -429,13 +423,12 @@ export class List {
     this.slides?.stop();
   }
 
-  /** Some of this row is in sight, or will be once our list has scrolled to where it is on its way to. */
+  /** Some of this row is in sight. */
   private sees(id: ThreadId, frame: Frame): boolean {
     const now = standing(frame);
     const at = now && spotsOf(this.ids, this.cut, now.high).get(id)?.at;
     if (!now || at === undefined || at === null) return false;
-    const scroll = this.scroll?.goal ?? now.scroll;
-    return at + now.high > scroll && at < scroll + now.sight;
+    return at + now.high > now.scroll && at < now.scroll + now.sight;
   }
 
   /** The cards the rows that are drawn stand in, as the core cuts them. */
@@ -471,10 +464,9 @@ export class List {
     const was = may ? standing(frame) : null;
     // Rows come in, go elsewhere, or leave in great number: what the user looks at stays where it is. (A few that
     // leave or come back make room as they do when they are seen doing so, also for whoever wants no motion.)
-    // (While it scrolls after the cursor, where it is on its way to.)
     const place = there && !same && !few ? standing(frame) : null;
     const top = this.rowless && frame.scroller.scrollTop;
-    const by = place && heldBy({ ...place, scroll: this.scroll?.goal ?? place.scroll, ids: this.ids, cut: this.cut }, ids, cut, v.cursor);
+    const by = place && heldBy({ ...place, ids: this.ids, cut: this.cut }, ids, cut, v.cursor);
     const keeps = !!few?.back.length && v.cursor !== null && v.cursor === this.cursor && this.sees(v.cursor, frame);
     const full = there && inPlace && this.lastBack(ids) ? (was ?? standing(frame)) : null;
     const atEnd = full && full.scroll > 0 && full.scroll + full.sight >= longIs(this.cut, this.ids.length, full.high) - 1;
@@ -551,10 +543,11 @@ export class List {
     // How high a row is, once there is one on show to tell: the rows out of sight are then counted, not drawn.
     const sized = isSized(frame);
     if (!sized) sizeRows(frame);
-    if (place && by !== null) this.scroll?.shift(place.scroll, by);
+    // (From where it was: a list that got shorter may not be scrolled as far any more for that moment.)
+    if (place && by !== null) frame.scroller.scrollTop = place.scroll + by;
     if (atEnd) frame.scroller.scrollTop = longIs(cut, ids.length, full.high) - full.sight;
     // (Mail brought back over the row of the email that is up pushes it down: the last one in sight would be out of it.)
-    if (keeps) this.scroll?.stop(), reveal(frame, this.entries.get(v.cursor!)!.el);
+    if (keeps) reveal(frame, this.entries.get(v.cursor!)!.el);
     // (A list that got shorter may not be scrolled as far any more: read before the cursor's row is seen to.)
     const stood = was ?? (may && turn ? standing(frame) : null);
     if (moves && stood && (before || turn)) this.motion.change({ before: before ?? new Map(), after: spotsOf(ids, cut, stood.high), high: stood.high, sight: stood.sight, was: stood.scroll, scroll: frame.scroller.scrollTop });
@@ -571,13 +564,10 @@ export class List {
       const [from, row] = [this.cursor, v.cursor].map((id) => (id === null ? undefined : this.entries.get(id)?.el));
       // (Its row may still be to come: it is brought into sight then.)
       this.cursor = row ? v.cursor : null;
-      if (from && row && this.stepping?.glides) this.glide?.go(from, row);
+      const was = this.stepping?.glides && from?.getBoundingClientRect().top;
+      if (row) reveal(frame, row, true);
+      if (row && typeof was === 'number') this.glide?.go(was, row);
       else this.glide?.leave();
-      if (row && this.stepping) this.scroll?.follow(row);
-      else if (row) {
-        this.scroll?.stop();
-        reveal(frame, row, true);
-      }
     }
     this.standAgain(frame);
     if (stood && turn && !moves) this.comeIn({ out, into: ids, whole: turn.whole, high: stood.high, sight: stood.sight, was: stood.scroll, scroll: frame.scroller.scrollTop });
@@ -665,11 +655,9 @@ export class List {
     this.still();
     this.turns.shows();
     this.cards?.stop();
-    this.scroll?.stop();
     this.glide?.stop();
     this.cards = null;
     this.slides = null;
-    this.scroll = null;
     this.glide = null;
     for (const e of this.entries.values()) e.el.remove();
     this.entries.clear();

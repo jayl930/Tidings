@@ -285,15 +285,11 @@ const whole = ({ long, rows, cards }) => ({ long, rows, cards });
 check('200 rows: the list is as long as they are, and each stands where it is counted to', whole(await long()), WHOLE);
 const at = await place();
 /**
- * How far the list is scrolled once the cursor went to row `n` from where it was scrolled to: no further where the row is
- * in sight (the first one of a card with its heading), else the row comes to the middle (lib/engine/listScroll.ts).
+ * How far the list is scrolled once the cursor went to row `n` from where it was scrolled to: no further than it takes for
+ * the row to stand in sight, the first one of a card with its heading, the last one of all with the end of its card.
  */
-const goes = (n, was, sight) => {
-  if (down(n) < was || down(n) + 40 > was + sight) return Math.max(0, Math.min(WHOLE.long - sight, Math.round(down(n) - (sight - 40) / 2)));
-  return Math.min(was, down(n) - (LONG.some(([, ns]) => ns[0] === n) ? 44 : 0));
-};
-// (Who asked for less motion has the list there at once, and it can be looked at after every step. In a glide: v2-frames.mjs.)
-await page.emulateMedia({ reducedMotion: 'reduce' });
+const goes = (n, was, sight) =>
+  Math.min(Math.max(was, down(n) + 40 + (n === 1 ? 24 : 0) - sight), down(n) - (LONG.some(([, ns]) => ns[0] === n) ? 44 : 0));
 rec.cut();
 const steps = [];
 for (const [key, times] of [['j', MANY - 1], ['k', MANY - 1]]) {
@@ -327,7 +323,6 @@ rec.cut().forEach((png, i) => {
   holes.push(...wrongIn(f, at, f, f, [], new Map()).wrong.map((w) => `frame ${i}: ${w}`));
 });
 check('200 rows, stepped through: every frame has every row that stands in sight, and the headings', holes.slice(0, 5), []);
-await page.emulateMedia({ reducedMotion: null });
 // With the wheel, through all of it: what comes into sight has the height it was counted by.
 await page.mouse.move((at.left + at.right) / 2, (at.top + at.bottom) / 2);
 for (let i = 0; i < 16; i++) {

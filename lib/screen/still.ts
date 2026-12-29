@@ -30,9 +30,9 @@
  *
  * An email that was read and closed is no reason either for the list to stand
  * somewhere else than before it (`asBefore`). Beside an email the rows are
- * twice as high, and the list goes its own ways after the cursor there: a row
- * brought to the middle by j was in the middle after Escape too, 340px off
- * (live round 19, after j and k back to the same row). So how our list stood
+ * twice as high, and the list goes its own ways after the cursor there, to be
+ * hundreds of px off after Escape (live round 19, after j and k back to the
+ * same row). So how our list stood
  * is noted as an email changes its shape or takes its place, and it stands
  * so again, with what came in or left meanwhile counted in. Only where the
  * user has gone on to a row that is not in sight there does that row stay

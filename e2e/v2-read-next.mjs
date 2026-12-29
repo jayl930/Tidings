@@ -11,7 +11,7 @@
 //   one before, until the one the keys rest on is there and rises in. Of the unread ones only the first of the run and the last come up, and what was passed by is unread in Gmail.
 // - On a page as busy as the real one, where the text of an email comes 100ms after its head and in a frame that takes
 //   120ms: no frame without an email in it, at any pace. (It was empty at every step, live 2026-12-29.)
-// - Our list scrolls after the cursor: a row out of sight comes to the middle in a glide, and the wheel stops it.
+// - A step past the last row in sight, or the first: our list goes on by that row alone, in the frame the cursor does.
 // - Space and Shift+Space page the email, the arrows scroll one that is up alone, the next one starts at its top.
 // - Nothing of it moves for a user who asked for less motion.
 // node e2e/v2-read-next.mjs <extension dir>
@@ -290,61 +290,31 @@ check('after the run the cursor is in sight', (await stands()).whole, true);
 await press('u');
 await until(page, () => /^list/.test(document.documentElement.getAttribute('data-tidings-stage')));
 await rest();
-/** Our list stands where it is: six frames in a row show it there. (A machine that is busy with something else may paint none for a while, on the way as well.) */
-const still = () => page.evaluate(() => new Promise((done) => {
-  const box = document.querySelector('#tidings-list .tf');
-  let [at, n] = [box.scrollTop, 0];
-  const look = () => {
-    n = box.scrollTop === at ? n + 1 : 0;
-    at = box.scrollTop;
-    if (n < 6) requestAnimationFrame(look);
-    else done();
-  };
-  requestAnimationFrame(look);
-}));
-/** The next step that scrolls our list, from the row the cursor is on: how far it was in every frame, and the longest time
- *  from one frame to the next while it moved. */
-const jump = async (stop) => {
-  for (let i = 0; i < N; i++) {
-    const was = await stands();
-    await frames();
-    if (stop) {
-      await page.evaluate(() => {
-        const box = document.querySelector('#tidings-list .tf');
-        const from = box.scrollTop;
-        const look = () => {
-          if (Math.abs(box.scrollTop - from) < 20) return requestAnimationFrame(look);
-          window.__stopped = box.scrollTop;
-          document.body.dispatchEvent(new WheelEvent('wheel', { bubbles: true }));
-        };
-        look();
-      });
-    }
-    await press('k');
-    await rest(450);
-    await still();
-    const is = await stands();
-    if (is.scroll !== was.scroll) {
-      const all = await frames();
-      const on = all.filter((f, i) => i && f[4] !== all[i - 1][4]);
-      return { was: was.scroll, is, steps: [...new Set(all.map((f) => f[4]))], held: Math.round(Math.max(...on.map((f) => f[5] - all[all.indexOf(f) - 1][5]))) };
-    }
+/** Every place our list was painted at, and the cursor's row in it, over so many steps with a key: [how far it is scrolled, whether the row is in sight whole]. */
+const stepped = async (key, times) => {
+  await page.evaluate(() => {
+    window.__stood = [];
+    const box = document.querySelector('#tidings-list .tf');
+    const look = () => {
+      const [s, r] = [box, document.querySelector('#tidings-list [data-tidings-row].btb')].map((el) => el.getBoundingClientRect());
+      window.__stood.push([Math.round(box.scrollTop), r.top >= s.top - 1 && r.bottom <= s.top + box.clientHeight + 1]);
+      window.__looks = requestAnimationFrame(look);
+    };
+    look();
+  });
+  for (let i = 0; i < times; i++) {
+    await press(key);
+    await rest(60);
   }
-  return null;
+  return page.evaluate(() => (cancelAnimationFrame(window.__looks), window.__stood));
 };
-let glide = null;
-// (A machine that is busy with something else may paint two frames in all the time the way takes: nothing is seen of the way
-// then. So where a frame was held up it goes again, the same way.)
-for (let i = 0; i < 4 && (!glide || glide.held > 40); i++) {
-  for (let k = 0; k < 12; k++) await press('j');
-  await rest(500);
-  glide = await jump(false);
-  if (!glide) break;
-  if (glide.held > 40) console.log(`     a frame was held up for ${glide.held} ms on the way: ${glide.steps.join(' ')}`);
+for (const [key, way] of [['j', 1], ['k', -1]]) {
+  const stood = await stepped(key, N);
+  const places = stood.map(([v]) => v).filter((v, i, all) => !i || v !== all[i - 1]);
+  const by = places.slice(1).map((v, i) => v - places[i]);
+  // (The first of them, and the one at the end of the list, can be less than a row.)
+  check(`${key} past the last row in sight: our list goes on by that row alone, and it is in sight in every frame`, [by.length > 5, by.filter((d) => d * way <= 0 || d * way > 40), stood.filter(([, whole]) => !whole).length], [true, [], 0]);
 }
-check('a row out of sight comes to the middle of our list, and not in one step', glide && [glide.is.off, glide.steps.length > 3, glide.steps.every((v, i) => !i || v < glide.steps[i - 1])], [0, true, true]);
-const halfway = await jump(true);
-check('the wheel stops it on the way', halfway && [halfway.is.scroll === Math.round(await page.evaluate(() => window.__stopped)), halfway.is.off !== 0], [true, true]);
 
 // ---- through an email ----
 const scrolled = () => page.evaluate(() => { const el = document.querySelector('div.nH.bkK div.Tm'); return [Math.round(el.scrollTop), el.clientHeight - 80, el.scrollHeight - el.clientHeight]; });
