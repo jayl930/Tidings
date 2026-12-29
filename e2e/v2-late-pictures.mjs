@@ -244,5 +244,35 @@ await page.evaluate(() => window.gmail.rebuilds.after('again'));
 await rest(2500);
 check('after F5, read down, and built anew: the line in one place', [one(await seen('F5')), await down()], ['one place', freshAt]);
 
+// ---- z while the picture of a step still stands there ----
+// (Another part of ours puts one up as Gmail builds the email anew after its Undo. Our own code finds the picture by its name: of two that can be the one nobody sees.)
+for (const [keys, age] of [['j k', 1400], ['k j', 200]]) {
+  await start();
+  await page.keyboard.press('Enter');
+  await upIs(N);
+  for (const n of [N - 1, N - 2]) await rest(800), await page.keyboard.press('j'), await upIs(n);
+  await rest(600);
+  await pictures([140, 1500]);
+  await page.keyboard.press('e');
+  await rest(2600);
+  await readDown(1);
+  await page.evaluate(() => {
+    const me = (window.__stills = { most: 0, since: null });
+    const tick = () => {
+      if (window.__stills !== me) return;
+      const { length } = document.querySelectorAll('[id="tidings-email-still"]');
+      me.since = length ? (me.since ?? performance.now()) : null;
+      me.most = Math.max(me.most, length);
+      requestAnimationFrame(tick);
+    };
+    tick();
+  });
+  for (const k of keys.split(' ')) await page.keyboard.press(k), await rest(60);
+  await page.waitForFunction((age) => window.__stills.since !== null && performance.now() - window.__stills.since >= age, age);
+  await page.keyboard.press('z');
+  await rest(3000);
+  check(`${keys}, and z as their picture has stood for ${age}ms: one picture at a time`, await page.evaluate(() => window.__stills.most), 1);
+}
+
 report(b.errs);
 await b.close();
