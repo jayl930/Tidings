@@ -18,7 +18,7 @@ import { labelReader } from './act/label';
 import type { Tools } from './act/way';
 import { AWAY, labelMenu, listLabels, mainView, moveMenu, readerLabels } from './dom';
 import { GmailPort, LABEL_MS, LATE_MS, READ_MS } from './gmailPort';
-import { QUIET, VEIL } from './menu';
+import { LabelMenu, QUIET, VEIL } from './menu';
 
 const t = (n: number): ThreadId => 'thread-f:' + n;
 const label = (name: string, on = true): Op => ({ type: 'label', label: name, on });
@@ -491,6 +491,36 @@ describe("the user's focus, and what is seen", () => {
       s.dispose();
     }
     expect(late).toBeGreaterThan(0);
+  });
+
+  it('one closed before it was up, by a button that never opened it before, comes back and is not seen either', () => {
+    const s = scene([mail(t(1), ['A'])]);
+    for (let i = 0; i < 2; i++) {
+      s.engine.labels.readLabels([t(1)]);
+      s.pass(LATE_MS + 1_000);
+    }
+    expect(standing(s.doc)).toEqual([]);
+    s.engine.stop();
+    const its = s.doc.querySelector<HTMLElement>('body > div.J-M.aX1')!;
+    const menu = new LabelMenu(s.gmail.env, () => menu.tend());
+    menu.start();
+    // (Another list of Gmail's has a button of its own, for the same menu.)
+    const button = s.doc.createElement('div');
+    button.setAttribute('aria-expanded', 'false');
+    button.addEventListener('mousedown', () => button.setAttribute('aria-expanded', 'true'));
+    s.doc.body.append(button);
+    expect(menu.open(button, [t(1)])).toBeNull();
+    s.pass(15);
+    menu.close();
+    // (Gmail leaves that list: it closes the menu, which was not up yet, and has it on show a moment later.)
+    button.setAttribute('aria-expanded', 'false');
+    menu.tend();
+    s.pass(80);
+    its.style.display = '';
+    s.pass(500);
+    expect([standing(s.doc), s.wrong, sightOf(its)]).toEqual([[its], [], 'hidden']);
+    menu.stop();
+    s.dispose();
   });
 
   it("the user's own label menu is seen as ever, and a label waits until it is closed", () => {

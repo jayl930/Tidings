@@ -435,8 +435,10 @@ export class LabelMenu {
     this.at = null;
     if (!at) return;
     for (const m of labelMenus(this.env.doc)) if (!at.before.has(m)) this.its.set(at.button, m);
-    const menu = at.menu ?? this.its.get(at.button);
-    if (menu) this.away(menu, at.button, ms);
+    const known = at.menu ?? this.its.get(at.button);
+    // (Closed before it was up, and the button is new: it may be any that is not on show, and comes back as one does that was up.)
+    const may = menuSays(at.button) === 'closed' ? [...at.before.keys()].filter((m) => !stands(m) && !this.put.has(m)) : [];
+    for (const menu of known ? [known] : may) this.away(menu, at.button, ms);
     // (What it says as it comes is for whatever is ticked by then: for nobody who asks again.)
     if (onItsWay(at)) this.coming = { ...at, mail: '' };
   }
