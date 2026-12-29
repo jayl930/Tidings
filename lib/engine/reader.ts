@@ -32,8 +32,11 @@
  * whether the buttons fit in the bar, before the browser paints.
  *
  * In a column too narrow for all the buttons they stand closer (oneLine.ts),
- * then begin further left, and where that is not enough go on a second line in
- * the same bar.
+ * then begin further left, and where that is not enough go on a second line. The
+ * bar is higher by that line then, and the email begins as much further down: the
+ * same for every email in a column that wide. The lines are 40px apart, for so high
+ * is what Gmail has each button hear the mouse in: nearer, the lower one is pressed
+ * for the one above it.
  */
 import { STAGE, THEME } from './column';
 import { STILL_ID, STILLS } from './dom';
@@ -57,8 +60,14 @@ const SUBJECT = '.ha:has(> h2.hP)';
 const EMAIL = 'div.id';
 const ICONS = 'div.bHJ';
 
-/** How high the bar is, px: as the header above our rows. */
+/** How high the bar is with its buttons on one line, px: as the header above our rows. */
 const BAR_HIGH = 60;
+/** How high a button is, and the least from one line of them to the next. */
+const BUTTON = 20;
+const LINE = 40;
+/** On the card: how high the bar is. */
+const BAR_VAR = '--tidings-bar-high';
+const HIGH = `var(${BAR_VAR}, ${BAR_HIGH}px)`;
 /** Where the email starts in the split layout's pane, from the column's edge. */
 const START = 72;
 /** The least room at the column's left edge, and what Gmail's own icons take at its right one: three of 36px, 14px from the edge and 12px from the last button. */
@@ -77,14 +86,14 @@ export const readerCss = (): string => `
 @keyframes tidings-line { from { border-color: transparent; } }
 ${R} > div.nH { position: relative; timeline-scope: --tidings-read; }
 ${R}:has(> ${STILLS}) { position: relative !important; }
-${R} ${SCROLLER} { box-sizing: border-box !important; border-top: ${BAR_HIGH}px solid #fff !important; scroll-timeline: --tidings-read block; overscroll-behavior-y: none; will-change: scroll-position; }
+${R} ${SCROLLER} { box-sizing: border-box !important; border-top: ${HIGH} solid #fff !important; scroll-timeline: --tidings-read block; overscroll-behavior-y: none; will-change: scroll-position; }
 ${R} div[role="main"]:has(h2.hP) { box-sizing: border-box; padding-left: var(--tidings-inset, 0px) !important; }
-${R} ${BAR} { position: absolute !important; z-index: 1; top: 0; left: 0; right: 0; box-sizing: border-box !important; width: auto !important; height: ${BAR_HIGH}px !important; min-height: 0 !important; margin: 0 !important; padding: 1px ${OWN}px 0 clamp(${PAD}px, calc(100% - ${OWN + LEAST}px), ${START}px) !important; display: flex !important; align-items: center; border-bottom: 1px solid #0000001f; animation: tidings-line linear both; animation-timeline: --tidings-read; animation-range: 0px 1px; }
+${R} ${BAR} { position: absolute !important; z-index: 1; top: 0; left: 0; right: 0; box-sizing: border-box !important; width: auto !important; height: ${HIGH} !important; min-height: 0 !important; margin: 0 !important; padding: ${(BAR_HIGH - BUTTON) / 2}px ${OWN}px 0 clamp(${PAD}px, calc(100% - ${OWN + LEAST}px), ${START}px) !important; display: flex !important; align-items: flex-start; border-bottom: 1px solid #0000001f; animation: tidings-line linear both; animation-timeline: --tidings-read; animation-range: 0px 1px; }
 ${R} ${BAR} > * { flex: 1 1 0; min-width: 0; }
 ${R} ${BAR} .G-atb { width: auto !important; height: auto !important; min-height: 0 !important; margin: 0 !important; padding: 0 !important; border: 0 !important; background: none !important; box-shadow: none !important; }
 ${R} ${BAR} .G-atb > :not([gh="mtb"]):not(:has([gh="mtb"])), ${R} ${BAR} .G-Ni:has([act="19"]) { display: none !important; }
 ${R} ${BAR} .iH, ${R} ${BAR} .G-tF { padding-left: 0 !important; }
-${R} ${BAR} .G-tF { display: flex; flex-wrap: wrap; width: auto !important; margin-right: -${PAD}px !important; }
+${R} ${BAR} .G-tF { display: flex; flex-wrap: wrap; row-gap: ${LINE - BUTTON}px; width: auto !important; margin-right: -${PAD}px !important; }
 ${R.replace('html', `html[${THEME}="dark"]`)} ${BAR} .G-tF { filter: brightness(0); }
 ${R} ${SCROLLER} ${ICONS} { position: absolute !important; z-index: 2; top: ${(BAR_HIGH - 40) / 2}px; right: ${END}px; margin: 0 !important; }
 ${R} ${SUBJECT} { display: flow-root; margin-top: -${LESS}px !important; }
@@ -225,7 +234,10 @@ export class ReaderFit {
     setVar(card, INSET_VAR, Math.max(0, Math.round(START - own)));
     const bar = card.querySelector<HTMLElement>(BAR);
     const buttons = [...(bar?.querySelectorAll<HTMLElement>('.T-I') ?? [])].filter(inSight);
-    if (buttons.length) keepOneLine(bar!, buttons, card.clientWidth - OWN);
+    if (!buttons.length) return;
+    keepOneLine(bar!, buttons, card.clientWidth - OWN);
+    const top = (b: HTMLElement): number => b.getBoundingClientRect().top;
+    setVar(card, BAR_VAR, BAR_HIGH + Math.round(top(buttons[buttons.length - 1]!) - top(buttons[0]!)));
   }
 
   /** The reader is Gmail's own again: nothing is watched, and nothing of ours is left on it. */
@@ -234,7 +246,7 @@ export class ReaderFit {
     this.on = false;
     this.unwatch?.();
     this.unwatch = null;
-    this.doc.querySelector<HTMLElement>(CARD)?.style.removeProperty(INSET_VAR);
+    for (const name of [INSET_VAR, BAR_VAR]) this.doc.querySelector<HTMLElement>(CARD)?.style.removeProperty(name);
     const bar = this.doc.querySelector<HTMLElement>(`${CARD} ${BAR}`);
     if (bar) apartAgain(bar);
     this.subject = null;

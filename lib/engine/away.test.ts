@@ -494,7 +494,7 @@ describe('Gmail sent behind our list', () => {
       const seen: string[] = [];
       const painted = (): void => {
         const drawn = root.hasAttribute('data-tidings-search') && s.gmail.doc.activeElement !== input;
-        const now = drawn ? JSON.parse(root.style.getPropertyValue('--tidings-search')) : input.value || input.placeholder;
+        const now = drawn ? JSON.parse(input.parentElement!.style.getPropertyValue('--tidings-search')) : input.value || input.placeholder;
         if (seen.at(-1) !== now) seen.push(now);
       };
       // (A frame is painted once everyone who waited for it has had their turn. On this page it is counted from the moment

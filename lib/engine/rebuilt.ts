@@ -38,7 +38,7 @@ import type { Env } from './env';
 import { boxOf, lineAt } from './line';
 import type { Picture } from './picture';
 import { isOurs } from './press';
-import { CARD, edgeOf, scrollerOf, textHere } from './reader';
+import { CARD, edgeOf, scrollerOf, shownOff, textHere } from './reader';
 
 /** So long after its Undo was pressed Gmail may build the email anew, ms. */
 export const DUE_MS = 1_000;
@@ -137,9 +137,11 @@ export class Rebuilt {
     if (this.taken) this.taken.down = el.scrollTop;
   }
 
+  /** Where that line stands, but for the motion the email still comes in with: that is ours, and no sign of Gmail's. */
   private first(): number {
     const at = this.line ?? this.texts[0];
-    return at ? (boxOf(at)?.top ?? NaN) : 0;
+    const el = scrollerOf(this.doc);
+    return at && el ? (boxOf(at)?.top ?? NaN) - shownOff(el).down : 0;
   }
 
   /** The page changed, or is about to be laid out: an email that has just lost its text has its picture there in the same frame. */

@@ -163,6 +163,51 @@ await page.keyboard.press('k');
 await upNow(12, true);
 await page.setViewportSize({ width: 1275, height: 800 });
 await page.waitForTimeout(400);
+/** Of each button: its line, and whether a click on its middle would be for another one. */
+const pressed = () => page.evaluate(() => {
+  const all = [...document.querySelectorAll('div.nH.bkK div.aeH .T-I, div.nH.bkK .bHJ > div')].filter((e) => e.getBoundingClientRect().width);
+  const card = document.querySelector('div.nH.bkK > div.nH').getBoundingClientRect();
+  const at = (e) => { const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; };
+  const box = document.querySelector('div.nH.bkK div.aeH').getBoundingClientRect();
+  const middles = all.map((e) => Math.round(at(e)[1] - card.top));
+  return {
+    many: all.length,
+    lines: [...new Set(middles)],
+    others: all.filter((e) => !e.contains(document.elementFromPoint(...at(e)))).length,
+    out: all.filter((e) => e.getBoundingClientRect().bottom > box.bottom - 10).length,
+    bar: box.height,
+    subject: document.querySelector('div[role="main"] h2.hP').getBoundingClientRect().top - card.top,
+  };
+});
+const lines = (n) => ({ many: 12, lines: Array.from({ length: n }, (_, i) => 30 + 40 * i), others: 0, out: 0, bar: 20 + 40 * n, subject: 28 + 40 * n });
+// Too narrow for one line however close they stand: the bar is higher by the others.
+for (const [width, n] of [[1000, 2], [860, 3]]) {
+  await page.setViewportSize({ width, height: 800 });
+  await page.waitForTimeout(400);
+  check(`${width} wide: the buttons are on ${n} lines, each to be pressed, and the email begins under them`, await pressed(), lines(n));
+  await page.keyboard.press('j');
+  await upNow(11, true);
+  check(`${width} wide: and so they are for the next email`, await pressed(), lines(n));
+  await page.keyboard.press('k');
+  await upNow(12, true);
+}
+await page.setViewportSize({ width: 1275, height: 800 });
+await page.waitForTimeout(400);
+// (The shares are Gmail's own: from its divider, as the user has pulled it.)
+const share = async (pane) => {
+  const was = await page.evaluate((to) => {
+    const { style } = document.documentElement;
+    const names = ['--tidings-list-grow', '--tidings-pane-grow'];
+    const own = names.map((n) => style.getPropertyValue(n));
+    names.forEach((n, i) => style.setProperty(n, to[i]));
+    return own;
+  }, pane);
+  await page.waitForTimeout(400);
+  return was;
+};
+const shares = await share(['64', '36']);
+check('a column pulled narrow in a wide window: the same', await pressed(), lines(3));
+await share(shares);
 check('and made wide again: as if it had been so from the start', apart(roomy, await boxesOf()), {});
 
 // The email alone on the screen: Gmail's reader is its own there.

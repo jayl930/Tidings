@@ -12,7 +12,9 @@
  *   drawn over the input: Gmail's own hint, or the words the user had left
  *   in the box. It hangs on the element the input stands in, which has no
  *   height of its own (the input is absolute in it), so the input's place
- *   and height are measured. The button that empties the box, which Gmail
+ *   and height are measured. It has the numbers itself: on the page's root, where
+ *   every element inherits them, each one written had the whole page styled anew, three
+ *   times in a row as Gmail was sent off (89 ms, live 2026-12-30). The button that empties the box, which Gmail
  *   shows while something is in it, goes by its place: its name is in the
  *   page's language.
  * - Once the user is in the box, it is the input itself that shows, with
@@ -79,6 +81,9 @@ html[${HELD}="empty"] ${FORM} > button:nth-last-of-type(2) { visibility: hidden 
 /** The keys by which the user asks Gmail for something about the words in the box. (A letter tells it of them by itself.) */
 const ASKS = new Set(['Enter', 'ArrowDown', 'ArrowUp']);
 
+/** What the element the input stands in is told of what is drawn there. */
+const DRAWN = ['', '-colour', '-top', '-left', '-width', '-height', '-font', '-spacing'].map((of) => `--tidings-search${of}`);
+
 /** A text as CSS takes it between quotes. */
 const quoted = (text: string): string => `"${text.replace(/[\\"]/g, '\\$&').replace(/\n/g, '\\a ')}"`;
 
@@ -99,6 +104,8 @@ interface Held {
   from: number;
   to: number;
   way: Direction;
+  /** The colour of what is drawn: the input's own, read before that is taken away. */
+  colour: string;
   /** Gmail is back: what it still has in its box of ours goes. */
   back: boolean;
   /** Has it looked at in every frame again. (Gmail can stand somewhere behind our list for minutes, ahead.ts: with nobody in the box there is nothing to look at.) */
@@ -114,8 +121,6 @@ export class SearchBox {
   private untold: { input: HTMLInputElement; text: string } | null = null;
   /** Takes back what listens to the user in the box. */
   private deaf: (() => void) | null = null;
-  /** What the style of the page's root element was told of what is drawn over the input, by name: it goes when the box is let go of. */
-  private drawn = new Set<string>();
   /** Gmail's address at the last look, and since when. */
   private at: { is: string; since: number } | null = null;
   /** What the user types soon after that is held: lets go of the caret. */
@@ -147,9 +152,8 @@ export class SearchBox {
     const all = [...env.doc.querySelectorAll<HTMLInputElement>(BOX)];
     const input = all.find((i) => i.offsetParent) ?? all[0];
     if (!input) return;
-    const h: Held = (this.held = { input, text: input.value, ...selected(input), back: false, wake: () => {}, end: null, stops: [] });
+    const h: Held = (this.held = { input, text: input.value, ...selected(input), colour: env.doc.defaultView!.getComputedStyle(input, input.value ? null : '::placeholder').color, back: false, wake: () => {}, end: null, stops: [] });
     this.sheet();
-    this.colour(h);
     this.draw(h);
     this.listen();
     // (Gmail makes its box smaller and words its hint another way some seconds after it has loaded, live 2026-12-16.)
@@ -189,10 +193,10 @@ export class SearchBox {
     this.held = null;
     h.end?.();
     for (const stop of h.stops) stop();
-    const root = this.env.doc.documentElement;
-    root.removeAttribute(HELD);
-    for (const name of this.drawn) root.style.removeProperty(name);
-    this.drawn.clear();
+    this.env.doc.documentElement.removeAttribute(HELD);
+    const box = h.input.parentElement;
+    for (const name of DRAWN) box?.style.removeProperty(name);
+    if (!box?.style.length) box?.removeAttribute('style');
     if (!this.untold) this.unlisten();
   }
 
@@ -202,10 +206,7 @@ export class SearchBox {
     this.hears = null;
     this.untold = null;
     this.unlisten();
-    const { doc } = this.env;
-    doc.getElementById(STYLE_ID)?.remove();
-    const root = doc.documentElement;
-    if (!root.style.length) root.removeAttribute('style');
+    this.env.doc.getElementById(STYLE_ID)?.remove();
   }
 
   // ---- inside ----
@@ -336,35 +337,26 @@ export class SearchBox {
     (doc.head ?? doc.documentElement).append(st);
   }
 
-  private set(name: string, value: string): void {
-    const { style } = this.env.doc.documentElement;
-    this.drawn.add(name);
-    if (style.getPropertyValue(name) !== value) style.setProperty(name, value);
-  }
-
-  /** The colour of what is drawn: read before the input's own is taken away. */
-  private colour(h: Held): void {
-    const view = this.env.doc.defaultView!;
-    this.set('--tidings-search-colour', view.getComputedStyle(h.input, h.text ? null : '::placeholder').color);
-  }
-
-  /** What is to show is drawn where the input has it. */
-  private draw(h: Held): void {
-    const { input } = h;
-    const { doc } = this.env;
+  /** What is to show is drawn where the input has it. All is read before anything is written. */
+  private draw({ input, text, colour }: Held): void {
+    const root = this.env.doc.documentElement;
     const box = input.parentElement;
-    doc.documentElement.setAttribute(HELD, h.text ? 'words' : 'empty');
-    this.set('--tidings-search', quoted(h.text || input.placeholder));
-    if (!box || !doc.defaultView) return;
+    if (!box) return;
     const [at, from] = [input.getBoundingClientRect(), box.getBoundingClientRect()];
-    const look = doc.defaultView.getComputedStyle(input);
+    const look = this.env.doc.defaultView!.getComputedStyle(input);
     const px = (value: string): number => parseFloat(value) || 0;
     const [left, right] = [px(look.borderLeftWidth) + px(look.paddingLeft), px(look.borderRightWidth) + px(look.paddingRight)];
-    this.set('--tidings-search-top', `${at.top - from.top - box.clientTop}px`);
-    this.set('--tidings-search-left', `${at.left - from.left - box.clientLeft + left}px`);
-    this.set('--tidings-search-width', `${Math.max(0, at.width - left - right)}px`);
-    this.set('--tidings-search-height', `${at.height}px`);
-    this.set('--tidings-search-font', look.font);
-    this.set('--tidings-search-spacing', look.letterSpacing || 'normal');
+    const values = [
+      quoted(text || input.placeholder),
+      colour,
+      `${at.top - from.top - box.clientTop}px`,
+      `${at.left - from.left - box.clientLeft + left}px`,
+      `${Math.max(0, at.width - left - right)}px`,
+      `${at.height}px`,
+      look.font,
+      look.letterSpacing || 'normal',
+    ];
+    root.setAttribute(HELD, text ? 'words' : 'empty');
+    DRAWN.forEach((name, i) => box.style.setProperty(name, values[i]!));
   }
 }

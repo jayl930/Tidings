@@ -37,21 +37,31 @@ const PARTS_CSS = `h2.hP { background: rgb(${PARTS.subject}); } div.aeH .T-I.lR 
 const FULL = 5;
 /** And so far off as all but there. */
 const NEARLY = 40;
+const COLOURS = Object.values(PARTS);
+/** What was read of a frame, by how far off a colour may be: most of them are asked for more than once. */
+const known = new WeakMap();
 function reader(png, off = FULL) {
-  const out = {};
-  for (let y = 0; y < png.height; y++) {
-    for (let x = 0; x < png.width; x++) {
-      const i = (y * png.width + x) * png.channels;
-      for (const [name, c] of Object.entries(PARTS)) {
-        if (Math.abs(png.data[i] - c[0]) > off || Math.abs(png.data[i + 1] - c[1]) > off || Math.abs(png.data[i + 2] - c[2]) > off) continue;
-        const at = (out[name] ??= [x, y, x, y]);
-        at[0] = Math.min(at[0], x);
-        at[2] = Math.max(at[2], x);
+  const had = known.get(png) ?? known.set(png, {}).get(png);
+  return (had[off] ??= read(png, off));
+}
+// (A million pixels a frame, and hundreds of frames: numbers alone, and nothing made for a pixel. With a list made for each
+// it took 0.06 or 0.18s a frame, by where in the picture the parts stood: 90s more for this script on GitHub, 2026-12-30.)
+function read({ data, width, height, channels }, off) {
+  const boxes = COLOURS.map(() => [width, height, -1, -1]);
+  for (let y = 0, i = 0; y < height; y++) {
+    for (let x = 0; x < width; x++, i += channels) {
+      for (let n = 0; n < COLOURS.length; n++) {
+        const c = COLOURS[n];
+        if (Math.abs(data[i] - c[0]) > off || Math.abs(data[i + 1] - c[1]) > off || Math.abs(data[i + 2] - c[2]) > off) continue;
+        const at = boxes[n];
+        if (x < at[0]) at[0] = x;
+        if (y < at[1]) at[1] = y;
+        if (x > at[2]) at[2] = x;
         at[3] = y;
       }
     }
   }
-  return JSON.stringify(out);
+  return JSON.stringify(Object.fromEntries(Object.keys(PARTS).map((name, n) => [name, boxes[n]]).filter(([, at]) => at[2] >= 0)));
 }
 /** How much is seen of an email's text, of 100, where it is seen most: next to nothing where the reader is empty. (Blue is what its colour has none of.) */
 function textIn(png) {
@@ -93,16 +103,8 @@ const isAt = (frame, place) => {
   const [now, then] = [JSON.parse(frame), JSON.parse(place)];
   return Object.keys(then).every((k) => now[k]?.every((v, i) => Math.abs(v - then[k][i]) <= i % 2));
 };
-/** Of what the frames showed: what is neither nothing nor one of these emails in its place. */
+/** Of what the frames showed: what is neither nothing, or the bar alone, nor one of these emails in its place. */
 const elsewhere = (seen, ...places) => seen.filter((v) => ![NOTHING, barOf(places[0])].includes(v) && !places.some((place) => place && isAt(v, place)));
-/**
- * z in the very step the next email comes: the browser draws the one that is back anew, and for two or three frames its
- * text is not there, or only the upper part of it (open; before 2026-12-30 the subject was not there either). What is there is in its place.
- */
-const partOf = (frame, place) => {
-  const [now, then] = [JSON.parse(frame), JSON.parse(place)];
-  return Object.entries(now).every(([k, at]) => then[k] && Math.abs(at[0] - then[k][0]) <= 0 && Math.abs(at[1] - then[k][1]) <= 1 && at[3] <= then[k][3] + 1);
-};
 // (Where Gmail's reader starts an email was seen to differ: e2e/lib/v2.mjs has the one, this the other.)
 const starts = {};
 for (const [own, css] of [[46, ''], [72, 'div.fake-top, div.bh { padding-left: 72px; }']]) {
@@ -155,7 +157,7 @@ for (const [own, css] of [[46, ''], [72, 'div.fake-top, div.bh { padding-left: 7
   const onZ = await upNow(N - 1);
   const inZ = seenIn(rec.cut());
   check(`${what}, z as the next email comes up: the rows glide while it is laid out`, await page.evaluate(() => window.__met), true);
-  check(`${what}, z as the next email comes up: in every frame what the reader shows of an email is in its place`, elsewhere(inZ, still[N], still[N - 1]).filter((v) => ![still[N], still[N - 1]].some((place) => partOf(v, place))), []);
+  check(`${what}, z as the next email comes up: in every frame the reader shows an email in its place, or nothing but the bar`, elsewhere(inZ, still[N], still[N - 1]), []);
   check(`${what}, z as the next email comes up: it stays, in its place`, onZ, still[N - 1]);
 }
 check("an email stands in the same place wherever Gmail's reader starts it", starts[72], starts[46]);

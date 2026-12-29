@@ -1448,7 +1448,9 @@
     "a star that is back by Gmail's own Undo is off for as long as its row is taken to be behind": "lib/engine/blink.test.ts 5 by z: it is on from then on, and Gmail is told nothing more",
     "a star the user puts back with Gmail's own Undo is off for as long as its row is taken to be behind": "lib/engine/blink.test.ts 5 he user's own press on it: it is on from then on, and Gmail is told nothing more",
     "a press on the Undo in Gmail's notice counts as the user's way to an email that comes up late just then": "lib/engine/strays.test.ts 2 ds to no email, and the one that was given up is seen by nobody and stays unread",
-    "a label menu that was closed before it was up, by a button that is new, comes back in sight": "lib/engine/labels.test.ts 3 that never opened it before, comes back and is not seen either"
+    "a label menu that was closed before it was up, by a button that is new, comes back in sight": "lib/engine/labels.test.ts 3 that never opened it before, comes back and is not seen either",
+    "the whole page is styled anew for each number of what is drawn over Gmail's search box": "lib/engine/away.test.ts 10 ft in it, and searches for them whichever way it is asked to",
+    "what is drawn over Gmail's search box is measured after the page was told of it": "lib/engine/searchBox.test.ts 13 tten, and nothing is written where every element inherits it"
   },
   "screen": {
     "Gmail's column comes on show the moment an email is asked for, with whatever Gmail has in it": "lib/screen/screen.test.ts 15 ch it comes up there, and left as Gmail has it anywhere else",
@@ -3127,6 +3129,10 @@
     "a scroll bar goes at once": "lib/engine/scrollBars.test.ts 2 l turns over what it scrolls, stays 0.7 s, and goes in 0.2 s",
     "our scroll bars stay on Gmail's page after us": "lib/screen/screen.test.ts 9 show > leaves nothing of ours on the page when it is stopped",
     "what scrolls has room for a bar only when there is something to scroll": "lib/engine/scrollBars.test.ts 2 e, and neither of the properties that switch these rules off",
-    "the wheel is still listened to after us": "lib/engine/scrollBars.test.ts 2 a scroll bar > is Gmail's own again without us"
+    "the wheel is still listened to after us": "lib/engine/scrollBars.test.ts 2 a scroll bar > is Gmail's own again without us",
+    "in a narrow column a click on a button is for the one under it": "lib/engine/reader.test.ts 1 ons in it, and the email under it: what scrolls begins there",
+    "in a narrow column the buttons' second line is over the email: the bar is no higher for it": "lib/engine/reader.test.ts 2 mail has none of that once it does not stand beside our list",
+    "the room of a bar of two lines stays on Gmail's reader once it does not stand beside our list": "lib/engine/reader.test.ts 1 mail has none of that once it does not stand beside our list",
+    "z as the next email comes up: the picture for when Gmail builds it anew is used up by our own motion": "lib/engine/rebuilt.test.ts 21 l is still coming in as Undo is pressed: that motion is ours"
   }
 }

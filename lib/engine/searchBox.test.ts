@@ -36,7 +36,7 @@ function scene(seed = 1) {
     held,
     entered: () => entered,
     /** What the box shows whoever looks at it: the input's own text or hint, or what is drawn over it. */
-    shows: (): string => (held() !== null && doc.activeElement !== input ? JSON.parse(root.style.getPropertyValue('--tidings-search')) : input.value || input.placeholder),
+    shows: (): string => (held() !== null && doc.activeElement !== input ? JSON.parse(input.parentElement!.style.getPropertyValue('--tidings-search')) : input.value || input.placeholder),
     /** The button that empties the box is there to be seen. */
     clears: (): boolean => clear.style.display !== 'none' && held() !== 'empty',
     /** Everything the box shows from now on, in every frame that is painted: each thing once, as long as it stays. */
@@ -224,10 +224,27 @@ describe("Gmail's search box behind a search of ours", () => {
     const before = s.doc.head.innerHTML;
     s.box.hold();
     s.sched.advance(100);
-    const root = s.doc.documentElement;
-    expect(root.getAttribute('style')).toContain('--tidings-search');
+    const its = s.input.parentElement!;
+    expect(its.getAttribute('style')).toContain('--tidings-search');
     s.box.stop();
-    expect([root.getAttribute('style'), s.held(), s.doc.head.innerHTML]).toEqual([null, null, before]);
+    expect([its.getAttribute('style'), s.held(), s.doc.head.innerHTML]).toEqual([null, null, before]);
+    s.end();
+  });
+
+  it('has the page styled anew once at the most: all is read before anything is written, and nothing is written where every element inherits it', () => {
+    const s = scene();
+    const did: string[] = [];
+    const root = s.doc.documentElement;
+    const view = s.doc.defaultView!;
+    const { getComputedStyle } = view;
+    const { getBoundingClientRect } = s.input;
+    const { setAttribute } = root;
+    view.getComputedStyle = (...of) => (did.push('read'), getComputedStyle.apply(view, of));
+    s.input.getBoundingClientRect = function () { return did.push('read'), getBoundingClientRect.call(this); };
+    root.setAttribute = function (...of) { did.push('write'), setAttribute.apply(this, of); };
+    s.box.hold();
+    view.getComputedStyle = getComputedStyle;
+    expect([did.lastIndexOf('read') < did.indexOf('write'), did.includes('read'), root.getAttribute('style')]).toEqual([true, true, null]);
     s.end();
   });
 
