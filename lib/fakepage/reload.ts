@@ -17,6 +17,7 @@
  */
 import { applyOp, aspect, isNoop } from '../core/ops';
 import { HOME, INBOX, labelView, type Command, type Facts, type Op, type ThreadId } from '../core/types';
+import type { Then } from '../core/view';
 import type { Profile, Stack } from '../sim/randomRun';
 import { owedIn } from './neighbours';
 import { gmailLongId, type Quirks } from './page';
@@ -86,7 +87,7 @@ function anew(over: PageWorld, quirks: Quirks, seed: number, at: string, notes: 
  * The user reads an email where it stays on screen after its key (on Home, or among all mail of a label), and archives it:
  * it goes on being read, and Gmail is not told of that yet. Nothing where there is no such mail, or none comes up.
  */
-function archivesLast(w: PageWorld, dice: () => number, say: (what: string) => void): void {
+function archivesLast(w: PageWorld, dice: () => number, key: (op: Op, then: Then) => void): void {
   const { core, runner, sched, gmail } = w;
   // (Back from wherever in Gmail they were.)
   if (!w.engine.atHome()) gmail.visit('inbox');
@@ -106,8 +107,7 @@ function archivesLast(w: PageWorld, dice: () => number, say: (what: string) => v
     core.open(id);
     for (let ms = 0; ms < 4000 && (runner.showing() !== id || !runner.idle()); ms += 50) sched.advance(50);
     if (core.view.open !== id || runner.showing() !== id) continue;
-    const c = core.act({ type: 'archive' }, 'next');
-    return say(`${sched.now} the user archives ${id}, which goes on being read${c ? ` = #${c.id}` : ''}`);
+    return key({ type: 'archive' }, 'next');
   }
 }
 
@@ -118,11 +118,11 @@ function archivesLast(w: PageWorld, dice: () => number, say: (what: string) => v
  * browser keeps no such note.
  */
 export const reloads = (quirks: Quirks, ahead = false): NonNullable<Profile['leaves']> =>
-  (stack: Stack, dice, say, last) => {
+  (stack: Stack, dice, say, last, key) => {
     let w = stack as PageWorld;
     const keeps = (): ThreadId[] => w.core.commands.open().filter((c) => w.runner.keeps(c)).flatMap((c) => c.ids.filter((id) => !c.proven.includes(id)));
     if (dice() > (keeps().length ? 0.6 : 0.01) && !last) return false;
-    if (!keeps().length && dice() < 0.9) archivesLast(w, dice, say);
+    if (!keeps().length && dice() < 0.9) archivesLast(w, dice, key);
     const kept = keeps();
     if (kept.length) reloaded.kept++;
     /** What the mailbox has to be in the end, but for what is still to be archived. */
