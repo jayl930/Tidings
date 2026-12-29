@@ -353,7 +353,6 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
     { known: () => setup.prefsKnown(), hidePane: () => setup.prefs().hideEmptyPane, width: () => setup.prefs().width, fold: (beside) => fold.stand(beside) },
     byHand,
   );
-  stage.foot = notes.look.read()?.foot ?? null;
   /** Whether Gmail is on a trip: the email is up by itself again after it. */
   let away = (): boolean => false;
   /** The still picture of an email that stands in its place. */
@@ -460,7 +459,7 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
   const note = (mode: Mode | null): void => {
     if (mode === null || mode === 'boot' || core.resorting || !setup.prefsKnown() || !setup.settingsKnown()) return;
     const { width, collapsed, hideEmptyPane, autoCollapse } = setup.prefs();
-    notes.look.keep({ width: collapsed ? null : width, card: cardOf(doc), shares: hideEmptyPane ? null : stage.shared, mail: stage.shared && { ...stage.shared, rail: collapsed || autoCollapse }, bundles: countedIn(core.bundles()), cards: core.groups(HOME) !== null, foot: stage.foot });
+    notes.look.keep({ width: collapsed ? null : width, card: cardOf(doc), shares: hideEmptyPane ? null : stage.shared, mail: stage.shared && { ...stage.shared, rail: collapsed || autoCollapse }, bundles: countedIn(core.bundles()), cards: core.groups(HOME) !== null });
   };
   /** The list has to be drawn again, not only what is on show. */
   const redraw = (): void => {

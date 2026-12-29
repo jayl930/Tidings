@@ -27,6 +27,16 @@ const MAILS: Facts[] = [6, 5, 4, 3, 2, 1].map((n) => mail(t(n), n % 2 ? ['Work']
 
 const worlds: AppWorld[] = [];
 afterEach(() => worlds.splice(0).forEach((w) => w.dispose()));
+/** The page has no layout: the texts of its emails, and of their pictures, stand 200px down in what scrolls them, and go up with that. */
+function scrolling(w: AppWorld): void {
+  const proto = w.gmail.doc.defaultView!.HTMLElement.prototype as unknown as HTMLElement;
+  const { getBoundingClientRect } = proto;
+  proto.getBoundingClientRect = function (this: HTMLElement): DOMRect {
+    const by = this.matches('div.a3s') ? this.closest('div.Tm') : null;
+    return by ? ({ top: 200 - by.scrollTop, bottom: 3000 - by.scrollTop } as DOMRect) : getBoundingClientRect.call(this);
+  };
+  worlds.push({ dispose: () => void (proto.getBoundingClientRect = getBoundingClientRect) } as AppWorld);
+}
 function tab(mails: readonly Facts[] = MAILS, o: AppWorldOptions = {}): AppWorld {
   const w = appWorld(mails, { split: true, quirks: { bySelf: 0 }, ...o });
   worlds.push(w);
@@ -473,6 +483,7 @@ describe('what waits because an email is up', () => {
 
   it('the email is as far down after it as it was read', () => {
     const w = broughtBack();
+    scrolling(w);
     const scrolls = (): HTMLElement => w.gmail.doc.querySelector<HTMLElement>('div[role="main"] h2.hP')!.closest<HTMLElement>('div.Tm')!;
     scrolls().scrollTop = 300;
     for (let i = 0; i < 3000 && !still(w); i += 5) w.sched.advance(5);
@@ -485,6 +496,7 @@ describe('what waits because an email is up', () => {
 
   it('nor does it move where Gmail builds it anew: after its own Undo for the first z, and after the trip for the second', () => {
     const w = tab();
+    scrolling(w);
     w.app.core.open(t(6));
     w.sched.advance(1500);
     for (let i = 0; i < 2; i++) {
@@ -574,9 +586,8 @@ describe('what waits because an email is up', () => {
     key(w, 'e');
     w.sched.advance(2000);
     w.gmail.rebuilds.when.undo = [900, 900];
-    const text = w.gmail.doc.querySelector<HTMLElement>('div[role="main"] div.a3s')!;
-    const el = text.closest<HTMLElement>('div.Tm')!;
-    text.getBoundingClientRect = () => ({ top: 200 - el.scrollTop, bottom: 3000 - el.scrollTop }) as DOMRect;
+    scrolling(w);
+    const el = w.gmail.doc.querySelector<HTMLElement>('div[role="main"] div.a3s')!.closest<HTMLElement>('div.Tm')!;
     if (first) (key(w, 'z'), w.sched.advance(50));
     key(w, ' ');
     for (let i = 1; i <= 45; i++) {

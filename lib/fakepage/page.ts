@@ -2009,12 +2009,12 @@ export class FakePage implements Truth {
   /**
    * An email as Gmail writes it, in its reader and in the pane of the split
    * layout alike: a row with the subject and its label chips (div.ha) and
-   * Gmail's own icons at the right end, then the messages. A chip is .ahR >
+   * Gmail's own icons at the right end (div.bHJ), then the messages. A chip is .ahR >
    * .wYeeg > div > .hN, its x in a second .wYeeg (live, 2026-12-23).
    */
   private emailHtml(f: Facts, head: Facts = f): string {
     const chips = this.headChips(head);
-    return `<div class="nH g id"><div class="nH a98 iY"><div class="nH"><div class="V8djrc byY"><div class="fake-top"><div class="ha"><h2 class="hP" data-thread-perm-id="${esc(f.id)}" data-legacy-thread-id="${legacyOf(f.id)}">${esc(f.subject)}</h2><div class="J-J5-Ji">${chips}</div></div><div class="fake-icons"><div role="button" aria-label="Print all"></div><div role="button" aria-label="In new window"></div></div></div></div><div class="bh" role="list"><div class="h7">${this.starsOf(f).map((on, i, all) => `<div class="adn" data-message-id="m" data-legacy-message-id="${i < all.length - 1 ? `${legacyOf(f.id)}-${i}` : this.lastOf(f.id)}"><span data-star class="${this.headClass(on, f)}" role="button"></span><div class="a3s">${this.texts.get(f.id) ?? 'Text'}</div></div>`).join('')}</div></div></div></div></div>`;
+    return `<div class="nH g id"><div class="nH a98 iY"><div class="nH"><div class="V8djrc byY"><div class="fake-top"><div class="ha"><h2 class="hP" data-thread-perm-id="${esc(f.id)}" data-legacy-thread-id="${legacyOf(f.id)}">${esc(f.subject)}</h2><div class="J-J5-Ji">${chips}</div></div><div class="bHJ"><div role="button" aria-label="Print all"></div><div role="button" aria-label="In new window"></div></div></div></div><div class="bh" role="list"><div class="h7">${this.starsOf(f).map((on, i, all) => `<div class="adn" data-message-id="m" data-legacy-message-id="${i < all.length - 1 ? `${legacyOf(f.id)}-${i}` : this.lastOf(f.id)}"><span data-star class="${this.headClass(on, f)}" role="button"></span><div class="a3s">${this.texts.get(f.id) ?? 'Text'}</div></div>`).join('')}</div></div></div></div></div>`;
   }
 
   private headChips(f: Facts): string {

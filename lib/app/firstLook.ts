@@ -43,8 +43,6 @@ export interface FirstLook {
   bundles: readonly [pinned: number, others: number];
   /** Home had a card for each of its sections. */
   cards: boolean;
-  /** How much room the label chips of an email had beside our list, px (lib/engine/reader.ts, `foot`). None: nobody knows yet. */
-  foot?: number | null;
 }
 
 export interface FirstLooks {
@@ -70,7 +68,7 @@ export function firstLooks(store: () => Store | null | undefined): FirstLooks {
         const { w, bg } = fields(JSON.parse(at?.getItem(SLOT_NOTE) ?? 'null'));
         const card = typeof bg === 'string' ? /^color-mix\(in srgb, (.+) 96%, #6f8fbf\)$/.exec(bg)?.[1] : undefined;
         if (typeof w !== 'number' || !(w >= RAIL && w <= 1000) || !card) return null;
-        const { list, pane, mail, pinned, others, cards, foot } = fields(JSON.parse(at?.getItem(FIRST_NOTE) ?? 'null'));
+        const { list, pane, mail, pinned, others, cards } = fields(JSON.parse(at?.getItem(FIRST_NOTE) ?? 'null'));
         const by = fields(mail);
         const beside = shared(by.list, by.pane);
         return {
@@ -80,16 +78,15 @@ export function firstLooks(store: () => Store | null | undefined): FirstLooks {
           mail: beside && { ...beside, rail: by.rail === true },
           bundles: [count(pinned), count(others)],
           cards: cards !== false,
-          ...(typeof foot === 'number' && foot > 0 && foot <= 200 ? { foot } : {}),
         };
       } catch {
         // Blocked, or no such thing: the tab starts with nothing of ours until it is known.
         return null;
       }
     },
-    keep({ width, card, shares, mail, bundles: [pinned, others], cards, foot }) {
+    keep({ width, card, shares, mail, bundles: [pinned, others], cards }) {
       const slot = JSON.stringify({ w: width ?? RAIL, bg: tinted(card), mb: UNDER });
-      const first = JSON.stringify({ ...shares, mail, pinned, others, cards, foot });
+      const first = JSON.stringify({ ...shares, mail, pinned, others, cards });
       if (slot + first === kept) return;
       kept = slot + first;
       try {

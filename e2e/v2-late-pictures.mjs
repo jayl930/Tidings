@@ -25,7 +25,7 @@ const title = (n) => MAILS.find((m) => m.id === idOf(n)).subject;
 /** The first line in sight. */
 const lineNow = () => page.evaluate(() => {
   const pane = document.querySelector('div.Tm:has(h2.hP)');
-  const edge = pane.getBoundingClientRect().top;
+  const edge = pane.getBoundingClientRect().top + pane.clientTop;
   return [...pane.querySelectorAll('div.a3s p')].find((p) => p.getBoundingClientRect().bottom > edge + 1)?.textContent;
 });
 /** From here on, in every frame, as it is painted: which email is seen, and where this line of it stands. */

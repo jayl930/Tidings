@@ -43,9 +43,11 @@ function email({ texts = 2, waits = OPENING_MS, hidden = false } = {}) {
       return (state.line === null ? { top: 0, bottom: 0, width: 0, height: 0 } : { top: its, bottom: its + 20, width: 20, height: 20 }) as DOMRect;
     }
     if (hidden && this.matches('.a3s')) return { top: 0, bottom: 0, width: 0, height: 0 } as DOMRect;
+    if (this.matches('.Tm')) return { top: 64, bottom: 564, height: 500 } as DOMRect;
     const el = this.closest('.Tm')!;
     const at = this.matches('.a3s') ? state.head + [...el.querySelectorAll('.a3s')].indexOf(this) * state.high : 0;
-    const top = 64 + at - scrollTop(el);
+    const rises = parseFloat(el.querySelector<HTMLElement>('.aeF')!.style.getPropertyValue('translate').split(' ')[1]!) || 0;
+    const top = 64 + at - scrollTop(el) + rises;
     return { top, bottom: top + state.high, height: state.high } as DOMRect;
   };
   /** How high the browser would say a box is: what scrolls and its one child as high as the window has it, all else as high as what is in it. */
@@ -114,6 +116,16 @@ describe('the place the user reads at', () => {
       expect([ms, e.down()]).toEqual([ms, 200]);
       e.scrolled();
     }
+  });
+
+  it('is where the text stands, not where it is drawn while the email rises into its place', () => {
+    const e = email();
+    const all = e.doc.querySelector<HTMLElement>('.aeF')!;
+    all.style.setProperty('translate', '0 18px');
+    e.read(200);
+    all.style.removeProperty('translate');
+    e.rebuilt();
+    expect(e.down()).toBe(200);
   });
 
   it('as soon as its text is there, where that comes later, and not further than it goes until then', () => {

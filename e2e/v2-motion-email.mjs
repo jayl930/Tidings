@@ -60,6 +60,8 @@ function textIn(png) {
   return Math.round(most / 2.55);
 }
 const NOTHING = '{}';
+/** The bar alone, as this email has it: it stays from one email to the next. */
+const barOf = (place) => JSON.stringify(Object.fromEntries(Object.entries(JSON.parse(place)).filter(([k]) => k === 'archive' || k === 'more')));
 /** The email `n` up in the reader, and at rest. */
 const upNow = async (n) => {
   await until(page, (id) => document.documentElement.getAttribute('data-tidings-stage') === 'read-split' && document.querySelector('div[role="main"] h2.hP')?.getAttribute('data-thread-perm-id') === id, idOf(n));
@@ -92,7 +94,15 @@ const isAt = (frame, place) => {
   return Object.keys(then).every((k) => now[k]?.every((v, i) => Math.abs(v - then[k][i]) <= i % 2));
 };
 /** Of what the frames showed: what is neither nothing nor one of these emails in its place. */
-const elsewhere = (seen, ...places) => seen.filter((v) => v !== NOTHING && !places.some((place) => place && isAt(v, place)));
+const elsewhere = (seen, ...places) => seen.filter((v) => ![NOTHING, barOf(places[0])].includes(v) && !places.some((place) => place && isAt(v, place)));
+/**
+ * z in the very step the next email comes: the browser draws the one that is back anew, and for two or three frames its
+ * text is not there, or only the upper part of it (open; before 2026-12-30 the subject was not there either). What is there is in its place.
+ */
+const partOf = (frame, place) => {
+  const [now, then] = [JSON.parse(frame), JSON.parse(place)];
+  return Object.entries(now).every(([k, at]) => then[k] && Math.abs(at[0] - then[k][0]) <= 0 && Math.abs(at[1] - then[k][1]) <= 1 && at[3] <= then[k][3] + 1);
+};
 // (Where Gmail's reader starts an email was seen to differ: e2e/lib/v2.mjs has the one, this the other.)
 const starts = {};
 for (const [own, css] of [[46, ''], [72, 'div.fake-top, div.bh { padding-left: 72px; }']]) {
@@ -117,6 +127,7 @@ for (const [own, css] of [[46, ''], [72, 'div.fake-top, div.bh { padding-left: 7
   const onWay = rec.cut();
   const inE = seenIn(onWay);
   check(`${what}, e on the email being read: in every frame the reader shows that email, nothing, or the next one, each in its place`, elsewhere(inE, still[N - 2], still[N - 3]), []);
+  check(`${what}, e on the email being read: the buttons over it are there in every frame, in their place`, [...new Set(onWay.map((png) => barOf(reader(png))))], [barOf(still[N - 2])]);
   check(`${what}, e on the email being read: the next one stands as when it is opened from the list`, onE, still[N - 3]);
   // (The one goes out as the next one rises in from nothing, and both are seen: `goesOut` in lib/engine/emailStill.ts.)
   check(`${what}, e on the email being read: in no frame there is neither of the two to be seen`, onWay.length ? onWay.map(textIn).filter((n) => n < 25) : 'no frame', []);
@@ -144,7 +155,7 @@ for (const [own, css] of [[46, ''], [72, 'div.fake-top, div.bh { padding-left: 7
   const onZ = await upNow(N - 1);
   const inZ = seenIn(rec.cut());
   check(`${what}, z as the next email comes up: the rows glide while it is laid out`, await page.evaluate(() => window.__met), true);
-  check(`${what}, z as the next email comes up: in every frame the reader shows an email in its place, or nothing`, elsewhere(inZ, still[N], still[N - 1]), []);
+  check(`${what}, z as the next email comes up: in every frame what the reader shows of an email is in its place`, elsewhere(inZ, still[N], still[N - 1]).filter((v) => ![still[N], still[N - 1]].some((place) => partOf(v, place))), []);
   check(`${what}, z as the next email comes up: it stays, in its place`, onZ, still[N - 1]);
 }
 check("an email stands in the same place wherever Gmail's reader starts it", starts[72], starts[46]);

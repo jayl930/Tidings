@@ -69,7 +69,7 @@
   };
   /** So far from its place it is drawn at this moment, px, by a motion of ours that is running (lib/engine/emailMotion.ts). What stands off with no motion running is off. */
   const rising = () => {
-    const part = seenIn()?.querySelector('div.Tm')?.firstElementChild;
+    const part = seenIn()?.querySelector('div.Tm div.bh');
     return part?.getAnimations().some((a) => a.playState === 'running') ? parseFloat(getComputedStyle(part).translate.split(' ')[1]) || 0 : 0;
   };
   /** The first line in sight and those behind it, down to the first text: what each says, the how manyth it is that says so, where it stands in the window and how high it is. */

@@ -1,11 +1,12 @@
 // An email read in Gmail's split layout stands exactly where it was approved (e2e/lib/approved.mjs), in the same window
 // on the same page (e2e/lib/v2.mjs). Every box is compared (1px at the most): the subject, each of Gmail's buttons for
 // the email, its label chips, the start of the email's text, the divider, our list and its header, the folded panel.
-// - For a subject of one line, one of several lines, a short one with more labels than fit beside the buttons,
+// - For a subject of one line, one of several lines, one with many labels,
 //   and one without any label. On a window as wide as the one measured live, and a wider one.
 // - Whether Gmail's own reader starts an email 46px from the column's edge or 72px, where the split layout's pane has
 //   it: both were seen live.
-// - Scrolled, the buttons go up with the email.
+// - Scrolled, and from one email to the next, the bar with the buttons and Gmail's own icons stays as it is (A: the owner,
+//   2026-12-29): the subject stands under it, on two lines at most.
 // - A window that changes its width while an email is up leaves everything in its place.
 // - An email that comes after another is laid out as if it had come up first.
 // - So is one that comes up because the one before was archived, while the rows of our list close up (v2-motion.mjs
@@ -72,6 +73,7 @@ const boxesOf = () => page.evaluate(() => {
   seen('div[role="main"] .ahR').forEach((e, i) => (out['chip ' + i] = window.at(e)));
   // (How many lines a subject has is a matter of the letters: how far under it the text begins is not.)
   if (out.subject && out.body) out['from the subject to the text'] = [out.body[1] - out.subject[1] - out.subject[3]];
+  for (const e of seen('div[role="main"] .bHJ > div')) out[e.getAttribute('aria-label')] = window.at(e);
   for (const e of seen('div.aeH .T-I')) if (!['', 'Select', 'Refresh', 'Back to Inbox', 'Toggle split pane mode', 'Input tools', 'Select input tool'].includes(e.title)) out[e.title] = window.at(e);
   return out;
 });
@@ -108,6 +110,8 @@ for (const [width, css] of [[1275, ''], [1600, ''], [1275, AT_72]]) {
     check(`${what}: everything stands where it was approved`, unlike(what, at.up, 1), []);
     check(`${what}: and so it does scrolled`, unlike(`${what}, scrolled`, at.scrolled, 1), []);
   }
+  const bars = Object.values(all).flatMap(({ up, scrolled }) => [up, scrolled]).map((at) => JSON.stringify(Object.entries(at).filter(([k]) => !/^(subject|body|chip|from|panel|divider|list|header)/.test(k))));
+  check(`${wide}: the bar over the email is the same for all of them, scrolled or not`, [new Set(bars).size, JSON.parse(bars[0]).length], [1, 12]);
   // By the keys, on from an email with no labels to one that has some.
   await page.keyboard.press('j');
   await upNow(2, true);
@@ -132,19 +136,31 @@ await page.setViewportSize({ width: 1275, height: 800 });
 await open(true);
 await read(12, true);
 const roomy = await boxesOf();
-/** The buttons over the email from the left: their tops, and where the last one ends, from the card's right. */
-const line = async (width) => {
-  const all = Object.entries(await boxesOf()).filter(([k]) => /^(Archive|Report spam|Delete|Mark as unread|Snooze|Add to Tasks|Move to|Labels|Automate|More)$/.test(k)).map(([, at]) => at);
+/** The buttons over the email from the left: their tops, and how much is free between the last one and Gmail's own icons. */
+const line = async () => {
+  const boxes = await boxesOf();
+  const all = Object.entries(boxes).filter(([k]) => /^(Archive|Report spam|Delete|Mark as unread|Snooze|Add to Tasks|Move to|Labels|Automate|More)$/.test(k)).map(([, at]) => at);
   const steps = all.slice(1).map((at, i) => at[0] - all[i][0]);
-  return { many: all.length, tops: [...new Set(all.map((at) => Math.round(at[1])))], end: Math.round(width - all.at(-1)[0] - 20), least: Math.min(...steps) };
+  return { many: all.length, tops: [...new Set(all.map((at) => Math.round(at[1])))], free: boxes['Print all'][0] - all.at(-1)[0] - 20 >= 12, least: Math.min(...steps) };
 };
-const was = await line(1275);
+const was = await line();
 await page.setViewportSize({ width: 1024, height: 800 });
 await page.waitForTimeout(400);
-const narrow = await line(1024);
-check('1024 wide: all the buttons are on the one line they have in a wide window, and end where they end there', { ...narrow, least: 0 }, { ...was, least: 0 });
+const narrow = await line();
+check("1024 wide: all the buttons are on the one line they have in a wide window, and clear of Gmail's own icons", { ...narrow, least: 0 }, { ...was, least: 0 });
 check('1024 wide: closer together than there, and not on top of each other', [was.least, narrow.least >= 28 && narrow.least < 40], [40, true]);
 check('1024 wide: the text of the email starts as far down as in a wide window', (await boxesOf()).body[1], roomy.body[1]);
+const still = await page.evaluate(async () => {
+  const places = (bar) => bar && [...bar.querySelectorAll('.T-I')].map((e) => e.getBoundingClientRect()).filter((r) => r.width).map((r) => [r.left, r.top].map(Math.round));
+  const up = places(document.querySelector('div.nH.bkK div.aeH'));
+  document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'j', code: 'KeyJ', keyCode: 74, bubbles: true, cancelable: true }));
+  await new Promise((r) => setTimeout(r, 150));
+  return { up, picture: places(document.querySelector('#tidings-email-still div.aeH')) };
+});
+check('1024 wide: and so they stand in the picture of the email while the next one is on its way', still.picture, still.up);
+await upNow(11, true);
+await page.keyboard.press('k');
+await upNow(12, true);
 await page.setViewportSize({ width: 1275, height: 800 });
 await page.waitForTimeout(400);
 check('and made wide again: as if it had been so from the start', apart(roomy, await boxesOf()), {});

@@ -48,7 +48,7 @@ function again(): { w: AppWorld; came: string[] } {
   const came: string[] = [];
   proto = win.HTMLElement.prototype;
   proto.animate = function (this: HTMLElement, frames: Keyframe[], how: KeyframeAnimationOptions) {
-    if (this.matches('div.aeF')) came.push(`${w.gmail.opened}: ${String(frames[0]!.translate)} > ${String(frames.at(-1)!.translate)}, ${how.duration}`);
+    if (this.matches('div.ha')) came.push(`${w.gmail.opened}: ${String(frames[0]!.translate)} > ${String(frames.at(-1)!.translate)}, ${how.duration}`);
     return { startTime: null, finished: new Promise(() => {}), onfinish: null, effect: { getComputedTiming: () => ({ progress: null }) }, cancel: () => {} };
   };
   w.sched.advance(10_000);

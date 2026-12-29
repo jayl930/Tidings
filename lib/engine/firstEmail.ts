@@ -11,8 +11,8 @@
  *   is measured with the page laid out that way, in one step: nothing of that
  *   is painted. The rules for the look of that (reader.ts) hold for the first
  *   moment too, for as long as the picture stands.
- * - Its label chips are not there yet, nor are they when the email is back. Room
- *   is kept for them in both (reader.ts, `awaits`).
+ * - Its label chips are not there yet, nor are they when the email is back. The
+ *   room of a line of them is there in both (reader.ts).
  * - Its text is where the email has it. What stands above that may be nothing a
  *   copy can have (what would run or be loaded anew is left out): the picture
  *   has as much room there then.
@@ -61,8 +61,6 @@ export class FirstEmail {
   show(id: ThreadId | null): void {
     const { doc, still } = this;
     const first = firstOf(doc);
-    // (Its chips are late too where there is no picture.)
-    this.reader.awaits = id;
     if (still.on || !first) return;
     this.id = id;
     const st = doc.createElement('style');

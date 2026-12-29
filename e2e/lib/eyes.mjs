@@ -231,7 +231,7 @@ export function eyes() {
 
     // An email is asked for or is on show: how long the place for it has nothing in it.
     const up = reader();
-    const email = document.querySelector('div.nH.bkK div.Tm > div.aeF');
+    const email = document.querySelector('div.nH.bkK div.Tm div.bh');
     // (Or a still picture of it, while Gmail is at another one: lib/engine/emailStill.ts.)
     const shows = seen(document.getElementById('tidings-email-still')) || (up && seen(up) && (!email || +getComputedStyle(email).opacity > 0.02));
     // (Whoever wants to know more of each frame than what is wrong with it: e2e/live/keys.js, e2e/lib/trips.mjs.)

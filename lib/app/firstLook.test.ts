@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { firstLooks, type FirstLook } from './firstLook';
 
-const LOOK: FirstLook = { width: 300, card: 'rgb(255, 255, 255)', shares: null, mail: null, bundles: [1, 4], cards: true, foot: 34 };
+const LOOK: FirstLook = { width: 300, card: 'rgb(255, 255, 255)', shares: null, mail: null, bundles: [1, 4], cards: true };
 /** The panel's colour as it stands in the note: Gmail's card with a little blue in it. */
 const TINTED = 'color-mix(in srgb, rgb(255, 255, 255) 96%, #6f8fbf)';
 /** The storage of Gmail's site with this in it. */
@@ -20,7 +20,7 @@ describe('how the panel stood', () => {
   it('is noted under the same names in the same words, wide or folded to its rail', () => {
     const { kept, looks } = site();
     looks.keep(LOOK);
-    expect(kept).toEqual({ 'gb-slot': `{"w":300,"bg":"${TINTED}","mb":"16px"}`, 'tidings-first': '{"mail":null,"pinned":1,"others":4,"cards":true,"foot":34}' });
+    expect(kept).toEqual({ 'gb-slot': `{"w":300,"bg":"${TINTED}","mb":"16px"}`, 'tidings-first': '{"mail":null,"pinned":1,"others":4,"cards":true}' });
     looks.keep({ ...LOOK, width: null });
     expect(kept['gb-slot']).toBe(`{"w":64,"bg":"${TINTED}","mb":"16px"}`);
     expect(looks.read()).toEqual({ ...LOOK, width: null });

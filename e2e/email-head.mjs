@@ -1,11 +1,11 @@
 // The head of an email beside our list, in a real browser on the stand-in for Gmail's page (e2e/lib/v2.mjs): what lies
-// over what there. Gmail's buttons stand over the email, on the line of the label chips (lib/engine/reader.ts).
-// - A click of the mouse on a label chip gets to the chip and one on its x to the x, with a chip or two beside the buttons
-//   and with many under them, also in a narrow pane. (The box the buttons are in once reached over the chips, and its
+// over what there. Gmail's buttons and its own three icons stand in a bar at the top, the email under it (lib/engine/reader.ts).
+// - A click of the mouse on a label chip gets to the chip and one on its x to the x, with a chip or two and with many,
+//   also in a narrow pane. (The box the buttons are in once reached over the chips, and its
 //   empty part took the click: live 2026-12-22.) The x takes that label off in Gmail and leaves the email up.
-// - So does a click on each of the buttons.
-// - An email wider than its pane keeps the buttons in sight, and Gmail's Reply bar, which sticks to the bottom of the
-//   pane, lies over them and over what is in the head of a message (its buttons have a z-index of 1: live 2026-12-23).
+// - So does a click on each of the buttons and icons, also with the email scrolled under them.
+// - An email wider than its pane keeps them in sight, and Gmail's Reply bar, which sticks to the bottom of the pane,
+//   does not come over them, but lies over what is in the head of a message (its buttons have a z-index of 1: live 2026-12-23).
 import { check, ELSEWHERE, fakeGmail, GMAIL, idOf, launch, mail, report, stageIs, toInbox, until } from './lib/v2.mjs';
 
 const b = await launch(process.argv[2]);
@@ -24,6 +24,8 @@ async function open(labels, width, more = {}, css = '') {
   await page.keyboard.press('Enter');
   await until(page, (id) => window.gmail.opened === id && !!document.querySelector(`div[role="main"] h2.hP[data-thread-perm-id="${id}"]`), idOf(3));
   await stageIs(page, 'read-split');
+  // (It has come in: while it does, what is in it lies under the bar.)
+  await until(page, () => !document.querySelector('div.nH.bkK div.AO').getAnimations().length);
 }
 /** In the middle of each of these stands what is there to be clicked: what does not, with what lies over it. */
 const covered = (what) =>
@@ -39,7 +41,7 @@ const covered = (what) =>
   }, what);
 const CHIP = 'div[role="main"] .ahR .hN';
 const X = 'div[role="main"] .ahR .hO';
-const BUTTON = 'div.nH.bkK div.aeH .T-I[act]';
+const BUTTON = 'div.nH.bkK div.aeH .T-I[act], div[role="main"] .bHJ > div';
 /** The labels the email has in Gmail's mailbox, and the chips it shows. */
 const labels = () => page.evaluate((id) => [window.gmail.box.get(id).labels, [...document.querySelectorAll('div[role="main"] .ahR .hN')].filter((c) => c.getClientRects().length).map((c) => c.getAttribute('data-name'))], idOf(3));
 
@@ -50,15 +52,21 @@ for (const [how, has, width] of [
   ['many chips, a narrow pane', MANY, 1000],
 ]) {
   await open(has, width);
-  // (Where nothing of the bar with the buttons is on the line of a chip there would be nothing to be seen here.)
   const stand = await page.evaluate(([chip, bar]) => {
     const [c, a] = [document.querySelector(chip), document.querySelector(bar)].map((el) => el.getBoundingClientRect());
-    return { same: c.top < a.bottom && c.bottom > a.top, chips: document.querySelectorAll(chip).length };
+    return { under: c.top >= a.bottom, chips: document.querySelectorAll(chip).length };
   }, [CHIP, 'div.nH.bkK div.aeH']);
-  check(`${how}: the chips are there${has === FEW && width === 1800 ? ', on the line of the buttons' : ''}`, [stand.chips, has !== FEW || width !== 1800 || stand.same], [has.length + 1, true]);
+  check(`${how}: the chips are there, under the bar`, [stand.chips, stand.under], [has.length + 1, true]);
   check(`${how}: nothing lies over a chip`, await covered(CHIP), []);
   check(`${how}: nor over its x`, await covered(X), []);
   check(`${how}: nor over a button`, await covered(BUTTON), []);
+  const scrolled = (y) => page.evaluate(async (y) => {
+    document.querySelector('div[role="main"] h2.hP').closest('div.Tm').scrollTop = y;
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+  }, y);
+  await scrolled(200);
+  check(`${how}: nor with the email scrolled under them`, await covered(BUTTON), []);
+  await scrolled(0);
 
   // With the mouse: on a chip, which Gmail has the click of, and on the x of the last label.
   await page.evaluate(() => {
@@ -98,7 +106,7 @@ for (const width of [1800, 1000]) {
       const all = [...document.querySelectorAll(button)].filter((el) => el.getClientRects().length).map((el) => el.getBoundingClientRect());
       return { over: scroller.scrollWidth > scroller.clientWidth, icons: document.querySelector('[aria-label="In new window"]').getBoundingClientRect().right > card.right, many: all.length > 3, out: all.filter((r) => r.left < card.left || r.right > card.right || r.top < card.top).length, page: document.documentElement.scrollWidth - innerWidth };
     }, BUTTON);
-  check(`${how}: all buttons are in sight, and the page is no wider`, await look(), { over: true, icons: true, many: true, out: 0, page: 0 });
+  check(`${how}: all buttons are in sight, and the page is no wider`, await look(), { over: true, icons: false, many: true, out: 0, page: 0 });
   check(`${how}: nothing lies over them`, await covered(BUTTON), []);
   await page.evaluate(() => (document.querySelector('div[role="main"] h2.hP').closest('div.Tm').scrollLeft = 300));
   await page.waitForTimeout(200);
@@ -106,8 +114,7 @@ for (const width of [1800, 1000]) {
     const { over, many, out, page: more } = await look();
     check(`${how}: scrolled to the right they are still there`, [over, many, out, more], [true, true, 0, 0]);
   }
-  // What is in the way of the Reply bar: the button of the message, brought to where the bar is, and then ours, which are
-  // there in a window that is very low.
+  // What is in the way of the Reply bar: the button of the message, brought to where the bar is.
   const front = (what) =>
     page.evaluate((what) => {
       const el = [...document.querySelectorAll(what)].find((el) => el.getClientRects().length);
@@ -124,7 +131,7 @@ for (const width of [1800, 1000]) {
   await page.setViewportSize({ width, height: 200 });
   await page.evaluate(() => (document.querySelector('.btDi4d').closest('div.Tm').scrollTop = 0));
   await page.waitForTimeout(300);
-  check(`${how}: and over ours`, await front(BUTTON), 'the bar');
+  check(`${how}: and in a very low window not over ours`, await covered(BUTTON), []);
 }
 report(b.errs);
 await b.close();

@@ -53,7 +53,7 @@ import type { ThreadId } from '../core/types';
 import type { Env } from './env';
 import { boxOf, foundOf, known, linesAt, type Line } from './line';
 import { isOurs } from './press';
-import { CARD, hasNone, scrollerOf, scrollsIn, STILL_ID } from './reader';
+import { CARD, edgeOf, hasNone, scrollerOf, scrollsIn, shownOff, STILL_ID } from './reader';
 
 /** So long after Gmail last built the email anew it is kept in its place, ms, and so long its text is waited for. */
 export const SETTLE_MS = 1_000;
@@ -91,8 +91,8 @@ interface Place {
   lines: (Line & { below: number })[];
 }
 
-/** (Not from the edge of what scrolls: while an email rises into its place it is drawn elsewhere than it stands.) */
-const startOf = (el: HTMLElement): number => el.firstElementChild?.getBoundingClientRect().top ?? 0;
+/** Where the email in `el` begins, px down the window. (While it rises into its place it is drawn elsewhere than it stands.) */
+const startOf = (el: HTMLElement): number => edgeOf(el) - el.scrollTop + shownOff(el).down;
 const messageOf = (text: Element): string | null => text.closest(MESSAGE)?.getAttribute('data-legacy-message-id') ?? null;
 
 /** Where the user is in what `el` scrolls. */

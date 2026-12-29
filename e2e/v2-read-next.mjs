@@ -1,7 +1,7 @@
 // Reading one email after the other by the keys, as it is painted (on Gmail's page as it was seen
 // live: e2e/lib/v2.mjs). The rules are in lib/screen/reading.ts, their scenes in reading.test.ts. Here:
 // - Down and up beside our list: the cursor glides to its new row, and once the next email can be read the one that is up
-//   and Gmail's buttons over it go out as one as the next one rises in, each at the approved place at every moment, and as
+//   goes out as the next one rises in, its subject and its messages as one, each at the approved place at every moment, and as
 //   strong (its numbers: lib/engine/emailMotion.ts). Until then the one before stays, in full, and at 40% where that takes
 //   long. The motions are read at the same moments however fast the machine is: each is halted in the frame it begins
 //   in, looked at moment by moment, and let go on.
@@ -54,7 +54,7 @@ const places = () =>
   page.evaluate(() => ['div[role="main"] h2.hP', 'div.aeH .T-I[act="7"]', 'div[role="main"] .a3s'].map((s) => { const r = document.querySelector(s).getBoundingClientRect(); return [r.left, r.top].map((v) => Math.round(v * 10) / 10); }));
 
 const MOMENTS = [0, 0.1, 0.25, 0.5, 0.75, 0.9, 1];
-/** From here on each motion of the email, its buttons and the cursor is read at these parts of its time as it begins. Every frame is looked at too: the email that is up, how much of it, how far from its place. */
+/** From here on each motion of the subject, the email and the cursor is read at these parts of its time as it begins. Every frame is looked at too: the email that is up, how much of it, how far from its place. */
 const watch = () =>
   page.evaluate((moments) => {
     window.__met = [];
@@ -62,10 +62,10 @@ const watch = () =>
     window.__watch = (window.__watch ?? 0) + 1;
     const mine = window.__watch;
     const done = new WeakSet(document.getAnimations());
-    const name = (el) => (el.matches('div.aeF') ? 'email' : el.matches('div.aeH') ? 'buttons' : el.parentElement?.matches('.tidings-cursor-layer') ? 'cursor' : null);
+    const name = (el) => (el.matches('div.ha') ? 'subject' : el.matches('div.bh') ? 'email' : el.parentElement?.matches('.tidings-cursor-layer') ? 'cursor' : null);
     const down = (el) => {
       const s = getComputedStyle(el);
-      return Math.round(((parseFloat(s.translate.split(' ')[1]) || 0) + (el.matches('.aeH') || s.transform === 'none' ? 0 : new DOMMatrixReadOnly(s.transform).m42)) * 100) / 100;
+      return Math.round(((parseFloat(s.translate.split(' ')[1]) || 0) + (s.transform === 'none' ? 0 : new DOMMatrixReadOnly(s.transform).m42)) * 100) / 100;
     };
     const look = () => {
       if (window.__watch !== mine) return;
@@ -85,7 +85,7 @@ const watch = () =>
         a.play();
         window.__met.push({ who, ms, at });
       }
-      const email = document.querySelector('div.nH.bkK div.Tm > div.aeF');
+      const email = document.querySelector('div.nH.bkK div.Tm div.bh');
       const up = document.querySelector('div[role="main"] h2.hP');
       window.__frames.push([document.documentElement.getAttribute('data-tidings-stage'), up?.getAttribute('data-thread-perm-id') ?? null, email ? +getComputedStyle(email).opacity : null, email ? down(email) : null, Math.round(document.querySelector('#tidings-list .tf').scrollTop), performance.now()]);
       requestAnimationFrame(look);
@@ -121,9 +121,9 @@ const motions = (what, got, want) => {
 const leaves = (way, seen = 1) => (m) => [seen * (1 - GOES(m)), -way * 10 * GOES(m)];
 const pales = (m) => [1 - 0.6 * EASE_OUT(m), 0];
 const rises = (way) => (m) => [COMES(m), way * 18 * (1 - COMES(m))];
-const step = (way) => [['cursor', 150, (m) => [1, -way * 80 * (1 - COMES(m))]], ['email', 110, leaves(way)], ['buttons', 110, leaves(way)], ['email', 220, rises(way)], ['buttons', 220, rises(way)]];
+const step = (way) => [['cursor', 150, (m) => [1, -way * 80 * (1 - COMES(m))]], ['subject', 110, leaves(way)], ['email', 110, leaves(way)], ['subject', 220, rises(way)], ['email', 220, rises(way)]];
 /** The same where the next email takes longer than the one before stays in full. */
-const slow = (way) => [step(way)[0], ['email', 150, pales], ['buttons', 150, pales], ['email', 110, leaves(way, 0.4)], ['buttons', 110, leaves(way, 0.4)], ...step(way).slice(3)];
+const slow = (way) => [step(way)[0], ['subject', 150, pales], ['email', 150, pales], ['subject', 110, leaves(way, 0.4)], ['email', 110, leaves(way, 0.4)], ...step(way).slice(3)];
 /** So long Gmail takes for the next email, ms. */
 const takes = (ms) => page.evaluate((ms) => Object.assign(window.gmail, { newAfter: [ms, ms], againAfter: ms }), ms);
 
@@ -157,7 +157,7 @@ await rest();
 /** There and back, each half with the curve. */
 const gives = (m) => [1, 10 * EASE_OUT_AND_BACK(m)];
 const EASE_OUT_AND_BACK = (m) => { const p = EASE_OUT(m); return p < 0.5 ? p * 2 : 2 - p * 2; };
-motions('up from the first email', await met(), [['email', 260, gives], ['buttons', 260, gives]]);
+motions('up from the first email', await met(), [['subject', 260, gives], ['email', 260, gives]]);
 await press('u');
 await until(page, () => /^list/.test(document.documentElement.getAttribute('data-tidings-stage')));
 await rest();
@@ -197,7 +197,7 @@ const run = async (what, last, passed, cursor) => {
   check(`${what}: of the unread emails only the first and the last of the run come up`, ids, passed);
   check(`${what}: an email is up beside our list in every frame`, all.filter(([stage, id]) => stage !== 'read-split' || id === null), []);
   check(`${what}: and in every frame the browser painted`, pictures.filter((p) => !seesOne(p)).length, 0);
-  check(`${what}: the email before goes pale, once, and goes out as the last one rises in`, moved.map((m) => `${m.who} ${m.ms}`), [...cursor, ...[150, 110, 220].flatMap((ms) => [`email ${ms}`, `buttons ${ms}`])]);
+  check(`${what}: the email before goes pale, once, and goes out as the last one rises in`, moved.map((m) => `${m.who} ${m.ms}`), [...cursor, ...[150, 110, 220].flatMap((ms) => [`subject ${ms}`, `email ${ms}`])]);
 };
 // (Two at once to begin with: the second one ends the motion of the first before a frame of it was painted.)
 rec.cut();

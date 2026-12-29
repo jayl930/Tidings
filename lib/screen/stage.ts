@@ -101,6 +101,7 @@ import { installLook, removeLook } from '../engine/look';
 import type { AppNow } from '../engine/otherApp';
 import { resized } from '../engine/press';
 import { installReader, ReaderFit, removeReader } from '../engine/reader';
+import { ScrollBars } from '../engine/scrollBars';
 import { darkAlready, wearDark, wearTheme } from '../engine/theme';
 import { columnLeft, comeOut, measured } from '../engine/turn';
 import type { Folded } from './fold';
@@ -228,6 +229,7 @@ export class Stage {
   private passing = false;
   /** Gmail's reader laid out as the pane of its split layout, while it stands beside our list. */
   private reader: ReaderFit;
+  private bars: ScrollBars;
   /** The email a tab was opened on, while Gmail's list is fetched for it. */
   private still: FirstEmail;
 
@@ -249,6 +251,7 @@ export class Stage {
     installLook(doc);
     installReader(doc);
     this.reader = new ReaderFit(env);
+    this.bars = new ScrollBars(doc);
     this.still = new FirstEmail(env, this.reader, () => this.gmail.again());
     this.over = new PageGlide(doc);
   }
@@ -515,15 +518,6 @@ export class Stage {
     return this.still.on;
   }
 
-  /** How much room the chips of an email had last (lib/engine/reader.ts): noted for the next tab, and set to what this one found noted. */
-  get foot(): number | null {
-    return this.reader.foot;
-  }
-
-  set foot(px: number | null) {
-    this.reader.foot = px;
-  }
-
   /** The email the tab was opened on is up, and Gmail is about to go to its list for it: it goes on being seen meanwhile. */
   picture(): void {
     if (stageOf(this.doc) === 'boot') this.still.show(this.gmail.showing());
@@ -622,6 +616,7 @@ export class Stage {
     this.where = null;
     removeLook(this.doc);
     removeReader(this.doc);
+    this.bars.stop();
     unmount(this.doc);
   }
 }
