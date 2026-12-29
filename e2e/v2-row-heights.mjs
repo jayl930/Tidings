@@ -4,7 +4,7 @@
 // Home end where their rows end.
 // - With rows of another height from the start: on Home, in the inbox far down, beside an email.
 // - Changed while the tab is open, as in Gmail's quick settings: on Home, in the inbox, beside an email and with the list
-//   out of sight. The cursor's row stays where it stands.
+//   out of sight. The cursor's row stays where it stands, and whole in sight.
 // How high Gmail's rows are in the two other densities is not known: the numbers here are made up, and none of them is in
 // our code.
 // node e2e/v2-row-heights.mjs <extension dir>
@@ -75,7 +75,13 @@ await pick('fake-comfortable');
 await is('Home, made Comfortable', 36, [8, 8]);
 await toInbox(page);
 await keys(...'j'.repeat(30));
-const at = await is('the inbox, far down', 36);
+// (The cursor's row is the last one in sight, and ends where that does.)
+const edge = await is('the inbox, far down', 36);
+await pick('');
+await is('made Default with the cursor on the last row in sight: that goes up by no more than it is higher now', 40, [], edge - 4);
+await pick('fake-comfortable');
+await keys('k', 'k', 'k');
+const at = await is('three rows up', 36);
 await pick('fake-compact');
 await is('made Compact: the row of the cursor stays where it is', 28, [], at);
 await pick('');

@@ -794,9 +794,8 @@ describe('what is on show', () => {
     const done = quietly(w);
     for (let i = 0; i < 14; i++) key(w, 'j');
     expect(cursorAt(w)).toBe('16');
-    // The list has gone after the cursor (listScroll.test.ts): a row out of sight came to the middle, and this one stands below it.
-    w.sched.advance(300);
-    expect(g.at(16)).toBe(SIGHT - 60);
+    // The list has gone with the cursor, no further than it takes.
+    expect(g.at(16)).toBe(SIGHT - 40);
     key(w, 'Enter');
     w.sched.advance(3000);
     expect(stage(w)).toBe('read-split');
@@ -808,8 +807,8 @@ describe('what is on show', () => {
     key(w, 'ArrowLeft');
     expect(stage(w)).toBe('list');
     // And back it stands as it did before the email.
-    expect(g.at(16)).toBe(SIGHT - 60);
-    expect(g.scrolled()).toBe(14 * 40 - (SIGHT - 60));
+    expect(g.at(16)).toBe(SIGHT - 40);
+    expect(g.scrolled()).toBe(14 * 40 - (SIGHT - 40));
     w.dispose();
     done();
   });
@@ -869,9 +868,8 @@ describe('what is on show', () => {
     // Ten rows stand in sight, from the top: they are drawn, and three below them.
     expect(near(w)).toBe('40 to 28');
     for (let i = 0; i < 13; i++) key(w, 'j');
-    w.sched.advance(300);
-    expect([cursorAt(w), g.scrolled()]).toEqual(['26', 220]);
-    expect(near(w)).toBe('38 to 22');
+    expect([cursorAt(w), g.scrolled()]).toEqual(['26', 200]);
+    expect(near(w)).toBe('38 to 23');
     // The height of a row is read once, not at every key: a read lays out the whole list.
     expect(asked).toBe(1);
     w.dispose();
@@ -897,15 +895,15 @@ describe('what is on show', () => {
     const g = layout(w);
     for (let i = 0; i < 26; i++) key(w, 'j');
     w.sched.advance(300);
-    expect([cursorAt(w), g.scrolled()]).toEqual(['14', 820]);
-    expect(near(w)).toBe('23 to 7');
+    expect([cursorAt(w), g.scrolled()]).toEqual(['14', 680]);
+    expect(near(w)).toBe('26 to 11');
     // Twelve conversations in sight and below are archived in another tab.
     for (let n = 19; n > 6; n--) if (n !== 14) w.gmail.elsewhere(t(n), { type: 'archive' });
     w.gmail.catchUp();
     w.sched.advance(2000);
     expect([ours(w).length, cursorAt(w)]).toEqual([28, '14']);
-    // (The list is scrolled as far as it still goes.)
-    expect([g.scrolled(), near(w)]).toEqual([720, '25 to 1']);
+    // (Rows that leave in sight make room where they stood.)
+    expect([g.scrolled(), near(w)]).toEqual([680, '26 to 1']);
     w.dispose();
   });
 
@@ -940,39 +938,41 @@ describe('what is on show', () => {
   it('rows that leave above what is in sight, or come in there, move nothing in sight', () => {
     const w = up(box(40));
     const g = layout(w);
-    for (let i = 0; i < 26; i++) key(w, 'j');
+    for (let i = 0; i < 36; i++) key(w, 'j');
     w.sched.advance(300);
-    const at = g.at(14);
+    // (Scrolled further than the shorter list can be: the browser takes that back for a moment.)
+    expect(g.scrolled()).toBe(1080);
+    const at = g.at(8);
     for (let n = 40; n > 28; n--) w.gmail.elsewhere(t(n), { type: 'archive' });
     w.gmail.catchUp();
     w.sched.advance(2000);
-    expect([ours(w).length, g.scrolled(), g.at(14), near(w)]).toEqual([28, 820 - 480, at, '23 to 7']);
+    expect([ours(w).length, g.scrolled(), g.at(8), near(w)]).toEqual([28, 1080 - 480, at, '16 to 1']);
     w.gmail.arrive(mail(t(41)));
     w.gmail.arrive(mail(t(42)));
     w.gmail.catchUp();
     w.sched.advance(2000);
-    expect([ours(w).length, g.scrolled(), g.at(14), near(w)]).toEqual([30, 420, at, '23 to 7']);
+    expect([ours(w).length, g.scrolled(), g.at(8), near(w)]).toEqual([30, 680, at, '16 to 1']);
     w.dispose();
   });
 
-  it('new mail while the list scrolls after the cursor: the way ends where it would have', () => {
-    const ends = [false, true].map((comes) => {
-      const w = up(box(40));
-      const g = layout(w);
-      for (let i = 0; i < 10; i++) key(w, 'j');
-      w.sched.advance(60);
-      expect(g.scrolled()).toBeGreaterThan(0);
-      expect(g.scrolled()).toBeLessThan(220);
-      if (comes) {
-        w.gmail.arrive(mail(t(41)));
-        w.gmail.catchUp();
-      }
-      w.sched.advance(400);
-      const end = [cursorAt(w), g.at(30), ours(w).length];
-      w.dispose();
-      return end;
-    });
-    expect(ends).toEqual([['30', 180, 40], ['30', 180, 41]]);
+  it('a step past the last row in sight, or the first, moves the list by that row and no more, and at once', () => {
+    const w = up(box(40));
+    const g = layout(w);
+    for (let i = 0; i < 9; i++) key(w, 'j');
+    expect([cursorAt(w), g.scrolled()]).toEqual(['31', 0]);
+    for (const by of [40, 80, 120]) {
+      key(w, 'j');
+      expect([g.scrolled(), g.at(Number(cursorAt(w)))]).toEqual([by, SIGHT - 40]);
+    }
+    // Back up it stays, until the cursor is at its upper edge.
+    for (let i = 0; i < 9; i++) key(w, 'k');
+    expect([g.scrolled(), g.at(Number(cursorAt(w)))]).toEqual([120, 0]);
+    key(w, 'k');
+    expect([g.scrolled(), g.at(Number(cursorAt(w)))]).toEqual([80, 0]);
+    // And nothing is still on its way.
+    w.sched.advance(1000);
+    expect(g.scrolled()).toBe(80);
+    w.dispose();
   });
 
   it('counts the rows by their new height when they change their shape, and draws the ones that stand in sight then', () => {
@@ -981,14 +981,14 @@ describe('what is on show', () => {
     const done = quietly(w);
     for (let i = 0; i < 14; i++) key(w, 'j');
     w.sched.advance(300);
-    expect([counted(w), near(w)]).toEqual(['40px', '28 to 12']);
+    expect([counted(w), near(w)]).toEqual(['40px', '28 to 13']);
     key(w, 'Enter');
     w.sched.advance(3000);
     expect([stage(w), g.scrolled()]).toEqual(['read-split', 800]);
     expect([counted(w), near(w)]).toEqual(['80px', '23 to 13']);
     key(w, 'ArrowLeft');
-    expect([stage(w), g.scrolled()]).toEqual(['list', 220]);
-    expect([counted(w), near(w)]).toEqual(['40px', '28 to 12']);
+    expect([stage(w), g.scrolled()]).toEqual(['list', 200]);
+    expect([counted(w), near(w)]).toEqual(['40px', '28 to 13']);
     w.dispose();
     done();
   });
@@ -1024,7 +1024,7 @@ describe('what is on show', () => {
     const g = layout(w);
     for (let i = 0; i < 8; i++) key(w, 'j');
     w.sched.advance(300);
-    expect(g.at(22)).toBe((SIGHT - 80) / 2);
+    expect(g.at(22)).toBe(SIGHT - 80);
     const scrolled = g.scrolled();
     w.gmail.visit('sent');
     w.sched.advance(5000);
@@ -1034,7 +1034,7 @@ describe('what is on show', () => {
     w.sched.advance(5000);
     expect(stage(w)).toBe('list-split');
     expect(g.scrolled()).toBe(scrolled);
-    expect(g.at(22)).toBe((SIGHT - 80) / 2);
+    expect(g.at(22)).toBe(SIGHT - 80);
     w.dispose();
   });
 
@@ -3927,15 +3927,36 @@ describe('the motion of our list', () => {
         expect([cursorAt(s.w), s.g.scrolled(), s.g.at(1)], what).toEqual(['1', end, SIGHT - 40 - (low.length ? 24 : 0)]);
         // The rows above go up for it, and none jumps.
         expect(s.runs.slice(n).some((r) => r.el === s.row(2) && r.what.startsWith('translateY(40px) > translateY(0px)')), what).toBe(!less);
-        // Not scrolled to its end, the list goes no further than it takes.
+        // Not scrolled to its end, the list goes no further than it takes: to its end, with the last row of all.
         key(s.w, 'e');
         s.w.sched.advance(3000);
         list.scrollTop = end - 40 - 100;
         key(s.w, 'z');
-        expect(s.g.scrolled(), what).toBe(end - (low.length ? 24 : 0));
+        expect(s.g.scrolled(), what).toBe(end);
+        // Back by itself, with the user somewhere else in the list, it moves nothing.
+        key(s.w, 'e');
+        s.w.sched.advance(3000);
+        for (let i = 0; i < 17; i++) key(s.w, 'k');
+        list.scrollTop = 40;
+        s.w.gmail.elsewhere(t(1), { type: 'inbox', from: 'archive' });
+        s.w.gmail.catchUp();
+        s.w.sched.advance(3000);
+        expect([ours(s.w).length, s.g.scrolled()], what).toEqual([20, 40]);
         s.w.dispose();
       }
     }
+  });
+
+  it('past the last row in sight beside an email the rows go by at once, and the highlight stays where it shows', () => {
+    const s = moving(box(20), { split: true });
+    key(s.w, 'Enter');
+    s.w.sched.advance(3000);
+    const copies = (): string[] => s.runs.filter((r) => r.el.closest('.tidings-cursor-layer')).map((r) => r.what.split(' in ')[0]!);
+    for (let i = 0; i < 4; i++) key(s.w, 'j'), s.w.sched.advance(2000);
+    expect([cursorAt(s.w), s.g.scrolled(), copies()]).toEqual(['16', 0, Array(4).fill('translateY(-80px) > none')]);
+    key(s.w, 'j');
+    expect([cursorAt(s.w), s.g.scrolled(), s.g.at(15), copies()[4]]).toEqual(['15', 80, SIGHT - 80, 'translateY(0px) > none']);
+    s.w.dispose();
   });
 
   it('several ticked rows leave at once, and the last row of the list alone', () => {
@@ -4929,15 +4950,14 @@ describe('our list in cards', () => {
     const g = layout(w);
     key(w, 'j');
     expect(counted(w)).toBe('40px');
-    // Down: each row that is not in sight comes to the middle (listScroll.ts), and the others leave the list as it is.
+    // Down: each row that is not in sight comes to the lower edge, and the others leave the list as it is.
     let was = g.scrolled();
     for (let i = 0; i < 58; i++) {
       key(w, 'j');
       w.sched.advance(300);
       const n = Number(cursorAt(w));
       const at = g.at(n)!;
-      const end = g.at(1)! <= SIGHT - 40;
-      expect([at >= 0, at <= SIGHT - 40, g.scrolled() === was || at === (SIGHT - 40) / 2 || end], String(n)).toEqual([true, true, true]);
+      expect([at >= 0, at <= SIGHT - 40, g.scrolled() === was || at === SIGHT - 40 - (n === 1 ? 24 : 0)], String(n)).toEqual([true, true, true]);
       was = g.scrolled();
       // Every row in sight is drawn.
       const drawn = ours(w).filter((r) => r.hasAttribute(NEAR)).map((r) => Number(num(r.getAttribute(ROW))));

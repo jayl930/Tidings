@@ -273,10 +273,10 @@ describe('an email folds the panel', () => {
   it('a key that goes from row to row brings the cursor back into sight, also where there is no further row that way', () => {
     const s = start({}, true, 14);
     s.laidOut();
-    for (const [k, scrolled] of [['k', 160], ['ArrowUp', 160], ['k', 0], ['j', 160]] as const) {
+    for (const [k, scrolled, to] of [['k', 160, 0], ['ArrowUp', 160, 0], ['k', 0, 0], ['j', 160, 40]] as const) {
       s.scroller().scrollTop = scrolled;
       s.key(k);
-      expect([k, s.scroller().scrollTop]).toEqual([k, 0]);
+      expect([k, s.scroller().scrollTop]).toEqual([k, to]);
     }
     for (let i = 0; i < 13; i++) s.key('j');
     s.scroller().scrollTop = 0;

@@ -41,13 +41,13 @@ export class CursorGlide {
     private env: Pick<Env, 'after'>,
   ) {}
 
-  /** The cursor went from one row to the other just now. */
-  go(from: HTMLElement, to: HTMLElement): void {
+  /** The cursor went to this row just now, from one that showed at `was`, px down the window. (Our list may have scrolled for it: past the last row in sight the cursor stays where it shows, and the rows go by.) */
+  go(was: number, to: HTMLElement): void {
     this.stop();
     const { root, body } = this.frame;
     const table = body.parentElement!;
     const ground = table.parentElement!;
-    if (from === to || !from.isConnected || !to.isConnected) return;
+    if (!to.isConnected) return;
     const layer = body.ownerDocument.createElement('div');
     layer.className = LAYER;
     layer.setAttribute('aria-hidden', 'true');
@@ -55,10 +55,10 @@ export class CursorGlide {
     layer.append(copy);
     ground.insertBefore(layer, table);
     // (By where the rows stand to the layer: our list may be scrolled, and the rows stand in from its edge.)
-    const [was, is, origin] = [from, to, layer].map((el) => el.getBoundingClientRect());
+    const [is, origin] = [to, layer].map((el) => el.getBoundingClientRect());
     Object.assign(copy.style, { left: `${is!.left - origin!.left}px`, top: `${is!.top - origin!.top}px`, width: `${is!.width}px`, height: `${is!.height}px` });
     root.classList.add(CURSOR_GLIDES);
-    const run = copy.animate([{ transform: `translateY(${was!.top - is!.top}px)` }, { transform: 'none' }], { duration: GLIDE.ms, easing: GLIDE.curve });
+    const run = copy.animate([{ transform: `translateY(${was - is!.top}px)` }, { transform: 'none' }], { duration: GLIDE.ms, easing: GLIDE.curve });
     const mine = (this.now = { layer, copy, run, over: null });
     // (Settled also when it is called off: then this is not the one any more.)
     void Promise.allSettled([run.finished]).then(() => {

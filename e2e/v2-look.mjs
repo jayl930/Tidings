@@ -183,7 +183,6 @@ for (let i = 0; i < 50; i++) {
   if (i % 10 === 9) seen.push(await rowsOf(OURS));
 }
 check('down the list with the keys, no row changes its height and the list stays as long', [uniq(seen.flatMap((s) => s.high)), seen.every((s) => grid(s, 40)), uniq(seen.map((s) => s.all))], [[40], true, [N * 40]]);
-// (Our list goes after the cursor in a glide of 0.2s.)
 await settled(page);
 let x = await boxes(page);
 check('after 50 j the cursor is on the 51st row, in sight', [(await sight(page)).cursor, inSight(x)], [[idOf(N - 50)], true]);
