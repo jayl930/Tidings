@@ -2,9 +2,7 @@
  * Gmail goes to its inbox by itself, again and again, while it is to change
  * mail elsewhere (strays.ts). It is let have its way there in the end, and that
  * is where our list stands: nobody is stuck anywhere, and nothing is waited
- * for. Random use ("1012,paged", 1021): it was held for a place nobody asked
- * for, which nobody could leave, and the tab looked at Gmail's page 20 times a
- * second from then on, for as long as it was open.
+ * for (random use, "1012,paged", 1021).
  */
 import { describe, expect, it } from 'vitest';
 import { Sched } from '../sim/sched';
@@ -16,6 +14,8 @@ function insists(list: string) {
   const sched = new Sched();
   let at = 'inbox';
   const env = {
+    doc: { documentElement: null },
+    attr: () => () => {},
     hash: () => at,
     go: (to: string) => void (at = to),
     rewind: () => false,

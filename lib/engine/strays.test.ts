@@ -11,10 +11,10 @@ import { appWorld, gmailRests } from '../fakepage/world';
 import { REST_MS } from '../screen/stay';
 import { rng } from '../sim/sched';
 import { mail } from '../sim/world';
-import { BEHIND, STAGE } from './column';
+import { BEHIND, setStage, STAGE } from './column';
 import { emailIn, mainView } from './dom';
 import { STILL_ID } from './emailStill';
-import { GO_MS, LATE_MS, TRIES } from './strays';
+import { GO_MS, LATE_MS, REST_MS as LEFT_MS, TRIES } from './strays';
 
 const SEEDS = Array.from({ length: 8 }, (_, i) => i + 1);
 
@@ -329,11 +329,41 @@ describe('an email Gmail was sent on from before it was up', () => {
       i.until(() => num(i.w.app.engine.showing()) === '9');
       i.pass(50);
       expect(i.doc.documentElement.getAttribute(STAGE)).toBe('read-split');
+      // It stands beside our list, so there is nothing to put right: the page is left alone until something happens there.
+      i.w.sched.advance(10_000);
+      let looks = 0;
+      const { hash } = i.gmail.env;
+      i.gmail.env.hash = () => (looks++, hash());
+      i.w.sched.advance(60_000);
+      i.gmail.env.hash = hash;
+      expect([looks, i.doc.documentElement.getAttribute(STAGE)], under).toEqual([0, 'read-split']);
       // And one Escape leads to our list, not to one of Gmail's.
       i.key('Escape');
       i.seen();
       i.pass(3000);
       expect([i.gmail.address, i.gmail.onShow, i.seen()], under).toEqual(['inbox', 'home', { saw: '', had: '9', native: false }]);
+    }
+  });
+
+  it('let have its way beside our list, and our screen gives way to it long after: Gmail is brought home at once, or once the user has not touched it for a while', () => {
+    for (const touched of [false, true]) {
+      const s = tab(1, 0, { page: 9 });
+      s.sentTo(9);
+      s.gmail.browserBack();
+      s.pass(500);
+      for (let n = 0; n <= TRIES; n++) (s.gmail.tab.go('all/' + gmailLongId(t(9)), true, false), s.pass(60));
+      s.w.sched.advance(20_000);
+      const root = s.doc.documentElement;
+      expect([s.at(9, 'all'), root.getAttribute(STAGE)]).toEqual([true, 'read-split']);
+      if (touched) mainView(s.doc)!.dispatchEvent(new (s.doc.defaultView!.MouseEvent)('mousedown', { bubbles: true }) as unknown as Event);
+      setStage(s.doc, 'native');
+      s.gmail['tell'](root, STAGE, 'read-split');
+      s.w.sched.advance(50);
+      expect(s.gmail.address === 'inbox', `touched: ${touched}`).toBe(!touched);
+      // (Any look lays the screen out anew: it is to give way still.)
+      setStage(s.doc, 'native');
+      s.w.sched.advance(LEFT_MS);
+      expect(s.gmail.address, `touched: ${touched}`).toBe('inbox');
     }
   });
 });
