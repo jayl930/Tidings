@@ -35,7 +35,7 @@ import type { Away, Trip } from './away';
 import { emailIn, headOf, mainView, subjectIn, type Where } from './dom';
 import type { Inbox } from './inbox';
 import { BACK_MS, START_MS, type Reader, type Turn, type Upkeep } from './loop';
-import { longId } from './token';
+import { nameOf } from './token';
 
 /** What a request for one conversation by its id keeps of how far it is. `sent`: Gmail was sent to its list for it first. */
 export interface ById {
@@ -157,7 +157,7 @@ export function atList(job: ById, w: Where, loop: Peeking['loop']): boolean | nu
 
 /** Where Gmail is sent for this conversation: by the id Gmail itself writes there, or the row's short one where nothing can be worked out from the id. */
 export function sentTo(id: ThreadId, inbox: Pick<Inbox, 'row'>): { at: string; makes: RegExp } | null {
-  const name = longId(id) ?? inbox.row(id)?.legacy;
+  const name = nameOf(id, inbox);
   return name ? { at: 'all/' + name, makes: ALL } : null;
 }
 

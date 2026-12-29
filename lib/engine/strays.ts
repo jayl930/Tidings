@@ -124,7 +124,7 @@ import { cleanHash, emailIn, pageOf, undoLink } from './dom';
 import type { Env } from './env';
 import { OPEN_MS } from './loop';
 import { isOurs } from './press';
-import { longId } from './token';
+import { emailAt, namesIn } from './token';
 
 /** So long after Gmail was sent on from an email it may still come up: as long as it gets to come up at all. */
 export const LATE_MS = OPEN_MS;
@@ -165,8 +165,6 @@ const DOORS = 'a:not([href]), .b8 [role="link"]:not(#link_undo)';
 /** The text of an email: a press there leads nowhere, but on a link in it. */
 const TEXT = '.a3s';
 
-/** The name of an email in an address of ours. Null: that is no email's. */
-const emailAt = (hash: string): string | null => (pageOf(hash) === null && /^(?:inbox|all)\/(.+)$/.exec(hash)?.[1]) || null;
 
 /** An email that was given up. */
 interface Gone {
@@ -664,10 +662,4 @@ export class Strays {
     // (Enter is that link's where it is on one, and the browser's own keys go anywhere.)
     if (browsers ? BROWSERS.test(key) : key === 'Enter' && on?.closest?.(DOORS)) this.doorAt = this.env.now();
   };
-}
-
-/** The names an address can have for the email in this view: by the long id, and by the short one. */
-function namesIn(view: HTMLElement): string[] {
-  const id = emailIn(view);
-  return id === null ? [] : [longId(id), view.querySelector('h2.hP')?.getAttribute('data-legacy-thread-id')].filter((x): x is string => !!x);
 }

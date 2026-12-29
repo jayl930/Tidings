@@ -30,9 +30,9 @@
  * one being read from then on, our list beside it.
  */
 import type { ThreadId } from '../core/types';
-import { cleanHash, pageOf, type Where } from './dom';
+import { cleanHash, type Where } from './dom';
 import type { Env } from './env';
-import { longId } from './token';
+import { emailAt, longId } from './token';
 
 /** How long Gmail gets to show the email its address names before it is taken not to know it (0.1-1.6s seen). */
 export const COME_MS = 10_000;
@@ -41,9 +41,6 @@ export const FIRST_MS = 30_000;
 
 /** How long Gmail gets to show anything else its address names (a search takes 1.2-3s), before it is taken not to get there. */
 export const LOST_MS = 30_000;
-
-/** An address of Gmail's that can be an email's. */
-const EMAIL = /^(inbox|all)\/./;
 
 /** Whether the email Gmail's address names is still to come up: it is not, or it has time left, or it had its time. */
 export type Coming = 'no' | 'yes' | 'never';
@@ -104,13 +101,13 @@ export class Visits {
   /** The address names an email that is not up. */
   isDue(w: Where): boolean {
     const h = cleanHash(this.env.hash());
-    return EMAIL.test(h) && pageOf(h) === null && !(w.at === 'reader' && this.named(w));
+    return emailAt(h) !== null && !(w.at === 'reader' && this.named(w));
   }
 
   /** The address names an email that is not up. `view`: Gmail has something on show. */
   coming(w: Where, view: boolean): Coming {
     const h = cleanHash(this.env.hash());
-    if (!EMAIL.test(h) || pageOf(h) !== null || (w.at !== 'none' && !this.passing(w))) {
+    if (emailAt(h) === null || (w.at !== 'none' && !this.passing(w))) {
       this.due?.stop();
       this.due = null;
       return 'no';
