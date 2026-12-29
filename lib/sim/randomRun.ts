@@ -30,7 +30,7 @@ import { allOf, allView, BY_ID, bundleOf, HOME, INBOX, labelView, NO_LABEL, type
 import { atHand } from './atHand';
 import { keysDue, ownView } from './lentKeys';
 import { BY_MESSAGE, madeBefore } from './madeBefore';
-import { outdone, takenBack } from './outdone';
+import { outdone, Stood, takenBack, undoneSince } from './outdone';
 import { rng, type Sched } from './sched';
 import type { Truth } from './truth';
 import { TripLooks } from './tripLooks';
@@ -413,6 +413,7 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
    */
   const live = new Set<number>();
   const mends = new Set<number>();
+  const stood = new Stood();
   core.watch(() => {
     // What makes mail unread again has its place among the keys: a key pressed after it is the later word.
     // (Unread as it was last known to be. That it had been read somewhere else meanwhile, nobody could tell.)
@@ -427,6 +428,7 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
     for (const id of cleaned.keys()) hearRest(core.commands.get(id)!);
     for (const id of live) {
       const c = core.commands.get(id)!;
+      stood.look(c, (t) => gmail.box.has(t) && asAsked(c.op, gmail.box.get(t)!, gmail.category?.get(t)));
       if (c.state !== 'done' && c.state !== 'failed' && c.state !== 'cancelled') continue;
       live.delete(id);
       // It came to nothing: then the mail is read as Gmail opened it, and nobody could tell that it had not been.
@@ -440,7 +442,7 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
         for (const t of c.ids) {
           // Mail that was deleted for good meanwhile has no way to be: nothing is left to compare.
           const f = gmail.box.get(t);
-          if (!f || asAsked(c.op, f, gmail.category?.get(t)) || overtaken.has(`${id} ${t}`) || undoneByHand.has(`${id} ${t}`) || waited.get(`${id} ${t}`)?.some((x) => didTo(x, t)) || outdone(core.commands, c, t, f) || (didTo(id, t) && takenBack(core.commands, c, t, f))) continue;
+          if (!f || asAsked(c.op, f, gmail.category?.get(t)) || overtaken.has(`${id} ${t}`) || undoneByHand.has(`${id} ${t}`) || waited.get(`${id} ${t}`)?.some((x) => didTo(x, t)) || outdone(core.commands, c, t, f) || (didTo(id, t) && takenBack(core.commands, c, t, f)) || undoneSince(core.commands, c, t, f, didTo) || stood.has(c, t)) continue;
           if (!misled(t)) throw new Error(`#${id} is called done, but ${t} is not that way in Gmail`);
           lied.add(`${id} ${t}`);
         }
