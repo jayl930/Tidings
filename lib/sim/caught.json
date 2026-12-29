@@ -2794,7 +2794,7 @@
     "the text of an email Gmail is away from cannot be selected": "lib/app/trip.test.ts 9 text can be selected, and it stays for as long as that takes",
     "the picture goes while the user selects in it": "lib/app/trip.test.ts 10 text can be selected, and it stays for as long as that takes",
     "the picture stays once nothing is selected in it any more": "lib/app/trip.test.ts 9 text can be selected, and it stays for as long as that takes",
-    "Gmail is sent away once more while the user holds a button of the mouse down in the email": "lib/app/trip.test.ts 8 text can be selected, and it stays for as long as that takes",
+    "Gmail is sent away once more while the user holds a button of the mouse down in the email": "lib/app/trip.test.ts 2 nor while a button of the mouse is down in it, however long: what they hold stays under their hand",
     "mail brought back after a reload is not in our list for as long as the email is up": "lib/app/reloadOpen.test.ts 12 rom then on, with the email still up: both of the first page",
     "Gmail's list is asked for rows that stand on a further page": "lib/app/reloadOpen.test.ts 20 has none before the email is closed, and nobody asks for it",
     "a row that comes a moment after the list is not waited for": "lib/engine/rowsDue.test.ts 2 : Refresh is not pressed, for it takes Gmail's own Undo away",

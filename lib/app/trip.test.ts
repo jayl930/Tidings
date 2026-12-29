@@ -376,6 +376,19 @@ describe('what waits because an email is up', () => {
     }
   });
 
+  it('nor while a button of the mouse is down in it, however long: what they hold stays under their hand', () => {
+    const w = broughtBack();
+    const press = (type: string): void => void w.gmail.doc.querySelector('div[role="main"] div.a3s')!.dispatchEvent(new (w.gmail.doc.defaultView!.MouseEvent)(type, { bubbles: true }) as unknown as Event);
+    press('mousedown');
+    for (let i = 0; i < 10_000; i += 5) {
+      w.sched.advance(5);
+      expect([num(w.gmail.opened), still(w)], `at ${i}`).toEqual(['4', null]);
+    }
+    press('mouseup');
+    w.sched.advance(CLICKED_MS + 4000);
+    expect([inbox(w), num(w.gmail.opened), still(w)]).toEqual([ALL, '4', null]);
+  });
+
   it('what the user did there and is over is no reason to wait: a click, a reply given up, a message folded and unfolded', () => {
     const over: [string, (w: AppWorld) => void, number][] = [
       ['a click', (w) => click(w, HEAD), CLICKED_MS],
