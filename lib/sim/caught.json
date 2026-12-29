@@ -3133,6 +3133,9 @@
     "in a narrow column a click on a button is for the one under it": "lib/engine/reader.test.ts 1 ons in it, and the email under it: what scrolls begins there",
     "in a narrow column the buttons' second line is over the email: the bar is no higher for it": "lib/engine/reader.test.ts 2 mail has none of that once it does not stand beside our list",
     "the room of a bar of two lines stays on Gmail's reader once it does not stand beside our list": "lib/engine/reader.test.ts 1 mail has none of that once it does not stand beside our list",
-    "z as the next email comes up: the picture for when Gmail builds it anew is used up by our own motion": "lib/engine/rebuilt.test.ts 21 l is still coming in as Undo is pressed: that motion is ours"
+    "z as the next email comes up: the picture for when Gmail builds it anew is used up by our own motion": "lib/engine/rebuilt.test.ts 21 l is still coming in as Undo is pressed: that motion is ours",
+    "Gmail's card comes late, and the button keeps the colours of the note": "lib/app/onOff.test.ts 5 with no word of it, though the note says another theme: dark",
+    "with bundles off the theme is changed while an email is up, and the button keeps the old one's colours": "lib/app/onOff.test.ts 5 il was up, at the latest back at the list: dark, bundles off",
+    "Gmail's whole page is styled each time the button is looked after, for a colour that is known": "lib/app/onOff.test.ts 5 page styled: they were told, and a change of theme is heard"
   }
 }

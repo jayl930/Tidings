@@ -3,7 +3,7 @@
  * around it, on Gmail's page as it was seen live (lib/fakepage). How it moves
  * is tried in a browser (e2e/v2-onoff.mjs).
  */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { HOME } from '../core/types';
 import type { Facts, ThreadId } from '../core/types';
 import { BEHIND, HOST_ID, PANEL, PANEL_ID, STAGE } from '../engine/column';
@@ -208,6 +208,62 @@ describe('the switch', () => {
     }
     expect(first).toBe('dark');
     next.dispose();
+    w.dispose();
+  });
+});
+
+describe('the colours of the button', () => {
+  const card = (color: string): string => `div.aeF { background-color: ${color}; }`;
+  const [DARK, LIGHT] = [card('rgb(32, 33, 36)'), card('rgb(255, 255, 255)')];
+  const theme = (w: SwitchWorld): string | null => button(w).getAttribute('data-theme');
+
+  it.each([
+    ['dark', 'rgb(32, 33, 36)', '0', false],
+    ['light', 'rgb(255, 255, 255)', '1', false],
+    ['dark, with bundles off', 'rgb(32, 33, 36)', '0', true],
+    ['light, with bundles off', 'rgb(255, 255, 255)', '1', true],
+  ])("are those of Gmail's card once that is there, however late and with no word of it, though the note says another theme: %s", (what, color, note, off) => {
+    const w = up(box(3), { off, site: { [DARK_NOTE]: note } });
+    const [is] = what.split(',');
+    w.sched.advance(10 * KEEP_MS);
+    expect(theme(w)).not.toBe(is);
+    doc(w).querySelector<HTMLElement>('div.aeF')!.style.backgroundColor = color;
+    w.sched.advance(KEEP_MS);
+    expect([theme(w), w.site.get(DARK_NOTE)]).toEqual([is, is === 'dark' ? '1' : '0']);
+    w.dispose();
+  });
+
+  it.each([
+    ['dark, bundles on', DARK, LIGHT, 'light', false],
+    ['light, bundles on', LIGHT, DARK, 'dark', false],
+    ['dark, bundles off', DARK, LIGHT, 'light', true],
+    ['light, bundles off', LIGHT, DARK, 'dark', true],
+  ])('are those of the new theme when it changed while an email was up, at the latest back at the list: %s', (_, before, after, is, off) => {
+    const w = up(box(3), { off, first: (gmail) => gmail.theme(before) });
+    expect(theme(w)).not.toBe(is);
+    w.gmail.visit('inbox/' + gmailLongId(t(3)));
+    w.sched.advance(KEEP_MS + 3000);
+    expect(w.gmail.opened).toBe(t(3));
+    w.gmail.theme(after + ' div[role="main"].nH:not(.bGI) { background-color: rgb(255, 255, 255); }');
+    w.sched.advance(KEEP_MS + 3000);
+    w.gmail.visit('inbox');
+    w.sched.advance(KEEP_MS + 3000);
+    expect([w.gmail.opened, theme(w)]).toEqual([null, is]);
+    w.dispose();
+  });
+});
+
+describe('while nothing happens', () => {
+  it("nobody asks for Gmail's colours, which has its whole page styled: they were told, and a change of theme is heard", () => {
+    const w = up(box(3), { first: (gmail) => gmail.theme('div.bkK > div.nH { background-color: rgb(255, 255, 255); }') });
+    w.sched.advance(3000);
+    const asked = vi.spyOn(doc(w).defaultView!, 'getComputedStyle');
+    w.sched.advance(10 * KEEP_MS);
+    expect(asked).not.toHaveBeenCalled();
+    w.gmail.theme('div.bkK > div.nH { background-color: rgb(32, 33, 36); }');
+    w.sched.advance(16);
+    expect(asked).toHaveBeenCalled();
+    expect(button(w).getAttribute('data-theme')).toBe('dark');
     w.dispose();
   });
 });

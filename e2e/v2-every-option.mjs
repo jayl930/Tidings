@@ -10,6 +10,9 @@ const ALL = 'Home,Work,News,Acme,Bolt,Pay,No label';
 const shown = () => page.evaluate(() => document.querySelector('#tidings-list > .tidings-head').shadowRoot.querySelector('h1').textContent);
 
 // ---- General ----
+// (Real Gmail marks an email as read as it comes up, 18 of 18, live 2026-12-25. By itself the pretend one does so up to 3s
+// later, and not at all where the email was left before that: then its bundle was not done, now and then on a busy machine.)
+await page.evaluate(() => void (window.gmail.newAfter = [500, 600]));
 await flip('Hide the reading pane');
 await shows('the reading pane is there with no email open', () => document.documentElement.getAttribute('data-tidings-stage') === 'list-split');
 await flip('Hide the reading pane');
