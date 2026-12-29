@@ -11,6 +11,7 @@ import type { ThreadId } from '../core/types';
 import { Sched } from '../sim/sched';
 import { STILL_ID } from './emailStill';
 import type { Env } from './env';
+import { Picture } from './picture';
 import { pick } from './press';
 import { DUE_MS, Rebuilt } from './rebuilt';
 
@@ -46,12 +47,13 @@ function undone() {
     watch: (_: unknown, fn: () => void) => (watchers.add(fn), () => watchers.delete(fn)),
     sizes: (_: unknown, fn: () => void) => (watchers.add(fn), () => watchers.delete(fn)),
   } as unknown as Env;
-  const rebuilt = new Rebuilt(env, { open: () => A, showing: () => A, changes: () => false });
+  const picture = new Picture(env, { open: () => A, up: () => A }, () => void picture.look());
+  const rebuilt = new Rebuilt(env, { open: () => A, showing: () => A, changes: () => false }, picture);
   const email = doc.querySelector<HTMLElement>('.Tm')!;
   sched.advance(5000);
   pick(doc.getElementById('link_undo')!);
   return {
-    sched, doc, state, rebuilt, email,
+    sched, doc, state, picture, rebuilt, email,
     changed: () => [...watchers].forEach((fn) => fn()),
     hand: (type: string) => void email.dispatchEvent(new win.MouseEvent(type, { bubbles: true }) as unknown as Event),
     scrolled: () => void email.dispatchEvent(new win.Event('scroll') as unknown as Event),
@@ -63,15 +65,15 @@ describe('the picture of an email that Gmail builds anew', () => {
     const u = undone();
     u.sched.advance(200);
     u.changed();
-    expect(u.rebuilt.on).toBe(false);
+    expect(u.picture.on).toBe(false);
     u.state.line = 58;
     u.changed();
-    expect(u.rebuilt.on).toBe(true);
+    expect(u.picture.on).toBe(true);
     u.sched.advance(500);
-    expect(u.rebuilt.on).toBe(true);
+    expect(u.picture.on).toBe(true);
     u.state.line = 100;
     u.sched.advance(30);
-    expect(u.rebuilt.on).toBe(false);
+    expect(u.picture.on).toBe(false);
     u.rebuilt.stop();
   });
 
@@ -81,7 +83,7 @@ describe('the picture of an email that Gmail builds anew', () => {
     u.hand('mousedown');
     u.state.line = 58;
     u.changed();
-    expect(u.rebuilt.on).toBe(false);
+    expect(u.picture.on).toBe(false);
     const v = undone();
     v.hand('wheel');
     v.email.scrollTop = 40;
@@ -90,8 +92,18 @@ describe('the picture of an email that Gmail builds anew', () => {
     v.changed();
     v.sched.advance(DUE_MS + 100);
     v.changed();
-    expect(v.rebuilt.on).toBe(false);
+    expect(v.picture.on).toBe(false);
     u.rebuilt.stop();
     v.rebuilt.stop();
+  });
+
+  it('is not there where one of the email before still is: that stays until this one can be read', () => {
+    const u = undone();
+    u.picture.show({ by: 'step', of: 'thread-f:2' }, {});
+    u.sched.advance(200);
+    u.state.line = 58;
+    u.changed();
+    expect([u.picture.of, u.doc.querySelectorAll(`[id="${STILL_ID}"]`).length]).toEqual(['thread-f:2', 1]);
+    u.rebuilt.stop();
   });
 });

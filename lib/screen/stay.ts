@@ -10,19 +10,11 @@
  * the email up again it gives way to it with nothing moving
  * (lib/engine/giveWay.ts).
  *
- * A picture may stand there already: Gmail has built the email anew after its
- * own Undo (rebuilt.ts), or has only just come back from the trip before, and the
- * pictures in the mail are still to come. That one stays for this trip as well. One
- * made then would show the email as it stands behind it, with the text 304px too high,
- * and that was the user's place from then on, 304px more with every trip (live
- * round 26, and on the stand-in, 2026-12-27).
- *
- * The user goes on to another email meanwhile (e, j, a click). Gmail has none
- * up at that moment, or one of those it was sent out for, and the place was
- * empty for as long as the next one took: 0.75 to 1.35s (live round 23). So
- * the picture stays then too, as that of an email that has left does after e:
- * pale, until the next one is in its place. It is handed to whoever sees to
- * that (reading.ts). Where no email is wanted any more it goes at once.
+ * One that stands there already stays for the trip as well (lib/engine/picture.ts). A new
+ * one would show the email as it stands behind it, with the text 304px too high, and
+ * that was the user's place from then on, 304px more with every trip (live round 26).
+ * Where the user goes on to another email meanwhile it stays too, until that is in its
+ * place (reading.ts).
  *
  * And Gmail can lose the email with nobody sending it anywhere: one it was sent
  * on from a moment before comes up late, in the place of the one the user has
@@ -34,8 +26,9 @@
  * (`mayLose`: 10s after such a key at the most), and is put there if it does.
  */
 import type { ThreadId } from '../core/types';
-import { EmailStill, type Taken } from '../engine/emailStill';
+import type { Taken } from '../engine/emailStill';
 import type { Env } from '../engine/env';
+import type { Picture } from '../engine/picture';
 import { scrollerOf } from '../engine/reader';
 
 /**
@@ -60,15 +53,11 @@ export interface Away {
   open(): ThreadId | null;
   /** The one Gmail's reader has on show. */
   showing(): ThreadId | null;
-  /** Gmail is away from it still, or on its way back. */
-  away(): boolean;
   /** Gmail may lose it at any moment, for an email it was sent on from. */
   mayLose(): boolean;
 }
 
 export class Stay {
-  private picture: EmailStill;
-  private id: ThreadId | null = null;
   /** The email that is being read, and since when it is up for the user. */
   private read: ThreadId | null = null;
   private since: number | null = null;
@@ -80,21 +69,10 @@ export class Stay {
   constructor(
     private env: Env,
     private at: Away,
+    private picture: Picture,
     private rested: () => void = () => {},
   ) {
-    this.picture = new EmailStill(env, () => this.look());
     env.doc.addEventListener('scroll', this.scrolled, { capture: true, passive: true });
-  }
-
-  /** The picture stands there: Gmail's column stays on show for it, whatever Gmail has in it (stage.ts). */
-  get on(): boolean {
-    return this.picture.on;
-  }
-
-  /** The user goes on from the email: the picture is whoever's asks for it, and stands there until they take it away. Null: there is none, for Gmail is not away. */
-  hand(): HTMLElement | null {
-    this.id = null;
-    return this.picture.hand();
   }
 
   /** The email has only just come up: it is not to be left yet. It is said when it can be (`rested`). */
@@ -109,32 +87,25 @@ export class Stay {
     return true;
   }
 
-  /** Gmail is about to leave the email that is up. `stands`: the picture of it that somebody else had there until now. */
-  begin(stands: HTMLElement | null = null): void {
-    const open = this.at.open();
-    if (!stands && this.picture.on && this.id === open) return this.picture.waits();
-    this.stop();
-    if (stands) {
-      this.picture.adopt(stands);
-      this.picture.lives(true);
-    } else this.picture.show({ asRead: true, live: true });
-    this.id = this.picture.on ? open : null;
+  /** Gmail is about to leave the email that is up. */
+  begin(): void {
+    const of = this.at.open();
+    if (of !== null) this.picture.show({ by: 'trip', of }, { asRead: true, live: true });
   }
 
   /** The page is about to be laid out for how things stand now: an email that Gmail has lost has its picture there in the same step. */
   before(): void {
     const { spare } = this;
-    if (!spare || this.id !== null || this.at.open() !== spare.id || this.at.showing() !== null || !this.at.mayLose()) return;
+    if (!spare || this.picture.on || this.at.open() !== spare.id || this.at.showing() !== null || !this.at.mayLose()) return;
     this.spare = null;
-    this.picture.put(spare.taken, true);
-    if (this.picture.on) this.id = spare.id;
+    this.picture.put({ by: 'trip', of: spare.id }, spare.taken);
   }
 
   /** Made as the email is up, and once more when all of it is there (`whole`). As far down as that is read by the time it is needed. */
   private keeps(open: ThreadId | null, whole = false): void {
-    // (Of one they went on from it is not needed: whoever saw to that has a picture of its own.)
-    if (open === null || this.id !== null || this.spare?.id !== open || !this.at.mayLose()) this.spare = null;
-    if (open !== null && this.id === null && !this.spare && this.at.showing() === open && this.at.mayLose()) {
+    // (Not needed where a picture stands there already.)
+    if (open === null || this.picture.on || this.spare?.id !== open || !this.at.mayLose()) this.spare = null;
+    if (open !== null && !this.picture.on && !this.spare && this.at.showing() === open && this.at.mayLose()) {
       const taken = this.picture.keep(open);
       this.spare = taken && { id: open, taken };
       if (!taken) return;
@@ -162,15 +133,6 @@ export class Stay {
       this.since = null;
     }
     if (open !== null && this.at.showing() === open) this.since ??= this.env.now();
-    if (this.id === null) return;
-    if (this.at.open() !== this.id) return this.stop();
-    if (this.at.away() || this.at.showing() !== this.id) return this.picture.waits();
-    if (this.picture.gives()) this.stop();
-  }
-
-  stop(): void {
-    this.id = null;
-    this.picture.drop();
   }
 
   /** The screen goes. */
@@ -179,6 +141,5 @@ export class Stay {
     this.spare = null;
     this.timer?.();
     this.timer = null;
-    this.stop();
   }
 }
