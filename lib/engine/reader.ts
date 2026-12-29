@@ -164,11 +164,13 @@ const MESSAGE = 'div.adn';
  * (Hidden it can be before that too, for a frame, with a text to come. Seen in real Gmail, 2026-12-29: the next email came up
  * 0.8 s after the key.)
  */
-const hasNone = (text: HTMLElement): boolean =>
+export const hasNone = (text: HTMLElement): boolean =>
   (text.closest(MESSAGE)?.getBoundingClientRect().height ?? 0) > 0 && text.ownerDocument.defaultView!.getComputedStyle(text).display === 'none';
 
+/** This text of a message is laid out, or there is none to come. */
+export const textHere = (text: HTMLElement): boolean => text.getClientRects().length > 0 || hasNone(text);
 /** The email that is up is laid out with its text, or has none: it can be read. */
-export const textUp = (doc: Document): boolean => turningParts(doc).some((part) => [...part.querySelectorAll<HTMLElement>(TEXT)].some((el) => el.getClientRects().length > 0 || hasNone(el)));
+export const textUp = (doc: Document): boolean => turningParts(doc).some((part) => [...part.querySelectorAll<HTMLElement>(TEXT)].some(textHere));
 
 /** What scrolls the email in this card. */
 export const scrollsIn = (card: HTMLElement): HTMLElement | null => card.querySelector<HTMLElement>(SCROLLER);

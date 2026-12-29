@@ -13,23 +13,24 @@ import { STILL_ID } from './emailStill';
 import type { Env } from './env';
 import { Picture } from './picture';
 import { pick } from './press';
-import { DUE_MS, Rebuilt } from './rebuilt';
+import { DUE_MS, Rebuilt, STANDS_MS } from './rebuilt';
 
 const A: ThreadId = 'thread-f:1';
 
-/** The email A is up beside our list, and Gmail's own Undo was pressed for another one. */
-function undone() {
+/** The email A is up beside our list, and Gmail's own Undo was pressed for another one. `style`: of the text of its message. */
+function undone(style = '') {
   const sched = new Sched();
   const win = new Window();
   const doc = win.document as unknown as Document;
   doc.documentElement.setAttribute('data-tidings-stage', 'read-split');
-  doc.body.innerHTML = `<div class="b8 UC bAp"><span id="link_undo">Undo</span></div><div class="nH bkK"><div class="nH"><div class="Tm"><div class="aeF"><div role="main"><h2 class="hP" data-thread-perm-id="${A}">Subject</h2><div class="a3s"><img src="line"></div></div></div></div></div></div>`;
+  doc.body.innerHTML = `<div class="b8 UC bAp"><span id="link_undo">Undo</span></div><div class="nH bkK"><div class="nH"><div class="Tm"><div class="aeF"><div role="main"><h2 class="hP" data-thread-perm-id="${A}">Subject</h2><div class="adn"><div class="a3s" style="${style}"><img src="line"></div></div></div></div></div></div></div>`;
   const state = { line: 100 };
   const tops = new WeakMap<Element, number>();
   const proto = win.HTMLElement.prototype as unknown as HTMLElement;
   Object.defineProperty(proto, 'scrollTop', { configurable: true, get: function (this: Element) { return tops.get(this) ?? 0; }, set: function (this: Element, v: number) { tops.set(this, v); } });
-  proto.getClientRects = () => [{}] as unknown as DOMRectList;
+  proto.getClientRects = function (this: HTMLElement) { return (this.style.display === 'none' ? [] : [{}]) as unknown as DOMRectList; };
   proto.getBoundingClientRect = function (this: HTMLElement): DOMRect {
+    if (this.closest<HTMLElement>('.a3s')?.style.display === 'none') return { top: 0, bottom: 0, left: 0, right: 0, width: 0, height: 0 } as DOMRect;
     const still = this.closest('#' + STILL_ID);
     const top = this.matches('img') ? (still ? 100 : state.line) : 0;
     const off = this.matches('img, .a3s') ? (this.closest('.Tm')?.scrollTop ?? 0) : 0;
@@ -95,6 +96,23 @@ describe('the picture of an email that Gmail builds anew', () => {
     expect(v.picture.on).toBe(false);
     u.rebuilt.stop();
     v.rebuilt.stop();
+  });
+
+  it('goes as soon as an email with an attachment alone stands there again: its text is hidden for good', () => {
+    const u = undone('display: none');
+    u.changed();
+    expect(u.picture.on).toBe(false);
+    const message = u.email.querySelector('.adn')!;
+    const again = message.cloneNode(true);
+    message.remove();
+    u.changed();
+    expect(u.picture.on).toBe(true);
+    u.sched.advance(100);
+    expect(u.picture.on).toBe(true);
+    u.email.append(again);
+    u.sched.advance(STANDS_MS + 50);
+    expect(u.picture.on).toBe(false);
+    u.rebuilt.stop();
   });
 
   it('is not there where one of the email before still is: that stays until this one can be read', () => {

@@ -14,10 +14,12 @@
  *   the text (live round 23). So the time goes from the text on: it went from
  *   the head on before, was over too soon, and the picture and the email behind
  *   it both had the text 88px too high (live round 24, nine of ten).
- * - Not for long: TEXT_MS after the text, and HEAD_MS after the head where
- *   there is no text, the email is seen as it is.
+ * - Not for long: TEXT_MS after the text, or after it is known that none comes
+ *   (an attachment alone), and HEAD_MS after the head where nothing is known,
+ *   the email is seen as it is.
  */
 import type { Env } from './env';
+import { hasNone } from './reader';
 
 /** So long after the text of the email is there what stands above it is waited for, ms. */
 export const TEXT_MS = 300;
@@ -33,7 +35,7 @@ export class TextStands {
   private since: number | null = null;
   private text: number | null = null;
   /** So far below its subject the text stood at first, px. */
-  private first = 0;
+  private first: number | null = null;
   private wait: (() => void) | null = null;
 
   /** `again`: it is time for another look. */
@@ -44,16 +46,17 @@ export class TextStands {
 
   /** The email is up. True: its text stands where it stays, as far as anybody can say. */
   stands(view: HTMLElement): boolean {
-    const [subject, text] = ['h2.hP', 'div.a3s'].map((x) => view.querySelector(x)?.getBoundingClientRect().top);
+    const its = view.querySelector<HTMLElement>('div.a3s');
+    const [subject, text] = [view.querySelector('h2.hP'), its].map((el) => el?.getBoundingClientRect().top);
     // (A text that is out of sight has no place: it is said to stand at the top of the window.)
     const at = subject === undefined || text === undefined || text < subject ? null : text - subject;
     const now = this.env.now();
     this.since ??= now;
-    if (at !== null && this.text === null) {
+    if (at !== null && this.first === null) {
       this.text = now;
       this.first = at;
-    }
-    if (this.text === null ? now - this.since >= HEAD_MS : now - this.text >= TEXT_MS || (at !== null && at - this.first >= FAR)) return true;
+    } else if (its && hasNone(its)) this.text ??= now;
+    if (this.text === null ? now - this.since >= HEAD_MS : now - this.text >= TEXT_MS || (at !== null && at - this.first! >= FAR)) return true;
     this.wait ??= this.env.after(LOOK_MS, () => {
       this.wait = null;
       this.again();

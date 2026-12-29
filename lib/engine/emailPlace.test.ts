@@ -16,7 +16,8 @@ const A: ThreadId = 'thread-f:1';
 /** An email as Gmail writes it: `texts` messages, each 1000px high, below a head of 100px. */
 const written = (texts: number): string => `<div class="aeF"><div role="main"><div class="ha"><h2 class="hP" data-thread-perm-id="${A}">Subject</h2></div><div class="h7">${Array.from({ length: texts }, (_, i) => `<div class="adn" data-legacy-message-id="m${i}"><div class="a3s"><p>Text</p><img src="line"></div></div>`).join('')}</div></div></div>`;
 
-function email({ texts = 2, waits = OPENING_MS } = {}) {
+/** `hidden`: an attachment stands in each message, and Gmail hides its text. */
+function email({ texts = 2, waits = OPENING_MS, hidden = false } = {}) {
   const sched = new Sched();
   const doc = new Window().document as unknown as Document;
   const win = doc.defaultView!;
@@ -41,10 +42,11 @@ function email({ texts = 2, waits = OPENING_MS } = {}) {
       const its = text.getBoundingClientRect().top + (parseFloat(text.style.paddingTop) || 0) + (state.line ?? 0);
       return (state.line === null ? { top: 0, bottom: 0, width: 0, height: 0 } : { top: its, bottom: its + 20, width: 20, height: 20 }) as DOMRect;
     }
+    if (hidden && this.matches('.a3s')) return { top: 0, bottom: 0, width: 0, height: 0 } as DOMRect;
     const el = this.closest('.Tm')!;
     const at = this.matches('.a3s') ? state.head + [...el.querySelectorAll('.a3s')].indexOf(this) * state.high : 0;
     const top = 64 + at - scrollTop(el);
-    return { top, bottom: top + state.high } as DOMRect;
+    return { top, bottom: top + state.high, height: state.high } as DOMRect;
   };
   /** How high the browser would say a box is: what scrolls and its one child as high as the window has it, all else as high as what is in it. */
   const high = (el: Element): number => (!el.isConnected ? 0 : el.matches('.Tm, .aeF') ? 500 : el.matches('.ha, h2') ? state.head : el.closest('.a3s') ? state.high + (state.line ?? 0) : long(el));
@@ -67,6 +69,8 @@ function email({ texts = 2, waits = OPENING_MS } = {}) {
     const first = after(0, look);
     return () => (first(), void sizes.delete(look));
   };
+  const hide = (): void => doc.querySelectorAll<HTMLElement>('.a3s').forEach((text) => hidden && (text.style.display = 'none'));
+  hide();
   const place = new EmailPlace({ doc, now: () => sched.now, after, watch: hears(watchers), sizes: resized }, () => state.open);
   const el = doc.querySelector<HTMLElement>('.Tm')!;
   const all = (set: Set<() => void>) => [...set].forEach((fn) => fn());
@@ -85,6 +89,7 @@ function email({ texts = 2, waits = OPENING_MS } = {}) {
     fills: (n = texts) => {
       const now = new win.DOMParser().parseFromString(written(n), 'text/html') as unknown as Document;
       doc.querySelector('[role="main"]')!.append(now.querySelector('.h7')!);
+      hide();
     },
     /** Gmail builds it anew, in one go. */
     rebuilt: (n = texts) => (e.empties(), e.fills(n), e.changed()),
@@ -347,6 +352,14 @@ describe('the place the user reads at', () => {
       expect([head, e.down()]).toEqual([head, down]);
       e.sched.advance(waits);
     }
+  });
+
+  it('also in an email with attachments alone, whose text is hidden', () => {
+    const e = email({ hidden: true });
+    e.read(200);
+    e.sched.advance(5000);
+    e.rebuilt();
+    expect(e.down()).toBe(200);
   });
 
   it('Gmail may send the email to its top first, and build it a moment later', () => {

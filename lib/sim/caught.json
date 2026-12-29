@@ -2917,7 +2917,6 @@
     "back at the email that went pale, its picture goes back to pale once it has come to its place": "lib/screen/reading.test.ts 4 one: it is there at once, and stays until Gmail has it again",
     "a click on another row has the email of before go its way like a step": "lib/screen/reading.test.ts 25 has it stay until the next one can be read, which just shows",
     "gone on from an email that was closed and opened again, before Gmail has it: its place is empty": "lib/fakepage/neverEmpty.test.ts 9 y and never has the wrong one in it: Escape and Enter, and j",
-    "the picture of an email that was opened again goes before anybody can take it over": "lib/fakepage/neverEmpty.test.ts 9 y and never has the wrong one in it: Escape and Enter, and e",
     "what is pressed on the picture of the email that only Gmail can answer for is lost": "lib/app/trip.test.ts 10 nce that is there again: Reply, a button over it, an address",
     "what was pressed on the picture of an email is pressed though the user has gone on from it": "lib/app/trip.test.ts 11 or does it go to another email: the user has gone on by then",
     "what was pressed on the picture goes to the first thing of its kind in the email": "lib/engine/heldPress.test.ts 3 ail has another number of them, or says another thing by now",
@@ -3128,6 +3127,9 @@
     "a reply that was begun before bundles were switched on is not waited for: Gmail is sent from its email with it half written": "lib/app/theirPane.test.ts 14 was typed just now: our list comes once Gmail has saved it",
     "bundles that are switched on wait for a new box with nothing in it, for good": "lib/app/theirPane.test.ts 14 is nothing yet, in a new box: that goes, our list comes, and no empty window does",
     "a new box with no word in it is taken away as bundles are switched on, with the file that was just put to it": "lib/app/theirPane.test.ts 14 is no word, but a file: Gmail saves that first, and nothing is thrown away",
-    "a draft from before that has a file and no word is thrown away as bundles are switched on": "lib/app/theirPane.test.ts 14 is a draft from before, with \"one two\" in it, that came up with its email: our list comes, and the draft is kept"
+    "a draft from before that has a file and no word is thrown away as bundles are switched on": "lib/app/theirPane.test.ts 14 is a draft from before, with \"one two\" in it, that came up with its email: our list comes, and the draft is kept",
+    "z beside an email with an attachment alone has its picture stand there for two seconds": "lib/engine/rebuilt.test.ts 4 h an attachment alone stands there again: its text is hidden for good",
+    "a tab opened on an email with an attachment alone waits a second for its text": "lib/engine/textStands.test.ts 4 s seen as it is where nothing comes, or where it is not there itself",
+    "an email with attachments alone, read further down, is at its top once Gmail built it anew": "lib/engine/emailPlace.test.ts 31 also in an email with attachments alone, whose text is hidden"
   }
 }

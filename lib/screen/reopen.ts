@@ -46,7 +46,6 @@ export class Reopen {
     const { was } = this;
     if (open === was) return;
     this.was = open;
-    if (this.picture.on && open !== null) return;
     const { kept } = this;
     this.stop();
     if (open === null) {
