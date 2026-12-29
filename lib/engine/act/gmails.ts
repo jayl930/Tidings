@@ -61,7 +61,8 @@
  *   What is a change and no menu (spam, Tasks, mute, the keys of Gmail's own) is
  *   never called off, and never given up for what the user asks for next: that
  *   comes after it.
- * - Mute is an item of More: that menu is not shown, and the item is pressed.
+ * - Mute is an item of More: that menu is not shown, and the item is pressed,
+ *   with exactly those rows ticked still.
  * - A button we know nothing of (`other:<Gmail's number>`, as Automate) may
  *   open a menu, or something else, or do its work at once. A menu right
  *   under body is put in its place as the others are. One that came up where
@@ -558,6 +559,7 @@ export class Gmails implements GmailsOwn {
       return true;
     }
     if (d.act === 'mute') {
+      if (!this.ticks.only(list, d.ids)) return this.unfit(d, d.menu);
       const item = muteItem(d.menu);
       if (!item) return this.fail(d, d.ids.length);
       this.hands.leaving(d.ids);
@@ -570,11 +572,7 @@ export class Gmails implements GmailsOwn {
     d.until = now + RUN_MS;
     if (d.before!.open(d.menu)) {
       const first = doc.documentElement.hasAttribute(PLACING);
-      if (first && d.on !== null && !this.ticks.only(list, d.ids)) {
-        // It is for other rows as well, or for none of these: it is closed before anyone sees it.
-        this.away(d.menu, d);
-        return this.fail(d, d.ids.length);
-      }
+      if (first && d.on !== null && !this.ticks.only(list, d.ids)) return this.unfit(d, d.menu);
       if (!d.seenBy) this.came(d, d.menu);
       this.put(d, d.menu);
       if (!this.ticks.keep(list, d.ids)) this.soon();
@@ -696,6 +694,12 @@ export class Gmails implements GmailsOwn {
     if (inside && m.left - 1 <= x && x <= m.right + 1 && m.top - 1 <= y && y <= m.bottom + 1) return;
     const [right, foot] = [view.innerWidth - GAP - m.width, view.innerHeight - GAP - m.height];
     stand(menu, Math.max(GAP, Math.min(x, right)), y <= foot ? y : y - m.height >= GAP ? y - m.height : Math.max(GAP, foot));
+  }
+
+  /** Its menu is for other rows as well by now, or not for all of these: it is closed before anyone sees it, with nothing picked. */
+  private unfit(d: Doing, menu: HTMLElement): true {
+    this.away(menu, d);
+    return this.fail(d, d.ids.length);
   }
 
   private end(): true {

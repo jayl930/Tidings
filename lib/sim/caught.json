@@ -1435,7 +1435,8 @@
     "{ } is no \"or\" on the page made for tests": "lib/fakepage/search.test.ts 1 s by what stands before the colon, by OR, brackets and minus",
     "the picture an email gives way to in the step it comes up in says nothing of where the user reads, and Gmail has it at its top 70ms later": "lib/engine/emailPlace.test.ts 3 he email is there again, and Gmail builds that anew after it",
     "Gmail is sent out over a step of ours with none of our screens below it, the user goes to Gmail's Starred meanwhile, and Back leads to where it was for us": "lib/engine/away.test.ts 2 is no place to come back to where the user goes on to a view of Gmail's own meanwhile, however it stands below",
-    "the step Gmail was sent out over is not ours any more once it is back": "lib/engine/away.test.ts 2 goes there and comes back: our screen stands all the while, and nothing is told of it"
+    "the step Gmail was sent out over is not ours any more once it is back": "lib/engine/away.test.ts 2 goes there and comes back: our screen stands all the while, and nothing is told of it",
+    "Mute is picked in a menu that is for other rows than were meant by then": "lib/engine/act/gmails.test.ts 7 mute, and by the time the menu is there another row is ticked as well: nothing is picked in it, nobody sees it, and it is said"
   },
   "screen": {
     "Gmail's column comes on show the moment an email is asked for, with whatever Gmail has in it": "lib/screen/screen.test.ts 15 ch it comes up there, and left as Gmail has it anywhere else",
