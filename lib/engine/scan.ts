@@ -231,7 +231,7 @@ export class Scans {
     if (coming === 'yes') return;
     if (coming === 'never') {
       this.loop.limit(START_MS);
-      return this.loop.env.go('inbox');
+      return this.loop.env.go('us', 'inbox');
     }
     if (w.at === 'reader' && w.id !== this.loop.shown()) {
       this.loop.track(w);
@@ -257,7 +257,7 @@ export class Scans {
       this.loop.broken(false);
       return this.cut(job, true);
     }
-    if (this.loop.view()) this.loop.env.go('inbox');
+    if (this.loop.view()) this.loop.env.go('us', 'inbox');
   }
 
   /** It is the first read, and Gmail has yet to answer a change: its notice is on its way, and it is not sent anywhere before it has shown what it was told (live round 25, J5). */
@@ -348,7 +348,7 @@ export class Scans {
     job.to = to;
     job.expect = pageHash(n);
     this.loop.limit(PAGE_MS);
-    this.loop.env.go(job.expect);
+    this.loop.env.go('us', job.expect);
   }
 
   private onPage(job: Scan, w: Where): void {
@@ -378,7 +378,7 @@ export class Scans {
     job.phase = 'back';
     job.expect = 'inbox';
     this.loop.limit(BACK_MS);
-    this.loop.env.go('inbox');
+    this.loop.env.go('us', 'inbox');
   }
 
   /**

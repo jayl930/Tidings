@@ -240,7 +240,7 @@ export class Away {
       way.lent = env.steps.at();
       env.steps.hold(false);
     }
-    env.go(to, !this.isOurStep());
+    env.go('us', to, !this.isOurStep());
     return way;
   }
 
@@ -308,7 +308,7 @@ export class Away {
     way.to = to;
     this.known(to);
     this.limit(way, ms);
-    this.loop.env.go(to);
+    this.loop.env.go('us', to);
   }
 
   /** Gmail is still at work on it: it gets so much longer. */
@@ -539,7 +539,7 @@ export class Away {
     }
     if (way.late) {
       // Gmail does not come back. When its inbox does, it is read.
-      env.go('inbox');
+      env.go('us', 'inbox');
       this.end(way);
       this.loop.broken(false);
       this.loop.again();
@@ -580,7 +580,7 @@ export class Away {
   private send(way: Way): void {
     const { env } = this.loop;
     way.told = this.at;
-    if (this.isOurStep() || !env.rewind()) env.go('inbox');
+    if (this.isOurStep() || !env.rewind()) env.go('us', 'inbox');
   }
 
   private end(way: Way): void {

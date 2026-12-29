@@ -32,7 +32,8 @@
  */
 import type { ThreadId } from '../core/types';
 import { cleanHash, pageOf, type Where } from './dom';
-import type { Env } from './env';
+import type { Course } from './course';
+import type { Door } from './env';
 import { TextStands } from './textStands';
 import { longId } from './token';
 
@@ -46,7 +47,8 @@ const EMAIL = /^inbox\/./;
 
 /** What it needs of the loop. */
 export interface Host {
-  readonly env: Env;
+  readonly env: Door;
+  readonly course: Course;
   settle(): void;
   /** There is a list to make ours after: its rows were read. */
   listed(): boolean;
@@ -62,8 +64,6 @@ export class Arrival {
   /** `email`: Gmail has yet to show it. `list`: it is sent to its list. `back`: it is sent to the email again. */
   private phase: 'none' | 'email' | 'list' | 'back' = 'none';
   private id: ThreadId | null = null;
-  /** Where Gmail was last sent. */
-  private to = '';
   private late = false;
   private timer: (() => void) | null = null;
 
@@ -101,7 +101,7 @@ export class Arrival {
   drop(): void {
     if (this.phase === 'none') return;
     this.stop();
-    this.host.env.go('inbox');
+    this.host.env.go('us', 'inbox');
   }
 
   /** At each look, once Gmail's page was read. `asked`: an email is to be opened or closed. True: nothing else is to be asked of Gmail at this look. */
@@ -121,7 +121,7 @@ export class Arrival {
       return true;
     }
     const id = this.id!;
-    const there = cleanHash(env.hash()) === this.to;
+    const there = this.host.course.ours;
     if (asked) {
       this.stop();
       return false;
@@ -141,15 +141,14 @@ export class Arrival {
     this.stop();
     if (w.at === 'reader') return false;
     // (Gmail was sent elsewhere, or does not show it any more. That it is not being read after all the loop sees by itself.)
-    if (there) env.go('inbox');
+    if (there) env.go('us', 'inbox');
     return false;
   }
 
   private send(phase: 'list' | 'back', to: string, ms: number): void {
     this.phase = phase;
-    this.to = to;
     this.limit(ms);
-    this.host.env.go(to);
+    this.host.env.go('us', to);
   }
 
   private limit(ms: number | null): void {

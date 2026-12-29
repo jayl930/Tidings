@@ -196,7 +196,7 @@ describe('a list nobody asked for', () => {
     ["Gmail's own keys for it", (s: Tab) => (keysOn(s), s.key('g', 't'), wanders(s, 'sent')), 'sent'],
     ["Gmail's own keys for all of its mail", (s: Tab) => (keysOn(s), s.key('g', 'a'), wanders(s, 'all')), 'all'],
     ['words typed in the search box', (s: Tab) => (type(s.doc.querySelector('input[name="q"]')!, 'Enter'), wanders(s, 'search/x')), 'search/x'],
-    ['a link in our own panel', (s: Tab) => s.gmail.env.go('starred', true, true), 'starred'],
+    ['a link in our own panel', (s: Tab) => s.w.app.engine.env.go('user', 'starred', true, true), 'starred'],
   ])('%s: that is the user, and Gmail stays where they went', (_, goes, to) => {
     for (const seed of SEEDS) {
       const s = reading(seed);
@@ -525,6 +525,18 @@ describe('never stuck', () => {
     s.pass(4 * REST_MS);
     s.key('Escape');
     s.pass(500);
+    expect([s.gmail.address, stage(s)]).toEqual(['sent', 'native']);
+  });
+
+  it.each([
+    ["Gmail's own menu", (s: Tab) => s.gmail.visit('starred')],
+    ['ours', (s: Tab) => s.w.app.engine.env.go('user', 'starred', true, true)],
+  ])('a view the user went to by %s: where Gmail goes on to from there by itself, it is let go', (_, goes) => {
+    const s = watchedTab(1, 0);
+    goes(s);
+    s.pass(LIST_MS + 1000);
+    wanders(s, 'sent');
+    s.pass(3000);
     expect([s.gmail.address, stage(s)]).toEqual(['sent', 'native']);
   });
 });

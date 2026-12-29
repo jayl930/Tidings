@@ -2,16 +2,16 @@
 import { Window } from 'happy-dom';
 import { describe, expect, it } from 'vitest';
 import { openCompose } from './compose';
-import type { Env } from './env';
+import type { Door } from './env';
 
 /** A page of Gmail's with `body` on it, at an address. What its buttons hear, and where Gmail is sent. */
-function gmail(body: string, at = 'inbox'): { env: Env; heard: string[]; sent: string[] } {
+function gmail(body: string, at = 'inbox'): { env: Door; heard: string[]; sent: string[] } {
   const doc = new Window().document as unknown as Document;
   doc.body.innerHTML = body;
   const heard: string[] = [];
   for (const type of ['mousedown', 'mouseup', 'click']) doc.addEventListener(type, (e) => heard.push(`${type} on ${(e.target as Element).id}`));
   const sent: string[] = [];
-  return { env: { doc, hash: () => at, go: (hash: string) => void sent.push(hash) } as unknown as Env, heard, sent };
+  return { env: { doc, hash: () => at, go: (_by: string, hash: string) => void sent.push(hash) } as unknown as Door, heard, sent };
 }
 
 describe('a new message', () => {

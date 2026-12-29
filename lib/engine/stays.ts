@@ -21,7 +21,7 @@
  */
 import type { ThreadId } from '../core/types';
 import { cleanHash, emailIn } from './dom';
-import type { Env } from './env';
+import type { Door } from './env';
 
 /** Gmail has left an email by then, for a list (110-390ms) or for an email it has loaded (66-200ms). */
 export const GOES_MS = 500;
@@ -35,7 +35,7 @@ export class Stays {
   private sent: { to: string; since: number; back: number | null } | null = null;
 
   constructor(
-    private env: Env,
+    private env: Door,
     /** Something under the email is not saved. */
     private writing: () => boolean,
     /** The address names the email in this view (Gmail writes another id of it over the one it was opened by). */
@@ -91,7 +91,7 @@ export class Stays {
     if (!this.sent || this.sent.back !== null || cleanHash(this.sent.to) !== hash) this.sent = { to: env.hash(), since: now, back: null };
     if (now - this.sent.since >= GOES_MS) {
       this.sent.back = now;
-      env.go(up.hash);
+      env.go('us', up.hash);
     }
     return true;
   }

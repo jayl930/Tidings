@@ -11,44 +11,11 @@ export interface Env {
   /** Where Gmail is: its address after the '#', as it is written there. */
   hash(): string;
   /**
-   * Send Gmail there. `push`: as a new step in the tab's history, so the
-   * browser's Back comes back to where Gmail is now. Without it the step
-   * Gmail is on is written over, and the history is as long as before.
-   * Sending Gmail where it already is does nothing. `theirs`: the user
-   * asked for that step itself, as with a link of Gmail's. It is theirs
-   * then, and not one that was added for something shown on it (`mine`).
-   * Where Gmail has left an email of ours by itself, for its list and by a step
-   * of its own (the email was archived, say), none is added for what comes next:
-   * the tab goes back over Gmail's step, to that of the email, and is there.
-   */
-  go(hash: string, push?: boolean, theirs?: boolean): void;
-  /**
    * The step of the tab's history Gmail is on is one `go` added for us, and only
    * `go` has written over it since: one step back is where Gmail was when
    * it was added.
    */
   mine(): boolean;
-  /**
-   * Back, in the tab's history, to the inbox's list below the step `go`
-   * added last: past that step, and past one that someone else added on
-   * top of it, or two (Gmail went off by itself, was sent back over the step
-   * it had added, and did so again: strays.ts). Nothing is written over, and the browser's Back then leads
-   * where it led before that step was added. The address changes a moment
-   * after the call. False, and nothing done: there is no such step just
-   * below, or it is not the inbox's list.
-   */
-  rewind(): boolean;
-  /**
-   * Gmail went off by itself, by a step of its own, and is to be at `hash` as
-   * before: back over that step, and there. Written over that step (`go`) the
-   * address would stand in the tab's history twice, with nobody to go by the
-   * upper one: whatever came on top of it, Back led to where Gmail had been for
-   * us behind our list. The address counts as the new one at once, and is a
-   * moment after the call. `step`: the one Gmail was seen on last where it was to
-   * be (TabSteps.at); a step of ours on top of that is it, too. False, and nothing
-   * done: Gmail wrote over the step it was on.
-   */
-  takeBack(hash: string, step: string | null): boolean;
   /**
    * Someone else added the step Gmail is on, on top of the one `go` added
    * last, and `rewind` would go back past both. It is so until that is
@@ -160,4 +127,48 @@ export interface Change {
   readonly target: Node;
   /** What came there, with all that is in it. */
   readonly addedNodes: Iterable<Node>;
+}
+
+/** The world with the means to send Gmail anywhere. course.ts has it, and hands out the door. */
+export interface Wheel extends Env {
+  /**
+   * Send Gmail there. `push`: as a new step in the tab's history, so the
+   * browser's Back comes back to where Gmail is now. Without it the step
+   * Gmail is on is written over, and the history is as long as before.
+   * Sending Gmail where it already is does nothing. `theirs`: the user
+   * asked for that step itself, as with a link of Gmail's. It is theirs
+   * then, and not one that was added for something shown on it (`mine`).
+   * Where Gmail has left an email of ours by itself, for its list and by a step
+   * of its own (the email was archived, say), none is added for what comes next:
+   * the tab goes back over Gmail's step, to that of the email, and is there.
+   */
+  go(hash: string, push?: boolean, theirs?: boolean): void;
+  /**
+   * Back, in the tab's history, to the inbox's list below the step `go`
+   * added last: past that step, and past one that someone else added on
+   * top of it, or two (Gmail went off by itself, was sent back over the step
+   * it had added, and did so again: strays.ts). Nothing is written over, and the browser's Back then leads
+   * where it led before that step was added. The address changes a moment
+   * after the call. False, and nothing done: there is no such step just
+   * below, or it is not the inbox's list.
+   */
+  rewind(): boolean;
+  /**
+   * Gmail went off by itself, by a step of its own, and is to be at `hash` as
+   * before: back over that step, and there. Written over that step (`go`) the
+   * address would stand in the tab's history twice, with nobody to go by the
+   * upper one: whatever came on top of it, Back led to where Gmail had been for
+   * us behind our list. The address counts as the new one at once, and is a
+   * moment after the call. `step`: the one Gmail was seen on last where it was to
+   * be (TabSteps.at); a step of ours on top of that is it, too. False, and nothing
+   * done: Gmail wrote over the step it was on.
+   */
+  takeBack(hash: string, step: string | null): boolean;
+}
+
+/** The world for whoever sends Gmail somewhere (course.ts). */
+export interface Door extends Env {
+  /** `Wheel.go`, with whose word it is: the engine's, for what it has to do, or the user's, who asked for that very place. */
+  go(by: 'us' | 'user', hash: string, push?: boolean, theirs?: boolean): void;
+  rewind(): boolean;
 }

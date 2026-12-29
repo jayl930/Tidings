@@ -66,6 +66,18 @@ const CHANCE = ['Math.random', 'crypto'];
 const ACTS = ['dispatchEvent', 'MouseEvent', 'KeyboardEvent', 'PointerEvent', 'InputEvent', 'click', 'focus'];
 /** The one file that may. */
 const HANDS = 'lib/engine/press.ts';
+/** The one that knows where Gmail is to be: whoever sends it anywhere does so through its door. */
+const COURSE = 'lib/engine/course.ts';
+/** Who else holds the means to send Gmail somewhere without a word to that one, and why. */
+const PAST_THE_DOOR: Record<string, string> = {
+  'lib/engine/env.ts': 'says what it is',
+  'lib/engine/browser.ts': 'makes it',
+  'lib/engine/strays.ts': 'hands it on',
+  'lib/engine/gmailPort.ts': 'hands it on',
+  'lib/app/app.ts': 'hands it on',
+  'lib/app/onOff.ts': 'hands it on',
+  'lib/app/sorting.ts': 'sends Gmail to its filters and back, also where bundles are off and there is no engine',
+};
 /** And the user's own hands, on the page made for tests: in random use of it, and as it is taken somewhere. */
 const USER = ['lib/fakepage/onScreen.ts', 'lib/fakepage/userHand.ts'];
 /** The one thing we draw that is typed into: its own box has the browser's focus while it is up, and whoever had it before gets it back. */
@@ -281,6 +293,20 @@ describe('the structure', () => {
     }
     expect(wrong).toEqual([]);
     expect(parsed.get(HANDS)!.code).toMatch(/dispatchEvent\(/);
+  });
+
+  it('sends Gmail anywhere through one door, which says by whose word, and has one file write down where it is to be', () => {
+    const wrong: string[] = [];
+    for (const f of files) {
+      if (f === COURSE || FOR_TESTS.includes(layerOf(f)!)) continue;
+      const { code } = parsed.get(f)!;
+      if (/(?<![\w$])Wheel(?![\w$])/.test(code) && !PAST_THE_DOOR[f]) wrong.push(`${f} holds the means to send Gmail anywhere`);
+      if (PAST_THE_DOOR[f] === 'hands it on' && /(?<![\w$.])(env|wheel)\s*\.\s*(go|rewind)\s*\(/.test(code)) wrong.push(`${f} sends Gmail somewhere past the door`);
+      if (/\.takeBack\s*\(/.test(code)) wrong.push(`${f} takes Gmail back by itself`);
+      if (/course\s*\.\s*(at|to|by|since)\s*=(?!=)/.test(code)) wrong.push(`${f} writes down where Gmail is to be`);
+    }
+    expect(wrong).toEqual([]);
+    expect(Object.keys(PAST_THE_DOOR).filter((f) => !/(?<![\w$])Wheel(?![\w$])/.test(parsed.get(f)?.code ?? ''))).toEqual([]);
   });
 
   it("keeps Gmail's markup in the engine: the screen and the app name no class of the page, and read or set none", () => {

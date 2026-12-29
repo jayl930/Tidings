@@ -9,7 +9,7 @@
 import type { PortEvent } from '../core/port';
 import type { ThreadId } from '../core/types';
 import type { Where } from './dom';
-import type { Env } from './env';
+import type { Door } from './env';
 import type { Coming } from './visits';
 
 /** How long Gmail gets to be there at all, before a read of the inbox is given up. */
@@ -21,7 +21,7 @@ export const BACK_MS = 5_000;
 
 /** The loop itself. */
 export interface Loop {
-  readonly env: Env;
+  readonly env: Door;
   /** Something for the core to hear: it is said once the look is over. */
   say(ev: PortEvent): void;
   /** Look at Gmail now: the time for something is up, or something came back. */

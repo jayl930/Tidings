@@ -104,7 +104,7 @@ import { filterBox, gmailsButton, menusOf, menuSays, muteItem, readRows, snoozeO
 import { BAR } from '../bar';
 import { placeOfButton } from '../copy';
 import { Came, isOf, type MenuKind } from '../came';
-import type { Env } from '../env';
+import type { Door } from '../env';
 import type { ByHand } from '../hands';
 import { HEARD_MS } from '../answers';
 import { PEEK_MS, PLACING, PUT, type LabelMenu } from '../menu';
@@ -236,7 +236,7 @@ export class Gmails implements GmailsOwn {
   private shut: Closed;
   /** The way to rows that are not on the page Gmail has on show. */
   private far: Far;
-  private env: Env;
+  private env: Door;
   private look: () => void;
 
   constructor(
@@ -448,7 +448,7 @@ export class Gmails implements GmailsOwn {
     if (!d.ids.every((id) => here.has(id))) {
       // (A Refresh that is on its way would come to nothing. And Gmail is sent out from the first page alone.)
       if (w.page !== 1 || this.loop.freshening()) {
-        if (w.page !== 1) this.env.go('inbox');
+        if (w.page !== 1) this.env.go('us', 'inbox');
         if (this.env.now() < d.until) return d.begun;
       } else if (!d.begun && this.env.now() - (d.missed ??= this.env.now()) < ROW_MS && this.far.nearing(d.ids, here)) {
         this.soon();

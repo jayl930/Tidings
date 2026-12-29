@@ -150,7 +150,7 @@ export function atList(job: ById, w: Where, loop: Peeking['loop']): boolean | nu
   if (!job.sent) {
     job.sent = true;
     loop.limit(BACK_MS);
-    loop.env.go('inbox');
+    loop.env.go('us', 'inbox');
   }
   return null;
 }
