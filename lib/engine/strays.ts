@@ -146,8 +146,8 @@ export const LIST_MS = 5_000;
 /** After so long without a hand of the user's on it Gmail leaves what nobody asked for by itself. */
 export const REST_MS = 4_000;
 
-/** What of Gmail's leads to an email, or on from one, as it is clicked. */
-const LEADS = 'a, button, tr.zA, [role="button"], [role="link"], [role="menuitem"]';
+/** What of Gmail's leads to an email, or on from one, as it is clicked. (The Undo in its notice is called a link, and leads nowhere.) */
+const LEADS = 'a, button, tr.zA, [role="button"], [role="link"]:not(#link_undo), [role="menuitem"]';
 /** On something of ours. (By the whole way it goes: what stands in a shadow root of ours names itself as the target to some, and not the element of ours around it.) */
 const onOurs = (e: Event): boolean => e.composedPath().some((el) => (el as Element).id?.startsWith?.('tidings-'));
 /** Gmail's own keys that do, and with Alt, Ctrl or Cmd those of the browser. */
