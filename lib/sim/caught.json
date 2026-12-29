@@ -987,7 +987,7 @@
     "on Home the user goes back from an email that Gmail had left for Mute a moment before: it is taken for Gmail's doing once more, and the email comes up again": "lib/engine/hands.test.ts 10 s up again at once. Gmail's Back right then ends the reading",
     "nobody hears that the Undo the user pressed was for one of two changes": "lib/engine/hands.test.ts 20 the label is off again, and nothing is told Gmail once more",
     "an Undo that comes while something the user pressed has shown nothing yet is taken to be for our change": "lib/engine/hands.test.ts 3 the label is off again, and nothing is told Gmail once more",
-    "Gmail's Back button right behind the x of a label and z is taken for Gmail leaving by itself: the email comes up again": "lib/engine/hands.test.ts 14 the user left the email, which Gmail does not do for a label",
+    "Gmail's Back button right behind the x of a label and z is taken for Gmail leaving by itself: the email comes up again": "lib/engine/hands.test.ts 2 z right behind it, and the browser's Back: the email is left, and does not come up again",
     "a draft thrown away among Gmail's drafts is taken for a conversation that was deleted: it is gone from our list": "lib/engine/hands.test.ts 12 d: our list stays as it is, and z is about the change before",
     "it is not said that Gmail did nothing of what the user pressed: whose Undo it was stays open for good": "lib/engine/hands.test.ts 8 the label is off again, and nothing is told Gmail once more",
     "it is not said what became of what the user pressed, once Gmail shows it: whose Undo it was stays open": "lib/engine/hands.test.ts 12 the label is off again, and nothing is told Gmail once more",

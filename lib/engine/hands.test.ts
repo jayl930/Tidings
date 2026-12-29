@@ -517,6 +517,23 @@ describe('at the email itself', () => {
     }
   });
 
+  it.each<[string, () => void]>([
+    ["the browser's Back", () => w.gmail.back()],
+    ["Gmail's own Inbox", () => w.gmail.visit('inbox')],
+  ])('the x of a label, z right behind it, and %s: the email is left, and does not come up again', (_name, leave) => {
+    for (const seed of SEEDS) {
+      world({ seed });
+      read(4);
+      byMouse(w.gmail, w.gmail.doc.querySelector('.hN[data-name="A"]')!.closest('.ahR')!.querySelector('.hO'));
+      w.core.undo();
+      w.sched.advance(200);
+      leave();
+      w.sched.advance(8000);
+      expect([w.gmail.opened, w.core.view.open, w.gmail.box.get(t(4))!.labels, w.core.facts(t(4))!.labels, failed()], `seed ${seed}`).toEqual([null, null, ['A'], ['A'], '']);
+      w.dispose();
+    }
+  });
+
   it('the x of a label, z right behind it, and Gmail says nothing: the label is back, for it is known which one that was', () => {
     for (const seed of SEEDS) {
       world({ seed, quirks: { noNotice: 1 } });
