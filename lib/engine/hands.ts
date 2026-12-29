@@ -120,7 +120,7 @@ function labelled(item: Element, ids: readonly ThreadId[]): LabelOp | undefined 
 /** What of the engine this works with. */
 interface Parts {
   loop: Turn & Reader;
-  inbox: Pick<Asked, 'takenOutUnseen' | 'comingBack' | 'starredUnseen'>;
+  inbox: Pick<Asked, 'takenOutUnseen' | 'comingBack' | 'starred' | 'starredUnseen'>;
   ticks: Pick<Ticks, 'owe'>;
   answers: Pick<Answers, 'byHand' | 'known' | 'offered' | 'onShow' | 'part' | 'isParting' | 'led' | 'pressed' | 'turnedOut' | 'takesOut' | 'whose' | 'begun' | 'untold' | 'ended' | 'hear' | 'saw' | 'since' | 'waits'>;
   /** The engine is at work with Gmail right now: a press that is made is one of its own. */
@@ -436,6 +436,7 @@ export class ByHand {
     if (o.ids.length > 1) ticks.owe(o.ids);
     const back = inverse(o.op);
     if (back.type === 'inbox') inbox.comingBack(o.ids);
+    if (back.type === 'star') inbox.starred(o.ids, back.on);
     answers.byHand({ op: back, ids: o.ids }, o.only ? { unsaid: true } : {}, o.cmd);
     this.soon();
   }

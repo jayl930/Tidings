@@ -37,6 +37,7 @@ export function undoing(job: Undo, w: Where, { loop, inbox, ticks, answers }: To
   if (o.ids.length > 1) ticks.owe(o.ids);
   const back = inverse(o.op);
   if (back.type === 'inbox') inbox.comingBack(o.ids);
+  if (back.type === 'star') inbox.starred(o.ids, back.on);
   // (What is none of our changes it puts back to where it was before that, and where that was only the mail itself can tell.)
   answers.tell(job.cmd, back, o.ids, true, o.only ? { unsaid: true } : {});
 }
