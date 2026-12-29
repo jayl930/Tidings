@@ -76,8 +76,8 @@ const NO_FRAME_MS = 80;
 /** Gmail may not leave the email that is up yet: it is asked again after this long, ms. */
 const ASK_MS = 50;
 
-/** The email the user has gone on from stays in full for so long, ms. */
-export const LONG_MS = 300;
+/** The email the user has gone on from stays in full for so long, ms. (With e the next one comes after some 400 on real Gmail: it is not to go pale each time.) */
+export const LONG_MS = 450;
 /** The text of the next one is waited for no longer than this, ms. */
 export const TEXT_MS = 700;
 /** It is looked for this often, ms. */
@@ -338,6 +338,8 @@ export class Reading {
       const moves = !this.settled && maySlide(this.env.doc);
       const old = moves ? this.picture.hand() : null;
       const parts = old && turningIn(old);
+      // (Read before anything is stilled: one that is still going pale is as pale as it was to be from then on.)
+      const from = parts && this.motion.now(parts);
       const next = leaving ? this.picture.show({ live: true }) : undefined;
       if (!leaving) this.still();
       else {
@@ -346,7 +348,7 @@ export class Reading {
       }
       if (!old || !parts) return;
       this.before = of;
-      const { gone, over } = this.motion.swap(way, parts, next);
+      const { gone, over } = this.motion.swap(way, parts, from, next);
       this.picture.goesOut(old, gone, over);
     }
   }

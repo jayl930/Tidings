@@ -372,6 +372,23 @@ describe('from one email to the next beside our list', () => {
     }
   });
 
+  it('the next email comes as the one before is still going pale: that goes out from how much of it is seen', () => {
+    const s = reading();
+    const view = s.doc.defaultView!;
+    s.w.gmail.newAfter = [900, 900];
+    s.key('j');
+    s.w.sched.advance(LONG_MS + 20);
+    const own = view.getComputedStyle.bind(view);
+    // (As a browser has it: what an email shows in the middle of a motion is gone with that motion, and it is as pale as it was to be.)
+    vi.spyOn(view, 'getComputedStyle').mockImplementation(((el: Element) => {
+      const pales = s.runs.some((r) => r.on && r.el === el && r.says === DIM[0]!.slice(DIM[0]!.indexOf(':') + 2));
+      return pales ? { ...own(el as never), opacity: '0.8', translate: 'none' } : own(el as never);
+    }) as never);
+    s.w.sched.advance(4000);
+    vi.restoreAllMocks();
+    expect([s.up(), s.email()]).toEqual(['5', [...OUT(-10, 0.8), ...IN(18)]]);
+  });
+
   it('upwards it runs the other way', async () => {
     const s = reading();
     s.key('j');

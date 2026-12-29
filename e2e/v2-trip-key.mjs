@@ -3,7 +3,7 @@
 // empty for 0.75 to 1.35 s, once the email of before stood in it with the cursor on the next, and no sooner was the next
 // one there than a picture covered it again. Every frame that is painted is looked at (e2e/lib/pane.mjs), for a key right
 // after the picture came (Gmail is on its way to its list) and for one when Gmail is at the first of the two:
-// - What stands there is the email they left, pale after 300ms, and then the next one: no empty place, and not the old one
+// - What stands there is the email they left, pale after 450ms, and then the next one: no empty place, and not the old one
 //   as it was for longer than that.
 // - Nothing covers the next one for its first seconds. After that Gmail is told the rest, in one go.
 // - Both that were brought back are in Gmail's inbox in the end.
@@ -14,7 +14,7 @@ import { asReal, film, seen } from './lib/pane.mjs';
 import { check, ELSEWHERE, fakeGmail, GMAIL, idOf, launch, mail, report, toInbox, until } from './lib/v2.mjs';
 
 /** So long the email of before stays in full (LONG_MS in lib/screen/reading.ts), and three frames to see it go pale, ms. */
-const FULL_MS = 300 + 50;
+const FULL_MS = 450 + 50;
 const b = await launch(process.argv[2]);
 const page = await b.ctx.newPage();
 await page.setViewportSize({ width: 1274, height: 911 });

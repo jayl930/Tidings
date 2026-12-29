@@ -69,11 +69,11 @@ export class EmailMotion {
     if (from && maySlide(this.doc)) this.play([from, { seen: 1, down: 0 }], DIM, parts);
   }
 
-  /** The one in the picture `old` goes, from how it shows now, and the next one comes in as it does. (`next`: where that is a picture as well.) Returns when the old one is out of sight, and what ends its motion. */
-  swap(way: Way, old: HTMLElement[], next: HTMLElement[] = turningParts(this.doc)): { gone: Promise<unknown>; over: () => void } {
-    const from = this.now(old) ?? { seen: 1, down: 0 };
+  /** The one in the picture `old` goes, from how it shows (`from`), and the next one comes in as it does. (`next`: where that is a picture as well.) Returns when the old one is out of sight, and what ends its motion. */
+  swap(way: Way, old: HTMLElement[], from: Required<Pose> | null, next: HTMLElement[] = turningParts(this.doc)): { gone: Promise<unknown>; over: () => void } {
     this.still();
-    const runs = this.run([from, { seen: 0, down: from.down - way * OUT.by }], OUT, old, 'forwards');
+    const { seen, down } = from ?? { seen: 1, down: 0 };
+    const runs = this.run([{ seen, down }, { seen: 0, down: down - way * OUT.by }], OUT, old, 'forwards');
     this.play([{ seen: 0, down: way * IN.by }, { seen: 1, down: 0 }], IN, next);
     return { gone: Promise.allSettled(runs.map((run) => run.finished)), over: () => runs.forEach((run) => run.cancel()) };
   }
