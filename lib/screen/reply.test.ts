@@ -493,6 +493,22 @@ describe('a box that was just opened, with nothing typed in it', () => {
     expect([did(w), w.gmail.box.get(t(4))!.inbox]).toEqual([['archive 4', 'inbox 4'], true]);
   });
 
+  it('nor is it where the email was only closed: z takes back the e before it, and the box stays away', () => {
+    const w = up({ split: true });
+    open(w, 4);
+    key(w, 'e');
+    w.sched.advance(3000);
+    expect([did(w), at(w)]).toEqual([['archive 4'], 'the email, 3']);
+    reply(w, '', 'f');
+    beside(w);
+    key(w, 'Escape');
+    w.sched.advance(1500);
+    expect([at(w), box(w).discarded.length]).toEqual(['our list, none', 1]);
+    key(w, 'z');
+    w.sched.advance(20_000);
+    expect([did(w), box(w).text]).toEqual([['archive 4', 'inbox 4'], null]);
+  });
+
   it('Escape in it takes it away, where one can see it, and the next Escape closes the email', () => {
     for (const split of [false, true])
       for (const by of ['r', 'f']) {

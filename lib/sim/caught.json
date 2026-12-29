@@ -2378,7 +2378,7 @@
     "with Gmail's keys turned off g a counts as the user's way to its list of all mail, and Gmail is left there when it goes by itself": "lib/app/shortcuts.test.ts 11 il a moment later, that is by itself, and it is brought back",
     "the last mail of a list scrolled to its end is back, and the list stands short of its end where the browser does not go there by itself": "lib/screen/screen.test.ts 19 tands at its end again, whatever the browser remembers of it",
     "the last mail of a list is back, and the list goes to its end from wherever the user had scrolled it": "lib/screen/screen.test.ts 17 tands at its end again, whatever the browser remembers of it",
-    "Gmail's Undo for a box that was discarded is taken for one for mail, and z after e takes nothing back": "lib/screen/reply.test.ts 12 t it discarded it, with an Undo: z after e is not that one's",
+    "Gmail's Undo for a box that was discarded is taken for one for mail, and z after e takes nothing back": "lib/screen/reply.test.ts 2 nor is it where the email was only closed: z takes back the e before it, and the box stays away",
     "Gmail's new address is taken for the proof that an email was left, with a reply under it that is not saved": "lib/screen/reply.test.ts 9 es it by one of Gmail's own ways meanwhile has the last word",
     "Gmail stays with an email it was sent away from, and nobody sends it there once the reply is saved": "lib/screen/reply.test.ts 9 es it by one of Gmail's own ways meanwhile has the last word",
     "our list comes in front of an email that stays for its reply, as Gmail's address is already the list's": "lib/screen/reply.test.ts 9 s address says: so do we, and it goes there once it is saved",
