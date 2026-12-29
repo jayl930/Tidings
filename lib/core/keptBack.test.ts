@@ -23,6 +23,7 @@ it('the rest of an archive is not kept back for an email of it that Gmail has ar
     near: () => false,
     // (The row of t2 is on another page.)
     kept: (ids) => ids.filter((id) => id === 't1'),
+    also: () => false,
     act: (_cmd, op, ids) => void asked.push(`act ${op.type} ${ids}`),
     undo: () => {},
     read: (list) => void asked.push(`read ${list}`),

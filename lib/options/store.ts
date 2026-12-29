@@ -103,11 +103,10 @@ export function clearLog() {
 
 export interface OptionsIntent {
   account: string | null;
-  section: string | null;
   at: number;
 }
 
-/** What the panel asked to show (account, section), now and whenever it asks again. */
+/** What the panel asked to show (the account), now and whenever it asks again. */
 export function onIntent(cb: (i: OptionsIntent) => void) {
   void storage.getItem<OptionsIntent>('local:optionsIntent').then((i) => i && cb(i));
   return storage.watch<OptionsIntent>('local:optionsIntent', (i) => i && cb(i));

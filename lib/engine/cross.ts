@@ -9,7 +9,7 @@
  *   page's language): a click inside the box's form after which the box is
  *   empty and was not before.
  * - Gmail may empty the box a moment after the click. It is looked at a few
- *   times, and no longer than EMPTIED_MS: later, it was something else.
+ *   times, and no longer (LOOKS): later, it was something else.
  * - The caret leaves the box, for that is what closes the recent searches.
  *   Gmail puts it there as it empties the box, or a moment later: it is sent
  *   away again until the user presses something.
@@ -21,10 +21,8 @@ import { cleanHash, isList, mainView } from './dom';
 import type { Env } from './env';
 
 const BOX = 'input[name="q"]';
-/** When the box is looked at after a click beside it, ms. */
+/** When the box is looked at after a click beside it, ms. From the last look on an empty box has nothing to do with the click. */
 const LOOKS = [0, 50, 150, 300];
-/** From then on an empty box has nothing to do with the click. */
-export const EMPTIED_MS = LOOKS.at(-1)!;
 /** For this long Gmail may still put the caret back into its box, ms. */
 export const AWAY_MS = 600;
 

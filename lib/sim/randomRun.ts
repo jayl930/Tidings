@@ -1066,7 +1066,7 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
       if (next < 0.5) act(next < 0.25 ? { type: 'archive' } : { type: 'read', on: next < 0.375 });
       return;
     }
-    if (k < 89) return say('untick all'), core.unpick();
+    if (k < 89) return say('untick all'), core.pickOnly([]);
     if (k < 92 && rows.length) {
       const id = one(rows);
       say(`click ${id}`);

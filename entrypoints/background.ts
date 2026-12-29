@@ -2,8 +2,8 @@
  * Opens the welcome page once, on first install.
  *
  * Opens the options page for the panel: Chrome's own
- * openOptionsPage reuses an open options tab, and the account and section to
- * show travel through storage (no tabs permission needed).
+ * openOptionsPage reuses an open options tab, and the account to
+ * show travels through storage (no tabs permission needed).
  */
 /** The welcome page, served from site/welcome by Vercel. */
 const WELCOME_URL = 'https://get-tidings.vercel.app/welcome';
@@ -16,10 +16,10 @@ export default defineBackground(() => {
     if (reason === 'install') void browser.tabs.create({ url: WELCOME_URL });
   });
   browser.runtime.onMessage.addListener((msg: unknown) => {
-    const m = msg as { type?: string; account?: string; section?: string };
+    const m = msg as { type?: string; account?: string };
     if (m?.type === 'gb:options') {
       void browser.storage.local
-        .set({ optionsIntent: { account: m.account ?? null, section: m.section ?? null, at: Date.now() } })
+        .set({ optionsIntent: { account: m.account ?? null, at: Date.now() } })
         .then(() => browser.runtime.openOptionsPage());
     }
   });
