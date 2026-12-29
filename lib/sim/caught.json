@@ -2124,7 +2124,6 @@
     "d deletes a ticked row that says it is in Trash": "lib/screen/lists.test.ts 10 lete for mail that says it is in Trash, wherever it is shown",
     "d deletes the row under the cursor while others are ticked": "lib/screen/lists.test.ts 10 row under its cursor, the ticked rows, the email that is up",
     "our keys do their work behind Gmail's attachment viewer": "lib/screen/lists.test.ts 16 e attachment viewer's while it is up, whatever has the focus",
-    "a window of Gmail's that was closed, and is kept out of sight, has the keys for good": "lib/screen/lists.test.ts 10 e attachment viewer's while it is up, whatever has the focus",
     "Escape closes the email under an open menu of Gmail's": "lib/screen/lists.test.ts 10 what is open over the email, and the email with the next one",
     "Escape closes the email while a sender's details are out": "lib/screen/lists.test.ts 14 what is open over the email, and the email with the next one",
     "the left arrow in the box of a reply closes the email": "lib/screen/lists.test.ts 12 in the panel, with an email up and beside a list of its own",
