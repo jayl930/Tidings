@@ -95,11 +95,14 @@ div.bkK > div.nH, div.ar4, div.ar4 > div, div.AO, div.Tm, div.aeF, div.aeF > div
 div.ar4, div.ar4 > div, div.AO, div.Tm, div.aeF, div.aeF > div.nH, div.bGI { flex: 1 1 auto; }
 div.G-atb { flex: 0 0 auto; box-sizing: border-box; height: 48px; padding: 14px 16px; }
 div.aqK { display: flex; justify-content: space-between; }
-div.G-tF { display: flex; }
+div.G-tF { display: flex; height: 20px; }
 div.G-Ni { display: flex; margin-left: -12px; padding-right: 8px; }
 div.G-Ni.G-aE { margin-right: 20px; }
 div.aqL, div.iH { padding-left: 12px; }
 div.T-I, a.d-Na-JX-I { width: 20px; height: 20px; margin: 0 12px; }
+/* (Gmail's buttons hear the mouse 10px around them, live 2026-12-30.) */
+div.aeH div.T-I { position: relative; }
+div.aeH div.T-I::before { content: ''; position: absolute; inset: -10px; }
 div.aqK div.T-Pm { display: flex; width: 40px; margin-left: 0; }
 div.aqK div.T-Pm > div, span.T-Jo { display: block; width: 20px; height: 20px; }
 div.aqJ, div.ar5, div.ar5 > span.Di { display: flex; }

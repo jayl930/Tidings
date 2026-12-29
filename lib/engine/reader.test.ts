@@ -17,18 +17,22 @@ const CARD = { left: 500, top: 64 };
  * Gmail's column with an email, as Gmail builds it; `own`: how far in from
  * the column's edge Gmail's reader itself starts the email; `coming`: how
  * far right of its place it shows, with its buttons, while it comes in;
- * `icons`: Gmail's own at the end of the subject's row are there.
+ * `icons`: Gmail's own at the end of the subject's row are there; `tops`: how
+ * far down the buttons stand that are on show.
  */
-function page(o: { own?: number; coming?: number; aside?: number; icons?: boolean } = {}) {
+function page(o: { own?: number; coming?: number; aside?: number; icons?: boolean; tops?: number[] } = {}) {
   const doc = new Window().document as unknown as Document;
-  const { own = 46, coming = 0, aside = 0, icons = true } = o;
+  const { own = 46, coming = 0, aside = 0, icons = true, tops = [] } = o;
   const email = (n: number) => `<div class="id"><div class="nH a98"><div class="nH"><div class="V8djrc"><div><div class="ha"><h2 class="hP" data-thread-perm-id="${n}">Subject ${n}</h2></div></div>${icons ? '<div class="bHJ"><div aria-label="Print all"></div></div>' : ''}</div></div><div class="bh"><div class="a3s">Text</div></div></div></div>`;
   doc.body.innerHTML = `<div class="nH bkK"><div class="nH"><div><div class="aeH"><div class="G-atb"><div gh="mtb"><div class="G-tF"><div class="G-Ni"><div class="T-I" act="7"></div></div></div></div></div></div><div class="AO"><div class="Tm"><div class="aeF"><div role="main">${email(1)}</div></div></div></div></div></div></div>`;
   const q = (s: string): HTMLElement => doc.querySelector<HTMLElement>(s)!;
-  const state = { own, told: null as (() => void) | null };
+  const state = { own, tops, told: null as (() => void) | null };
   if (coming) q('.AO').style.setProperty('translate', `${coming}px 0`);
   const proto = doc.defaultView!.HTMLElement.prototype as unknown as HTMLElement;
+  q('.G-Ni').innerHTML = '<div class="T-I" act="7"></div>'.repeat(Math.max(1, tops.length));
   proto.getBoundingClientRect = function (this: HTMLElement): DOMRect {
+    const top = this.matches('.T-I') ? state.tops[[...this.parentElement!.children].indexOf(this)] : undefined;
+    if (top !== undefined) return { left: CARD.left, top, width: 20, height: 20 } as DOMRect;
     const left = this.matches('h2') ? CARD.left + state.own + (parseFloat(q('.nH.bkK > .nH').style.getPropertyValue('--tidings-inset')) || 0) + coming - aside : CARD.left;
     return { left, top: CARD.top, width: 0, height: 0 } as DOMRect;
   };
@@ -62,8 +66,10 @@ describe('the rules', () => {
 
   it('have a bar at the top with the buttons in it, and the email under it: what scrolls begins there', () => {
     const [bar, scrolls] = [' div.aeH', ' div.Tm'].map((end) => RULES.find((r) => r.selector.endsWith(end))!.body);
-    expect(bar).toMatch(/^position: absolute !important; z-index: 1; top: 0; left: 0; right: 0;.* height: 60px !important/);
-    expect(scrolls).toMatch(/^box-sizing: border-box !important; border-top: 60px solid #fff !important;/);
+    expect(bar).toMatch(/^position: absolute !important; z-index: 1; top: 0; left: 0; right: 0;.* height: var\(--tidings-bar-high, 60px\) !important; .* padding: 20px .* align-items: flex-start;/);
+    // (Gmail's buttons are 20px high, and hear the mouse 10px around that.)
+    expect(body('div.aeH .G-tF')).toContain('row-gap: 20px;');
+    expect(scrolls).toMatch(/^box-sizing: border-box !important; border-top: var\(--tidings-bar-high, 60px\) solid #fff !important;/);
     expect(body('div[role="main"]:has(h2.hP)')).toContain('padding-left: var(--tidings-inset, 0px) !important');
     expect(body('.G-Ni:has([act="19"])')).toBe('display: none !important;');
   });
@@ -140,6 +146,20 @@ describe('the places', () => {
       p.fit.update(true);
       expect(p.start(), JSON.stringify(o)).toBe(72);
     }
+  });
+
+  it('the bar is higher by each further line its buttons take in a narrow column, and Gmail has none of that once it does not stand beside our list', () => {
+    const p = page({ own: 72, tops: [84, 84, 84] });
+    const high = (): string => p.doc.querySelector<HTMLElement>('.nH.bkK > .nH')!.style.getPropertyValue('--tidings-bar-high');
+    p.fit.update(true);
+    expect(high()).toBe('60px');
+    for (const [tops, is] of [[[84, 84, 124], '100px'], [[84, 124, 164], '140px'], [[84, 84, 84], '60px'], [[84, 84, 124], '100px']] as const) {
+      p.state.tops = [...tops];
+      p.state.told!();
+      expect(high()).toBe(is);
+    }
+    p.fit.update(false);
+    expect(high()).toBe('');
   });
 
   it('nothing is left on it once it does not stand beside our list, and nothing is put on it elsewhere', () => {
