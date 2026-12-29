@@ -65,6 +65,24 @@ describe('b on mail that z has just brought back', () => {
     up([], 1);
   });
 
+  it('two archived and brought back after a rest on the first, and b before Gmail was told of the last z: its menu comes, and no words', () => {
+    for (const labels of [[], ['A']])
+      for (const wait of [0, 250]) {
+        up(labels, 1);
+        for (const k of 'jjj') key(k), w.sched.advance(40);
+        w.sched.advance(600);
+        for (const k of 'eez') key(k), w.sched.advance(450);
+        key('z');
+        w.sched.advance(wait);
+        const on = w.app.core.view.cursor!;
+        key('b');
+        const ms = comes();
+        expect([ms < 5000, said, w.gmail.ticks()], `${labels}, ${wait}ms after`).toEqual([true, [], [on]]);
+        w.dispose();
+      }
+    up([], 1);
+  });
+
   it('brought back by Gmail\'s own Undo it is there as soon as its row is: Gmail is not sent anywhere for it', () => {
     for (const seed of [1, 2, 3])
       for (const wait of [0, 20, 60, 120]) {

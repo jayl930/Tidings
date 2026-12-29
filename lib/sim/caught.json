@@ -1246,7 +1246,7 @@
     "the button for a change to several rows is pressed while it says that it cannot be: they stay, and are said to be gone": "lib/engine/act/ready.test.ts 9 ssed while it says that it cannot be, and the change is made",
     "the same in the list of a search behind ours": "lib/engine/act/ready.test.ts 13 several rows > in the list of a search behind ours: the same",
     "the stand-in: a button that says it cannot be pressed takes the press": "lib/fakepage/ticks.test.ts 6 , and a press on them is lost: some of them, or all, or none",
-    "a menu of Gmail's for mail that z has just brought back is looked for before Gmail was told of the z: no list has that mail, and the user reads that it could not be done": "lib/engine/act/back.test.ts 18 ght back > eezz: its menu comes, for that mail, and no words",
+    "a menu of Gmail's for mail that z has just brought back is looked for before Gmail was told of the z: no list has that mail, and the user reads that it could not be done": "lib/engine/act/back.test.ts 4 after a rest on the first, and b before Gmail was told of the last z: its menu comes, and no words",
     "Gmail is sent to another list for mail whose row is on its way back": "lib/engine/act/back.test.ts 24 ought back > ez: its menu comes, for that mail, and no words",
     "Gmail goes to its list twice on its way to an email, however late, and that counts as an email it does not know": "lib/engine/nobody.test.ts 20 body has read that mail it is asked for once more after that",
     "on a slow line an email Gmail does not know is asked for more often than that": "lib/engine/nobody.test.ts 42 body has read that mail it is asked for once more after that",
