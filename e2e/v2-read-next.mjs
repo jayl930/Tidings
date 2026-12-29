@@ -246,6 +246,22 @@ await page.evaluate(() => {
   Object.assign(window.gmail, { newAfter: null, againAfter: undefined, textAfter: 0 });
 });
 
+// The next email comes as the one before is going pale, which it begins after 450 ms: that goes out from how it is
+// drawn. (It dropped to 40% in one frame, at every e, live 2026-12-29.) By the time between two frames, as not every one is handed on.
+const inkOf = (png) => (255 - png.data[(Math.round(png.height * 0.7) * png.width + Math.round(png.width * 0.8)) * png.channels + 2]) / 255;
+for (const [i, ms] of [440, 460, 480, 500].entries()) {
+  await takes(ms);
+  await rec.now();
+  rec.cut();
+  await press(i % 2 ? 'j' : 'k');
+  await upNow(i % 2 ? N - 7 : N - 6);
+  await rec.now();
+  const drawn = rec.cut();
+  const drops = drawn.slice(1).map((png, k) => Math.round(((inkOf(drawn[k]) - inkOf(png)) / Math.max(png.at - drawn[k].at, 16)) * 1000) / 10);
+  check(`the next email after ${ms} ms: what is seen of the two never drops at once, % in a ms`, [drops.filter((d) => d > 1.3), drawn.length > 5], [[], true]);
+}
+await page.evaluate(() => Object.assign(window.gmail, { newAfter: null, againAfter: undefined }));
+
 // A key held down: the first press goes at once, and comes up before the keyboard begins to repeat it.
 await page.keyboard.down('j');
 await upNow(N - 8);

@@ -129,7 +129,7 @@ const isCut = (data, size) => {
 };
 
 /**
- * Every frame the browser hands on for a tab, from now on. `cut()`: the frames since the last cut, as pixels;
+ * Every frame the browser hands on for a tab, from now on. `cut()`: the frames since the last cut, as pixels, and `at`, when each was painted, ms;
  * `now()`: waits for a frame of the page as it stands (below); `stop()`: no more of them.
  *
  * Not every frame that is painted is handed on: while earlier ones are on their way to us and not yet
@@ -158,9 +158,10 @@ export async function record(page) {
     // (In the order they were painted: the browser makes the pictures side by side, and now and then hands on a
     // later one first.)
     cut() {
-      const files = shots.splice(0).sort((p, q) => p.at - q.at || p.n - q.n).map(({ data }) => Buffer.from(data, 'base64'));
+      const all = shots.splice(0).sort((p, q) => p.at - q.at || p.n - q.n);
+      const files = all.map(({ data }) => Buffer.from(data, 'base64'));
       lately(files);
-      return files.map(decodePng);
+      return files.map((file, i) => Object.assign(decodePng(file), { at: all[i].at * 1000 }));
     },
     /**
      * Waits until a frame painted from now on is here, and with it the page as it stands. A small mark in the

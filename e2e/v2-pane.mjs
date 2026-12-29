@@ -64,6 +64,8 @@ const each = (xs) => xs.filter((x, i) => x !== xs[i - 1]);
 
 // ---- an email that left the list ----
 await open();
+// (Gmail takes long for the next one: the one before stays in full for 450 ms.)
+await page.evaluate(() => Object.assign(window.gmail, { newAfter: [900, 900], againAfter: 900 }));
 await press('Enter');
 await upNow(N);
 let at = N;
