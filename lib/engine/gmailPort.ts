@@ -113,7 +113,7 @@ import { Searches, type Search } from './search';
 import { SaidAgain } from './saidAgain';
 import { Strays } from './strays';
 import { Sweeps } from './sweep';
-import { longId } from './token';
+import { longId, nameOf } from './token';
 import { UpBehind } from './upBehind';
 import { Visits } from './visits';
 import { Whole } from './whole';
@@ -1459,7 +1459,7 @@ export class GmailPort implements Port {
       if (this.visits.coming(w, this.view() !== null) === 'yes') this.underway(job);
       return w;
     }
-    const to = 'all/' + (longId(job.id) ?? this.inbox.row(job.id)?.legacy);
+    const to = 'all/' + nameOf(job.id, this.inbox);
     if (!this.behind.handOver(to, job.id)) {
       // (Its list first, where that is to have a row we have none of yet: it is brought back there as for anything else.)
       const { ofEmail } = this.behind;
@@ -1497,7 +1497,7 @@ export class GmailPort implements Port {
     if (again === 'over') return this.env.go('inbox'), this.answerOpen({ at: 'none' }, true);
     if (!job.sent) {
       if (w.at === 'list' && this.rowsDue.waits(job.id)) return;
-      const id = longId(job.id) ?? this.inbox.row(job.id)?.legacy;
+      const id = nameOf(job.id, this.inbox);
       // Not a conversation Gmail can be asked for, or Gmail is somewhere else altogether: it cannot be shown.
       if (!id || w.at === 'away') return this.answerOpen(w, false);
       job.sent = true;

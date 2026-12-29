@@ -772,6 +772,7 @@ export class FakePage implements Truth {
       open: (id, still) => this.intoPane(this.home!.el, this.home!.el.querySelector('.Nr.Nm > .Nu.S3')!, this.box.get(id)!, still),
       empty: () => {
         const v = this.home!;
+        this.replies.left();
         v.el.querySelector('.Nu.S3')!.innerHTML = NO_EMAIL;
         this.bars(v);
         this.touch(v.el);
@@ -2065,7 +2066,10 @@ export class FakePage implements Truth {
       if (!still()) return;
       this.loaded.add(f.id);
       pane.innerHTML = this.emailHtml(f);
-      if (this.paneAgain.on && view === this.home?.el) return this.paneRead(f.id);
+      if (this.paneAgain.on && view === this.home?.el) {
+        this.replies.came(pane as HTMLElement, f.id);
+        return this.paneRead(f.id);
+      }
       view.querySelector('.G-tF')!.innerHTML = `${group([['', 'fake-select', 'Select']])}${ACTIONS}${group([['20', 'nu', 'Refresh']], ' style="display: none;"')}${MORE}`;
       this.touch(view);
     });
@@ -2938,7 +2942,7 @@ export class FakePage implements Truth {
     if (this.strokes === '86 118 86') return this.moveTo();
     if (this.gmails.typed(this.strokes)) return;
     // u closes the email in the pane.
-    if (this.strokes === '85 117 85' && this.shown === 'home' && this.paneAgain.on) return this.paneAgain.close();
+    if (this.strokes === '85 117 85' && this.shown === 'home' && this.paneAgain.on) return void (this.replies.refuses() || this.paneAgain.close());
     // z is its Undo, while that is on offer.
     if (this.strokes === '90 122 90') return this.offer ? this.undoes(this.offer.link) : undefined;
     // On the inbox's list j brings Gmail's cursor to the first row, or to the next.

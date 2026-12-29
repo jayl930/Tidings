@@ -148,7 +148,7 @@ export interface Profile {
    */
   told?(stack: Stack): readonly number[];
   /** The run is broken off in the middle of things: the tab is loaded anew. Asked after every step (`last`: there is no other). True: it was, and what came of it was seen to. */
-  leaves?(stack: Stack, dice: () => number, say: (what: string) => void, last: boolean): boolean;
+  leaves?(stack: Stack, dice: () => number, say: (what: string) => void, last: boolean, key: (op: Op, then: Then) => void): boolean;
 }
 
 /** How many times Gmail was asked for something by a conversation's id, in all runs so far: for a change of each kind, and for a look. */
@@ -669,7 +669,7 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
   }
 
   /** A key that changes mail: it acts on what is under it at this moment. */
-  function act(op: Op): void {
+  function act(op: Op, wanted?: Then): void {
     const v = core.view;
     const under = underKeys();
     // (One that nobody has seen yet shows as unread, and Gmail has it as read: "mark as unread" is a change to it. Where
@@ -682,7 +682,7 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
     const expected = under.filter((id) => !isNoop(op, core.facts(id)!) || isRead(id));
     // What is to follow when the change takes the email being read out of the list: the next email, or the list.
     // (Not by the dice: a run is the same keys as before, whichever of the two it is.)
-    const then: Then = trace.length % 2 ? 'list' : 'next';
+    const then: Then = wanted ?? (trace.length % 2 ? 'list' : 'next');
     const reading = v.open;
     pressed = { op, ids: expected };
     const c = core.act(op, then);
@@ -1359,7 +1359,7 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
       const speed = dice();
       pass(speed < 0.55 ? int(300) : speed < 0.85 ? 300 + int(1500) : 1500 + int(5000));
       check();
-      if (profile.leaves?.(w, leaveDice, (what) => trace.push(what), i === steps)) return;
+      if (profile.leaves?.(w, leaveDice, (what) => trace.push(what), i === steps, act)) return;
       if (i % 120 === 0) rest();
     }
     rest();

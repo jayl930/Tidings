@@ -47,7 +47,7 @@ interface Known {
 const names = (row: Element): Element | null => row.querySelector('.yW');
 
 /** The mark in a row. */
-function markIn(row: Element): HTMLElement | null {
+export function markIn(row: Element): HTMLElement | null {
   const all = [...(names(row)?.querySelectorAll<HTMLElement>('*') ?? [])];
   return all.find((el) => !el.firstElementChild && !el.closest('[email]') && !el.querySelector('[email]') && /\p{L}/u.test(el.textContent ?? '')) ?? null;
 }

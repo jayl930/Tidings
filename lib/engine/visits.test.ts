@@ -2,6 +2,7 @@
  * What tells an email the user went to from one on its way out, by itself.
  * (How it all goes together, on Gmail's page: lib/screen/start.test.ts.)
  */
+import { Window } from 'happy-dom';
 import { describe, expect, it } from 'vitest';
 import type { Where } from './dom';
 import type { Env } from './env';
@@ -27,7 +28,11 @@ function at(hash: string) {
   return Object.assign(g, { visits: new Visits(env, () => void g.looks++), waiting: () => due.filter((d) => d.on).map((d) => d.ms) });
 }
 /** Gmail's reader with this email up. */
-const reader = (id: string, short = SHORT): Where => ({ at: 'reader', id, view: { querySelector: () => ({ getAttribute: () => short }) } as unknown as HTMLElement });
+const reader = (id: string, short = SHORT): Where => {
+  const view = new Window().document.createElement('div');
+  view.innerHTML = `<h2 class="hP" data-thread-perm-id="${id}" data-legacy-thread-id="${short}"></h2>`;
+  return { at: 'reader', id, view: view as unknown as HTMLElement };
+};
 const LIST = { at: 'list', page: 1, view: {} as HTMLElement } as const;
 const NONE = { at: 'none' } as const;
 
@@ -40,7 +45,7 @@ describe('an email on show', () => {
 
   it('is opened again when the address names it, by its long id or its short one', () => {
     // (Mail that is not in the inbox stands under '#all/<id>'.)
-    for (const hash of ['inbox/' + longId(A), 'inbox/' + SHORT, `#inbox/${longId(A)}?compose=new`, 'all/' + longId(A)]) {
+    for (const hash of ['inbox/' + longId(A), 'inbox/' + SHORT, `#inbox/${longId(A)}?compose=new`, 'all/' + longId(A), 'all/' + SHORT]) {
       const g = at(hash);
       g.visits.seen(reader(A), A);
       expect(g.visits.passing(reader(A)), hash).toBe(false);

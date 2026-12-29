@@ -1438,7 +1438,8 @@
     "the step Gmail was sent out over is not ours any more once it is back": "lib/engine/away.test.ts 2 goes there and comes back: our screen stands all the while, and nothing is told of it",
     "Mute is picked in a menu that is for other rows than were meant by then": "lib/engine/act/gmails.test.ts 7 mute, and by the time the menu is there another row is ticked as well: nothing is picked in it, nobody sees it, and it is said",
     "an email Gmail insisted on stands beside our list, and the tab looks at the page again and again for as long as it is up": "lib/engine/strays.test.ts 1 holds that against it, and where Gmail insists on it, it is let have its way",
-    "our screen gives way to such an email long after it came up, and the tab stays there": "lib/engine/strays.test.ts 1 Gmail is brought home at once, or once the user has not touched it for a while"
+    "our screen gives way to such an email long after it came up, and the tab stays there": "lib/engine/strays.test.ts 1 Gmail is brought home at once, or once the user has not touched it for a while",
+    "mail that is not in the inbox counts as on its way out where the address has its row's short id": "lib/engine/visits.test.ts 1 is opened again when the address names it, by its long id or its short one"
   },
   "screen": {
     "Gmail's column comes on show the moment an email is asked for, with whatever Gmail has in it": "lib/screen/screen.test.ts 15 ch it comes up there, and left as Gmail has it anywhere else",
@@ -3118,6 +3119,11 @@
     "a picture that is taken back on its way out lets the next email through": "lib/screen/reading.test.ts 3 a step in the middle of the motion goes on from what is seen: the email there is more of stays",
     "an email that is still going pale as the next one comes drops to how pale it was to be, in one frame": "lib/screen/reading.test.ts 3 the next email comes as the one before is still going pale: that goes out from how much of it is seen",
     "a mail that was looked at once for a change of a closed tab is not looked at for the next one": "lib/app/owedTabs.test.ts 1 once more, in a tab that is closed after that one, is back once more",
-    "the email Gmail opens again in its pane, behind our list, is taken for one that is up in its reader": "lib/app/paneAgain.test.ts 2 was closed, and another one is labelled, which ticks its row: Gmail opens it again, and nothing of that is seen or taken for the email being read"
+    "the email Gmail opens again in its pane, behind our list, is taken for one that is up in its reader": "lib/app/paneAgain.test.ts 2 was closed, and another one is labelled, which ticks its row: Gmail opens it again, and nothing of that is seen or taken for the email being read",
+    "the email that is open in Gmail's own pane as bundles are switched on stays in it, behind our list": "lib/app/paneAgain.test.ts 5 was left open, and another one is archived: it was closed as our list came, so it does not come back, and stays unread",
+    "a reply that was begun before bundles were switched on is not waited for: Gmail is sent from its email with it half written": "lib/app/theirPane.test.ts 14 was typed just now: our list comes once Gmail has saved it",
+    "bundles that are switched on wait for a new box with nothing in it, for good": "lib/app/theirPane.test.ts 14 is nothing yet, in a new box: that goes, our list comes, and no empty window does",
+    "a new box with no word in it is taken away as bundles are switched on, with the file that was just put to it": "lib/app/theirPane.test.ts 14 is no word, but a file: Gmail saves that first, and nothing is thrown away",
+    "a draft from before that has a file and no word is thrown away as bundles are switched on": "lib/app/theirPane.test.ts 14 is a draft from before, with \"one two\" in it, that came up with its email: our list comes, and the draft is kept"
   }
 }

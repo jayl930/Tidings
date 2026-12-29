@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { gmailLongId } from '../fakepage/page';
 import { rng } from '../sim/sched';
-import { longId } from './token';
+import { emailAt, longId, nameOf } from './token';
 
 describe("the id Gmail writes into its address for a conversation", () => {
   it('is worked out from the id the row carries', () => {
@@ -43,5 +43,16 @@ describe("the id Gmail writes into its address for a conversation", () => {
       const id = (rand() < 0.8 ? 'thread-f:' : 'thread-a:r') + n.replace(/^0+(?=\d)/, '');
       expect(longId(id), id).toBe(gmailLongId(id));
     }
+  });
+});
+
+describe("an address of Gmail's", () => {
+  it('names an email under the inbox and under all mail, and no page and no list', () => {
+    expect(['inbox/FMx', 'all/FMx', 'inbox/18c', 'inbox', 'inbox/p2', 'all', 'sent/FMx', 'search/a/FMx'].map(emailAt)).toEqual(['FMx', 'FMx', '18c', null, null, null, null, null]);
+  });
+
+  it("is made of the long id, and of the row's short one only where none can be worked out", () => {
+    const inbox = { row: () => ({ legacy: '18c' }) };
+    expect([nameOf('thread-f:18', inbox), nameOf('odd', inbox), nameOf('odd', { row: () => undefined })]).toEqual(['JkzQWLB', '18c', undefined]);
   });
 });

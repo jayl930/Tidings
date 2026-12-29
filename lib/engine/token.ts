@@ -16,6 +16,7 @@
  * form names the conversation a draft answers.)
  */
 import type { ThreadId } from '../core/types';
+import { emailIn, pageOf, type Row } from './dom';
 
 const CONSONANTS = 'BCDFGHJKLMNPQRSTVWXZbcdfghjklmnpqrstvwxz';
 
@@ -37,4 +38,16 @@ export function longId(id: ThreadId): string | null {
   let out = '';
   for (; n > 0n; n /= 40n) out = CONSONANTS[Number(n % 40n)] + out;
   return out;
+}
+
+/** What Gmail is sent to a conversation by: the long id, or its row's short one where none can be worked out. */
+export const nameOf = (id: ThreadId, inbox: { row(id: ThreadId): Pick<Row, 'legacy'> | undefined }): string | undefined => longId(id) ?? inbox.row(id)?.legacy;
+
+/** The email Gmail's address names (`cleanHash`), of the inbox or under '#all': by its long id or its short one. Null: none. */
+export const emailAt = (at: string): string | null => (pageOf(at) === null && /^(?:inbox|all)\/(.+)$/.exec(at)?.[1]) || null;
+
+/** The names an address can have for the email in this view: by the long id, and by the short one. */
+export function namesIn(view: HTMLElement): string[] {
+  const id = emailIn(view);
+  return id === null ? [] : [longId(id), view.querySelector('h2.hP')?.getAttribute('data-legacy-thread-id')].filter((x): x is string => !!x);
 }
