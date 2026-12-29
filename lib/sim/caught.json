@@ -1448,7 +1448,9 @@
     "a star that is back by Gmail's own Undo is off for as long as its row is taken to be behind": "lib/engine/blink.test.ts 5 by z: it is on from then on, and Gmail is told nothing more",
     "a star the user puts back with Gmail's own Undo is off for as long as its row is taken to be behind": "lib/engine/blink.test.ts 5 he user's own press on it: it is on from then on, and Gmail is told nothing more",
     "a press on the Undo in Gmail's notice counts as the user's way to an email that comes up late just then": "lib/engine/strays.test.ts 2 ds to no email, and the one that was given up is seen by nobody and stays unread",
-    "a label menu that was closed before it was up, by a button that is new, comes back in sight": "lib/engine/labels.test.ts 3 that never opened it before, comes back and is not seen either"
+    "a label menu that was closed before it was up, by a button that is new, comes back in sight": "lib/engine/labels.test.ts 3 that never opened it before, comes back and is not seen either",
+    "the whole page is styled anew for each number of what is drawn over Gmail's search box": "lib/engine/away.test.ts 10 ft in it, and searches for them whichever way it is asked to",
+    "what is drawn over Gmail's search box is measured after the page was told of it": "lib/engine/searchBox.test.ts 13 tten, and nothing is written where every element inherits it"
   },
   "screen": {
     "Gmail's column comes on show the moment an email is asked for, with whatever Gmail has in it": "lib/screen/screen.test.ts 15 ch it comes up there, and left as Gmail has it anywhere else",

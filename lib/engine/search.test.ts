@@ -827,7 +827,7 @@ describe("Gmail's search box, as the engine searches", () => {
   const shows = (s: ReturnType<typeof scene>): string => {
     const { input } = s.gmail.search;
     const root = s.doc.documentElement;
-    return root.hasAttribute('data-tidings-search') && s.doc.activeElement !== input ? JSON.parse(root.style.getPropertyValue('--tidings-search')) : input.value || input.placeholder;
+    return root.hasAttribute('data-tidings-search') && s.doc.activeElement !== input ? JSON.parse(input.parentElement!.style.getPropertyValue('--tidings-search')) : input.value || input.placeholder;
   };
 
   it('shows the same in every frame, from the search to long after it', () => {
