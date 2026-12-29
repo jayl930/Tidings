@@ -31,7 +31,7 @@ const bars = (dark) => barLook(dark) + barLook(dark).split('\n').filter((line) =
 const DARK = `html, body { background: #111 !important; }
 div[role="main"] div.fake-top, div[role="main"] div.bh { background: #fff; color: #1f1f1f; }
 header form { background: #2d2e30; } header form input { color: #e3e3e3; } header form input::placeholder { color: #c4c7c5; }
-div.bkK > div.nH { background: #1f1f1f; } table.F, div.aeF { color: #e3e3e3; } div.aeN { color: #c4c7c5; }
+div.bkK > div.nH, div.Tm:has(h2.hP):not(:has(div.S3 h2.hP)), div.a98.iY { background: #1f1f1f; } table.F, div.aeF { color: #e3e3e3; } div.aeN { color: #c4c7c5; }
 div.J-M { background: #2d2e30; color: #e3e3e3; }`;
 
 /** The scenes there are, by the tab they are seen in: the one after the other. */

@@ -103,6 +103,9 @@ div.T-I, a.d-Na-JX-I { width: 20px; height: 20px; margin: 0 12px; }
 div.aqK div.T-Pm { display: flex; width: 40px; margin-left: 0; }
 div.aqK div.T-Pm > div, span.T-Jo { display: block; width: 20px; height: 20px; }
 div.aqJ, div.ar5, div.ar5 > span.Di { display: flex; }
+/* (An email is white by these as well, each by itself: read off real Gmail in its light theme, 2026-12-29. Of a picture on its way out the first of them hid the next email.) */
+/* (In a dark theme they go with the card: whoever makes that dark names them too.) */
+:where(div.Tm:has(h2.hP):not(:has(div.S3 h2.hP)), div.a98.iY) { background: #fff; }
 div.Tm:has(h2.hP):not(:has(div.S3 h2.hP)) { overflow-y: auto; }
 div.Tm:has(h2.hP):not(:has(div.S3 h2.hP)) > div.aeF { overflow: visible; }
 div.Tm:has(h2.hP):not(:has(div.S3 h2.hP)) > div.aeF > div.nH { flex: none; }

@@ -24,7 +24,7 @@ const MAILS = Array.from({ length: 40 }, (_, i) => mail(40 - i, { unread: false,
  */
 const ICONS = 'header svg { color: #444746; }';
 /** Gmail's dark theme, as far as anything of ours goes by it: the card with what is on it, the text, a colour of Gmail's own by its name. */
-const DARK = 'header svg { color: inherit !important; } body, header { background: #111 !important; } div.bkK > div.nH, div[role="main"] { background: rgb(32, 33, 36) !important; color: rgb(232, 234, 237); } div.nH.bkK { --gm3-sys-color-surface-container: rgb(30, 31, 32); }';
+const DARK = 'header svg { color: inherit !important; } body, header { background: #111 !important; } div.bkK > div.nH, div.Tm:has(h2.hP):not(:has(div.S3 h2.hP)), div.a98.iY, div[role="main"] { background: rgb(32, 33, 36) !important; color: rgb(232, 234, 237); } div.nH.bkK { --gm3-sys-color-surface-container: rgb(30, 31, 32); }';
 const NAME = '--gm3-sys-color-surface-container';
 
 /** A tab, Gmail's list up. `without`: it has nothing of ours. `css`: more rules of Gmail's. */

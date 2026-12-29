@@ -345,7 +345,7 @@ check('in the whole inbox a row shows all its chips', first.chips, ['Newsletters
 check('the light page says nothing of a dark theme', await page.evaluate(() => document.documentElement.getAttribute('data-tidings-theme')), null);
 
 // ---- Gmail in a dark theme ----
-await open('ours', {}, 'div.bkK > div.nH { background: #1f1f1f; color: #e3e3e3; }');
+await open('ours', {}, 'div.bkK > div.nH, div.Tm:has(h2.hP):not(:has(div.S3 h2.hP)), div.a98.iY { background: #1f1f1f; color: #e3e3e3; }');
 await stageIs(page, 'list');
 await settled(page);
 [first, second] = await shown([60, 59]);
