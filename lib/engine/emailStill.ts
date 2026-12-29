@@ -10,7 +10,7 @@
  *   Gmail leaves it by itself after 0.13s, and the next one takes 0.2s and
  *   more: the place was empty for 0.5 to 0.9s (live 2026-12-26).
  * - It was closed, and is opened again in the next moment (lib/screen/reopen.ts).
- * When which one shows: lib/screen/reading.ts.
+ * Whether one is up, whose it is and when it goes: picture.ts.
  *
  * - It is a copy of the card Gmail's reader stands on, made while the email
  *   is still in it, and lies over that card, in Gmail's column: so Gmail's
@@ -92,7 +92,7 @@ function standing(still: HTMLElement): HTMLElement[] {
   return [...all];
 }
 
-/** Since when each picture stands there. (It may be handed on, and is the same one to the user.) */
+/** Since when each picture stands there. */
 const came = new WeakMap<HTMLElement, number>();
 
 export class EmailStill {
@@ -171,7 +171,7 @@ export class EmailStill {
     return turningIn(copy);
   }
 
-  /** This picture, which stands there already, is somebody else's from now on, just as it stands. Null: there is none. */
+  /** It is no longer the picture of the email that is read (`goesOut`), and stands there still. Null: there is none. */
   hand(): HTMLElement | null {
     const { el } = this;
     this.el = null;
@@ -202,19 +202,14 @@ export class EmailStill {
     this.stop();
     el.id = STILL_ID;
     for (const box of standing(el)) for (const [name] of OUT_OF_THE_WAY) box.style.removeProperty(name);
-    this.adopt(el);
+    this.drop();
+    this.el = el;
     return its;
   }
 
   private ends(): void {
     this.last?.();
     this.last = null;
-  }
-
-  /** The other side of `hand`. */
-  adopt(el: HTMLElement): void {
-    this.drop();
-    this.el = el;
   }
 
   /** The user reads on in it, or goes on from it: what a press on it does goes by that. */
@@ -248,11 +243,6 @@ export class EmailStill {
         if (el) pressLate(el);
       }
     });
-  }
-
-  /** The email came up once behind the picture, which is about to go. */
-  get giving(): boolean {
-    return this.way.begun;
   }
 
   /** Gmail left it again. */

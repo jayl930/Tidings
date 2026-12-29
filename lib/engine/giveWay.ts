@@ -88,11 +88,6 @@ export class GiveWay {
     private again: () => void,
   ) {}
 
-  /** The email was there, and its picture is about to go. */
-  get begun(): boolean {
-    return this.since !== null;
-  }
-
   /** The email is up behind `picture`, which stands there since `came`. True: that can go. */
   gives(picture: HTMLElement, came: number): boolean {
     const now = this.env.now();

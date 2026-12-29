@@ -309,6 +309,26 @@ describe('what no key of ours does', () => {
     }
   });
 
+  it('and z a second or three after that label of ours: it is off again in Gmail and in our list, and there is no more to take back', () => {
+    for (const seed of SEEDS)
+      for (const soon of [900, 3000]) {
+        world({ seed });
+        w.gmail.labels = ['B'];
+        read(4);
+        const { quirks } = w.gmail;
+        w.gmail.quirks = { ...quirks, dropped: 1 };
+        byMouse(w.gmail, w.gmail.doc.querySelector('.hN[data-name="A"]')!.closest('.ahR')!.querySelector('.hO'));
+        w.sched.advance(50);
+        w.gmail.quirks = quirks;
+        w.core.act({ type: 'label', label: 'B', on: true });
+        w.sched.advance(soon);
+        w.core.undo();
+        w.sched.advance(8000);
+        expect([w.gmail.box.get(t(4))!.labels, w.core.facts(t(4))!.labels, failed(), w.core.undo()], `seed ${seed}, ${soon}ms`).toEqual([['A'], ['A'], '', null]);
+        w.dispose();
+      }
+  });
+
   it('a menu that is closed with nothing picked changes nothing, also when the email is left soon after', () => {
     world();
     read(4);
@@ -493,6 +513,23 @@ describe('at the email itself', () => {
       expect([w.gmail.opened, w.core.view.open], `seed ${seed}`).toEqual([null, null]);
       w.sched.advance(8000);
       expect([w.gmail.box.get(t(4))!.labels, w.core.facts(t(4))!.labels, failed()], `seed ${seed}`).toEqual([['A'], ['A'], '']);
+      w.dispose();
+    }
+  });
+
+  it.each<[string, () => void]>([
+    ["the browser's Back", () => w.gmail.back()],
+    ["Gmail's own Inbox", () => w.gmail.visit('inbox')],
+  ])('the x of a label, z right behind it, and %s: the email is left, and does not come up again', (_name, leave) => {
+    for (const seed of SEEDS) {
+      world({ seed });
+      read(4);
+      byMouse(w.gmail, w.gmail.doc.querySelector('.hN[data-name="A"]')!.closest('.ahR')!.querySelector('.hO'));
+      w.core.undo();
+      w.sched.advance(200);
+      leave();
+      w.sched.advance(8000);
+      expect([w.gmail.opened, w.core.view.open, w.gmail.box.get(t(4))!.labels, w.core.facts(t(4))!.labels, failed()], `seed ${seed}`).toEqual([null, null, ['A'], ['A'], '']);
       w.dispose();
     }
   });

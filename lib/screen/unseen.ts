@@ -39,8 +39,6 @@ import { keyOf } from './key';
 
 /** So long an email is on show before it counts as read, ms. */
 export const SEEN_MS = 300;
-/** So many frames at most it is waited for that a picture goes from over the email. (Whoever takes it away does not say so. It stands there for 2.5s at most.) */
-const FRAMES = 240;
 /** The keys that are about the email and leave it where it is: an answer, a star, a label, the menus, a page on, the next message in it. */
 const ABOUT = /^[rafslbvnpi ]$|^Page(Up|Down)$/;
 /** And where it is up alone, with no list beside it to go through. */
@@ -62,7 +60,6 @@ export class Unseen {
   private id: ThreadId | null = null;
   private since: number | null = null;
   private frame: (() => void) | null = null;
-  private left = 0;
   private timer: (() => void) | null = null;
 
   constructor(
@@ -75,12 +72,6 @@ export class Unseen {
     for (const type of HANDS) env.doc.defaultView?.addEventListener(type, this.hand, { capture: true, passive: true });
   }
 
-  /** The page was laid out for how things stand now. */
-  look(): void {
-    this.left = FRAMES;
-    this.see();
-  }
-
   /** This one is on show. Another one than before counts from its own first frame. */
   private is(id: ThreadId | null): void {
     if (id === this.id) return;
@@ -90,17 +81,16 @@ export class Unseen {
     this.timer = null;
   }
 
-  private see(): void {
+  /** The page was laid out for how things stand now. */
+  look(): void {
     this.is(this.at.email());
-    if (!this.waits()) return;
+    if (this.id === null || !this.waits()) return;
     if (this.since !== null) return this.count();
     this.frame ??= this.env.frame(() => {
       this.frame = null;
-      const still = this.at.email();
-      this.is(still);
       // (It is in its place as this frame is made: this is the first one with it.)
-      if (still !== null) this.since ??= this.env.now();
-      if (still !== null || this.left-- > 0) this.see();
+      if (this.id !== null) this.since ??= this.env.now();
+      this.look();
     });
   }
 
@@ -117,7 +107,7 @@ export class Unseen {
     this.timer ??= this.env.after(this.since! + SEEN_MS - this.env.now(), () => {
       this.timer = null;
       if (this.at.email() === id) this.core.saw(id);
-      else this.see();
+      else this.look();
     });
   }
 

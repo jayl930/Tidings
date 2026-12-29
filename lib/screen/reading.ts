@@ -28,8 +28,8 @@
  *   middle of the motion goes on from what is seen: of the two emails the one there is more of
  *   stays, and is there in full again. A click on another row moves nothing: the next one
  *   just shows. Nor does an email that is up alone, and nobody who asked the browser for less motion sees any.
- * - The same goes for every way on from an email Gmail has left for a moment
- *   by itself (a trip: stay.ts): its picture stands there already.
+ * - The same goes where a picture of the email stands there already, whoever had it put
+ *   there (lib/engine/picture.ts).
  * - Back at the email they went on from before the next one was there (j, and k
  *   behind it; k, and e on the one above), the user has it at once: its picture
  *   still stands there, and is there in full again if it went pale. Gmail may be on its way to the
@@ -63,8 +63,9 @@ import type { Core } from '../core/core';
 import type { ThreadId } from '../core/types';
 import { EmailMotion, type Way } from '../engine/emailMotion';
 import { EmailScroll } from '../engine/emailScroll';
-import { EmailStill, STILL_ID } from '../engine/emailStill';
+import { STILL_ID } from '../engine/emailStill';
 import type { Env } from '../engine/env';
+import type { Picture } from '../engine/picture';
 import { textUp, turningIn } from '../engine/reader';
 import { maySlide } from '../engine/slides';
 import type { List } from './list';
@@ -89,14 +90,11 @@ export interface UpNow {
   moving(): boolean;
   /** It stands beside our list. */
   beside(): boolean;
-  /** Gmail is away from the email being read for a moment, and a still picture of it stands there: that is the asker's from now on. Null: nothing of that. */
-  stands?(): HTMLElement | null;
 }
 
 export class Reading {
   private motion: EmailMotion;
   private scroll: EmailScroll;
-  private picture: EmailStill;
   /** When the last step was. */
   private last = -Infinity;
   /** Takes back the word that Gmail is to be asked now. */
@@ -105,14 +103,10 @@ export class Reading {
   private held = false;
   /** The user has gone on to this email, that way, and it is not in its place yet. */
   private left: { way: Way; to: ThreadId } | null = null;
-  /** The email the picture is of. */
-  private of: ThreadId | null = null;
   /** The user has gone on from that one: its picture is on its way to pale, or pale by now. `stop`: it is to stay in full. */
   private leaves: { pale: boolean; stop: () => void } | null = null;
   /** The next one is up, and its text is waited for. `seen`: a frame with it was painted. `leaving`: Gmail was on its way from it by then. */
   private comes: { since: number; seen: boolean; leaving: boolean; stop: () => void } | null = null;
-  /** The email of the picture that is on its way out. */
-  private before: ThreadId | null = null;
   /** The next one just shows. */
   private settled = false;
   /** What Gmail's reader showed at the last look, and the email that was being read. */
@@ -128,10 +122,10 @@ export class Reading {
     private core: Core,
     private list: Pick<List, 'step'>,
     private at: UpNow,
+    private picture: Picture,
   ) {
     this.motion = new EmailMotion(env.doc);
     this.scroll = new EmailScroll(env, () => core.view.open);
-    this.picture = new EmailStill(env, () => this.look());
     // (Before the keys' own listener, which keeps the event from everyone after it.)
     env.doc.defaultView?.addEventListener('keyup', this.letGo, true);
   }
@@ -210,13 +204,8 @@ export class Reading {
 
   /** The user goes on from `was` to `to`: what is up beside our list stays to be seen there until that one is up. `motion`: with one, for whoever wants any. */
   private goes(was: ThreadId, to: ThreadId, way: Way, motion: boolean): void {
-    const stands = this.at.stands?.() ?? null;
-    const up = this.at.showing();
-    if (stands) {
-      this.picture.adopt(stands);
-      this.of = was;
-      this.stays();
-    } else if (!this.picture.on) {
+    if (!this.picture.on) {
+      const up = this.at.showing();
       // (None is up yet: nothing has to stay.)
       if (up === null || !this.at.beside()) return;
       this.takes(up);
@@ -224,9 +213,9 @@ export class Reading {
     this.left = { way, to };
     this.anew();
     this.settled = !(motion && maySlide(this.env.doc));
-    this.picture.lives(this.of === to);
+    this.picture.steps(this.picture.of === to);
     this.scroll.leaves(true);
-    if (this.of === to) {
+    if (this.picture.of === to) {
       const { parts } = this.picture;
       if (this.leaves?.pale) this.motion.full(parts, this.motion.now(parts));
       this.stays();
@@ -244,8 +233,7 @@ export class Reading {
   private takes(up: ThreadId): void {
     const now = this.motion.now();
     const older = now && this.picture.stays(now.seen, (parts) => this.motion.now(parts));
-    if (!older) this.picture.show({ asRead: true });
-    this.of = older ? this.before : up;
+    if (!older) this.picture.show({ by: 'step', of: up }, { asRead: true });
     const from = older ?? now;
     this.motion.full(this.picture.parts, from && from.seen < 1 ? from : null);
   }
@@ -265,9 +253,9 @@ export class Reading {
     comes.stop = textUp(env.doc)
       ? this.painted(() => {
           comes.seen = true;
-          this.look();
+          this.picture.again();
         })
-      : env.after(LOOK_MS, () => this.look());
+      : env.after(LOOK_MS, this.picture.again);
     return false;
   }
 
@@ -277,14 +265,9 @@ export class Reading {
     this.comes = null;
   }
 
-  /** A picture stands in the email's place, whatever Gmail's reader shows behind it. */
-  get pictured(): boolean {
-    return this.picture.on;
-  }
-
   /** Nothing moves, and what is up shows. */
   private still(): void {
-    this.left = this.of = null;
+    this.left = null;
     this.stays();
     this.anew();
     this.settled = false;
@@ -308,36 +291,30 @@ export class Reading {
     if (up === null) return;
     if (other) {
       // (Gmail alone was away from it, or had none up while it built it anew: the user reads on where they were.)
-      if (this.stayed !== up) this.scroll.anew(up, this.picture.on ? this.of : null);
-      this.picture.waits();
+      if (this.stayed !== up) this.scroll.anew(up, this.picture.of);
       this.anew();
     }
     if (up === open) this.stayed = up;
     // (One the user has gone on from by now stays out of sight as well: the next one is on its way.)
     if (!this.left || up !== open) return;
     const { way } = this.left;
-    // (The user is back at it, and sees the picture of it. That goes once the email stands there just so.)
-    if (this.picture.on && this.of === open) {
-      if ((other || this.picture.giving || !this.at.moving()) && this.picture.gives()) this.still();
+    // (The user is back at it, and sees the picture of it.)
+    if (this.picture.of === open) {
+      if (this.picture.look()) this.still();
     } else if (this.picture.on && !this.readable(!other && this.at.moving())) {
       // (Its head is there and its text is not: the one of before is what can be read.)
     } else {
       // (It came up as they had gone on from it, and Gmail is on its way from it now: a picture of it comes in, and stays until it is there again.)
       const leaving = this.comes?.leaving === true && this.at.moving();
-      const { of } = this;
       const moves = !this.settled && maySlide(this.env.doc);
-      const old = moves ? this.picture.hand() : null;
+      const old = moves ? this.picture.out() : null;
       const parts = old && turningIn(old);
       // (Read before anything is stilled: one that is still going pale is as pale as it was to be from then on.)
       const from = parts && this.motion.now(parts);
-      const next = leaving ? this.picture.show({ live: true }) : undefined;
+      const next = leaving ? this.picture.show({ by: 'step', of: open }, { live: true }) : undefined;
       if (!leaving) this.still();
-      else {
-        this.of = open;
-        this.stays();
-      }
+      else this.stays();
       if (!old || !parts) return;
-      this.before = of;
       const { gone, over } = this.motion.swap(way, parts, from, next);
       this.picture.goesOut(old, gone, over);
     }

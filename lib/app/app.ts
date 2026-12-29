@@ -46,6 +46,7 @@ import { OtherApp } from '../engine/otherApp';
 import { lastUp } from '../engine/peek';
 import { typing, viewerUp } from '../engine/popups';
 import { Quiet } from '../engine/quiet';
+import { Picture } from '../engine/picture';
 import { Rebuilt } from '../engine/rebuilt';
 import { Shortcuts } from '../engine/shortcuts';
 import { onTheme } from '../engine/theme';
@@ -337,10 +338,10 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
         return engine.arriving;
       },
       get pictured() {
-        return steps.pictured || stay.on || rebuilt.on || reopen.stands;
+        return picture.on;
       },
       get reopened() {
-        return reopen.on;
+        return picture.is('again');
       },
       again: () => update(),
     },
@@ -353,26 +354,29 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
     byHand,
   );
   stage.foot = notes.look.read()?.foot ?? null;
+  /** Whether Gmail is on a trip: the email is up by itself again after it. */
+  let away = (): boolean => false;
+  /** The still picture of an email that stands in its place. */
+  const picture = new Picture(env, { open: () => core.view.open, up: () => (away() || engine.moving ? null : engine.showing()) }, () => {
+    steps.look();
+    if (picture.look()) update();
+  });
   /** From one email to the next, and through the one that is up. */
   const steps = new Reading(env, core, list, {
     showing: () => engine.showing(),
     moving: () => engine.moving,
     beside: () => stageOf(doc) === 'read-split',
-    stands: () => stay.hand() ?? rebuilt.hand() ?? reopen.hand(),
-  });
-  /** Whether Gmail is on a trip: the email is up by itself again after it. */
-  let away = (): boolean => false;
-  const stay = new Stay(env, { open: () => core.view.open, showing: () => engine.showing(), away: () => away() || engine.moving, mayLose: () => engine.mayLose }, () => asks.rested?.());
-  const rebuilt = new Rebuilt(env, { open: () => core.view.open, showing: () => (engine.moving ? null : engine.showing()), changes: (id) => core.commands.open().some((c) => c.ids.includes(id)) });
+  }, picture);
+  const stay = new Stay(env, { open: () => core.view.open, showing: () => engine.showing(), mayLose: () => engine.mayLose }, picture, () => asks.rested?.());
+  const rebuilt = new Rebuilt(env, { open: () => core.view.open, showing: () => (engine.moving ? null : engine.showing()), changes: (id) => core.commands.open().some((c) => c.ids.includes(id)) }, picture);
   /** The labels that were just taken off the email being read. */
   const headLabels = new HeadLabels(env);
-  const reopen = new Reopen(env, core, () => (engine.moving ? null : engine.showing()), () => update());
+  const reopen = new Reopen(env, core, picture);
   const unseen = new Unseen(env, core, {
     email: () => {
       if (stage.pictured) return engine.arrivesOn;
-      if (reopen.on) return core.view.open;
-      // (A picture goes in the moment the user's email is up, so far as was seen. This is for one that would not.)
-      if (steps.pictured || stay.on || rebuilt.on || !/^(read|native)/.test(stageOf(doc) ?? '')) return null;
+      if (picture.is('again')) return core.view.open;
+      if (picture.on || !/^(read|native)/.test(stageOf(doc) ?? '')) return null;
       // (One the user has gone on from as it comes up is kept out of sight: reading.ts.)
       const up = engine.showing();
       return up === (core.view.open ?? core.view.guest) ? up : null;
@@ -417,8 +421,8 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
     hideInbox(doc, open !== null && core.facts(open)?.inbox === false);
     headLabels.look((open !== null && core.facts(open)) || null);
     steps.look();
+    picture.look();
     stay.look();
-    reopen.look();
     unseen.look();
     // (Another app of Gmail's has the page: nothing of ours stands over that either.)
     if (mode === null) close();
@@ -615,7 +619,7 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
     },
     stay(is) {
       away = is;
-      stay.begin(rebuilt.hand());
+      stay.begin();
     },
     recolor,
     down: () => list.down(),

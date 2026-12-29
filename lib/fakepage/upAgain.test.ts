@@ -113,6 +113,9 @@ const SCENES: [string, (Way | number)[]][] = [
   ['back to it, and Escape', ['Starred', 400, 'Back', 90, 'Escape']],
   ['back to it, and a bundle', ['Starred', 400, 'Back', 90, 'the bundle']],
   ['back to it, and Home', ['Starred', 400, 'Back', 90, 'Home']],
+  // (Opened again while Gmail has it on show still: Gmail loads it once more, and that comes late.)
+  ["to Gmail's Inbox, opened again at once, and to its Inbox", ['Inbox', 80, 'open', 150, 'Inbox']],
+  ["to the list by the browser's Back, opened again at once, and back", ['Back', 80, 'open', 150, 'Back']],
 ];
 
 describe('an email the user has closed stays closed, also where Gmail has it up late', () => {
