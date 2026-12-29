@@ -32,7 +32,7 @@
 import type { ThreadId } from '../core/types';
 import { cleanHash, type Where } from './dom';
 import type { Env } from './env';
-import { emailAt, longId } from './token';
+import { emailAt, longId, namesIn } from './token';
 
 /** How long Gmail gets to show the email its address names before it is taken not to know it (0.1-1.6s seen). */
 export const COME_MS = 10_000;
@@ -72,12 +72,10 @@ export class Visits {
     else if (shown !== null) this.last = shown;
   }
 
-  /** Gmail's address names the email that is up: by the long id Gmail writes there, or by the short one. (Mail that is not in the inbox stands under '#all/<id>', where it was opened here.) */
+  /** Gmail's address names the email that is up. */
   named(w: Extract<Where, { at: 'reader' }>): boolean {
-    const h = cleanHash(this.env.hash());
-    const long = longId(w.id);
-    const short = w.view.querySelector('h2.hP')?.getAttribute('data-legacy-thread-id');
-    return h === `inbox/${long}` || h === `inbox/${short}` || h === `all/${long}`;
+    const name = emailAt(cleanHash(this.env.hash()));
+    return name !== null && namesIn(w.view).includes(name);
   }
 
   /**
