@@ -131,7 +131,7 @@ export const takeOff: Way = (job, view, change, tools) => {
   /** Gmail has made it to these. The others are asked for again. `pressed`: it was told of this one too, and has not shown what it made of that. */
   const tell = (pressed: readonly ThreadId[] = []): void => {
     const told = answers.tell(job.cmd, job.op, [...off, ...pressed], false, change, left.length > pressed.length);
-    for (const id of off) told.seen.add(id);
+    answers.saw(told, off);
     for (const id of off) rests.end(id);
     // (Their rows have shown it by now: from here on one that says the opposite for a moment is not gone by.)
     inbox.starsStand(rows.filter((r) => !r.facts.starred));
@@ -187,7 +187,7 @@ export const takeOff: Way = (job, view, change, tools) => {
     if (done === 'pressed') {
       const told = answers.tell(job.cmd, job.op, job.ids, false, {});
       inbox.starsSaid(job.ids, () => told.said);
-      for (const id of off) told.seen.add(id);
+      answers.saw(told, off);
       for (const id of job.ids) rests.end(id);
       return;
     }
@@ -262,7 +262,7 @@ export const inReader: Way = (job, view, change, tools) => {
   const made = (): void => {
     rests.end(id);
     inbox.starredUnseen(id, wanted);
-    answers.tell(job.cmd, job.op, job.ids, false, change).seen.add(id);
+    answers.saw(answers.tell(job.cmd, job.op, job.ids, false, change), [id]);
   };
   if (!asked()) saying.delete(job);
   else if (!saying.has(job)) {

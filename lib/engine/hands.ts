@@ -38,7 +38,7 @@ import { AWAY } from '../core/byHand';
 import type { Op, ThreadId } from '../core/types';
 import { changeOf } from './act/changes';
 import type { Ticks } from './act/ticks';
-import { SLOW_MS, type Answers, type Deed, type Offer, type Told } from './answers';
+import { HEARD_MS, ITSELF_MS, SLOW_MS, type Answers, type Deed, type Offer, type Told } from './answers';
 import { buttonAt, dialogUp, emailIn, headOf, headStars, isList, isOn, isTicked, itemCheck, itemLabel, notice, readRows, starOf, systemNames, undoLink } from './dom';
 import { throwsAway } from './draft';
 import type { Asked } from './inbox';
@@ -46,10 +46,6 @@ import type { Reader, Turn } from './loop';
 import { isOurs } from './press';
 import { inDrafts, inTrashOrSpam } from './theirs';
 
-/** How long after a press its Undo may come on offer (0.13-0.4s live). */
-export const DEED_MS = 4_000;
-/** How long after one Gmail leaves the email by itself (0.13s live). Left later than this, it was the user. */
-export const LEFT_MS = 1_000;
 /** A star shows what a click made of it at once in the reader, and within this in a row (0.07-0.3s live). */
 export const STAR_MS = 400;
 
@@ -126,7 +122,7 @@ interface Parts {
   loop: Turn & Reader;
   inbox: Pick<Asked, 'takenOutUnseen' | 'comingBack' | 'starredUnseen'>;
   ticks: Pick<Ticks, 'owe'>;
-  answers: Pick<Answers, 'byHand' | 'known' | 'offered' | 'onShow' | 'part' | 'isParting' | 'led' | 'pressed' | 'turnedOut' | 'takesOut' | 'whose' | 'begun' | 'untold' | 'ended' | 'hear' | 'since' | 'waits'>;
+  answers: Pick<Answers, 'byHand' | 'known' | 'offered' | 'onShow' | 'part' | 'isParting' | 'led' | 'pressed' | 'turnedOut' | 'takesOut' | 'whose' | 'begun' | 'untold' | 'ended' | 'hear' | 'saw' | 'since' | 'waits'>;
   /** The engine is at work with Gmail right now: a press that is made is one of its own. */
   working: () => boolean;
   /** The next number of the core's counter. */
@@ -383,7 +379,7 @@ export class ByHand {
     const up = view && !isList(view) ? emailIn(view) : null;
     for (const k of waits) {
       if (k.id !== up || this.labels().includes(k.op.label) !== k.op.on) continue;
-      k.told!.seen.add(k.id);
+      this.parts.answers.saw(k.told!, [k.id]);
       delete k.told;
       this.soon();
     }
@@ -417,7 +413,7 @@ export class ByHand {
   /** The Undo that has come on offer is for what was pressed last, if that was not long ago. */
   private heard(): Told | null {
     const { doing: d, did } = this;
-    const from = this.parts.loop.env.now() - DEED_MS;
+    const from = this.parts.loop.env.now() - HEARD_MS;
     if (!d && did?.again && did.at >= from) {
       did.again = false;
       return did.told;
@@ -453,7 +449,7 @@ export class ByHand {
       const on = stars.some(isOn);
       if (on === was) return last ? undefined : void loop.env.after(STAR_MS, () => look(true));
       inbox.starredUnseen(id, on);
-      answers.byHand({ op: { type: 'star', on }, ids: [id], stamp }, { quiet: true }).seen.add(id);
+      answers.saw(answers.byHand({ op: { type: 'star', on }, ids: [id], stamp }, { quiet: true }), [id]);
       loop.settle();
     };
     loop.env.after(0, () => look(false));
@@ -498,14 +494,15 @@ export class ByHand {
     if (this.z) {
       // "Action undone.": the notice stands there with no Undo in it.
       if (!undoLink(env.doc) && notice(env.doc)) return this.undone(this.z.offer);
-      if (now - this.z.at > LEFT_MS) this.z = null;
+      // (Later than that it is no answer to the key.)
+      if (now - this.z.at > ITSELF_MS) this.z = null;
     }
     const d = this.doing;
     if (!d) return;
     // (Gmail asks something first: a day and a time to snooze to, whether to unsubscribe too.)
     if (dialogUp(env.doc)) d.at = now;
     if (d.labels) this.relabelled(d);
-    if (this.doing !== d || now - d.at <= DEED_MS) return;
+    if (this.doing !== d || now - d.at <= HEARD_MS) return;
     this.doing = null;
     answers.turnedOut(d, null);
   }
@@ -535,14 +532,14 @@ export class ByHand {
     if (ops.length === 1 && o && o.cmd < 0 && !o.ids.length) return answers.known(o, { op: ops[0]!, ids: d.ids });
     for (const op of ops) {
       const t = answers.byHand({ op, ids: d.ids, stamp: d.stamp }, ops.length > 1 ? { quiet: true } : {});
-      for (const id of d.ids) t.seen.add(id);
+      answers.saw(t, d.ids);
       answers.turnedOut(d, t.cmd);
     }
   }
 
   /** This one was told as the next thing was pressed. (Unless it is what they pressed last: on, off and on again.) */
   private isKnown(op: LabelOp, d: Doing): boolean {
-    const from = this.parts.loop.env.now() - DEED_MS;
+    const from = this.parts.loop.env.now() - HEARD_MS;
     return !(d.label && isSame(d.label, op)) && this.known.some((k) => k.at >= from && d.ids.includes(k.id) && isSame(k.op, op));
   }
 
@@ -580,10 +577,10 @@ export class ByHand {
   /** Gmail's reader does not show this email any more, and nobody here asked for that. True: Gmail left it by itself, for what the user did to it. */
   left(id: ThreadId): boolean {
     const d = this.doing;
-    const since = this.parts.loop.env.now() - LEFT_MS;
+    const since = this.parts.loop.env.now() - ITSELF_MS;
     if (!d || d.labels || !d.ids.includes(id) || d.at < since) return !!this.did && !this.did.stays && this.did.ids.includes(id) && this.did.at >= since;
     this.doing = null;
-    this.tell(d).seen.add(id);
+    this.parts.answers.saw(this.tell(d), [id]);
     return true;
   }
 

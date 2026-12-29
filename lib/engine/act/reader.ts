@@ -49,5 +49,5 @@ export const byToolbar =
  */
 export const byItself: Way = (job, _view, change, { answers }) => {
   const t = answers.tell(job.cmd, job.op, job.ids, false, { ...change, quiet: true });
-  for (const id of job.ids) t.seen.add(id);
+  answers.saw(t, job.ids);
 };

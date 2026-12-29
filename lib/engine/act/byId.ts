@@ -132,6 +132,7 @@ export function byId(job: Act, w: Where, change: Change, tools: Tools): void {
       offered: () => answers.offered(),
       took: (t) => answers.took(t),
       waits: (t) => answers.waits(t),
+      saw: (t, ids) => answers.saw(t, ids),
       since: (one) => answers.since(one),
       pair: (one, other) => answers.pair(one, other),
     },
