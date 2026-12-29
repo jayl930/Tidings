@@ -1086,8 +1086,8 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
     for (const id of profile.told?.(w) ?? core.failures().map((c) => c.id)) noticed.add(id);
   };
 
-  /** The rules that hold at every moment. */
-  function check(): void {
+  /** The rules that hold at every moment. `rests`: Gmail's lists were all read anew, and no head of a mail counts against them. */
+  function check(rests = false): void {
     hearTold();
     const v = core.view;
     const rows = core.rows();
@@ -1127,6 +1127,8 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
         // So does mail that was deleted for good, once Gmail has answered: it has no way to be as the key asked.
         // (And so it does where the mail itself said something else for a while.)
         else if (state === 'failed' || state === 'cancelled' || (state === 'done' && !gmail.box.has(id)) || lied.has(`${h.cmd} ${id}`)) m.delete(a);
+        // (Gmail has it so, and the head of the mail itself, looked at since, says how it was before: as with `lied`, nobody could know better, until a row or its head says it right.)
+        else if (!rests && state === 'done' && h.op.type !== 'read' && h.op.type !== 'star' && gmail.misled?.has(id) && asAsked(h.op, gmail.box.get(id)!, gmail.category?.get(id))) continue;
         // (Which of Gmail's categories mail is in no row shows, and neither does the screen.)
         else if (!asAsked(h.op, core.facts(id)!)) throw new Error(`the screen lost ${JSON.stringify(h.op)} on ${id} (#${h.cmd}, ${state})`);
       }
@@ -1297,10 +1299,10 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
       sched.drain();
       found ||= core.homeSearch() === null;
     }
-    check();
+    check(true);
     homeIsGmail();
     allIsGmail();
-    check();
+    check(true);
     profile.atRest?.(w);
 
     // What came up and was gone before anybody had seen it is as unread as it was.
