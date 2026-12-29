@@ -110,7 +110,7 @@ function start(o: AppWorldOptions = {}, less = false, n = 6) {
     ['divider', at(DIVIDE_ID)],
     ['pane', at(PANE_ID)],
     ['column', column],
-    ['email', column.querySelector<HTMLElement>('div.Tm')!],
+    ['email', column.querySelector<HTMLElement>('div.AO')!],
     ['buttons', column.querySelector<HTMLElement>('div.aeH')!],
   ];
   const key = (k: string): void => {
@@ -255,7 +255,7 @@ describe('an email folds the panel', () => {
 
   it('what is around the email gets no scroll bar while the email stands out to the right', async () => {
     const s = start();
-    const scrolls = s.column.querySelector<HTMLElement>('div.Tm')!;
+    const scrolls = s.column.querySelector<HTMLElement>('div.AO')!.parentElement!;
     scrolls.style.overflowX = 'auto';
     s.go('Enter');
     expect(s.left().sort()).toEqual([expect.stringMatching('^box-shadow'), 'overflow-x: hidden']);

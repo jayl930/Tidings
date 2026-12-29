@@ -13,7 +13,7 @@ import { GIVE_MS, LATE_MS } from './giveWay';
 function page({ down = 0, asRead = true } = {}) {
   const sched = new Sched();
   const doc = new Window().document as unknown as Document;
-  doc.body.innerHTML = '<div class="nH bkK"><div class="nH"><div class="Tm"><div class="aeF"><div role="main"><h2 class="hP">Subject</h2><div class="a3s">One<img src="line"></div><div class="a3s">Two</div></div></div></div></div></div>';
+  doc.body.innerHTML = '<div class="nH bkK"><div class="nH"><div class="AO"><div class="Tm"><div class="aeF"><div role="main"><h2 class="hP">Subject</h2><div class="a3s">One<img src="line"></div><div class="a3s">Two</div></div></div></div></div></div></div>';
   const state = { off: 0, line: 0, high: 20, at: 400, rise: 0, asked: 0, longest: 10_000 };
   const tops = new WeakMap<Element, number>();
   const proto = doc.defaultView!.HTMLElement.prototype as unknown as HTMLElement;
@@ -75,7 +75,7 @@ describe('the picture of an email gives way to it', () => {
   });
 
   it('nor does it go in the middle of its way in, from the side or from below', () => {
-    for (const [part, off] of [['.Tm', '3px 0px'], ['.aeF', '0px 0.6px']] as const) {
+    for (const [part, off] of [['.AO', '3px 0px'], ['.aeF', '0px 0.6px']] as const) {
       const p = page();
       const moves = p.picture.closest('#' + STILL_ID)!.querySelector<HTMLElement>(part)!;
       moves.style.setProperty('translate', off);
@@ -115,6 +115,14 @@ describe('the picture of an email gives way to it', () => {
     p.state.line = 0;
     p.sched.advance(20);
     expect([p.still.on, p.email.scrollTop]).toEqual([false, 300]);
+  });
+
+  it('a line behind the bar over the email is not one the user reads', () => {
+    const p = page({ down: 830 });
+    // (The last lines of the first message stand behind the bar, 60px high: the user sees the second one.)
+    Object.defineProperty(p.picture, 'clientTop', { value: 60 });
+    Object.assign(p.state, { at: 740, line: -262 });
+    expect(p.still.gives()).toBe(true);
   });
 
   it('a picture the user sees first is still to come in the email: it has no height, and says nothing about what is below it', () => {

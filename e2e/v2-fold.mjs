@@ -113,7 +113,7 @@ const sight = (t) =>
         email: px(email),
         text: email && px(shown(`${main} .a3s`)),
         button: px(button),
-        seen: [much(email), much(button, '.aeH')],
+        seen: [much(email, 'div.AO'), much(button, '.aeH')],
         front: getComputedStyle(panel).zIndex,
         edge: [r.left, r.right, r.top, r.bottom],
         // (Down in the panel, where it has no bundles.)

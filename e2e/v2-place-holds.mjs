@@ -39,7 +39,10 @@ const film = () => page.evaluate(() => {
   window.__film = [];
   const scope = () => document.getElementById('tidings-email-still') ?? document.querySelector('div[role="main"] h2.hP')?.closest('div.nH.bkK > div.nH');
   const marks = (from) => [...(from?.querySelectorAll('div.a3s p, div.a3s img') ?? [])];
-  const pane = document.querySelector('div.Tm:has(h2.hP)').getBoundingClientRect();
+  const scrolls = document.querySelector('div.Tm:has(h2.hP)');
+  const { top, bottom } = scrolls.getBoundingClientRect();
+  // (What stands behind the bar over the email is not in sight.)
+  const pane = { top: top + scrolls.clientTop, bottom };
   const inSight = marks(scope()).map((el, i) => [i, el.getBoundingClientRect()]).filter(([, r]) => r.height && r.bottom > pane.top + 1 && r.top < pane.bottom - 1);
   const highs = marks(scope()).map((el) => el.getBoundingClientRect().height);
   const which = window.__which = [...new Set([inSight[0], inSight[inSight.length >> 1], inSight.at(-1)].map((x) => x?.[0]))];
@@ -98,7 +101,7 @@ for (const scene of wanted) {
   await upIs(N - 2);
   // (All its pictures are there.)
   await rest(Math.max(300, ...COMES[ways]) + 200);
-  if (text === 'thread') await page.evaluate(() => { const p = document.querySelector('div.Tm:has(h2.hP)'); const last = [...p.querySelectorAll('div.a3s')].at(-1); p.scrollTop += last.getBoundingClientRect().top - p.getBoundingClientRect().top; if (p.querySelectorAll('div.a3s').length !== 3) throw new Error('not three'); });
+  if (text === 'thread') await page.evaluate(() => { const p = document.querySelector('div.Tm:has(h2.hP)'); const last = [...p.querySelectorAll('div.a3s')].at(-1); p.scrollTop += last.getBoundingClientRect().top - p.getBoundingClientRect().top - p.clientTop; if (p.querySelectorAll('div.a3s').length !== 3) throw new Error('not three'); });
   for (let i = 0; i < +spaces; i++) await page.keyboard.press('Space'), await rest(450);
   await film();
   await quiet(3500);

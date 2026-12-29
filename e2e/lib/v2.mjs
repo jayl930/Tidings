@@ -117,8 +117,10 @@ h2.hP + div { display: inline-flex; vertical-align: top; }
 div.ahR { display: flex; margin: 4px 4px 0 0; line-height: 20px; white-space: nowrap; background: #ddd; border-radius: 4px; }
 div.hN { padding: 0 6px; }
 div.hO { width: 15px; overflow: hidden; }
-div.fake-icons { display: flex; justify-content: flex-end; flex: none; width: 142px; padding-right: 32px; height: 28px; }
-div.fake-icons > div { width: 20px; height: 20px; margin-left: 20px; background: #999; }
+/* (Three of 36px, a button of 40 in each; the box around what scrolls is positioned, and nothing in it: read off real Gmail, 2026-12-29.) */
+div.AO:has(h2.hP):not(:has(div.S3 h2.hP)) { position: relative; }
+div.bHJ { display: flex; justify-content: flex-end; flex: none; width: 108px; height: 40px; margin: -6px 18px 0 16px; }
+div.bHJ > div { width: 20px; height: 20px; margin: 10px 8px; background: #999; }
 div.bh { padding-left: 46px; }
 div.a3s { min-height: 1600px; }
 div.S3 div.bh { padding-left: 72px; }
@@ -190,13 +192,15 @@ export const GREY = '--disable-lcd-text';
  * A browser with the extension in it. What Gmail's address answers with is the test's to say (`serve(html)`:
  * every page loaded from then on: a mailbox nobody has touched, so nothing that was written down about the one
  * before is left in the browser). Each tab keeps a record of every word the stage was at, from before
- * anything of the page ran (`stages(page)`). `profile`: the folder of a browser that is to be opened again.
+ * anything of the page ran (`stages(page)`). `profile`: the folder of a browser that is to be opened again. `bars`: with
+ * scroll bars, which Playwright otherwise leaves out.
  */
-export async function launch(ext, profile = '') {
+export async function launch(ext, profile = '', { bars = false } = {}) {
   const ctx = await chromium.launchPersistentContext(profile, {
     headless: true,
     channel: 'chromium',
     args: [`--disable-extensions-except=${ext}`, `--load-extension=${ext}`, GREY],
+    ...(bars && { ignoreDefaultArgs: ['--hide-scrollbars'] }),
     viewport: { width: 1280, height: 800 },
   });
   closeWelcome(ctx);

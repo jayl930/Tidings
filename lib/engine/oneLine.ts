@@ -15,8 +15,7 @@
  * lines all the same, they get Gmail's spaces back.
  */
 
-/** On the bar with the buttons while they stand closer than Gmail has them. */
-export const CLOSE = 'data-tidings-close';
+/** In the style of the bar while its buttons stand closer than Gmail has them. (No attribute says so: a picture of the email keeps none of ours: emailStill.ts.) */
 const SIDE_VAR = '--tidings-acts-side';
 const GAP_VAR = '--tidings-acts-gap';
 
@@ -26,10 +25,13 @@ const GAP = 20;
 const LEAST = 4;
 
 /** The rules for them. `bar`: the selector of the bar beside our list. */
-export const oneLineCss = (bar: string): string => `
-${bar}[${CLOSE}] .G-tF .G-Ni { margin-left: calc(-1 * var(${SIDE_VAR}, ${SIDE}px)) !important; }
-${bar}[${CLOSE}] .G-tF .G-Ni.G-aE { margin-right: var(${GAP_VAR}, ${GAP}px) !important; }
-${bar}[${CLOSE}] .G-tF .T-I { margin-left: var(${SIDE_VAR}, ${SIDE}px) !important; margin-right: var(${SIDE_VAR}, ${SIDE}px) !important; }`;
+export const oneLineCss = (bar: string): string => {
+  const close = `${bar}[style*="${SIDE_VAR}"] .G-tF`;
+  return `
+${close} .G-Ni { margin-left: calc(-1 * var(${SIDE_VAR})) !important; }
+${close} .G-Ni.G-aE { margin-right: var(${GAP_VAR}) !important; }
+${close} .T-I { margin-left: var(${SIDE_VAR}) !important; margin-right: var(${SIDE_VAR}) !important; }`;
+};
 
 /** How close buttons have to stand that are `over` px too wide with Gmail's own spaces, `sides` of them beside icons and `gaps` between groups. Null: as Gmail has them, for they fit, or would not fit however close. */
 export function closer(over: number, sides: number, gaps: number): { side: number; gap: number } | null {
@@ -45,17 +47,15 @@ const px = (el: HTMLElement, name: string, none: number): number => parseFloat(e
 
 /**
  * The `buttons` of `bar` that are on show get no more than `room` px, from
- * the bar's left edge to the end of the last icon. `stand` puts the bar to
- * its right end, which goes by the space after the last icon: asked after
- * each change of that.
+ * the bar's left edge to the end of the last icon.
  */
-export function keepOneLine(bar: HTMLElement, buttons: readonly HTMLElement[], room: number, stand: () => void): void {
+export function keepOneLine(bar: HTMLElement, buttons: readonly HTMLElement[], room: number): void {
   const view = bar.ownerDocument.defaultView!;
   const groups = [...new Set(buttons.map((b) => b.closest<HTMLElement>('.G-Ni')))].filter((g) => g !== null);
   const styled = (el: HTMLElement, name: 'marginLeft' | 'marginRight' | 'paddingLeft'): number => parseFloat(view.getComputedStyle(el)[name]) || 0;
   const [first, last] = [groups[0], groups[groups.length - 1]];
   const line = first?.parentElement;
-  if (!first || !last || !line) return apartAgain(bar), stand();
+  if (!first || !last || !line) return apartAgain(bar);
   // From the bar's left edge to where the first group begins. (Not where it stands: on two lines each is put to the
   // right.) The rest of the last group, after its icon, takes no room.
   const before = line.getBoundingClientRect().left + styled(line, 'paddingLeft') - bar.getBoundingClientRect().left;
@@ -64,24 +64,19 @@ export function keepOneLine(bar: HTMLElement, buttons: readonly HTMLElement[], r
   // What there is of either space. (The last icon's right one lies past the end.)
   const sides = 2 * buttons.length - groups.length - 1;
   const gaps = groups.filter((g) => g.matches('.G-aE')).length;
-  const [side, gap] = bar.hasAttribute(CLOSE) ? [px(bar, SIDE_VAR, SIDE), px(bar, GAP_VAR, GAP)] : [SIDE, GAP];
+  const [side, gap] = [px(bar, SIDE_VAR, SIDE), px(bar, GAP_VAR, GAP)];
   const over = wide + (SIDE - side) * sides + (GAP - gap) * gaps - room;
   // (Half a pixel to spare: the browser reckons in parts of one.)
   const to = over > 0 ? closer(over + 0.5, sides, gaps) : null;
   if (to) {
     for (const [name, v] of [[SIDE_VAR, `${to.side}px`], [GAP_VAR, `${to.gap}px`]] as const) if (bar.style.getPropertyValue(name) !== v) bar.style.setProperty(name, v);
-    if (!bar.hasAttribute(CLOSE)) bar.setAttribute(CLOSE, '');
   } else apartAgain(bar);
-  stand();
   const top = (b: HTMLElement): number => b.getBoundingClientRect().top;
   if (!to || Math.abs(top(buttons[0]!) - top(buttons[buttons.length - 1]!)) <= 1) return;
   apartAgain(bar);
-  stand();
 }
 
 /** They stand as Gmail has them. */
 export function apartAgain(bar: HTMLElement): void {
-  if (!bar.hasAttribute(CLOSE)) return;
-  bar.removeAttribute(CLOSE);
-  for (const name of [SIDE_VAR, GAP_VAR]) bar.style.removeProperty(name);
+  for (const name of [SIDE_VAR, GAP_VAR]) if (bar.style.getPropertyValue(name)) bar.style.removeProperty(name);
 }

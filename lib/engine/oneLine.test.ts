@@ -6,7 +6,7 @@
  */
 import { Window } from 'happy-dom';
 import { describe, expect, it } from 'vitest';
-import { closer, CLOSE, keepOneLine, oneLineCss } from './oneLine';
+import { closer, keepOneLine, oneLineCss } from './oneLine';
 
 describe('how close the buttons get', () => {
   it('not at all where they fit, or would not fit however close', () => {
@@ -37,7 +37,7 @@ function bar(room: number, { never = false } = {}) {
   doc.body.innerHTML = `<div class="aeH"><div class="G-tF">${group(3, ' G-aE')}${group(2)}</div></div>`;
   const at = doc.querySelector<HTMLElement>('.aeH')!;
   const buttons = [...doc.querySelectorAll<HTMLElement>('.T-I')];
-  const space = (name: string, own: number): number => (at.hasAttribute(CLOSE) ? parseFloat(at.style.getPropertyValue(name)) : own);
+  const space = (name: string, own: number): number => (parseFloat(at.style.getPropertyValue(name)) || own);
   const side = (): number => space('--tidings-acts-side', 12);
   const gap = (): number => space('--tidings-acts-gap', 20);
   const count = (g: Element): number => g.children.length;
@@ -56,8 +56,7 @@ function bar(room: number, { never = false } = {}) {
     const left = from(group) + side() + [...group.children].indexOf(this) * (20 + 2 * side());
     return { top: this === buttons.at(-1) && wraps() ? 24 : 0, left, right: left + 20 } as DOMRect;
   };
-  let stood = 0;
-  return { state, wide, fit: () => keepOneLine(at, buttons, state.room, () => void stood++), marks: () => [at.hasAttribute(CLOSE), at.style.cssText], stood: () => stood };
+  return { state, wide, fit: () => keepOneLine(at, buttons, state.room), marks: () => at.style.cssText };
 }
 /** All of them as Gmail has them: 100 of icons, 7 sides, one gap, and what is Gmail's own. */
 const OWN = LEAD + 100 + 7 * 12 + 20 + END;
@@ -66,13 +65,13 @@ describe('the bar', () => {
   it("has Gmail's own spaces where there is room", () => {
     const b = bar(OWN);
     b.fit();
-    expect(b.marks()).toEqual([false, '']);
+    expect(b.marks()).toEqual('');
   });
 
   it('gets on one line where there is a little too little, and has its own spaces back with more room', () => {
     const b = bar(OWN - 20);
     b.fit();
-    expect(b.marks()[0]).toBe(true);
+    expect(b.marks()).toContain('--tidings-acts-side');
     expect(b.wide()).toBeLessThanOrEqual(OWN - 20);
     expect(b.wide()).toBeGreaterThan(OWN - 23);
     const close = b.marks();
@@ -84,18 +83,17 @@ describe('the bar', () => {
     expect(b.wide()).toBeLessThanOrEqual(OWN - 60);
     b.state.room = OWN;
     b.fit();
-    expect(b.marks()).toEqual([false, '']);
+    expect(b.marks()).toEqual('');
   });
 
   it("keeps Gmail's spaces on two lines: where no space is little enough, and where it is on two all the same", () => {
     for (const b of [bar(OWN - 90), bar(OWN - 20, { never: true })]) {
       b.fit();
-      expect(b.marks()).toEqual([false, '']);
-      expect(b.stood()).toBeGreaterThan(0);
+      expect(b.marks()).toEqual('');
     }
   });
 
   it('is laid out by its rules only while it is marked', () => {
-    expect(oneLineCss('BAR').trim().split('\n').every((line) => line.startsWith(`BAR[${CLOSE}] .G-tF `))).toBe(true);
+    expect(oneLineCss('BAR').trim().split('\n').every((line) => line.startsWith('BAR[style*="--tidings-acts-side"] .G-tF '))).toBe(true);
   });
 });

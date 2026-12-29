@@ -38,7 +38,7 @@ import type { Env } from './env';
 import { boxOf, lineAt } from './line';
 import type { Picture } from './picture';
 import { isOurs } from './press';
-import { CARD, scrollerOf, textHere } from './reader';
+import { CARD, edgeOf, scrollerOf, textHere } from './reader';
 
 /** So long after its Undo was pressed Gmail may build the email anew, ms. */
 export const DUE_MS = 1_000;
@@ -130,7 +130,7 @@ export class Rebuilt {
   /** The email is as far down as this, and its text stands there. */
   private reads(el: HTMLElement): void {
     this.texts = [...el.querySelectorAll<HTMLElement>(TEXT)];
-    const edge = el.getBoundingClientRect().top;
+    const edge = edgeOf(el);
     const its = this.texts.find((text) => text.getBoundingClientRect().bottom > edge);
     this.line = its ? lineAt(its, edge) : null;
     this.top = this.first();

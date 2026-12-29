@@ -44,7 +44,7 @@ const watch = () =>
       const front = document.elementFromPoint(card.left + card.width / 2, card.top + 500);
       const still = document.getElementById('tidings-email-still');
       const from = front?.closest('#tidings-email-still') ?? (front?.closest('div[role="main"]')?.querySelector('h2.hP') && front.closest('div.nH.bkK > div.nH'));
-      const email = from?.querySelector('div.Tm > div.aeF');
+      const email = from?.querySelector('div.Tm div.bh');
       const id = document.querySelector('div[role="main"] h2.hP')?.getAttribute('data-thread-perm-id') ?? null;
       const text = from?.querySelector('div.a3s').getBoundingClientRect();
       const is = {

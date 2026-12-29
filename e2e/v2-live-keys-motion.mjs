@@ -11,7 +11,7 @@ const soon = () => page.evaluate(() => {
   const next = window.hammer.next;
   window.hammer.next = () => {
     const to = next();
-    const part = document.querySelector('div.nH.bkK div.Tm:has(h2.hP)')?.firstElementChild;
+    const part = document.querySelector('div.nH.bkK div.Tm:has(h2.hP) div.bh');
     if (to.send === 'z z' && part?.getAnimations().length) window.__rose++;
     return to;
   };

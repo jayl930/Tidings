@@ -39,7 +39,7 @@
  */
 import type { Env } from './env';
 import { boxOf, foundOf, known, linesAt } from './line';
-import { scrollerOf, scrollsIn, shownOff } from './reader';
+import { edgeOf, scrollerOf, scrollsIn, shownOff } from './reader';
 
 /** So long the text of an email gets to come to its place, ms, looked at this often. */
 export const GIVE_MS = 300;
@@ -98,7 +98,7 @@ export class GiveWay {
     this.at = from?.scrollTop ?? null;
     if (from && to && Math.abs(to.scrollTop - from.scrollTop) > NEAR) to.scrollTop = from.scrollTop;
     if (from && to) {
-      const edge = topOf(from);
+      const edge = edgeOf(from);
       const end = edge + from.clientHeight;
       const offs = [offAt(from, to, edge, end), offAt(from, to, end - NEAR, end)];
       if (!scrolls && same(from, to, offs)) return true;

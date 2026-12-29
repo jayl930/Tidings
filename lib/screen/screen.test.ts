@@ -247,7 +247,7 @@ describe("Gmail's reader beside our list", () => {
       // (The page has no layout: everything is given some width, so that there is something to measure.)
       const proto = doc(w).defaultView!.HTMLElement.prototype as unknown as HTMLElement;
       proto.getBoundingClientRect = () => ({ left: 0, top: 0, right: 10, bottom: 10, width: 10, height: 10 }) as DOMRect;
-      const placed = (): boolean => doc(w).querySelector<HTMLElement>('div.aeH')!.style.getPropertyValue('--tidings-acts-right') !== '';
+      const placed = (): boolean => doc(w).querySelector<HTMLElement>('div.nH.bkK > div.nH')!.style.getPropertyValue('--tidings-inset') !== '';
       expect(placed()).toBe(false);
       key(w, 'Enter');
       let first: boolean | null = null;

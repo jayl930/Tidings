@@ -37,7 +37,7 @@ afterEach(() => {
 
 /** Whether a picture of an email has had its backgrounds taken off: the boxes that stand still in it, and those that move (each answer once). */
 const clear = (picture: HTMLElement): { still: boolean[]; moves: boolean[] } => {
-  const moves = [...picture.querySelectorAll<HTMLElement>('div.aeF, div.aeH')];
+  const moves = [...picture.querySelectorAll<HTMLElement>('div.ha, div.bh')];
   const boxes = [picture, ...picture.querySelectorAll<HTMLElement>('*')].filter((el) => !moves.includes(el) && moves.some((m) => el.contains(m)));
   const of = (els: HTMLElement[]): boolean[] => [...new Set(els.map((el) => el.style.background.startsWith('none')))];
   if (!boxes.some((el) => el.matches('div.Tm'))) throw new Error('what scrolls the email is not among them');
@@ -73,7 +73,7 @@ function reading(o: AppWorldOptions = {}, less = false, labels: string[] = [], m
     doc.removeEventListener('keydown', hear);
     return heard;
   };
-  const of = (el: HTMLElement): string => (el.matches('div.aeF') ? 'email' : el.matches('div.aeH') ? 'buttons' : el.closest('.tidings-cursor-layer') ? 'cursor' : 'something else');
+  const of = (el: HTMLElement): string => (el.matches('div.ha') ? 'subject' : el.matches('div.bh') ? 'email' : el.closest('.tidings-cursor-layer') ? 'cursor' : 'something else');
   w.sched.advance(10_000);
   if (labels.length) w.app.core.show(labelView(labels[0]!));
   key('Enter');
@@ -85,10 +85,10 @@ function reading(o: AppWorldOptions = {}, less = false, labels: string[] = [], m
     runs,
     key,
     core: w.app.core,
-    /** What is on its way of the email, its buttons and the cursor. */
+    /** What is on its way of the subject, the email and the cursor. */
     moves: (): string[] => runs.filter((r) => r.on && of(r.el) !== 'something else').map((r) => `${of(r.el)}: ${r.says}`),
     /** The same without the cursor. */
-    email: (): string[] => runs.filter((r) => r.on && ['email', 'buttons'].includes(of(r.el))).map((r) => `${of(r.el)}: ${r.says}`),
+    email: (): string[] => runs.filter((r) => r.on && ['subject', 'email'].includes(of(r.el))).map((r) => `${of(r.el)}: ${r.says}`),
     /** What moves comes to its end, as it does in the browser by itself. */
     async ended(): Promise<void> {
       for (const r of runs) if (r.on) (r.on = false), r.end();
@@ -167,7 +167,7 @@ function laidOutOnly(doc: Document): void {
   });
 }
 
-const both = (says: string): string[] => ['email', 'buttons'].map((x) => `${x}: ${says}`);
+const both = (says: string): string[] => ['subject', 'email'].map((x) => `${x}: ${says}`);
 const IN = (by: number): string[] => both(`0 ${by}px 0 > 0 0px 1, 220 cubic-bezier(.2,0,0,1) none`);
 /** The one that was up goes out as the next one comes in, from how much was seen of it. */
 const OUT = (by: number, seen = 1): string[] => both(`0 0px ${seen} > 0 ${by}px 0, 110 ease-in forwards`);
@@ -366,7 +366,7 @@ describe('from one email to the next beside our list', () => {
       const want = stays === '6' ? subject(last) : subject(s.doc.querySelector('div[role="main"]'));
       const own = view.getComputedStyle.bind(view);
       vi.spyOn(view, 'getComputedStyle').mockImplementation(((el: Element) => {
-        const at = last.contains(el) ? out : el.matches('div.aeF, div.aeH') && !el.closest('#tidings-email-still') ? comes : null;
+        const at = last.contains(el) ? out : el.matches('div.ha, div.bh') && !el.closest('#tidings-email-still') ? comes : null;
         return at === null ? own(el as never) : { ...own(el as never), opacity: at, translate: '0px 5px' };
       }) as never);
       s.runs.length = 0;
