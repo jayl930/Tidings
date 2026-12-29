@@ -158,6 +158,30 @@ describe('Gmail does it to exactly the chosen conversations', () => {
     expect(made).toBeLessThan(110);
   });
 
+  it.each([
+    ['another row is ticked as well', [3], '4 3 2', '3'],
+    ['none is ticked any more', [4, 2], '', ''],
+    ['one of them is not any more', [2], '4', ''],
+  ] as const)('mute, and by the time the menu is there %s: nothing is picked in it, nobody sees it, and it is said', (_, clicked, then, after) => {
+    for (const seed of SEEDS) {
+      world({ seed });
+      const root = w.gmail.doc.documentElement;
+      run('mute', 4, 2);
+      until(() => root.hasAttribute(PLACING));
+      for (const n of clicked) w.gmail.rowEl(t(n))!.querySelector<HTMLElement>('.oZ-jc')!.click();
+      expect(nums(w.gmail.ticks()), `seed ${seed}`).toBe(then);
+      let shown = 0;
+      for (let ms = 0; ms < 6000; ms++) {
+        w.sched.advance(1);
+        if (menuUp() && !root.hasAttribute(PLACING)) shown++;
+      }
+      // (A tick that is none of ours is not taken off.)
+      expect([gmails(), ours(), nums(w.gmail.ticks()), ...clean().slice(1), said, shown], `seed ${seed}`).toEqual(['5 4 3 2 1', '5 4 3 2 1', after, [], false, [wordsFor('mute', 2)], 0]);
+      w.dispose();
+    }
+    world();
+  });
+
   it('those that are no rows of the page Gmail has on show, with no list known that has all of them, are left alone, and are said', () => {
     world({ page: 3 }, box(6).map((f) => ({ ...f, labels: [] })));
     run('spam', 5, 2, 1);

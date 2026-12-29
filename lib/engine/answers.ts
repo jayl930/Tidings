@@ -145,9 +145,9 @@ export interface Told {
    * conversation was taken out of the inbox. (What a row said before does
    * not count, and neither does a row that is merely no longer on the
    * page: a kept list is behind, and mail coming in pushes rows off a
-   * page.)
+   * page.) `Answers.saw` alone adds to it.
    */
-  seen: Set<ThreadId>;
+  readonly seen: ReadonlySet<ThreadId>;
   /** Told by Gmail's own Undo: Gmail's notice then says so, and offers no Undo for it. */
   undone: boolean;
   shows: Shows;
@@ -390,6 +390,11 @@ export class Answers {
     return !t.said && this.told.includes(t);
   }
 
+  /** Gmail has shown the change of these conversations: whoever finds that says it here. (Its notice and its leaving the reader are for the whole change: `isFor`, `took`.) */
+  saw(t: Told, ids: readonly ThreadId[]): void {
+    for (const id of ids) (t.seen as Set<ThreadId>).add(id);
+  }
+
   /** Gmail left the email it was told to change by itself: it does so only when it took the press. (Of two presses in one step, one of them.) */
   took(t: Told): void {
     if (this.waits(t) && !t.with) this.made(t, false);
@@ -596,10 +601,10 @@ export class Answers {
     for (const r of news) this.archived.delete(r.id);
     for (const t of this.told) {
       if (t.said) continue;
-      for (const r of news) if (t.ids.includes(r.id) && verdict(t.op, r.facts) === true) t.seen.add(r.id);
+      for (const r of news) if (t.ids.includes(r.id) && verdict(t.op, r.facts) === true) this.saw(t, [r.id]);
       // Taken out of the inbox: that shows a change that takes it out of there (archive, delete), and no other. Archived
       // it is then, whichever it was. Deleted only where Gmail was not told to archive it before.
-      if (t.shows.gone) for (const id of gone) if (t.ids.includes(id) && !(t.op.type === 'trash' && this.archived.has(id))) t.seen.add(id);
+      if (t.shows.gone) for (const id of gone) if (t.ids.includes(id) && !(t.op.type === 'trash' && this.archived.has(id))) this.saw(t, [id]);
     }
   }
 

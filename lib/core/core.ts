@@ -776,13 +776,6 @@ export class Core {
     });
   }
 
-  unpick(): void {
-    this.change(() => {
-      this.ticks.forget();
-      this.view.picked = [];
-    });
-  }
-
   /** These rows are ticked, and no others: what the box over the list does, and its menu. */
   pickOnly(ids: readonly ThreadId[]): void {
     this.change(() => {

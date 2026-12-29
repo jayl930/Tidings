@@ -22,6 +22,7 @@ function bench() {
   const port: Port = {
     near: () => true,
     kept: () => [],
+    also: () => false,
     act: (cmd, op, ids) => void asked.push(`act ${cmd} ${op.type} ${ids}`),
     undo: (cmd, of) => void asked.push(`undo ${cmd} of ${of}`),
     beforeUndo: () => before(),

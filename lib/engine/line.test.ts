@@ -6,7 +6,7 @@
  */
 import { Window } from 'happy-dom';
 import { describe, expect, it } from 'vitest';
-import { boxOf, found, foundOf, known, lineAt, linesAt } from './line';
+import { boxOf, foundOf, known, lineAt, linesAt } from './line';
 
 function text(html: string): HTMLElement {
   const win = new Window();
@@ -45,16 +45,16 @@ describe('the line the user reads', () => {
     const line = known(el, lineAt(el, 130)!);
     expect(line).toEqual({ says: 'Again.', nth: 1, high: 0 });
     const anew = text(MAIL.replace('<br>', '<div at="70 90"><i at="70 90">Download</i></div>').replace('at="120 160"', 'at="20 60"'));
-    expect(boxOf(found(anew, line)!)!.top).toBe(20);
+    expect(boxOf(foundOf(anew, [line]).at!)!.top).toBe(20);
     const wide = known(el, lineAt(el, 500)!);
-    expect(boxOf(found(anew, wide)!)!.top).toBe(400);
+    expect(boxOf(foundOf(anew, [wide]).at!)!.top).toBe(400);
   });
 
   it('is not found where the email has it no more, or does not show it', () => {
     const el = text(MAIL);
     const line = known(el, lineAt(el, 130)!);
-    expect(found(text('<p at="0 40">Again.</p>'), line)).toBe(null);
-    expect(found(text(MAIL.replace('at="120 160"', 'at="0 0"')), line)).toBe(null);
+    expect(foundOf(text('<p at="0 40">Again.</p>'), [line]).at).toBe(null);
+    expect(foundOf(text(MAIL.replace('at="120 160"', 'at="0 0"')), [line]).at).toBe(null);
   });
 
   it('goes on to the first text behind it where it is a picture, but not further than what is in sight', () => {

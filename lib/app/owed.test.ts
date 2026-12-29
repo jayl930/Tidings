@@ -302,7 +302,7 @@ describe('mail that was archived while it is being read', () => {
         core.actOn([t(2)], { type: 'archive' });
         const note = new Map(items);
         row = says;
-        core.unpick();
+        core.pickOnly([]);
         expect([...items.values()].flatMap(readNote)).toMatchObject([{ id: t(2), last: wrote }]);
         // The next tab, with what was written at the key, and with what was written last.
         for (const kept of [note, new Map(items)]) {

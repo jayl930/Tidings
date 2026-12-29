@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { NOTICE_FOR } from '../sim/fakeGmail';
 import { mail, started, world, type Call, type World } from '../sim/world';
 import { LOOKS } from './runner';
 import { byId, HOME, INBOX, labelView, type Op } from './types';
@@ -1152,7 +1153,7 @@ describe('opened behind our list', () => {
     // Archived, and its Undo is gone by the time z is pressed: it can only be brought back by its id.
     w.core.act(ARCHIVE);
     w.sched.drain();
-    w.sched.advance(8000);
+    w.sched.advance(NOTICE_FOR + 1000);
     const from = w.calls.length;
     // Gmail is busy when both keys are pressed.
     w.runner.refresh();

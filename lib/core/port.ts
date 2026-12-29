@@ -155,10 +155,9 @@ export interface Port {
    * like that Gmail takes both, live 2026-12-26.) True: it is answered as
    * `act` is, with 'told' or 'refused', right after the other. Refused says
    * nothing but that it was not tried, whatever became of the other. False:
-   * not now, or too late: it has to go by itself. (Where it is left out it is
-   * never possible.)
+   * not now, or too late: it has to go by itself.
    */
-  also?(cmd: number, op: Op, id: ThreadId): boolean;
+  also(cmd: number, op: Op, id: ThreadId): boolean;
 }
 
 export type PortEvent =

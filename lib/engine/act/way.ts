@@ -71,7 +71,7 @@ export interface Tools {
   loop: Turn & Reader & Pick<Upkeep, 'freshen' | 'freshening'>;
   inbox: Asked & Pick<Inbox, 'row' | 'has' | 'knownSince'>;
   ticks: Pick<Ticks, 'exactly' | 'stand' | 'can' | 'owe' | 'standing' | 'stuck' | 'leaving'>;
-  answers: Pick<Answers, 'tell' | 'unheard' | 'expects' | 'offered' | 'part' | 'took' | 'waits' | 'since' | 'pair'>;
+  answers: Pick<Answers, 'tell' | 'unheard' | 'expects' | 'offered' | 'part' | 'took' | 'waits' | 'saw' | 'since' | 'pair'>;
   behind: Pick<Away, 'go' | 'further' | 'back' | 'backAfter' | 'box'>;
   menu: Pick<LabelMenu, 'open' | 'again' | 'close' | 'up' | 'taken' | 'soon'>;
   /** The changes (their commands) that could not be made in Gmail's reader: from then on their way is the row in the list. */

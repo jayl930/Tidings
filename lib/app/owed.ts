@@ -79,8 +79,8 @@ import { byId, INBOX, type Command, type Facts, type Op, type ThreadId } from '.
 import type { OwedNotes, Owing } from './owedNotes';
 import { fresh, HELD_MS, RENEW_MS, Told } from './told';
 
-/** What an earlier tab left. `late`: it went while this one was there. `after`: what this tab knew of the mail by then (the counter's value, Mail.tick) says nothing of it. */
-type Left = Owing & { late?: true; after?: number };
+/** What an earlier tab left. `late`: it went while this one was there. `after`: what this tab knew of the mail by then (the counter's value, Mail.tick) says nothing of it. `asked`: it has no row, and its conversation is looked at by its id. */
+type Left = Owing & { late?: true; after?: number; asked?: true };
 
 /** `last`: its last message then. Not known, `newest` is that of the whole inbox. `at`: when that was. */
 interface Given {
@@ -115,8 +115,6 @@ const factsOf = ({ id, unread, starred }: Owing, star: Op | undefined): Facts =>
 export class Owed {
   /** What an earlier tab left. */
   private left: Left[] = [];
-  /** Those of it that have no row, and are looked at by their ids. */
-  private asked = new Set<ThreadId>();
   /** Of that, what goes on being read here, by its command. */
   private again = new Map<number, Owing>();
   /** What was known of each conversation as its key was pressed, by the command and its id. */
@@ -265,7 +263,7 @@ export class Owed {
     if (o.op.type === 'archive') return f.inbox && (up || this.last(o.id) !== null);
     // (An email the user has up is read. That goes for one that was to be unread, too.)
     if (up && o.op.type === 'read') return true;
-    if (this.asked.has(o.id)) return f.trash !== undefined;
+    if (o.asked) return f.trash !== undefined;
     return this.last(o.id) !== null && (f.inbox || o.op.type !== 'inbox');
   }
 
@@ -325,8 +323,9 @@ export class Owed {
   private ask(o: Left): void {
     const { core, left } = this;
     if (!looked(o)) return void left.splice(left.indexOf(o), 1);
-    if (this.asked.has(o.id) || core.facts(o.id)?.inbox) return;
-    this.asked.add(o.id);
+    if (o.asked || core.facts(o.id)?.inbox) return;
+    // (One look tells of all that is due to it.)
+    for (const x of left) if (x.id === o.id) x.asked = true;
     // (The look is newer than all that was known.)
     delete o.after;
     // (That it was unread is known before Gmail has it up, and marks it as read by that.)
@@ -335,7 +334,6 @@ export class Owed {
     // (And that it was read in the other tab, which this one may not have heard of: it would make it unread again. Where it is now the look says.)
     else if (o.late && !core.commands.open().some((c) => c.ids.includes(o.id))) core.each(INBOX, core.mail.tick(), [{ ...f, unread: !!o.unread, trash: undefined }]);
     this.runner.lookFor(o.id, () => {
-      this.asked.delete(o.id);
       this.left = this.left.filter((x) => x.id !== o.id);
       this.write();
     });

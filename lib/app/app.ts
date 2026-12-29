@@ -358,8 +358,6 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
     showing: () => engine.showing(),
     moving: () => engine.moving,
     beside: () => stageOf(doc) === 'read-split',
-    // (Whoever knows of a reply that Gmail has not saved yet answers here.)
-    mayLeave: () => true,
     stands: () => stay.hand() ?? rebuilt.hand() ?? reopen.hand(),
   });
   /** Whether Gmail is on a trip: the email is up by itself again after it. */

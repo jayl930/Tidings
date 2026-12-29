@@ -17,6 +17,7 @@ function up(rows: readonly Facts[] = []) {
   const port: Port = {
     near: () => false,
     kept: () => [],
+    also: () => false,
     act: (_cmd, op, ids) => void asked.push(`${op.type} ${ids.join(' ')}`),
     undo: () => void asked.push('undo'),
     read: () => void asked.push('read'),

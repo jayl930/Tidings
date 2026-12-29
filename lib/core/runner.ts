@@ -851,7 +851,7 @@ export class Runner {
     // (The user is on their way into an email. Where it is this very one, they have read it then.)
     if (this.up !== null && !this.away) return false;
     const c = this.core.commands.follows(t.far);
-    if (!c || !port.also || this.keptBack(c)) return false;
+    if (!c || this.keptBack(c)) return false;
     this.core.commands.start(c, [t.far]);
     if (!port.also(c.id, c.op, t.far)) return this.core.commands.unstart(c), false;
     this.second = c;

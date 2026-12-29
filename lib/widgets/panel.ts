@@ -413,11 +413,6 @@ export class Panel {
     });
   }
 
-  /** The row of a bundle, when it is listed. */
-  rowOf(key: ViewKey): HTMLElement | undefined {
-    return this.rows.get(key)?.el;
-  }
-
   render(s: PanelState): void {
     const doc = this.host.ownerDocument;
     const turned = s.rail !== this.folded;

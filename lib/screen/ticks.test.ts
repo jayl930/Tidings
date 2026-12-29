@@ -71,7 +71,7 @@ describe.each([false, true])('z after a change to ticked rows (split layout: %s)
     keys(w, 'x j x e j x z', 1000);
     expect(rows(w)).toBe('9* 8 7 6+ 5 4');
     keys(w, 'x k x', 100);
-    w.app.core.unpick();
+    w.app.core.pickOnly([]);
     keys(w, 'x e Enter', 3000);
     keys(w, 'Escape z', 3000);
     expect(rows(w)).not.toContain('+');

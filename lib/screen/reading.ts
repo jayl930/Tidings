@@ -73,8 +73,6 @@ import type { List } from './list';
 export const QUICK_MS = 150;
 /** No frame is painted (a tab nobody looks at): Gmail is asked all the same after this long, ms. */
 const NO_FRAME_MS = 80;
-/** Gmail may not leave the email that is up yet: it is asked again after this long, ms. */
-const ASK_MS = 50;
 
 /** The email the user has gone on from stays in full for so long, ms. (With e the next one comes after some 400 on real Gmail: it is not to go pale each time.) */
 export const LONG_MS = 450;
@@ -91,13 +89,6 @@ export interface UpNow {
   moving(): boolean;
   /** It stands beside our list. */
   beside(): boolean;
-  /**
-   * Gmail may leave the email that is up, for another one: nothing the user
-   * typed under it would be lost. The one question asked before a step has
-   * Gmail open another email. As long as the answer is no the email that is
-   * up stays, the cursor is on the next one, and it is asked again.
-   */
-  mayLeave(): boolean;
   /** Gmail is away from the email being read for a moment, and a still picture of it stands there: that is the asker's from now on. Null: nothing of that. */
   stands?(): HTMLElement | null;
 }
@@ -184,11 +175,10 @@ export class Reading {
     return open === null || this.core.facts(open)?.unread !== false;
   }
 
-  /** The user is on the email they want: Gmail is asked for it. */
+  /** The user is on the email they want: Gmail is asked for it. (A reply under the one that is up is waited for there: `held` in lib/engine/gmailPort.ts.) */
   private rest = (): void => {
     this.wait = null;
-    if (this.core.passing && !this.at.mayLeave()) this.wait = this.env.after(ASK_MS, this.rest);
-    else this.core.rest();
+    this.core.rest();
   };
 
   /** `fn` runs once what is on the page now was painted. */

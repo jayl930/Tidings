@@ -58,10 +58,9 @@ export function App() {
   useEffect(() => {
     let started = 0;
     const off = onIntent((i) => {
-      // A later click on the panel's gear: follow its account and section.
+      // A later click on the panel's gear: follow its account.
       if (!started || i.at < started) return;
       if (i.account && i.account !== account.peek() && accounts.peek().includes(i.account)) void selectAccount(i.account);
-      if (i.section) location.hash = i.section;
     });
     void init(new URLSearchParams(location.search).get('account')).then(() => {
       started = Date.now();

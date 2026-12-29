@@ -103,12 +103,6 @@ function lineIn(text: Element, { says, nth }: Line): Node | null {
   return null;
 }
 
-/** The same. Null: it is not in there, or not laid out. */
-export function found(text: Element, line: Line): Node | null {
-  const n = lineIn(text, line);
-  return n && boxOf(n) && n;
-}
-
 /** The first of those lines that can be gone by. `late`: a picture before it is still to come. */
 export function foundOf<L extends Line>(text: Element, lines: readonly L[]): { line: L | null; at: Node | null; late: boolean } {
   let late = false;
