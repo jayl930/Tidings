@@ -173,6 +173,37 @@ for (const key of ['j', 'ArrowDown']) {
   check(`${key} in that time: the next email, at its top`, [await page.evaluate((id) => document.querySelector('div[role="main"] h2.hP')?.getAttribute('data-thread-perm-id') !== id, open), await down()], [true, 0]);
 }
 
+// ---- gone on from an email with a picture still to come, which comes in the very moment the next email does ----
+// (The browser holds the text in its place by scrolling, and tells of it a frame later: too late for whoever puts the next one at its top.)
+{
+  await pictures([]);
+  await again([]);
+  const before = await page.evaluate(() => {
+    const from = document.querySelector('div[role="main"] h2.hP').getAttribute('data-thread-perm-id');
+    const html = Object.getOwnPropertyDescriptor(Element.prototype, 'innerHTML');
+    window.__by = null;
+    Object.defineProperty(Element.prototype, 'innerHTML', {
+      ...html,
+      set(to) {
+        const pane = document.querySelector('div.Tm:has(h2.hP)');
+        if (window.__by === null && pane && String(to).includes('<h2 class="hP"') && !String(to).includes(from)) {
+          const was = pane.scrollTop;
+          pane.querySelector('.fake-picture').style.height = '342px';
+          window.__by = pane.scrollTop - was;
+          Object.defineProperty(Element.prototype, 'innerHTML', html);
+        }
+        html.set.call(this, to);
+      },
+    });
+    return from;
+  });
+  await page.keyboard.press('ArrowDown');
+  await until(page, (id) => !document.getElementById('tidings-email-still') && ((h) => !!h && h !== id)(document.querySelector('div[role="main"] h2.hP')?.getAttribute('data-thread-perm-id')), before);
+  await rest(1500);
+  check('the arrow, and a picture of the email before comes in with the next one: that one is at its top', [await page.evaluate(() => window.__by !== null), await down()], [true, 0]);
+  if (process.env.FILM) console.log('the browser scrolled the email before by', await page.evaluate(() => window.__by));
+}
+
 // ---- a trip, hands off ----
 await start();
 await page.keyboard.press('Enter');

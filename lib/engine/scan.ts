@@ -182,6 +182,7 @@ export class Scans {
         return this.toHome(job, w);
       case 'fresh':
       case 'last': {
+        if (job.fresh && !job.fresh.done && (w.at !== 'list' || w.view !== home?.view)) job.fresh.left = true;
         if (!job.fresh?.done) return;
         if (w.at !== 'list' || w.page !== 1 || !home) {
           // The list is not on show at this very moment: it gets a little time to be.
@@ -190,13 +191,14 @@ export class Scans {
           return;
         }
         this.loop.unlimit();
-        const { late, at } = job.fresh;
+        const { late, left, at } = job.fresh;
         job.fresh = null;
-        if (!late) {
+        if (!late && !left) {
           this.inbox.loaded(job.stamp, at);
           this.loop.sound();
         } else if (job.phase === 'fresh') {
-          // Gmail did not come back from Refresh: nothing on show is known to be fresh. Once more in a while.
+          // Gmail did not come back from Refresh, or had something else on show meanwhile: nothing on show is known to be
+          // fresh. Once more in a while.
           this.retryLater();
           return this.cut(job, false);
         } else job.holes = true;

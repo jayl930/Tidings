@@ -235,6 +235,7 @@ export class Reading {
     this.anew();
     this.settled = !(motion && maySlide(this.env.doc));
     this.picture.lives(this.of === to);
+    this.scroll.leaves(true);
     if (this.of === to) {
       const { parts } = this.picture;
       if (this.leaves?.pale) this.motion.full(parts, this.motion.now(parts));
@@ -297,6 +298,7 @@ export class Reading {
     this.stays();
     this.anew();
     this.settled = false;
+    this.scroll.leaves(false);
     this.picture.drop();
     this.motion.still();
   }

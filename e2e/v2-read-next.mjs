@@ -170,13 +170,18 @@ check('nothing of a motion is left on the page', await page.evaluate(() => [docu
 await page.evaluate(() => Object.assign(window.gmail, { newAfter: null, againAfter: undefined }));
 const rec = await record(page);
 /** Whether a picture has the text of an email in it where the reader stands: in full strength, or down to the 40% of one that is on its way out, on white. */
-const hasText = (png) => {
+const hasText = (png, least = 0.38) => {
   const y = Math.round(png.height * 0.7);
   const x = Math.round(png.width * 0.8);
   const i = (y * png.width + x) * png.channels;
   const seen = (255 - png.data[i + 2]) / (255 - TEXT[2]);
-  return seen > 0.38 && TEXT.every((v, k) => Math.abs(png.data[i + k] - (255 - seen * (255 - v))) <= 5);
+  return seen > least && TEXT.every((v, k) => Math.abs(png.data[i + k] - (255 - seen * (255 - v))) <= 5);
 };
+/**
+ * The pane is not empty in this frame. The one that is pale goes out from 40%, and on a busy machine the next one is drawn a
+ * frame or two after that began: 38.5% is left of it alone after 17 ms, 34.7% after 33, and 29% after three frames. An empty one has 0%.
+ */
+const seesOne = (png) => hasText(png, 0.25);
 check('(the text of an email is found in a picture)', hasText(decodePng(await page.screenshot())), true);
 const unreadIn = () => page.evaluate(() => [...window.gmail.box.values()].filter((f) => f.unread).map((f) => Number(f.id.slice(9)) - 1000));
 /** Gmail has marked this one as read: some time after it came up, up to 3.2s in this stand-in. */
@@ -191,7 +196,7 @@ const run = async (what, last, passed, cursor) => {
   const ids = [...new Set(all.map(([, id]) => id))].map((id) => id && Number(id.slice(9)) - 1000);
   check(`${what}: of the unread emails only the first and the last of the run come up`, ids, passed);
   check(`${what}: an email is up beside our list in every frame`, all.filter(([stage, id]) => stage !== 'read-split' || id === null), []);
-  check(`${what}: and in every frame the browser painted`, pictures.filter((p) => !hasText(p)).length, 0);
+  check(`${what}: and in every frame the browser painted`, pictures.filter((p) => !seesOne(p)).length, 0);
   check(`${what}: the email before goes pale, once, and goes out as the last one rises in`, moved.map((m) => `${m.who} ${m.ms}`), [...cursor, ...[150, 110, 220].flatMap((ms) => [`email ${ms}`, `buttons ${ms}`])]);
 };
 // (Two at once to begin with: the second one ends the motion of the first before a frame of it was painted.)
@@ -218,7 +223,7 @@ await page.evaluate(() => {
   const had = new WeakSet();
   window.__busy = 0;
   window.__held = new MutationObserver((all) => {
-    if (!all.some(({ target: el }) => el.matches?.('div.a3s') && !el.closest('[id^="tidings-email-still"]') && el.style.display === '' && !had.has(el) && had.add(el))) return;
+    if (!all.some(({ target: el }) => el.matches?.('div.adn') && !el.closest('[id^="tidings-email-still"]') && el.style.display === '' && !had.has(el) && had.add(el))) return;
     window.__busy++;
     for (const till = performance.now() + 120; performance.now() < till; );
   });
@@ -233,7 +238,7 @@ for (const pace of [600, 350, 200]) {
   await upNow(N - 7);
   await rec.now();
   const painted = rec.cut();
-  check(`text that comes late, on a page that is held up, one step every ${pace} ms: an email is seen in every frame`, [painted.filter((p) => !hasText(p)).length, painted.length > 10], [0, true]);
+  check(`text that comes late, on a page that is held up, one step every ${pace} ms: an email is seen in every frame`, [painted.filter((p) => !seesOne(p)).length, painted.length > 10], [0, true]);
 }
 check('(the page was held up at each of them)', await page.evaluate(() => window.__busy) >= 12, true);
 await page.evaluate(() => {

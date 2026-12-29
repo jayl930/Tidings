@@ -24,6 +24,11 @@ export interface Fresh {
   done: boolean;
   /** Gmail did not come back in time: the rows are as they were. */
   late: boolean;
+  /**
+   * The list was not on show all the while (whoever pressed says so, at the look that finds it so): Gmail draws nothing
+   * new in it then, and "Loading…" goes away all the same. The rows may be as old as before. (Seed 3442 of random use.)
+   */
+  left: boolean;
   stop(): void;
 }
 
@@ -42,6 +47,7 @@ export function refresh(env: Env, view: HTMLElement, over: () => void): Fresh | 
     at: env.now(),
     done: false,
     late: false,
+    left: false,
     stop: () => {
       for (const s of stops.splice(0)) s();
     },

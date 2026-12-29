@@ -42,6 +42,8 @@ export class EmailScroll {
   private goal: { el: HTMLElement; top: number; at: number } | null = null;
   /** How far the reader was scrolled when it last said so. */
   private stood = 0;
+  /** What scrolls the email the user has gone on from. */
+  private left: HTMLElement | null = null;
   private doc: Document;
   private place: EmailPlace;
 
@@ -93,9 +95,22 @@ export class EmailScroll {
     return maySlide(this.doc) ? 'smooth' : 'auto';
   }
 
+  /**
+   * The user has gone on from the email that is up, and a picture of it stands over it (`is`), or no more. The browser holds
+   * the text in its place where a picture above it gets its height, by scrolling, and tells of that a frame later: the next
+   * email came up in between, 262px further down than the one before was known to be, and stayed there (v2-late-pictures on
+   * GitHub, 2026-12-28; 5 of 408 on the stand-in). Nobody sees it behind the picture, so it is left where it is (back at it, giveWay.ts puts it where the picture is).
+   */
+  leaves(is: boolean): void {
+    this.left?.style.removeProperty('overflow-anchor');
+    this.left = is ? scrollerOf(this.doc) : null;
+    this.left?.style.setProperty('overflow-anchor', 'none');
+  }
+
   /** Another email is up since this moment, or the same one opened once more: it shows from its top. `of`: the email whose picture stands over it. */
   anew(id: ThreadId, of: ThreadId | null = null): void {
     this.goal = null;
+    this.leaves(false);
     const el = scrollerOf(this.doc);
     if (!el) return;
     const at = el.scrollTop;
@@ -107,6 +122,7 @@ export class EmailScroll {
   }
 
   stop(): void {
+    this.leaves(false);
     this.place.stop();
     this.doc.removeEventListener('scroll', this.heard, { capture: true });
   }

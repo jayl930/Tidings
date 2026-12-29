@@ -2,8 +2,8 @@
  * Gmail stands on the list the user looks at, so that it loads that mail
  * ahead. A mail Gmail has already is up in 0.05 to 0.15 s, one it has not in
  * 0.5 to 1 s, in a slow hour 3. It loads ahead what is on the list it has on
- * show, and nothing else does it: no mouse, no cursor, no email that is up
- * (live 2026-12-27, round 24). Our list is all the user sees, and Gmail's was
+ * show, and nothing else does it: no mouse, no cursor, no email opened by its
+ * address (live 2026-12-27, round 24). Our list is all the user sees, and Gmail's was
  * the first page of the inbox whatever they looked at.
  *
  * THE DESIGN. With nothing asked of Gmail it is sent behind our list (away.ts)
@@ -81,8 +81,11 @@
  * was looked for how Gmail could have the next one or two by then, and it is left
  * as it is:
  * - The address of an email loads nothing but that email, also under the page or
- *   the search it was opened from. Nor does a list that stays beside it (live
- *   round 24, H5 and H8). Only a list on show does.
+ *   the search it was opened from. A list that stays beside it, as in Gmail's own
+ *   split, is another matter, and round 24 (H5 and H8) had that wrong: 40 s after
+ *   the first email was opened from it the next nine came up in 0.05 to 0.5 s,
+ *   most in 0.1 to 0.2, also with that list shut to no width; by address 3 of 18
+ *   came up within the 0.6 s of a step (live 2026-12-29). We open by address.
  * - So Gmail would have to go to the list and back, behind a still picture of the
  *   email, as it does to be told of changes (stay.ts). By the numbers of rounds
  *   24 to 26: the search is there after 0.65 to 1.15 s, the first mail that is

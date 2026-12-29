@@ -459,6 +459,12 @@ export class Strays {
       if (!theirs) return;
       this.gone.delete(name);
     }
+    // (The very email it is at for us, by the address the user had asked for it by and had left: that one has come up late.
+    // Taken for theirs it was put before them with nobody asking, and counted as read. Seed "3590,paged" of random use.)
+    if (!theirs && this.ours && name !== null && at === 'inbox/' + name && this.meant === 'all/' + name) return this.goneOff(at);
+    // (And the other way round: the user has gone to the email it was at for us, and that comes up late under our address. It
+    // was a view of Gmail's own then, and what was still to be told waited for good. No hand on Gmail's page leads there.)
+    if (this.env.by() === 'page' && name !== null && at === 'all/' + name && this.meant === 'inbox/' + name && this.asked.has(name)) return this.goneOff(at);
     if (name === null && !theirs && this.isNobodys(at)) return;
     // (The hand that led to a list has led there: an email that comes up over it after that does so by itself.)
     if (name === null) this.handAt = -Infinity;
@@ -508,9 +514,14 @@ export class Strays {
     // With an email on its way under '#all' it may be one Gmail does not know.
     const unknown = at === 'all' && due !== null && meant === 'all/' + due;
     if (unknown ? this.isUnknown(due) : this.expects(at, emailAt(meant))) return false;
+    this.goneOff(at);
+    return true;
+  }
+
+  /** It is at this address by itself, and is sent back in this look. */
+  private goneOff(at: string): void {
     const again = this.list && this.env.now() - this.list.last <= STOOD_MS;
     this.list = { ...(again ? this.list! : { tries: 0, last: 0 }), at };
-    return true;
   }
 
   /** Gmail went to its list of all mail instead of this email. True: it does not know it. */

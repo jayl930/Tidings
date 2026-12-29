@@ -160,6 +160,8 @@ interface Way extends Trip {
   told: string | null;
   /** The user went to the inbox by a step on top of ours, which Gmail has to go back past first: that step, for as long as Gmail is on it, and whether it was told so. */
   hop: { from: string | null; told: boolean } | null;
+  /** The step of ours that holds the screen for as long as this lasts, and is ours again after it where Gmail is on it still. */
+  lent: string | null;
   /** Takes back its time limit. */
   stop(): void;
 }
@@ -223,7 +225,7 @@ export class Away {
     if (!this.isOurStep()) this.leaves();
     this.calm();
     this.rest = null;
-    const way: Way = (this.way = { view: null, left: false, late: false, over: false, to, past: new Set(), makes, whose, stay: null, since: env.now(), came: to.startsWith('all/'), told: null, hop: null, stop: () => {} });
+    const way: Way = (this.way = { view: null, left: false, late: false, over: false, to, past: new Set(), makes, whose, stay: null, since: env.now(), came: to.startsWith('all/'), told: null, hop: null, lent: null, stop: () => {} });
     this.limit(way, ms);
     this.letGo = holdCaret(env);
     this.box.hold();
@@ -232,6 +234,12 @@ export class Away {
     // (The step Gmail is on is ours already when an email was read before, or something was looked up like this.)
     // (The step of an email that was closed, before that is gone: it holds the screen for as long as Gmail is away over it.)
     if (env.spare()) env.steps.hold(false);
+    // (So does one with no screen of ours below it, until this is over: with Gmail's Starred gone to meanwhile, by g s, Back
+    // led to where Gmail had been for us. Seed 3561 of random use.)
+    else if (env.mine() && pageOf(this.at) === 1) {
+      way.lent = env.steps.at();
+      env.steps.hold(false);
+    }
     env.go(to, !this.isOurStep());
     return way;
   }
@@ -331,7 +339,7 @@ export class Away {
   fetch(): void {
     if (this.way) return;
     this.calm();
-    const way: Way = (this.way = { view: null, left: true, late: false, over: true, to: this.at, past: new Set(), makes: null, whose: this, stay: null, since: 0, came: true, told: null, hop: null, stop: () => {} });
+    const way: Way = (this.way = { view: null, left: true, late: false, over: true, to: this.at, past: new Set(), makes: null, whose: this, stay: null, since: 0, came: true, told: null, hop: null, lent: null, stop: () => {} });
     this.limit(way, BACK_MS);
     this.letGo = holdCaret(this.loop.env);
     this.box.hold();
@@ -576,6 +584,7 @@ export class Away {
   }
 
   private end(way: Way): void {
+    if (way.lent !== null && way.lent === this.loop.env.steps.at()) this.loop.env.steps.spares();
     way.stop();
     way.over = true;
     way.view = null;

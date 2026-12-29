@@ -621,6 +621,49 @@ describe("Gmail's Refresh", () => {
     b.end();
   });
 
+  /**
+   * Gmail goes off to all its mail by itself `ms` after Refresh was pressed, and is brought back. The first page is not
+   * kept up to date while it is not on show, so it still has the 1 that was archived elsewhere, whenever "Loading…" goes.
+   */
+  const goesOff = (b: ReturnType<typeof bare>, ms: number) => {
+    b.gmail.elsewhere(t(1), { type: 'archive' });
+    const pressed = b.gmail.presses;
+    for (let n = 0; b.gmail.presses === pressed && n < 5000; n += 10) b.sched.advance(10);
+    expect(b.gmail.presses).toBe(pressed + 1);
+    b.sched.advance(ms);
+    b.gmail.tab.go('all', true, false);
+    b.sched.drain();
+  };
+  const LEFT = [1, 2, 3, 4, 5, 6, 7, 8].flatMap((seed) => [100, 200, 300, 400, 500, 600].map((ms) => [seed, ms] as const));
+
+  it('says nothing of a list that was not on show all the while, for a read of the inbox', () => {
+    for (const [seed, ms] of LEFT) {
+      const b = bare(box(3), { seed, quirks: { lateAll: 1 } });
+      b.sched.advance(8000);
+      b.more();
+      b.read();
+      goesOff(b, ms);
+      const said = b.more();
+      expect(said.filter((x) => x.includes('whole') && x.endsWith(' 1')), `seed ${seed}, ${ms}ms: ${said}`).toEqual([]);
+      b.end();
+    }
+  });
+
+  it('says nothing of such a list for a Refresh of our own either, and is pressed again', () => {
+    for (const [seed, ms] of LEFT) {
+      const b = bare(box(3), { seed, quirks: { lateAll: 1 } });
+      b.readAll();
+      b.sched.advance(8000);
+      b.more();
+      b.engine.freshen();
+      goesOff(b, ms);
+      const said = b.more();
+      expect(said.filter((x) => x.startsWith('rows whole') && x.endsWith(' 1')), `seed ${seed}, ${ms}ms: ${said}`).toEqual([]);
+      expect(said.filter((x) => x.startsWith('rows whole')).at(-1), `seed ${seed}, ${ms}ms: ${said}`).toBe('rows whole: 3 2');
+      b.end();
+    }
+  });
+
   it('that was pressed just before an email was asked for still counts when the email does not come', () => {
     const b = bare(box(3));
     b.readAll();
