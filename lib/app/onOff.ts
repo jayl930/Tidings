@@ -34,6 +34,7 @@ import { Between } from '../engine/between';
 import type { Env } from '../engine/env';
 import { isOurs } from '../engine/press';
 import { gmailIsDark, onTheme } from '../engine/theme';
+import { TheirPane } from '../engine/theirPane';
 import { standInBar } from '../engine/topBar';
 import { typing } from '../engine/popups';
 import { drawOnOff, makeOnOff, ONOFF_ID } from '../widgets/onOff';
@@ -51,7 +52,7 @@ export const KEEP_MS = 1500;
 export const PLACE_MS = 100;
 /** Our screen, begun with the tab, has had something to show by now, or never will, ms (Gmail's own page is on show after 12.5 s at the latest: SLOW_MS in app.ts). */
 export const GIVE_UP_MS = 20_000;
-/** Gmail is on its way from one view to another: bundles wait with coming on, and look again after this, ms. */
+/** Gmail is on its way from one view to another, or has yet to save what is written in its split pane: bundles wait with coming on, and look again after this, ms. */
 const WAIT_MS = 50;
 
 export interface Switched {
@@ -89,12 +90,14 @@ export function startSwitched(env: Env, outside: Outside, kept: Kept, notes: Not
   };
   let wait: (() => void) | null = null;
   const between = new Between(env);
+  const pane = new TheirPane(env);
   const turn = (): void => {
     wait?.();
     wait = null;
+    if (!on) pane.stop();
     if (over || going || on === null) return;
     if (on && !app) {
-      if (started && between.views) {
+      if (started && (between.views || !pane.leaves())) {
         wait = env.after(WAIT_MS, turn);
         return;
       }
@@ -222,6 +225,7 @@ export function startSwitched(env: Env, outside: Outside, kept: Kept, notes: Not
       look?.();
       again();
       between.stop();
+      pane.stop();
       unwatch();
       untheme();
       win?.removeEventListener('keydown', down, true);

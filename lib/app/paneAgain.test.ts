@@ -79,11 +79,39 @@ describe("the last email of Gmail's pane, with our list on show", () => {
     expect(did()).toEqual([[op.type, id]]);
   });
 
-  it.each([['archived', ARCHIVE], ['labelled', LABEL], ['starred', STAR]] as const)('was left open, and another one is %s: Gmail opens it again as it is back at its list, and nothing of that is seen, nor is it told of the change', (_, op) => {
+  it.each([['archived', ARCHIVE], ['starred', STAR]] as const)('was left open, and another one is %s: it was closed as our list came, so it does not come back, and stays unread', (_, op) => {
     read(false);
     act(t(5), op);
     expect(over()).toEqual(OURS);
-    expect(w.gmail.paneAgain.opened).toContain(IT);
-    expect(did()).toEqual([[op.type, t(5)]]);
+    expect(w.gmail.paneAgain.opened).toEqual([]);
+    expect([did(), unread()]).toEqual([[[op.type, t(5)]], [true, true]]);
+  });
+
+  it('was left open, and another one is labelled, which ticks its row: Gmail opens it again as one that was closed, and nothing of that is seen, nor is it told of the change', () => {
+    read(false);
+    act(t(5), LABEL);
+    expect(over()).toEqual(OURS);
+    expect(w.gmail.paneAgain.opened).toEqual([IT]);
+    expect(did()).toEqual([['label', t(5)]]);
+  });
+
+  it('was left open, and another one is read in our list, and closed: it stays unread', () => {
+    read(false);
+    w.app.core.open(t(5));
+    w.sched.advance(4000);
+    w.app.core.close();
+    over();
+    expect([w.gmail.paneAgain.opened, unread()]).toEqual([[], [true, true]]);
+  });
+
+  it('was left open: our list stays through a Refresh, for which Gmail has no button beside an email', () => {
+    w = switchWorld([8, 7, 6, 5, 4, 3, 2, 1].map((n) => mail(t(n))), { split: true, off: true, first: (gmail) => ((gmail.keys = true), (gmail.paneAgain.on = true)) });
+    w.sched.advance(8000);
+    w.gmail.doc.querySelector(`[data-thread-id="#${IT}"]`)!.dispatchEvent(new (w.gmail.doc.defaultView!.MouseEvent)('click', { bubbles: true }));
+    w.sched.advance(3000);
+    w.kept.set(ON_KEY, true);
+    w.sched.advance(8000);
+    w.app.runner.refresh();
+    expect(over()).toEqual(OURS);
   });
 });

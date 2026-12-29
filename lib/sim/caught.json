@@ -3119,6 +3119,8 @@
     "a picture that is taken back on its way out lets the next email through": "lib/screen/reading.test.ts 3 a step in the middle of the motion goes on from what is seen: the email there is more of stays",
     "an email that is still going pale as the next one comes drops to how pale it was to be, in one frame": "lib/screen/reading.test.ts 3 the next email comes as the one before is still going pale: that goes out from how much of it is seen",
     "a mail that was looked at once for a change of a closed tab is not looked at for the next one": "lib/app/owedTabs.test.ts 1 once more, in a tab that is closed after that one, is back once more",
-    "the email Gmail opens again in its pane, behind our list, is taken for one that is up in its reader": "lib/app/paneAgain.test.ts 2 was closed, and another one is labelled, which ticks its row: Gmail opens it again, and nothing of that is seen or taken for the email being read"
+    "the email Gmail opens again in its pane, behind our list, is taken for one that is up in its reader": "lib/app/paneAgain.test.ts 2 was closed, and another one is labelled, which ticks its row: Gmail opens it again, and nothing of that is seen or taken for the email being read",
+    "the email that is open in Gmail's own pane as bundles are switched on stays in it, behind our list": "lib/app/paneAgain.test.ts 5 was left open, and another one is archived: it was closed as our list came, so it does not come back, and stays unread",
+    "a reply that was begun before bundles were switched on is not waited for: Gmail is sent from its email with it half written": "lib/app/theirPane.test.ts 14 was typed just now: our list comes once Gmail has saved it"
   }
 }

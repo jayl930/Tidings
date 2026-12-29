@@ -185,7 +185,15 @@ export class Draft {
     private said: (ms: number) => void,
   ) {}
 
-  start(): void {
+  /**
+   * `begun`: the view of an email that may have been written under before
+   * anybody here listened. What stands in a box there counts as typed just now.
+   * It is saved by the time a save would have begun, where Gmail has saved
+   * anything of that box before (its line is there), and else once it says so.
+   */
+  start(begun: HTMLElement | null = null): void {
+    this.tend(begun);
+    for (const box of begun ? boxesIn(begun) : []) this.wrote(box, Infinity).over = !!box.querySelector('.oG');
     const win = this.env.doc.defaultView;
     if (!win) return;
     const heard: Record<string, (e: Event) => void> = {
