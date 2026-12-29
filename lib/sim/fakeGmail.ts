@@ -89,16 +89,21 @@ const byItself = (op: Op): boolean => op.type === 'read' && op.on;
 /** The changes Gmail's reader has a way for over the email that is being read. (Not that one, which has it already. And "Move to Inbox" is there only for one that was found by its id.) */
 const inReader = (op: Op): boolean => op.type !== 'inbox' && !byItself(op);
 
+// The engine's own numbers. It cannot be imported here (lib/structure.test.ts): sameNumbers.test.ts holds them to it.
 /** How long the port waits for Gmail's notice before it reports 'silent'. */
-const PATIENCE = 2500;
+export const PATIENCE = 4000;
 /** And before it says that Gmail is slow over it. */
-const SLOW = 400;
-/** How long Gmail offers Undo for its last action. */
-const UNDO_FOR = 5000;
+export const SLOW = 400;
 /** How long the engine waits before it makes a read that came out incomplete again: twice as long each further time in a row. */
-const RETRY = 5000;
+export const RETRY = 5000;
 /** How many reads in a row come out incomplete at most. */
-const MAX_CUTS = 3;
+export const MAX_CUTS = 3;
+/** So many pages of a search are gone through at the most for a change to many. */
+export const PAGES = 6;
+
+// Gmail's own.
+/** How long its notice stands, and the Undo in it (9975 to 9987 ms on the real one). The page made for tests goes by this too (lib/fakepage/page.ts). */
+export const NOTICE_FOR = 10_000;
 /** How many rows a search shows at a time, where the inbox is all on one page. */
 const FOUND = 50;
 
@@ -142,7 +147,7 @@ export class FakeGmail implements Port, Truth {
   /** The list: Gmail keeps it, and has it on show whenever nothing else is. */
   private home: Drawn | null = null;
   /** The action Gmail's Undo is for, and from when on the notice that carries that Undo is up. */
-  private last: { cmd: number; op: Op; ids: ThreadId[]; at: number; from: number } | null = null;
+  private last: { cmd: number; op: Op; ids: ThreadId[]; from: number } | null = null;
   /** Conversations put at the top of Gmail's order (new mail, a new reply): the turn at which each was, last. */
   private topped = new Map<ThreadId, number>();
   private tops = 0;
@@ -247,7 +252,7 @@ export class FakeGmail implements Port, Truth {
     };
     const whole = (): void => {
       if (this.opened !== null) this.leave(false);
-      const found = [1, 2, 3, 4, 5, 6].map((page) => this.finds(among, page).filter((f) => ids.includes(f.id)));
+      const found = Array.from({ length: PAGES }, (_, i) => i + 1).map((page) => this.finds(among, page).filter((f) => ids.includes(f.id)));
       const there = this.chance(this.habits.refused) ? [] : (found.find((some) => some.length) ?? []).map((f) => f.id);
       if (!there.length) return this.emit({ type: 'refused', cmd, among: true });
       this.found = { all: there.length === ids.length };
@@ -324,7 +329,7 @@ export class FakeGmail implements Port, Truth {
     this.sched.after(coming + this.between(60, 250), () => {
       this.free();
       const l = this.last;
-      const gone = !l || l.cmd !== of || this.sched.now - l.at > UNDO_FOR || l.ids.some((id) => !this.box.has(id));
+      const gone = !l || l.cmd !== of || this.sched.now - l.from > NOTICE_FOR || l.ids.some((id) => !this.box.has(id));
       if (gone || this.chance(this.habits.undoGone)) return this.emit({ type: 'refused', cmd });
       this.change(cmd, inverse(l!.op), l!.ids);
       this.last = null; // Gmail offers no Undo for an Undo
@@ -686,7 +691,7 @@ export class FakeGmail implements Port, Truth {
     // one part of a change came as the next part was told, and was taken for that one's.)
     this.heard = Math.max(this.heard, this.sched.now + (silent ? PATIENCE : notice));
     // Undo sends the opposite change for the conversations the action named, whether or not it changed them.
-    this.last = undo && !quiet ? { cmd, op, ids: [...ids], at: this.sched.now, from: this.sched.now + notice } : null;
+    this.last = undo && !quiet ? { cmd, op, ids: [...ids], from: this.sched.now + notice } : null;
     for (const id of changed) if (this.chance(this.habits.keptRow)) this.home?.kept.add(id);
     // 'told' comes before anything that shows what the change did.
     this.emit({ type: 'told', cmd, ...(this.found?.all === false && { ids: [...ids] }) });

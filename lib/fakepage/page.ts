@@ -237,6 +237,7 @@ import type { PortEvent } from '../core/port';
 import { BY_ID, INBOX, SEARCH, type Facts, type ListKey, type Op, type ThreadId } from '../core/types';
 import { carried } from '../engine/browser';
 import type { Env } from '../engine/env';
+import { NOTICE_FOR } from '../sim/fakeGmail';
 import type { Truth } from '../sim/truth';
 import { GmailsOwn } from './hands';
 import { LabelMenu, type MenuHabits, type MenuPage } from './labelMenu';
@@ -3238,8 +3239,8 @@ export class FakePage implements Truth {
   /**
    * Gmail's notice says `words`, in place of whatever it said, in Gmail's
    * own markup (live 2026-12-24). `undo`: with its Undo, for that change.
-   * It goes when its button is clicked, else after some ten seconds (9975
-   * to 9987 ms on the real one).
+   * It goes when its button is clicked, else after some ten seconds
+   * (NOTICE_FOR), here now and then a little sooner or later.
    */
   private note(words: string, undo: Offered | null): void {
     const me = ++this.notes;
@@ -3268,7 +3269,7 @@ export class FakePage implements Truth {
     this.set(this.toast, 'style', '');
     this.set(this.toast, 'class', 'b8 UC bAp');
     this.touch(this.toast);
-    this.sched.after(this.between(8000, 11000), () => me === this.notes && this.unnote());
+    this.sched.after(this.between(NOTICE_FOR - 2000, NOTICE_FOR + 1000), () => me === this.notes && this.unnote());
   }
 
   /** The notice goes. What it said may stay in the page, out of sight (the real one was empty when it was looked at). */
