@@ -1446,7 +1446,8 @@
     "where the user has us take Gmail counts as where the engine sent it": "lib/engine/course.test.ts 0 a view the user has us take Gmail to is never written down as where the engine sent it",
     "a star that is back by Gmail's own Undo is off for as long as its row is taken to be behind": "lib/engine/blink.test.ts 5 by z: it is on from then on, and Gmail is told nothing more",
     "a star the user puts back with Gmail's own Undo is off for as long as its row is taken to be behind": "lib/engine/blink.test.ts 5 he user's own press on it: it is on from then on, and Gmail is told nothing more",
-    "a press on the Undo in Gmail's notice counts as the user's way to an email that comes up late just then": "lib/engine/strays.test.ts 2 ds to no email, and the one that was given up is seen by nobody and stays unread"
+    "a press on the Undo in Gmail's notice counts as the user's way to an email that comes up late just then": "lib/engine/strays.test.ts 2 ds to no email, and the one that was given up is seen by nobody and stays unread",
+    "a label menu that was closed before it was up, by a button that is new, comes back in sight": "lib/engine/labels.test.ts 3 that never opened it before, comes back and is not seen either"
   },
   "screen": {
     "Gmail's column comes on show the moment an email is asked for, with whatever Gmail has in it": "lib/screen/screen.test.ts 15 ch it comes up there, and left as Gmail has it anywhere else",

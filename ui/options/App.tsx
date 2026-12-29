@@ -32,7 +32,7 @@ import {
 import type { LabelChange } from '../../lib/app/labelLog';
 import type { HomeSection } from '../../lib/core/home';
 import { KEYS } from '../../lib/options/keys';
-import { download, LOG_MAX, labelLogCsv, labelLogJson } from '../../lib/options/logFile';
+import { download, labelLogCsv, labelLogJson } from '../../lib/options/logFile';
 import { STALE_MS, type FilterInfo } from '../../lib/sort/protocol';
 
 const SECTIONS = [
@@ -189,14 +189,14 @@ function General() {
       <h3>Split view</h3>
       <Switch label="Collapse the panel while an email is open" note="Gives the email more room. ← brings the panel back." on={p.autoCollapse} onChange={(v) => setPrefs({ autoCollapse: v })} />
       <Switch label="Hide the reading pane until an email is open" on={p.hideEmptyPane} onChange={(v) => setPrefs({ hideEmptyPane: v })} />
-      <Switch label="Mark read as soon as an email opens" note="Gmail waits about 3 seconds, and forgets if you move on sooner." on={p.markReadOnOpen !== false} onChange={(v) => setPrefs({ markReadOnOpen: v })} />
+      <Switch label="Mark read as soon as an email opens" note="Gmail waits about 3 seconds, and forgets if you move on sooner." on={p.markReadOnOpen} onChange={(v) => setPrefs({ markReadOnOpen: v })} />
       <h3>Panel</h3>
       <div class="row">
         <span class="grow">
           <span class="lbl">Width</span>
           <span class="note">Same as dragging the panel's edge</span>
         </span>
-        <input type="range" class="range" min={208} max={440} step={4} value={p.width} onInput={(e) => setPrefs({ width: +(e.currentTarget as HTMLInputElement).value })} aria-label="Panel width" />
+        <input type="range" class="range" min={208} max={440} step={4} value={p.width} onInput={(e) => (prefs.value = { ...p, width: +(e.currentTarget as HTMLInputElement).value })} onChange={(e) => setPrefs({ width: +(e.currentTarget as HTMLInputElement).value })} aria-label="Panel width" />
         <span class="val">{p.width} px</span>
       </div>
     </section>
@@ -220,12 +220,12 @@ function Bundles() {
         ]}
         onChange={(v) => setSettings({ countMode: v })}
       />
-      <Switch label="Hide bundles that are done" note="Pinned bundles always stay." on={s.hideDone !== false} onChange={(v) => setSettings({ hideDone: v })} />
+      <Switch label="Hide bundles that are done" note="Pinned bundles always stay." on={s.hideDone} onChange={(v) => setSettings({ hideDone: v })} />
       <Switch label="Show a No label bundle" note="Inbox mail with no label of yours." on={s.showNoLabel} onChange={(v) => setSettings({ showNoLabel: v })} />
       <Choice
         label="Nested labels"
         note={'For labels like "Clients/Acme"'}
-        value={s.nested ?? 'leaf'}
+        value={s.nested}
         options={[
           { v: 'leaf', label: 'A bundle each' },
           { v: 'parent', label: 'One per top label' },
@@ -380,7 +380,7 @@ function SortMail() {
   );
 }
 
-function OrderedList({ items, onChange, sortable = true }: { items: string[]; onChange: (v: string[]) => void; sortable?: boolean }) {
+function OrderedList({ items, onChange, sortable = true }: { items: readonly string[]; onChange: (v: string[]) => void; sortable?: boolean }) {
   const [drag, setDrag] = useState<number | null>(null);
   if (!items.length) return null;
   const move = (from: number, to: number) => {
@@ -530,7 +530,7 @@ function Home() {
 /* ---------- Keys ---------- */
 
 function Keys() {
-  const off = prefs.value.keysOff ?? [];
+  const off = prefs.value.keysOff;
   return (
     <section>
       <Head title="Keys" sub="Shortcuts the extension adds to Gmail. Turn one off if it clashes with something you use." />
@@ -667,13 +667,13 @@ function Log() {
 
       <div class="narrow">
       <h3>Recording</h3>
-      <Switch label="Record label changes" on={p.logOn !== false} onChange={(v) => setPrefs({ logOn: v })} />
+      <Switch label="Record label changes" on={p.logOn} onChange={(v) => setPrefs({ logOn: v })} />
       <div class="row">
         <span class="grow">
           <span class="lbl">Keep the newest</span>
           <span class="note">Older changes drop off.</span>
         </span>
-        <select class="field" value={String(p.logMax ?? LOG_MAX)} onChange={(e) => setPrefs({ logMax: +(e.currentTarget as HTMLSelectElement).value })} aria-label="Keep the newest">
+        <select class="field" value={String(p.logMax)} onChange={(e) => setPrefs({ logMax: +(e.currentTarget as HTMLSelectElement).value })} aria-label="Keep the newest">
           {[500, 1000, 3000, 10000].map((n) => (
             <option key={n} value={n}>
               {n.toLocaleString()} changes

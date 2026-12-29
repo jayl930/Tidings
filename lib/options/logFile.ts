@@ -1,9 +1,6 @@
 /** The label log as a file to keep: a table or JSON. */
 import type { LabelChange } from '../app/labelLog';
 
-/** So many entries are kept where nobody set another number. */
-export const LOG_MAX = 3000;
-
 const csvCell = (s: string) => (/[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s);
 
 export function labelLogCsv(log: readonly LabelChange[]): string {

@@ -6,7 +6,8 @@
 //   there is one;
 // - it knows of one Tidings only: it has no "Version", and no line to use an earlier one. An email is marked read as it
 //   opens where nobody ever set it, and the page says so;
-// - what is changed there shows in the tab at once (each option: lib/app/options.test.ts);
+// - what is changed there shows in the tab at once (each option: lib/app/options.test.ts); the width is kept once, as the
+//   slider is let go of;
 // - the label log's page shows a change made with the label picker;
 // - with Gmail's keyboard shortcuts off the panel says so, in the approved words, look and place (e2e/lib/approved.mjs;
 //   options-keys-new.png, in the folder given as the last argument); its button turns them on in Gmail's settings, and
@@ -28,8 +29,9 @@ const page = await b.ctx.newPage();
 /** The tab is loaded afresh. */
 async function open(setup) {
   b.serve(await fakeGmail({ mails: MAILS, ...setup }));
+  // (By way of an empty page: the one that is left may be on its way through its own history, and that breaks a reload off.)
+  await page.goto('about:blank');
   await page.goto(GMAIL + '#inbox');
-  await page.reload();
   await page.bringToFront();
 }
 const own = (host) => page.locator(host);
@@ -146,6 +148,37 @@ await section('bundles');
 await options.getByLabel(/no label/i).first().click();
 await until(page, () => ![...document.getElementById('tidings-panel').shadowRoot.querySelectorAll('.bun .name')].some((x) => x.textContent === 'No label'));
 check('"No label" turned off is gone from the panel at once', await names(), ['Home', 'Work', 'News', 'Pay']);
+
+// ---- the width, by the mouse ----
+await section('general');
+await options.bringToFront();
+{
+  await options.evaluate(() => {
+    window.__writes = [];
+    chrome.storage.sync.onChanged.addListener((c) => c.prefs && window.__writes.push(c.prefs.newValue.width));
+  });
+  const slider = options.getByLabel('Panel width');
+  await slider.scrollIntoViewIfNeeded();
+  const at = await slider.boundingBox();
+  const y = at.y + at.height / 2;
+  const shown = [];
+  await options.mouse.move(at.x + at.width * 0.3, y);
+  await options.mouse.down();
+  for (const part of [0.4, 0.5, 0.6, 0.7]) {
+    await options.mouse.move(at.x + at.width * part, y);
+    await options.waitForTimeout(400);
+    shown.push(await slider.inputValue());
+  }
+  const meanwhile = await options.evaluate(() => window.__writes.length);
+  await options.mouse.up();
+  await until(options, () => window.__writes.length > 0);
+  await options.waitForTimeout(500);
+  const wide = Number(await slider.inputValue());
+  check('the slider for the width goes with the mouse, and is kept once, as it is let go of', [new Set(shown).size, meanwhile, await options.evaluate(() => window.__writes)], [4, 0, [wide]]);
+  await page.bringToFront();
+  await until(page, (w) => Math.round(document.getElementById('tidings-panel').shadowRoot.querySelector('aside').getBoundingClientRect().width) === w, wide, 5000).catch(() => {});
+  check('the panel in the tab is that wide', await page.evaluate(() => Math.round(document.getElementById('tidings-panel').shadowRoot.querySelector('aside').getBoundingClientRect().width)), wide);
+}
 
 // ---- the label log ----
 await page.bringToFront();
