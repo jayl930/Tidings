@@ -2,10 +2,11 @@
 // - e and then a click of the mouse on another bundle, at once: that bundle is on screen, and the mail that was archived in
 //   Gmail is the one the cursor was on, and no other. In the list and with an email up, and right after a step of the
 //   cursor. At several paces.
-// - e, e and e on ticked rows, in a short list and in a long one: the browser works out styles and layout no more often for
-//   the long one. (Each row below was once sent on its way with a layout of its own: 57 rows froze real Gmail for 0.23 s at
-//   the second e, live 2026-12-22.) Counted by the browser itself, over CDP. The two lists are held against each other: how
-//   often it is in all goes by the machine.
+// - e, e and e on ticked rows, in a short list and in a long one: our script never has the browser work out styles or
+//   layout row by row. (Each row below was once sent on its way with a layout of its own: 57 rows froze real Gmail for
+//   0.23 s at the second e, live 2026-12-22.) Read from the browser's own trace, which says of each pass what script asked
+//   for it. The passes nobody asked for, one for each frame painted while the rows glide, go by the pace of the machine and
+//   are not judged.
 import { begun, check, clickBundle, ELSEWHERE, fakeGmail, GMAIL, header, idOf, launch, mail, report, sight, stageIs, until } from './lib/v2.mjs';
 
 const b = await launch(process.argv[2]);
@@ -68,38 +69,69 @@ for (const split of [false, true]) {
 
 // ---- what e costs the browser ----
 const cdp = await b.ctx.newCDPSession(page);
-await cdp.send('Performance.enable');
-const count = async () => {
-  const { metrics } = await cdp.send('Performance.getMetrics');
-  return ['RecalcStyleCount', 'LayoutCount'].map((name) => metrics.find((m) => m.name === name).value);
-};
+/** What the browser did during this, as its trace has it. */
+async function traced(during) {
+  const events = [];
+  const got = ({ value }) => events.push(...value);
+  cdp.on('Tracing.dataCollected', got);
+  const done = new Promise((r) => cdp.once('Tracing.tracingComplete', r));
+  const includedCategories = ['devtools.timeline', 'disabled-by-default-devtools.timeline', 'disabled-by-default-devtools.timeline.stack'];
+  await cdp.send('Tracing.start', { transferMode: 'ReportEvents', traceConfig: { includedCategories } });
+  await during();
+  await cdp.send('Tracing.end');
+  await done;
+  cdp.off('Tracing.dataCollected', got);
+  return events;
+}
+/** How often each place in our script (all the calls that lead to it) had styles or layout worked out within one task of the browser, the most first: [times, what, the last calls]. */
+function forced(events) {
+  const tasks = events.filter((e) => e.name === 'RunTask' && e.ph === 'X');
+  const times = new Map();
+  for (const e of events) {
+    if (!/^(UpdateLayoutTree|Layout)$/.test(e.name)) continue;
+    const calls = e.args.beginData?.stackTrace ?? e.args.data?.stackTrace ?? [];
+    if (!calls.some((c) => c.url.startsWith('chrome-extension:'))) continue;
+    const task = tasks.findIndex((t) => t.pid === e.pid && t.tid === e.tid && e.ts >= t.ts && e.ts < t.ts + t.dur);
+    const key = JSON.stringify([task, e.name, calls.map((c) => `${c.functionName}:${c.lineNumber}:${c.columnNumber}`).join(' < ')]);
+    times.set(key, (times.get(key) ?? 0) + 1);
+  }
+  return [...times]
+    .map(([key, n]) => [n, JSON.parse(key)])
+    .map(([n, [, what, where]]) => [n, what, where.split(' < ').slice(0, 4).join(' < ')])
+    .sort((a, b) => b[0] - a[0]);
+}
 /** The keys pressed before the counting starts, and those that are counted. */
 const WAYS = { 'e, e': [[], ['e', 'e']], 'e on two ticked rows': [['x', 'j', 'x'], ['e']] };
-/** How often styles and layout were worked out for each of these in a list of so many rows, until the rows stand again: the lesser of two times, for what else the page does in that time is not the keys' doing. */
+/** What our script had worked out for each of these, twice over, in a list of so many rows, until the rows stand again. */
 async function passes(rows) {
   await open(Array.from({ length: rows }, (_, i) => mail(rows - i, { unread: false, labels: ['Work'] })), 'Work');
-  const least = {};
+  const runs = Object.fromEntries(Object.keys(WAYS).map((how) => [how, []]));
   for (let run = 0; run < 2; run++)
     for (const [how, [before, keys]] of Object.entries(WAYS)) {
       for (const key of before) await page.keyboard.press(key);
       await page.waitForTimeout(1000);
-      const from = await count();
-      for (const [i, key] of keys.entries()) {
-        if (i) await page.waitForTimeout(100);
-        await page.keyboard.press(key);
-      }
-      await page.waitForTimeout(500);
-      const now = (await count()).map((n, i) => n - from[i]);
-      least[how] = now.map((n, i) => Math.min(n, least[how]?.[i] ?? Infinity));
+      const events = await traced(async () => {
+        for (const [i, key] of keys.entries()) {
+          if (i) await page.waitForTimeout(100);
+          await page.keyboard.press(key);
+        }
+        await page.waitForTimeout(500);
+      });
+      runs[how].push(forced(events));
       await page.waitForTimeout(2000);
     }
-  return { out: rows - (await sight(page)).rows.length, least };
+  return { out: rows - (await sight(page)).rows.length, runs };
 }
-const [few, many] = [await passes(10), await passes(70)];
-console.log(`     [styles, layouts]: ${JSON.stringify({ few, many })}`);
-check('all rows are out, of the short list and of the long one', [few.out, many.out], [8, 8]);
-// (60 rows more: a pass for each would be 60 more, one for each row in sight some 10.)
-for (const how of Object.keys(WAYS))
-  check(`${how}: styles and layout are worked out no more often for a long list`, many.least[how].map((n, i) => n - few.least[how][i] <= 6 || [few.least[how][i], n]), [true, true]);
+// (A place asks once or twice in a task, however long the list is. Asked row by row it is once for each row that moves.)
+const OFTEN = 4;
+for (const rows of [10, 70]) {
+  const { out, runs } = await passes(rows);
+  check(`${rows} rows: all that were archived are out`, out, 8);
+  for (const [how, each] of Object.entries(runs)) {
+    console.log(`     ${rows} rows, ${how}: at most ${each.map((places) => places[0]?.[0])} from one place in one task`);
+    check(`${rows} rows, ${how}: the trace has what our script asked for`, each.map((places) => places.length > 0), [true, true]);
+    check(`${rows} rows, ${how}: styles and layout are not worked out row by row`, each.flat().filter(([n]) => n >= OFTEN), []);
+  }
+}
 report(b.errs);
 await b.close();
