@@ -123,20 +123,28 @@ export function startSwitched(env: Wheel, outside: Outside, kept: Kept, notes: N
   // ---- the button ----
   let button = makeOnOff(doc);
   let dark = notes.dark.read() ?? false;
+  /** Gmail's page said whether it is dark when it was last asked: onTheme tells of a change. (With an email up it may not say.) */
+  let told = false;
   const draw = (): void => {
     // One that stands there already is the button: ours only while there is none.
     button = doc.getElementById(ONOFF_ID) ?? button;
+    drawOnOff(button, on ?? true, dark);
+  };
+  /** The button takes Gmail's colours. (Asking for them has the page styled: not each time the button is looked after.) */
+  const recolor = (): void => {
     // (By the inbox where we know it: with an email up Gmail has that on show, which is white in a dark theme too.)
     const now = gmailIsDark(doc, app?.engine.homeView() ?? undefined);
+    told = now !== null;
     if (now !== null) {
       dark = now;
       if (notes.dark.read() !== dark) notes.dark.write(dark);
     }
-    drawOnOff(button, on ?? true, dark);
+    draw();
   };
   let again: () => void = () => {};
   const place = (): void => {
-    draw();
+    if (told) draw();
+    else recolor();
     again = env.after(standInBar(doc, button) ? KEEP_MS : PLACE_MS, place);
   };
 
@@ -206,7 +214,7 @@ export function startSwitched(env: Wheel, outside: Outside, kept: Kept, notes: N
   const unwatch = kept.watch(ON_KEY, (v) => {
     if (!keeping) set(v !== false);
   });
-  const untheme = onTheme(env, draw);
+  const untheme = onTheme(env, recolor);
   place();
   turn();
   kept.read(ON_KEY, (v) => {
