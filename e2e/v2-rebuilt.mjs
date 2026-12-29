@@ -199,5 +199,34 @@ await until(page, (to) => document.querySelector('div.Tm:has(h2.hP)').scrollTop 
 await rest(600);
 check('the wheel right after it: the email goes with it, and stays there', await down(), DOWN + 200);
 
+// ---- z in the very step in which the next email comes up ----
+// (That one is still on its way in then: a motion of ours, and no sign that Gmail has built it anew.)
+b.serve('<!doctype html><title>Gmail</title>');
+await page.goto(ELSEWHERE);
+b.serve(await fakeGmail({ mails: MAILS, split: true, quirks: { bySelf: 0 } }));
+await page.goto(GMAIL + '#inbox');
+await toInbox(page);
+await page.keyboard.press('Enter');
+await upIs(N);
+await rest(1200);
+const blank = [];
+for (let i = 0; i < 6; i++) {
+  await film();
+  await page.evaluate(() => {
+    const up = () => document.querySelector('div[role="main"] h2.hP')?.getAttribute('data-thread-perm-id');
+    const was = up();
+    const comes = new MutationObserver(() => {
+      if (!up() || up() === was || !document.querySelector('div[role="main"] div.a3s')?.getClientRects().length) return;
+      comes.disconnect();
+      document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', code: 'KeyZ', keyCode: 90, bubbles: true, cancelable: true }));
+    });
+    comes.observe(document.body, { childList: true, subtree: true });
+  });
+  await page.keyboard.press('e');
+  await rest(1800);
+  blank.push((await seen()).filter((f) => f.top === null).length);
+}
+check('z as the next email comes up: no frame without a text, six times', blank, [0, 0, 0, 0, 0, 0]);
+
 report(b.errs);
 await b.close();

@@ -78,6 +78,21 @@ describe('the picture of an email that Gmail builds anew', () => {
     u.rebuilt.stop();
   });
 
+  it('is kept for when Gmail does build it anew, where the email is still coming in as Undo is pressed: that motion is ours', () => {
+    const u = undone();
+    const all = u.email.querySelector<HTMLElement>('.aeF')!;
+    for (const down of [18, 5]) {
+      all.style.setProperty('translate', `0px ${down}px`);
+      u.state.line = 100 + down;
+      u.changed();
+      expect(u.picture.on, `${down}px from its place`).toBe(false);
+    }
+    u.state.line = 63;
+    u.changed();
+    expect(u.picture.on).toBe(true);
+    u.rebuilt.stop();
+  });
+
   it('is not there where it was the user who moved it, nor where nothing moved', () => {
     const u = undone();
     u.changed();
