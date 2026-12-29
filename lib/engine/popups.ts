@@ -45,10 +45,8 @@ export function typing(doc: Document, e: Pick<Event, 'target'>): boolean {
 /** It can be seen. */
 function shown(el: HTMLElement): boolean {
   if (el.closest('[aria-hidden="true"]') || el.getBoundingClientRect().height <= 0) return false;
-  // (The browser's own word for it, with all that it stands in.)
-  if (el.checkVisibility?.({ opacityProperty: true, visibilityProperty: true }) === false) return false;
-  const css = el.ownerDocument.defaultView?.getComputedStyle(el);
-  return css?.visibility !== 'hidden' && css?.opacity !== '0';
+  // (The browser's own word for it, with all that it stands in. By the first names of the two: Chrome before 121 knows no others.)
+  return el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true });
 }
 const anyShown = (doc: Document, what: string): boolean => [...doc.querySelectorAll<HTMLElement>(what)].some(shown);
 

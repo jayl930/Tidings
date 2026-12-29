@@ -4,7 +4,7 @@ import { DEFAULT_GROUPING, inView } from '../core/bundles';
 import { Commands } from '../core/commands';
 import { Mail } from '../core/mail';
 import { INBOX, type Op } from '../core/types';
-import { outdone, takenBack } from './outdone';
+import { outdone, Stood, takenBack, undoneSince } from './outdone';
 import { mail } from './world';
 
 const READ: Op = { type: 'read', on: true };
@@ -78,5 +78,51 @@ describe('"mark as unread" that is taken back with z before Gmail was told of al
   it('is held against it where nobody took it back: the unread mail is lost', () => {
     const { cs, c, read } = parts(false);
     expect([takenBack(cs, c, 't1', read), outdone(cs, c, 't1', read)]).toEqual([false, false]);
+  });
+});
+
+describe('a change whose z Gmail has made before any look showed the change itself', () => {
+  const scene = () => {
+    const m = new Mail((v, f) => inView(v, f, DEFAULT_GROUPING));
+    const row = mail('t1');
+    m.observe(INBOX, m.tick(), [row], true);
+    const cs = new Commands(m);
+    const c = cs.enter(READ, ['t1'], { hand: -1 });
+    return { cs, c, z: cs.undo()!, row };
+  };
+
+  it('is not held against it where the mail is as the z asks', () => {
+    const { cs, c, z, row } = scene();
+    expect(undoneSince(cs, c, 't1', row, (cmd) => cmd === z.id)).toBe(true);
+  });
+
+  it('is held against it as long as Gmail has not made the z, where the mail is not as that asks, and for other mail', () => {
+    const { cs, c, z, row } = scene();
+    expect([undoneSince(cs, c, 't1', row, () => false), undoneSince(cs, c, 't1', { ...row, unread: false }, (cmd) => cmd === z.id), undoneSince(cs, c, 't2', row, () => true)]).toEqual([false, false, false]);
+  });
+});
+
+describe('a change that goes in parts, and mail of an earlier part that is another way by the time all of it is done', () => {
+  it('counts as it was when that part was taken for made', () => {
+    for (const was of [true, false]) {
+      const m = new Mail((v, f) => inView(v, f, DEFAULT_GROUPING));
+      m.observe(INBOX, m.tick(), [mail('t1', [], { unread: false }), mail('t2', [], { unread: false })], true);
+      const cs = new Commands(m);
+      const c = cs.add(UNREAD, ['t1', 't2'])!;
+      const stood = new Stood();
+      cs.start(c, ['t1'], ['t2']);
+      cs.told(c);
+      stood.look(c, () => true);
+      expect(stood.has(c, 't1')).toBe(false);
+      cs.acked(c);
+      stood.look(c, () => was);
+      // (What comes later does not count, for better or worse.)
+      stood.look(c, () => !was);
+      cs.start(c, ['t2']);
+      cs.told(c);
+      cs.acked(c);
+      stood.look(c, () => false);
+      expect([c.state, stood.has(c, 't1'), stood.has(c, 't2')]).toEqual(['done', was, false]);
+    }
   });
 });

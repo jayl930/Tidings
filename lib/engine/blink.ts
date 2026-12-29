@@ -25,6 +25,8 @@
  * after that), the row is behind and no more: it is read as Gmail said, until
  * it shows it or has stood as it stood for a while. Gone by, the star was on
  * for the core, and a z right after that was called done with nothing pressed.
+ * (Its own Undo is one more thing Gmail was told: from there on the row is read
+ * as that left it.)
  *
  * And a star that was put on, pressed again a moment later to come off, and
  * told of before its row said what Gmail made of that press (star.ts says when

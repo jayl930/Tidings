@@ -9,7 +9,7 @@ import { appWorld, pageStarted, type PageWorld } from '../fakepage/world';
 import { Sched } from '../sim/sched';
 import { mail } from '../sim/world';
 import { BLINK_MS, Blinks, STAYS_MS } from './blink';
-import type { Row } from './dom';
+import { undoLink, type Row } from './dom';
 import type { Loop } from './loop';
 
 const t = (n: number): ThreadId => 'thread-f:' + n;
@@ -53,6 +53,11 @@ function scene(mails: readonly Facts[], seed = 1) {
     news: () => w.said.filter((ev) => ev.type === 'news').flatMap((ev) => ev.rows.filter((r) => r.id === t(2)).map((r) => r.starred)),
   };
 }
+/** The user presses this with the mouse. */
+const byHand = (w: PageWorld, el: HTMLElement): void => {
+  const { MouseEvent } = w.gmail.doc.defaultView as unknown as { MouseEvent: typeof globalThis.MouseEvent };
+  w.gmail.byUser(() => ['mousedown', 'mouseup', 'click'].forEach((type) => el.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true }))));
+};
 const over = (w: PageWorld): boolean => w.runner.idle();
 
 describe("Gmail's blink of a star that was put on", () => {
@@ -263,4 +268,38 @@ describe('a star that was put on and is to come off a moment later', () => {
     expect(reads([[2_100, false]], { inReader: true })).toBe('off');
     expect(reads([[2_100, false], [2_150, false]], { notice: 2_120 })).toBe('on red-bang, off');
   });
+});
+
+describe('a star that Gmail said it took off, and has put back by its own Undo before its row showed either', () => {
+  for (const [who, back] of [
+    ['z', (s: ReturnType<typeof scene>) => void s.w.core.undo()],
+    ["the user's own press on it", (s: ReturnType<typeof scene>) => byHand(s.w, undoLink(s.w.gmail.doc)!)],
+  ] as const) {
+    it(`by ${who}: it is on from then on, and Gmail is told nothing more`, () => {
+      for (const seed of [1, 2, 3, 4]) {
+        // (With several kinds of star in use, "Remove star" of Gmail's menu takes it off: that has a notice.)
+        const s = scene([m(3), m(2), m(1)], seed);
+        s.w.gmail.kinds = 3;
+        s.star(true);
+        s.pass(300);
+        s.w.gmail.rowsMs = [600, 600];
+        s.star(false);
+        for (let ms = 0; !undoLink(s.w.gmail.doc); ms++) {
+          if (ms > 5_000) throw new Error('no Undo came');
+          s.w.sched.advance(1);
+        }
+        s.w.sched.advance(20);
+        expect([s.w.gmail.box.get(t(2))!.starred, s.w.core.facts(t(2))!.starred], `seed ${seed}`).toEqual([false, false]);
+        back(s);
+        const told = s.w.gmail.did.length;
+        const off: number[] = [];
+        for (let ms = 0; ms < 4_000; ms++) {
+          s.w.sched.advance(1);
+          if (!s.w.core.facts(t(2))!.starred) off.push(ms);
+        }
+        expect([off, s.w.gmail.box.get(t(2))!.starred, s.w.gmail.did.length - told], `seed ${seed}`).toEqual([[], true, who === 'z' ? 1 : 0]);
+        s.w.dispose();
+      }
+    });
+  }
 });

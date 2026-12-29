@@ -12,7 +12,7 @@ import { REST_MS } from '../screen/stay';
 import { rng } from '../sim/sched';
 import { mail } from '../sim/world';
 import { BEHIND, setStage, STAGE } from './column';
-import { emailIn, mainView } from './dom';
+import { emailIn, mainView, undoLink } from './dom';
 import { STILL_ID } from './emailStill';
 import { GO_MS, LATE_MS, REST_MS as LEFT_MS, TRIES } from './strays';
 
@@ -264,6 +264,27 @@ describe('an email Gmail was sent on from before it was up', () => {
       s.gmail.tab.go('inbox/' + gmailLongId(t(9)), true, false);
       s.pass(3000);
       expect([s.seen().saw, s.gmail.address], on).toEqual(['', 'inbox']);
+    }
+  });
+
+  it("nor is a press on the Undo in Gmail's notice: that leads to no email, and the one that was given up is seen by nobody and stays unread", () => {
+    for (const seed of SEEDS) {
+      const s = tab(seed, 0, { page: 9 });
+      s.key('e');
+      s.until(() => !!undoLink(s.doc));
+      s.until(() => num(s.core.view.cursor) === '8' && gmailRests(s.w));
+      s.sentTo(8);
+      s.gmail.browserBack();
+      s.pass(200);
+      expect(s.seen().had, `seed ${seed}`).toBe('');
+      const undo = undoLink(s.doc)!;
+      s.gmail.byUser(() => ['mousedown', 'mouseup', 'click'].forEach((type) => undo.dispatchEvent(new (s.doc.defaultView!.MouseEvent)(type, { bubbles: true, cancelable: true }) as unknown as Event)));
+      expect(s.gmail.box.get(t(9))!.inbox, `seed ${seed}`).toBe(true);
+      s.pass(300);
+      s.seen();
+      s.gmail.tab.go('inbox/' + gmailLongId(t(8)), true, false);
+      s.pass(6000);
+      expect([s.seen().saw, s.gmail.address, s.unread(8)], `seed ${seed}`).toEqual(['', 'inbox', [true, true]]);
     }
   });
 

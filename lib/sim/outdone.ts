@@ -20,6 +20,12 @@ export function outdone(commands: Pick<Commands, 'get'>, c: Command, id: ThreadI
   return false;
 }
 
+/** The z for `c` is about this mail, and Gmail has it as that asks (`f`). */
+function asBefore(commands: Pick<Commands, 'get'>, c: Command, id: ThreadId, f: Facts): Command | null {
+  const z = c.undoneBy === undefined ? undefined : commands.get(c.undoneBy);
+  return z && z.ids.includes(id) && isNoop(z.op, f) ? z : null;
+}
+
 /**
  * The user has taken `c` back, that is not over yet, and Gmail has this mail as
  * their z asks (`f`): it was opened behind our list since Gmail made `c` for
@@ -28,6 +34,40 @@ export function outdone(commands: Pick<Commands, 'get'>, c: Command, id: ThreadI
  * for this mail is for whoever asks to know.)
  */
 export function takenBack(commands: Pick<Commands, 'get'>, c: Command, id: ThreadId, f: Facts): boolean {
-  const z = c.undoneBy === undefined ? undefined : commands.get(c.undoneBy);
-  return !!z && c.op.type === 'read' && !c.op.on && z.state !== 'failed' && z.state !== 'cancelled' && z.ids.includes(id) && isNoop(z.op, f);
+  const z = asBefore(commands, c, id, f);
+  return !!z && c.op.type === 'read' && !c.op.on && z.state !== 'failed' && z.state !== 'cancelled';
+}
+
+/**
+ * Gmail has made the z for `c` already (`did`: this command changed this
+ * mail), and the mail is as that asks. It can only have changed what `c` had
+ * done, and one look can show both to be over. (Seed 9029: read with Gmail's
+ * own button, and z before any row had shown it.)
+ */
+export function undoneSince(commands: Pick<Commands, 'get'>, c: Command, id: ThreadId, f: Facts, did: (cmd: number, id: ThreadId) => boolean): boolean {
+  const z = asBefore(commands, c, id, f);
+  return !!z && did(z.id, id);
+}
+
+/**
+ * Which mail was as its command asks in the moment the core took that for
+ * made (`proven`). A change that goes in parts is called done with the last of
+ * them, and what became of this one since, by the user's own hand or by
+ * Gmail's, says nothing against it. (Seeds 20017 and 20024. One that was not
+ * so in that moment is held against it as ever.)
+ */
+export class Stood {
+  private seen = new Map<string, boolean>();
+
+  /** At every change in the core. `is`: Gmail has this mail as the command asks. */
+  look(c: Command, is: (id: ThreadId) => boolean): void {
+    for (const id of c.proven) {
+      const key = `${c.id} ${id}`;
+      if (!this.seen.has(key)) this.seen.set(key, is(id));
+    }
+  }
+
+  has(c: Command, id: ThreadId): boolean {
+    return this.seen.get(`${c.id} ${id}`) === true;
+  }
 }

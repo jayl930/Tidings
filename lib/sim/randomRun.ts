@@ -30,7 +30,7 @@ import { allOf, allView, BY_ID, bundleOf, HOME, INBOX, labelView, NO_LABEL, type
 import { atHand } from './atHand';
 import { keysDue, ownView } from './lentKeys';
 import { BY_MESSAGE, madeBefore } from './madeBefore';
-import { outdone, takenBack } from './outdone';
+import { outdone, Stood, takenBack, undoneSince } from './outdone';
 import { rng, type Sched } from './sched';
 import type { Truth } from './truth';
 import { TripLooks } from './tripLooks';
@@ -413,6 +413,7 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
    */
   const live = new Set<number>();
   const mends = new Set<number>();
+  const stood = new Stood();
   core.watch(() => {
     // What makes mail unread again has its place among the keys: a key pressed after it is the later word.
     // (Unread as it was last known to be. That it had been read somewhere else meanwhile, nobody could tell.)
@@ -427,6 +428,7 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
     for (const id of cleaned.keys()) hearRest(core.commands.get(id)!);
     for (const id of live) {
       const c = core.commands.get(id)!;
+      stood.look(c, (t) => gmail.box.has(t) && asAsked(c.op, gmail.box.get(t)!, gmail.category?.get(t)));
       if (c.state !== 'done' && c.state !== 'failed' && c.state !== 'cancelled') continue;
       live.delete(id);
       // It came to nothing: then the mail is read as Gmail opened it, and nobody could tell that it had not been.
@@ -440,7 +442,7 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
         for (const t of c.ids) {
           // Mail that was deleted for good meanwhile has no way to be: nothing is left to compare.
           const f = gmail.box.get(t);
-          if (!f || asAsked(c.op, f, gmail.category?.get(t)) || overtaken.has(`${id} ${t}`) || undoneByHand.has(`${id} ${t}`) || waited.get(`${id} ${t}`)?.some((x) => didTo(x, t)) || outdone(core.commands, c, t, f) || (didTo(id, t) && takenBack(core.commands, c, t, f))) continue;
+          if (!f || asAsked(c.op, f, gmail.category?.get(t)) || overtaken.has(`${id} ${t}`) || undoneByHand.has(`${id} ${t}`) || waited.get(`${id} ${t}`)?.some((x) => didTo(x, t)) || outdone(core.commands, c, t, f) || (didTo(id, t) && takenBack(core.commands, c, t, f)) || undoneSince(core.commands, c, t, f, didTo) || stood.has(c, t)) continue;
           if (!misled(t)) throw new Error(`#${id} is called done, but ${t} is not that way in Gmail`);
           lied.add(`${id} ${t}`);
         }
@@ -1084,8 +1086,8 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
     for (const id of profile.told?.(w) ?? core.failures().map((c) => c.id)) noticed.add(id);
   };
 
-  /** The rules that hold at every moment. */
-  function check(): void {
+  /** The rules that hold at every moment. `rests`: Gmail's lists were all read anew, and no head of a mail counts against them. */
+  function check(rests = false): void {
     hearTold();
     const v = core.view;
     const rows = core.rows();
@@ -1125,6 +1127,8 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
         // So does mail that was deleted for good, once Gmail has answered: it has no way to be as the key asked.
         // (And so it does where the mail itself said something else for a while.)
         else if (state === 'failed' || state === 'cancelled' || (state === 'done' && !gmail.box.has(id)) || lied.has(`${h.cmd} ${id}`)) m.delete(a);
+        // (Gmail has it so, and the head of the mail itself, looked at since, says how it was before: as with `lied`, nobody could know better, until a row or its head says it right.)
+        else if (!rests && state === 'done' && h.op.type !== 'read' && h.op.type !== 'star' && gmail.misled?.has(id) && asAsked(h.op, gmail.box.get(id)!, gmail.category?.get(id))) continue;
         // (Which of Gmail's categories mail is in no row shows, and neither does the screen.)
         else if (!asAsked(h.op, core.facts(id)!)) throw new Error(`the screen lost ${JSON.stringify(h.op)} on ${id} (#${h.cmd}, ${state})`);
       }
@@ -1295,10 +1299,10 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
       sched.drain();
       found ||= core.homeSearch() === null;
     }
-    check();
+    check(true);
     homeIsGmail();
     allIsGmail();
-    check();
+    check(true);
     profile.atRest?.(w);
 
     // What came up and was gone before anybody had seen it is as unread as it was.

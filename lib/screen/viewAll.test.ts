@@ -396,10 +396,12 @@ describe('the further pages of a big label', () => {
       goes(...a);
     };
     const box = doc(w).querySelector<HTMLInputElement>('input[name="q"]')!;
+    // (By a press of theirs: a caret that comes there by itself is taken back, lib/engine/keysStay.ts.)
+    click(w, box);
     box.focus();
     core.point(t(85));
     w.sched.advance(1000);
-    expect([asked, ours(w).length]).toEqual([1, 50]);
+    expect([doc(w).activeElement === box, asked, ours(w).length]).toEqual([true, 1, 50]);
     // Out of the box again: the page comes in with the next of the later tries.
     box.blur();
     w.sched.advance(12_000);
