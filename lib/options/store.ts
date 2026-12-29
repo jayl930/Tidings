@@ -1,22 +1,23 @@
 /**
  * The options page's view of what the Gmail tabs store: settings are per
  * Gmail account (sync), the label log per account (local), UI prefs shared.
- * Writes go straight to storage; open Gmail tabs pick them up through their
- * storage watchers (lib/app/item.ts).
+ * Settings and prefs are read, followed and changed as a tab does it
+ * (lib/app/stored.ts), so that a change here is of its own fields only.
  */
 import { signal } from '@preact/signals';
 import { storage } from 'wxt/utils/storage';
 import type { LabelChange } from '../app/labelLog';
-import { DEFAULT_PREFS, DEFAULT_SETTINGS, type BundleSettings, type UiPrefs } from './settings';
+import { asPrefs, asSettings, Stored, type Prefs } from '../app/stored';
+import type { PanelSettings } from '../core/panel';
+import { browserKept } from './browserKept';
 import { jobKey, listKey, reqKey, STALE_MS, type FilterList, type SortJob, type SortReq } from '../sort/protocol';
 
 export const accounts = signal<string[]>([]);
 export const account = signal<string | null>(null);
-export const settings = signal<BundleSettings>(DEFAULT_SETTINGS);
-export const prefs = signal<UiPrefs>(DEFAULT_PREFS);
+export const settings = signal<PanelSettings>(asSettings(null));
+export const prefs = signal<Prefs>(asPrefs(null));
 export const log = signal<LabelChange[]>([]);
 
-const sKey = (a: string) => `sync:settings:${a}` as const;
 const lKey = (a: string) => `local:labellog:${a}` as const;
 
 /** Accounts that have settings or a log on this browser. */
@@ -28,26 +29,34 @@ export async function listAccounts(): Promise<string[]> {
   return [...found].sort();
 }
 
-let unwatch: Array<() => void> = [];
+/** The settings of the account on show. */
+let stored: Stored | null = null;
+let unwatch: (() => void) | null = null;
 
+/** The page is about this account, once its settings were read: until then a click is for the one before. */
 export async function selectAccount(a: string) {
-  unwatch.forEach((u) => u());
-  account.value = a;
   void storage.setItem('local:optionsAccount', a);
   void loadKnownLabels(a);
-  const [s, p, l] = await Promise.all([
-    storage.getItem<BundleSettings>(sKey(a)),
-    storage.getItem<UiPrefs>('sync:prefs'),
-    storage.getItem<LabelChange[]>(lKey(a)),
-  ]);
-  settings.value = { ...DEFAULT_SETTINGS, ...s };
-  prefs.value = { ...DEFAULT_PREFS, ...p };
+  const its = await new Promise<Stored>((read) => {
+    const s: Stored = new Stored(browserKept(), () => {
+      if (s === stored) show(s);
+      else if (s.settingsKnown() && s.prefsKnown()) read(s);
+    });
+    s.use(a);
+  });
+  const l = await storage.getItem<LabelChange[]>(lKey(a));
+  stored?.stop();
+  unwatch?.();
+  stored = its;
+  account.value = a;
+  show(its);
   log.value = l ?? [];
-  unwatch = [
-    storage.watch<BundleSettings>(sKey(a), (v) => (settings.value = { ...DEFAULT_SETTINGS, ...v })),
-    storage.watch<UiPrefs>('sync:prefs', (v) => (prefs.value = { ...DEFAULT_PREFS, ...v })),
-    storage.watch<LabelChange[]>(lKey(a), (v) => (log.value = v ?? [])),
-  ];
+  unwatch = storage.watch<LabelChange[]>(lKey(a), (v) => (log.value = v ?? []));
+}
+
+function show(s: Stored) {
+  settings.value = s.settings();
+  prefs.value = s.prefs();
 }
 
 /** Labels this account has shown in its inbox, with Gmail's colour for each. */
@@ -72,27 +81,8 @@ export async function init(prefer?: string | null) {
   if (pick) await selectAccount(pick);
 }
 
-export function setSettings(patch: Partial<BundleSettings>) {
-  const a = account.peek();
-  if (!a) return;
-  settings.value = { ...settings.peek(), ...patch };
-  void storage.setItem(sKey(a), settings.peek());
-}
-
-let prefsTimer: ReturnType<typeof setTimeout> | undefined;
-const savePrefs = () => {
-  clearTimeout(prefsTimer);
-  prefsTimer = undefined;
-  void storage.setItem('sync:prefs', prefs.peek());
-};
-addEventListener('pagehide', () => prefsTimer !== undefined && savePrefs());
-
-/** Saved a moment after the last change: dragging the width slider is one write, not one per step (sync quota, QA D45). */
-export function setPrefs(patch: Partial<UiPrefs>) {
-  prefs.value = { ...prefs.peek(), ...patch };
-  clearTimeout(prefsTimer);
-  prefsTimer = setTimeout(savePrefs, 300);
-}
+export const setSettings = (change: Partial<PanelSettings>) => stored?.setSettings(() => change);
+export const setPrefs = (change: Partial<Prefs>) => stored?.setPrefs(change);
 
 export function clearLog() {
   const a = account.peek();
@@ -114,29 +104,29 @@ export function onIntent(cb: (i: OptionsIntent) => void) {
 
 /** Everything a person set, as one file: this account's settings and the shared prefs. */
 export function exportSettings(): string {
-  const { include: _missed, labelForms: _old, ...s } = settings.peek();
-  return JSON.stringify({ kind: 'gmail-bundles-settings', version: 1, settings: s, prefs: prefs.peek() }, null, 2);
+  return JSON.stringify({ kind: 'gmail-bundles-settings', version: 1, settings: settings.peek(), prefs: prefs.peek() }, null, 2);
 }
 
 export function importSettings(text: string): string | null {
-  let data: { kind?: string; settings?: Partial<BundleSettings>; prefs?: Partial<UiPrefs> };
+  let data: { kind?: string; settings?: Partial<PanelSettings>; prefs?: unknown };
   try {
     data = JSON.parse(text);
   } catch {
     return 'That file is not a settings file.';
   }
-  if (data?.kind !== 'gmail-bundles-settings' || typeof data.settings !== 'object') return 'That file is not a settings file.';
+  if (data?.kind !== 'gmail-bundles-settings' || !data.settings || typeof data.settings !== 'object') return 'That file is not a settings file.';
   const s = data.settings;
   const strs = (x: unknown) => Array.isArray(x) && x.every((y) => typeof y === 'string');
   if ((s.pinned && !strs(s.pinned)) || (s.hidden && !strs(s.hidden))) return 'That settings file is damaged.';
-  setSettings({ ...DEFAULT_SETTINGS, ...s, include: settings.peek().include });
-  if (data.prefs && typeof data.prefs === 'object') setPrefs({ ...DEFAULT_PREFS, ...data.prefs });
+  setSettings(asSettings(s));
+  if (data.prefs && typeof data.prefs === 'object') setPrefs(asPrefs(data.prefs));
   return null;
 }
 
 export function resetSettings() {
-  setSettings({ ...DEFAULT_SETTINGS, include: settings.peek().include });
-  setPrefs({ ...DEFAULT_PREFS, width: prefs.peek().width, collapsed: prefs.peek().collapsed });
+  const { width, collapsed } = prefs.peek();
+  setSettings(asSettings(null));
+  setPrefs({ ...asPrefs(null), width, collapsed });
 }
 
 /* ---------- Sort existing mail (lib/sort) ---------- */

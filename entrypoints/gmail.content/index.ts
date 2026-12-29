@@ -7,33 +7,9 @@ import { forgetEarlier } from '../../lib/app/leftovers';
 import { startSwitched } from '../../lib/app/onOff';
 import { browserOutside } from '../../lib/app/outside';
 import { startSorting } from '../../lib/app/sorting';
-import type { Kept } from '../../lib/app/stored';
 import { browserEnv } from '../../lib/engine/browser';
+import { browserKept } from '../../lib/options/browserKept';
 import { installSortRunner } from '../../lib/sort/runner';
-import { storage, type StorageItemKey } from 'wxt/utils/storage';
-
-/** The browser's storage: what the user set is read from it and kept there (lib/app/stored: the synced one; lib/app/onOff: this browser's own). */
-const browserKept = (): Kept => ({
-  // (It cannot be read any more once the extension was reloaded under this tab.)
-  read: (key, fn) => void storage.getItem(key as StorageItemKey).then(fn, () => fn(undefined)),
-  watch(key, fn) {
-    try {
-      const stop = storage.watch(key as StorageItemKey, (value) => fn(value));
-      // (Cut off from the extension there is nothing to stop any more, and saying so must not keep the rest of ours from going.)
-      return () => {
-        try {
-          stop();
-        } catch {
-          /* the extension was updated under this tab */
-        }
-      };
-    } catch {
-      return () => {};
-    }
-  },
-  // (Refused, for too many in a minute or for the same reason: the tab goes on with what the user set.)
-  write: (key, value, done) => void storage.setItem(key as StorageItemKey, value).then(done, done),
-});
 
 /** Our options page opens on this account (entrypoints/background.ts): a tab cannot open it by itself, nor ask for it once the extension was updated under it. */
 const options = (account: string | null): void => {
