@@ -36,25 +36,25 @@
  * another one is gone to at once, live round 13). Both are written over the
  * step the tab is on: its history is as long as before.
  */
-import { cleanHash } from './dom';
-import type { Env } from './env';
+import type { Course } from './course';
 
 export const AGAIN_MS = 1_200;
 export const GAP_MS = 30;
 
 export class SaidAgain {
-  private due: { to: string; since: number; between: boolean } | null = null;
+  /** One is waited for. `back`: Gmail is at its inbox for the moment, to go on from there to this address. */
+  private due: { back: string | null } | null = null;
 
   constructor(
-    private env: Env,
+    private course: Course,
     private loading: () => boolean,
     private settle: () => void,
   ) {}
 
-  /** Gmail was sent on to this address from an email of ours. */
-  sent(to: string): void {
-    this.due = { to, since: this.env.now(), between: false };
-    this.env.after(AGAIN_MS, this.settle);
+  /** Gmail is sent on to an email from one of ours. */
+  sent(): void {
+    this.due = { back: null };
+    this.course.door.after(AGAIN_MS, this.settle);
   }
 
   /** The email is up, or is not waited for any more. */
@@ -64,7 +64,7 @@ export class SaidAgain {
 
   /** Gmail is at its inbox for the moment, on its way there once more. */
   get between(): boolean {
-    return !!this.due?.between && cleanHash(this.env.hash()) === 'inbox';
+    return !!this.due?.back && this.course.now === 'inbox';
   }
 
   /**
@@ -73,23 +73,23 @@ export class SaidAgain {
    * word. 'over': it was lost, and nobody waits for it any more.
    */
   again(wanted: boolean): 'said' | 'over' | null {
-    const { due, env } = this;
+    const { due, course } = this;
+    const { door } = course;
     if (!due) return null;
-    const at = cleanHash(env.hash());
-    const waited = env.now() - due.since;
+    const waited = door.now() - course.since;
     // (The user, or Gmail, has gone somewhere else.)
-    if (at !== (due.between ? 'inbox' : due.to)) return this.drop(), null;
-    if (!due.between && (waited < AGAIN_MS || this.loading())) return null;
+    if (!course.ours) return this.drop(), null;
+    if (due.back === null && (waited < AGAIN_MS || this.loading())) return null;
     if (!wanted) return this.drop(), 'over';
-    if (due.between) {
+    if (due.back !== null) {
       if (waited < GAP_MS) return 'said';
       this.drop();
-      env.go(due.to);
+      door.go('us', due.back);
       return 'said';
     }
-    this.due = { to: due.to, since: env.now(), between: true };
-    env.go('inbox');
-    env.after(GAP_MS, this.settle);
+    due.back = course.to;
+    door.go('us', 'inbox');
+    door.after(GAP_MS, this.settle);
     return 'said';
   }
 }

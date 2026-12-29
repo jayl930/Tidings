@@ -27,8 +27,8 @@
  * that until something else is on show, or the address is another one: then it is
  * nothing this code knows.
  */
-import { cleanHash, pageHash, pageOf } from './dom';
-import type { Env } from './env';
+import type { Course } from './course';
+import { pageHash, pageOf } from './dom';
 import { GAP_MS } from './saidAgain';
 
 export const LOST_MS = 2_500;
@@ -37,25 +37,25 @@ export const TIMES = 6;
 export class HomeAgain {
   /** What has been on show under the inbox's address, since when, and how often Gmail was told again. */
   private at: { view: HTMLElement; since: number; times: number } | null = null;
-  /** When it was sent to the second page, to go on from there. */
-  private between: number | null = null;
+  /** It was sent to the second page, to go on from there. */
+  private between = false;
   private timer: (() => void) | null = null;
 
   constructor(
-    private env: Env,
+    private course: Course,
     private settle: () => void,
   ) {}
 
   /** `other`: what Gmail has on show, where that is not the list its address names. True: it is on its way there once more, and nothing else is to be asked of it at this look. */
   look(other: HTMLElement | null): boolean {
-    const { env } = this;
-    const hash = cleanHash(env.hash());
-    if (this.between !== null) {
+    const { course } = this;
+    const { door: env, now: hash } = course;
+    if (this.between) {
       // (The user, or Gmail, has gone somewhere else.)
       if (hash !== pageHash(2)) return this.drop(), false;
-      if (env.now() - this.between < GAP_MS) return true;
-      this.between = null;
-      env.go('inbox');
+      if (env.now() - course.since < GAP_MS) return true;
+      this.between = false;
+      env.go('us', 'inbox');
       this.wait();
       return true;
     }
@@ -65,8 +65,9 @@ export class HomeAgain {
     if (at.times >= TIMES) return false;
     if (env.now() - at.since < this.ms) return this.wait(), false;
     at.times++;
-    at.since = this.between = env.now();
-    env.go(pageHash(2));
+    at.since = env.now();
+    this.between = true;
+    env.go('us', pageHash(2));
     this.wake(GAP_MS);
     return true;
   }
@@ -80,18 +81,19 @@ export class HomeAgain {
   }
 
   private drop(): void {
-    this.at = this.between = null;
+    this.at = null;
+    this.between = false;
     this.timer?.();
     this.timer = null;
   }
 
   private wait(): void {
-    if (this.at && !this.timer) this.wake(this.at.since + this.ms - this.env.now());
+    if (this.at && !this.timer) this.wake(this.at.since + this.ms - this.course.door.now());
   }
 
   private wake(ms: number): void {
     this.timer?.();
-    this.timer = this.env.after(Math.max(0, ms), () => {
+    this.timer = this.course.door.after(Math.max(0, ms), () => {
       this.timer = null;
       this.settle();
     });

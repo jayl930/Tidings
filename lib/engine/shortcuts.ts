@@ -21,7 +21,7 @@
  * it happen.
  */
 import { cursorShows, rowEls } from './dom';
-import type { Env } from './env';
+import type { Door } from './env';
 import { pressKey, tap } from './press';
 
 /** Gmail's cursor gets this long to show by itself, and this long after a j. */
@@ -42,7 +42,7 @@ export class Shortcuts {
 
   /** `list`: the inbox's list, while Gmail has it on show and nothing to do for us. `changed` runs when `says` is another. */
   constructor(
-    private env: Env,
+    private env: Door,
     private list: () => HTMLElement | null,
     private changed: () => void,
   ) {}
@@ -85,7 +85,7 @@ export class Shortcuts {
     this.set('turning');
     const { env } = this;
     const no = (): void => this.set('off');
-    env.go('settings/general', true, true);
+    env.go('user', 'settings/general', true, true);
     const radio = (): HTMLInputElement | null => env.doc.querySelector<HTMLInputElement>('input[type="radio"][name="bx_hs"][value="1"]');
     const save = (): HTMLButtonElement | null => env.doc.querySelector<HTMLButtonElement>('button[guidedhelpid="save_changes_button"]:not([disabled])');
     this.until(radio, SETTINGS_MS, no, (on) => {

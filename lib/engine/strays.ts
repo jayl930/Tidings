@@ -14,16 +14,15 @@
  * ('none', or 'behind' in the middle of a trip), and our screen stands as it
  * does while an email is on its way. Nothing is told of it, so no change is
  * made there because it happens to be at hand. Gmail is sent on once more in
- * the same look to where it was to be (`meant`): the email the user wants, our
+ * the same look to where it was to be (course.ts): the email the user wants, our
  * list, a view of the user's. That Gmail has marked it as read is said
  * ('peeked'), and mail that was unread is made unread again as after any other
  * look behind our list.
  *
  * Every way of giving one up goes through here, for all of them are the same
- * thing: Gmail's address was that of an email, one of ours (`guard`: all the
- * engine sends Gmail anywhere by) or one the user went to by themselves, its
- * email was not up yet, and the address is another one now. Who changed it, and
- * for what, does not matter.
+ * thing: Gmail's address was that of an email, whoever's word it was, that email
+ * was not up yet, and the address is another one now. Who changed it, and for
+ * what, does not matter.
  *
  * The email Gmail is sent on to once more was asked for twice by then, for the
  * browser tells Gmail of both changes of the address. So it can come up twice
@@ -121,7 +120,8 @@
 import type { ThreadId } from '../core/types';
 import { STAGE } from './column';
 import { cleanHash, emailIn, pageOf, undoLink } from './dom';
-import type { Env } from './env';
+import { Course } from './course';
+import type { Wheel } from './env';
 import { OPEN_MS } from './loop';
 import { isOurs } from './press';
 import { emailAt, namesIn } from './token';
@@ -186,12 +186,6 @@ export class Strays {
    */
   private first: string | null = null;
   private gone = new Map<string, Gone>();
-  /** Where Gmail is to be: where we sent it last, or the user took it. */
-  private meant: string;
-  /** The step of the tab's history it was last seen on there. */
-  private step: string | null = null;
-  /** Its address as it was last seen, or written. */
-  private was: string;
   /** The view such an email is up in. */
   private on: { view: HTMLElement; name: string } | null = null;
   /** The one Gmail was sent to once more, by us or by the user. */
@@ -215,27 +209,22 @@ export class Strays {
   private pressedAt = -Infinity;
   /** When they last pressed g. */
   private gAt = -Infinity;
-  /** Where Gmail is to be is where the engine sent it. */
-  private ours = false;
   /** When the user last took it anywhere themselves. */
   private takenAt = -Infinity;
   /** The list Gmail is at that nobody asked for, until it is sent back: how often it was, one time right after the other, and when last. */
   private list: { at: string; tries: number; last: number } | null = null;
   /** The email Gmail went to its list of all mail instead of: how often since it was asked for, and how often at once. */
   private instead: { name: string; times: number; quick: number } | null = null;
-  /** When Gmail was last sent anywhere from here. */
-  private sentAt = -Infinity;
   /** The emails the engine ever asked for. */
   private asked = new Set<string>();
-  /** Gmail is at this address, and nobody asked for that: since when. `rests`: it is not so for long yet, or the user has just touched Gmail's page (the call ends the wait). `deaf`: our screen is not listened to any more. */
-  private idle: { at: string; since: number; rests: (() => void) | null; deaf(): void } | null = null;
+  /** Gmail is at a place nobody asked for (not its inbox, where our list stands): since when. `rests`: it is not so for long yet, or the user has just touched Gmail's page (the call ends the wait). `deaf`: our screen is not listened to any more. */
+  private idle: { since: number; rests: (() => void) | null; deaf(): void } | null = null;
   private stops: (() => void)[] = [];
-  /** What the engine sends Gmail anywhere by. */
-  readonly guard: Env;
+  readonly course: Course;
 
   /** `view`: what Gmail has on show. `came`: this email has come up like that. `expects`: Gmail is about to go to this list for what it was told, from the email of this name where it is to be at one. `sentBack`: it was sent back from a list, which may come on show all the same. `keysOff`: Gmail's own keys are known to be turned off. */
   constructor(
-    private env: Env,
+    private env: Wheel,
     private view: () => HTMLElement | null,
     private came: (id: ThreadId) => void,
     private settle: () => void,
@@ -243,25 +232,11 @@ export class Strays {
     private sentBack: () => void = () => {},
     private keysOff: () => boolean = () => false,
   ) {
-    this.meant = this.was = this.at;
-    this.guard = Object.assign(Object.create(env) as Env, {
-      go: (hash: string, push?: boolean, theirs?: boolean) => {
-        this.sends(cleanHash(hash));
-        env.go(hash, push, theirs);
-        this.note();
-      },
-      rewind: () => {
-        // (The address changes a moment after the call.)
-        const does = env.rewind();
-        if (does) this.sends('inbox');
-        return does;
-      },
-    });
+    this.course = new Course(env, (to) => this.sends(to));
   }
 
   start(): void {
-    this.meant = this.at;
-    this.note();
+    this.course.begin();
     // (The one the tab was opened on can be left before it is up like any other.)
     this.first = emailAt(this.at);
     this.awaits(this.first);
@@ -283,7 +258,7 @@ export class Strays {
     for (const s of this.stops.splice(0)) s();
     this.gone.clear();
     this.due = this.on = this.let = this.twice = this.list = this.anew = null;
-    this.asks(null);
+    this.rouse();
   }
 
   /** The user has just told Gmail to go somewhere, by a key or a button that is not heard here (or not heard as theirs). `to`: to this list. */
@@ -306,7 +281,7 @@ export class Strays {
 
   /** What Gmail is at is nobody's doing, and it was not sent back from it. */
   get unasked(): boolean {
-    return this.idle !== null && this.idle.at === this.at;
+    return this.idle !== null && this.at === this.course.to;
   }
 
   /** So is it, and the user has not shown that they see it: a key may be meant for what was there before. */
@@ -345,7 +320,7 @@ export class Strays {
     this.awaits(this.due);
     if (this.due === null) this.first = null;
     const { at, on } = this;
-    if (at !== this.was) this.moved(at);
+    if (at !== this.course.at) this.moved(at);
     for (const gone of this.gone.values()) if (gone.still !== view) gone.still = null;
     // (Gmail may put the next one in the same view.)
     if (on && !(view === on.view && namesIn(view).includes(on.name))) {
@@ -358,21 +333,16 @@ export class Strays {
       this.on = { view, name };
       this.came(emailIn(view)!);
     }
-    if (at !== this.meant && this.named) this.sendOn(emailAt(at)!);
+    if (at !== this.course.to && this.named) this.sendOn(emailAt(at)!);
     else if (this.list?.at === at) this.sendBack(this.list);
     this.stands();
-    this.note();
+    this.course.note();
   }
 
   // ---- inside ----
 
   private get at(): string {
-    return cleanHash(this.env.hash());
-  }
-
-  private note(): void {
-    this.was = this.at;
-    if (this.was === this.meant) this.step = this.env.steps.at();
+    return this.course.now;
   }
 
   /** Which address the email on show came up under. With the next one on its way that is Gmail's address no more. */
@@ -391,7 +361,7 @@ export class Strays {
     if (this.under?.startsWith('all/')) this.outAt = this.handAt;
   }
 
-  /** We send Gmail there. */
+  /** We are about to send Gmail there. */
   private sends(to: string): void {
     const name = emailAt(to);
     this.awaits(this.due);
@@ -401,11 +371,8 @@ export class Strays {
     if (again) this.twice = name;
     if (name !== null) this.gone.delete(name);
     this.let = null;
-    this.meant = to;
-    this.ours = true;
     this.instead = null;
-    this.sentAt = this.env.now();
-    this.asks(null);
+    this.rouse();
     if (name !== null) this.asked.add(name);
     this.awaits(name);
   }
@@ -426,7 +393,7 @@ export class Strays {
    * before its address was another one. It loads that for each time it is told, so it can come up twice.
    */
   private isAgain(name: string): boolean {
-    return this.isGone(name) || (this.isUp(name) && !this.isUp(emailAt(this.was)));
+    return this.isGone(name) || (this.isUp(name) && !this.isUp(emailAt(this.course.at)));
   }
 
   /** Gmail goes to the email of this name, or to none: what it was to have up until now is given up. */
@@ -456,10 +423,10 @@ export class Strays {
     }
     // (The very email it is at for us, by the address the user had asked for it by and had left: that one has come up late.
     // Taken for theirs it was put before them with nobody asking, and counted as read. Seed "3590,paged" of random use.)
-    if (!theirs && this.ours && name !== null && at === 'inbox/' + name && this.meant === 'all/' + name) return this.goneOff(at);
+    if (!theirs && this.course.by === 'us' && name !== null && at === 'inbox/' + name && this.course.to === 'all/' + name) return this.goneOff(at);
     // (And the other way round: the user has gone to the email it was at for us, and that comes up late under our address. It
     // was a view of Gmail's own then, and what was still to be told waited for good. No hand on Gmail's page leads there.)
-    if (this.env.by() === 'page' && name !== null && at === 'all/' + name && this.meant === 'inbox/' + name && this.asked.has(name)) return this.goneOff(at);
+    if (this.env.by() === 'page' && name !== null && at === 'all/' + name && this.course.to === 'inbox/' + name && this.asked.has(name)) return this.goneOff(at);
     if (name === null && !theirs && this.isNobodys(at)) return;
     // (The hand that led to a list has led there: an email that comes up over it after that does so by itself.)
     if (name === null) this.handAt = -Infinity;
@@ -467,19 +434,18 @@ export class Strays {
     if (!starts) this.leaves(name);
     if (again) this.twice = name;
     if (name !== this.let) this.let = null;
-    const was = emailAt(this.meant);
+    const was = emailAt(this.course.to);
     const astray = !starts && OWN.test(at) && !this.isUsers && !this.isSure(at);
     this.list = null;
-    this.meant = at;
+    this.course.found(at, astray || (name !== null && !theirs && name !== was && this.asked.has(name)) ? 'nobody' : 'user');
     // (One the user went to by themselves, and asked us for another before it was up, is given up like any other.)
     if (!starts || name !== null) this.awaits(name);
-    this.ours = false;
-    this.asks(astray || (name !== null && !theirs && name !== was && this.asked.has(name)) ? at : null);
+    this.lies();
   }
 
   /** Gmail is to be somewhere the user took it, away from its inbox: where it goes from there is no matter of ours. */
   private get isUsers(): boolean {
-    return !this.ours && pageOf(this.meant) === null && this.idle?.at !== this.meant;
+    return this.course.by === 'user' && pageOf(this.course.to) === null;
   }
 
   /** The user is known to have asked for this list. */
@@ -503,7 +469,8 @@ export class Strays {
 
   /** Gmail went to this list by itself, from where it was to be for us. */
   private isNobodys(at: string): boolean {
-    const { due, meant } = this;
+    const { due } = this;
+    const meant = this.course.to;
     // (Its inbox by another name: a tab that is starting has none at first.)
     if (!LISTS.test(at) || this.isUsers || at === meant || (pageOf(at) === 1 && pageOf(meant) === 1)) return false;
     // With an email on its way under '#all' it may be one Gmail does not know.
@@ -522,7 +489,7 @@ export class Strays {
   /** Gmail went to its list of all mail instead of this email. True: it does not know it. */
   private isUnknown(name: string): boolean {
     const { times, quick } = this.instead?.name === name ? this.instead : { times: 0, quick: 0 };
-    const now = { name, times: times + 1, quick: quick + (this.env.now() - this.sentAt <= UNKNOWN_MS ? 1 : 0) };
+    const now = { name, times: times + 1, quick: quick + (this.env.now() - this.course.since <= UNKNOWN_MS ? 1 : 0) };
     this.instead = now;
     return now.quick > 1 || now.times >= TRIES;
   }
@@ -532,33 +499,32 @@ export class Strays {
     if (this.unasked) return;
     if (++list.tries > TRIES) {
       this.leaves(null);
-      this.meant = list.at;
-      this.ours = false;
+      this.course.found(list.at, 'nobody');
       this.list = null;
-      // (Its inbox is where our list stands: nobody is stuck there, and the keys are not to be kept from anything, `unsure`.)
-      return this.asks(pageOf(list.at) === 1 ? null : list.at);
+      return this.lies();
     }
     // (At once each time: for as long as it stood there, whatever Gmail was sent off for would count as left.)
-    list.last = this.sentAt = this.env.now();
-    this.again();
+    list.last = this.env.now();
+    this.course.again();
     this.sentBack();
     // (Asked for twice, it can come up twice: once more after Gmail was sent on.)
-    this.twice = emailAt(this.meant);
+    this.twice = emailAt(this.course.to);
   }
 
-  /** Gmail is to be where it was before it went off by itself: on the step it was on, where it has added one of its own. */
-  private again(): void {
-    if (!this.env.takeBack(this.meant, this.step)) this.env.go(this.meant);
+  /** Whether Gmail can be left where it is by itself, by what was just written down of it. (Its inbox is where our list stands: nobody is stuck there, and the keys are not to be kept from anything, `unsure`.) */
+  private lies(): void {
+    this.rouse();
+    if (this.course.by !== 'nobody' || pageOf(this.course.to) === 1) return;
+    // (Whether it can be left goes by what our screen shows, too: GmailPort.comeHome.)
+    this.idle = { since: this.env.now(), rests: null, deaf: this.env.attr(this.env.doc.documentElement, STAGE, () => this.settle()) };
+    this.rests();
   }
 
-  /** Gmail is at this address, and nobody asked for it. Null: it is where someone wants it. */
-  private asks(at: string | null): void {
-    if (this.idle?.at === at) return;
+  /** It is where someone wants it. */
+  private rouse(): void {
     this.idle?.rests?.();
     this.idle?.deaf();
-    // (Whether it can be left goes by what our screen shows, too: GmailPort.comeHome.)
-    this.idle = at === null ? null : { at, since: this.env.now(), rests: null, deaf: this.env.attr(this.env.doc.documentElement, STAGE, () => this.settle()) };
-    this.rests();
+    this.idle = null;
   }
 
   /** One look once nobody has touched it for long enough. Where it cannot be left then, the next look comes of what changes: a touch, Gmail's page, our screen. */
@@ -581,13 +547,13 @@ export class Strays {
     if (++gone.tries > TRIES) {
       this.gone.delete(name);
       this.let = name;
-      this.meant = this.at;
-      return this.asks(this.at);
+      this.course.found(this.at, 'nobody');
+      return this.lies();
     }
     gone.next = now + APART_MS;
     if (gone.tries > 1) env.after(APART_MS, this.settle);
-    this.again();
-    this.twice = emailAt(this.meant);
+    this.course.again();
+    this.twice = emailAt(this.course.to);
     this.awaits(this.twice);
   }
 

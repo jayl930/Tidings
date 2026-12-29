@@ -9,7 +9,7 @@
  * message goes to. What is typed meanwhile is for it (lib/screen/replyKeys.ts,
  * which asks here what asks for one, and whether the caret is in it).
  */
-import type { Env } from './env';
+import type { Door } from './env';
 import { pressFor } from './press';
 
 /** Gmail's Compose button, by its look and by the name Gmail gives it. */
@@ -24,7 +24,7 @@ export function inMessage(at: Element | null): boolean {
   return !!dialog?.querySelector('.M9, [contenteditable="true"]');
 }
 
-export function openCompose(env: Env): void {
+export function openCompose(env: Door): void {
   for (const one of BUTTONS) {
     const button = env.doc.querySelector(one);
     if (!button) continue;
@@ -34,5 +34,5 @@ export function openCompose(env: Env): void {
   // Without the button Gmail opens the window for that address, over whatever view it shows. (One that is
   // open already is in the address too: that one is left alone.)
   const at = env.hash();
-  if (!at.includes('?')) env.go(`${at || 'inbox'}?compose=new`);
+  if (!at.includes('?')) env.go('user', `${at || 'inbox'}?compose=new`);
 }

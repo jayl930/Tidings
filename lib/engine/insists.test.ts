@@ -6,11 +6,11 @@
  */
 import { describe, expect, it } from 'vitest';
 import { Sched } from '../sim/sched';
-import type { Env } from './env';
-import { REST_MS, Strays, TRIES } from './strays';
+import type { Wheel } from './env';
+import { REST_MS, Strays, TRIES, UNKNOWN_MS } from './strays';
 
-/** Gmail was sent to an email by its id, and goes to this list each time, until it is let. */
-function insists(list: string) {
+/** Gmail was sent to an email by its id. */
+function sent() {
   const sched = new Sched();
   let at = 'inbox';
   const env = {
@@ -28,17 +28,20 @@ function insists(list: string) {
       sched.after(ms, () => on && fn());
       return () => void (on = false);
     },
-  } as unknown as Env;
+  } as unknown as Wheel;
   const look = (): void => strays.look(null);
   const strays: Strays = new Strays(env, () => null, () => {}, look);
-  strays.guard.go('all/FMfcgz');
-  for (let n = 0; n <= TRIES; n++) {
-    expect(at, `time ${n + 1}`).toBe('all/FMfcgz');
-    sched.advance(60);
-    at = list;
-    look();
-  }
-  expect(at).toBe(list);
+  strays.course.door.go('us', 'all/FMfcgz');
+  /** So long after that it goes to this list by itself: where it is then. */
+  const goes = (list: string, ms: number): string => (sched.advance(ms), (at = list), look(), at);
+  return { sched, strays, goes };
+}
+
+/** It goes to this list each time, until it is let. */
+function insists(list: string) {
+  const { sched, strays, goes } = sent();
+  for (let n = 1; n <= TRIES; n++) expect(goes(list, 60), `time ${n}`).toBe('all/FMfcgz');
+  expect(goes(list, 60)).toBe(list);
   return { sched, strays };
 }
 
@@ -56,6 +59,14 @@ describe('Gmail insists on a list', () => {
     expect([strays.unasked, strays.idles]).toEqual([true, false]);
     sched.advance(REST_MS + 100);
     expect(strays.idles).toBe(true);
+    strays.stop();
+  });
+});
+
+describe('Gmail goes to all its mail instead of an email', () => {
+  it('at once, twice: it does not know that one. How soon it was goes by when it was sent there last, not by the first time', () => {
+    const { strays, goes } = sent();
+    expect([goes('all', UNKNOWN_MS + 20), goes('all', 60), goes('all', 60)]).toEqual(['all/FMfcgz', 'all/FMfcgz', 'all']);
     strays.stop();
   });
 });

@@ -70,7 +70,7 @@ export function leave(app: Leaving, moves: boolean, done: () => void): () => voi
   const look = (): void => {
     const past = env.now() - began;
     // (A read of the inbox that was cut short leaves Gmail on a further page of it, or on its way there.)
-    if (runner.done && ours() && (pageOf(env.hash()) ?? 1) > 1) env.go('inbox');
+    if (runner.done && ours() && (pageOf(env.hash()) ?? 1) > 1) engine.env.go('us', 'inbox');
     if (past >= LEAVE_MS || (past >= (folds ? FOLDED_MS : 0) && ready())) return end();
     wait = env.after(LOOK_MS, look);
   };

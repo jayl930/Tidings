@@ -52,7 +52,7 @@
  * never closes a draft, and a step of the history without it is not gone
  * back to.
  */
-import type { Env } from './env';
+import type { Env, Wheel } from './env';
 
 /** One step of the tab's history, as the browser lists it. */
 interface Step {
@@ -80,7 +80,7 @@ export function carried(written: string): string {
 /** A step back or forward that was asked for here is made within some ms. After this it is not waited for any more. */
 const WALK_MS = 1000;
 
-export function browserEnv(win: Tab): Env {
+export function browserEnv(win: Tab): Wheel {
   const written = (): string => win.location.hash.replace(/^#/, '');
   const view = (address: string): string => address.replace(/\?.*$/, '');
   /** The steps of the tab's history that `go` added and the user did not ask for, by their keys, the last one last. */

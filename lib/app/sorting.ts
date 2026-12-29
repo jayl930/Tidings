@@ -17,7 +17,7 @@
  */
 import { BEHIND } from '../engine/column';
 import { accountOf, accountSlot, cleanHash, mainView } from '../engine/dom';
-import type { Env } from '../engine/env';
+import type { Wheel } from '../engine/env';
 import { ACCOUNT_ASK_MS, ACCOUNT_WAIT_MS, type App } from './app';
 
 /** Where Gmail lists its filters. */
@@ -35,7 +35,7 @@ export interface Way {
 export type Sorter = (account: string, way: Way) => () => void;
 
 /** `app`: what there is while bundles are on. */
-export function startSorting(env: Env, app: () => App | null, sorter: Sorter): () => void {
+export function startSorting(env: Wheel, app: () => App | null, sorter: Sorter): () => void {
   const { doc } = env;
   let end: () => void = () => {};
   let over = false;

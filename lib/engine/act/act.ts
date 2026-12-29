@@ -91,7 +91,7 @@ export function acting(job: Act, w: Where, tools: Tools): void {
       if (job.sent) return;
       job.sent = true;
       loop.limit(BACK_MS);
-      return loop.env.go('inbox');
+      return loop.env.go('us', 'inbox');
     }
     // (It does not come, and what Gmail's buttons are about is not known all the same.)
     if (out) return notInReader(job, tools);

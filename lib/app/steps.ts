@@ -38,7 +38,7 @@
 import type { Core } from '../core/core';
 import { bundleOf, type ThreadId, type ViewKey } from '../core/types';
 import { cleanHash, emailIn, isHome, mainView, pageOf } from '../engine/dom';
-import type { Env } from '../engine/env';
+import type { Door } from '../engine/env';
 import { longId } from '../engine/token';
 
 /** A screen that was on show for less than this is not come back to, ms. */
@@ -131,7 +131,7 @@ export class Steps {
   private off: () => void;
 
   constructor(
-    private env: Env,
+    private env: Door,
     private core: Core,
     private place: Place,
     private notes: StepNotes,
@@ -310,7 +310,7 @@ export class Steps {
     // (Nor to that of an email they archived from a list since, wherever they press it.)
     if (by < 0 && is && ((is.left && home) || this.archived(is)) && open === null && guest === null) {
       this.went = home;
-      env.go('inbox');
+      env.go('user', 'inbox');
       if (!env.steps.on(by)) this.went = null;
       return;
     }

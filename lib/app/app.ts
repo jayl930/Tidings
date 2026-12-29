@@ -34,7 +34,7 @@ import { cardOf, middleOf, panelOf, stageOf, type Stage as Mode } from '../engin
 import { accountOf, accountSlot, inboxName, isHome, pageOf, senderIn, shortIn } from '../engine/dom';
 import { openCompose } from '../engine/compose';
 import { onSearchCleared } from '../engine/cross';
-import type { Env } from '../engine/env';
+import type { Env, Wheel } from '../engine/env';
 import { GmailPort } from '../engine/gmailPort';
 import { hideInbox } from '../engine/headChip';
 import { HeadLabels } from '../engine/headLabels';
@@ -257,7 +257,7 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
     update();
   };
   const more = new MorePlace({
-    visit: (view) => engine.leaveFor(() => env.go(view, true, true)),
+    visit: (view) => engine.leaveFor(() => engine.env.go('user', view, true, true)),
     at: () => env.hash(),
     options: () => asks.options(),
     off: () => setup.prefs().keysOff,
@@ -292,7 +292,7 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
     goHome: () => engine.goHome(true),
     fold: toggle,
     drag: (by) => width.drag(by),
-    compose: () => (openCompose(env), reply.newMessage()),
+    compose: () => (openCompose(engine.env), reply.newMessage()),
     pin: (label, on) => setup.setSettings((now) => ({ pinned: pinnedWith(now, label, on) })),
     // (The second click of a double click comes when the header names the next bundle already: nobody has seen that one yet.)
     clear: (op) => void (list.unseen || core.goesOnward || core.clear(op)),
@@ -383,7 +383,7 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
   const beside = new Beside(env, core, () => engine.atHome());
   const theirs = new Theirs(env, (go) => engine.leaveFor(go));
   /** The screens in the tab's history, for the browser's Back. */
-  const history = new Steps(env, core, { atHome: () => engine.atHome(), arriving: () => engine.arriving !== null, away: () => away() || engine.moving, showing: () => engine.showing() }, notes.steps);
+  const history = new Steps(engine.env, core, { atHome: () => engine.atHome(), arriving: () => engine.arriving !== null, away: () => away() || engine.moving, showing: () => engine.showing() }, notes.steps);
   // (With nothing left in the inbox Gmail's own list has its turn once the last row has left ours.)
   list.onRest = () => update();
   engine.arrives = () => stage.picture();
@@ -682,7 +682,7 @@ function whole(start: () => void, stop: () => void): void {
  * in Gmail's tab). `byHand`: bundles were switched on with the tab open, and
  * Gmail's own page is on show.
  */
-export function startApp(env: Env, outside: Outside, kept: Kept, byHand = false, notes: Notes = notesAt(env)): App {
+export function startApp(env: Wheel, outside: Outside, kept: Kept, byHand = false, notes: Notes = notesAt(env)): App {
   const doc = env.doc;
   let on = true;
   let screen: Screen | null = null;
@@ -896,7 +896,7 @@ export function startApp(env: Env, outside: Outside, kept: Kept, byHand = false,
     runner.refresh();
     home.ask();
   };
-  const shortcuts = new Shortcuts(env, () => engine.resting(), () => screen?.update());
+  const shortcuts = new Shortcuts(engine.env, () => engine.resting(), () => screen?.update());
 
   const stop = (): void => {
     if (!on) return;

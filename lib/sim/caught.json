@@ -1439,7 +1439,9 @@
     "Mute is picked in a menu that is for other rows than were meant by then": "lib/engine/act/gmails.test.ts 7 mute, and by the time the menu is there another row is ticked as well: nothing is picked in it, nobody sees it, and it is said",
     "an email Gmail insisted on stands beside our list, and the tab looks at the page again and again for as long as it is up": "lib/engine/strays.test.ts 1 holds that against it, and where Gmail insists on it, it is let have its way",
     "our screen gives way to such an email long after it came up, and the tab stays there": "lib/engine/strays.test.ts 1 Gmail is brought home at once, or once the user has not touched it for a while",
-    "mail that is not in the inbox counts as on its way out where the address has its row's short id": "lib/engine/visits.test.ts 1 is opened again when the address names it, by its long id or its short one"
+    "mail that is not in the inbox counts as on its way out where the address has its row's short id": "lib/engine/visits.test.ts 1 is opened again when the address names it, by its long id or its short one",
+    "an email the user has just gone to by themselves counts as opened here, until the next look": "lib/engine/course.test.ts 0 an email the user goes to is not one we opened, from the moment Gmail is sent there: also before anybody has looked",
+    "where the user has us take Gmail counts as where the engine sent it": "lib/engine/course.test.ts 0 a view the user has us take Gmail to is never written down as where the engine sent it"
   },
   "screen": {
     "Gmail's column comes on show the moment an email is asked for, with whatever Gmail has in it": "lib/screen/screen.test.ts 15 ch it comes up there, and left as Gmail has it anywhere else",

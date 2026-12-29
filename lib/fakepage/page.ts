@@ -236,7 +236,7 @@ import { applyOp, CATEGORIES, inverse, isNoop } from '../core/ops';
 import type { PortEvent } from '../core/port';
 import { BY_ID, INBOX, SEARCH, type Facts, type ListKey, type Op, type ThreadId } from '../core/types';
 import { carried } from '../engine/browser';
-import type { Env } from '../engine/env';
+import type { Wheel } from '../engine/env';
 import { NOTICE_FOR } from '../sim/fakeGmail';
 import type { Truth } from '../sim/truth';
 import { GmailsOwn } from './hands';
@@ -500,7 +500,7 @@ export class FakePage implements Truth {
   private afar = false;
 
   /** What the engine runs in, where the page is not in a browser: there the engine has the browser itself. */
-  readonly env: Env;
+  readonly env: Wheel;
   /** How many times Refresh was pressed and taken. */
   presses = 0;
   /** Gmail is set to show its lists with the reading pane beside them. Set before the page starts. */

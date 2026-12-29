@@ -31,7 +31,7 @@
  */
 import { stageOf, unmount } from '../engine/column';
 import { Between } from '../engine/between';
-import type { Env } from '../engine/env';
+import type { Wheel } from '../engine/env';
 import { isOurs } from '../engine/press';
 import { gmailIsDark, onTheme } from '../engine/theme';
 import { TheirPane } from '../engine/theirPane';
@@ -62,7 +62,7 @@ export interface Switched {
   stop(): void;
 }
 
-export function startSwitched(env: Env, outside: Outside, kept: Kept, notes: Notes): Switched {
+export function startSwitched(env: Wheel, outside: Outside, kept: Kept, notes: Notes): Switched {
   const { doc } = env;
   let over = false;
   const noted = notes.off.read();
