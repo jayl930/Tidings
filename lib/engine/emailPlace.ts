@@ -53,7 +53,7 @@ import type { ThreadId } from '../core/types';
 import type { Env } from './env';
 import { boxOf, foundOf, known, linesAt, type Line } from './line';
 import { isOurs } from './press';
-import { CARD, scrollerOf, scrollsIn, STILL_ID } from './reader';
+import { CARD, hasNone, scrollerOf, scrollsIn, STILL_ID } from './reader';
 
 /** So long after Gmail last built the email anew it is kept in its place, ms, and so long its text is waited for. */
 export const SETTLE_MS = 1_000;
@@ -98,12 +98,13 @@ const messageOf = (text: Element): string | null => text.closest(MESSAGE)?.getAt
 /** Where the user is in what `el` scrolls. */
 function placeIn(el: HTMLElement): Place {
   const down = el.scrollTop;
-  const texts = [...el.querySelectorAll(TEXT)];
+  const texts = [...el.querySelectorAll<HTMLElement>(TEXT)];
   const start = startOf(el);
   const first = texts.findIndex((t) => t.getBoundingClientRect().bottom - start > down);
   const nth = first < 0 ? texts.length - 1 : first;
   const text = texts[nth];
-  if (!text) return { down, text: null, lines: [] };
+  // (Hidden, it stands nowhere: an attachment alone.)
+  if (!text || hasNone(text)) return { down, text: null, lines: [] };
   const { top } = text.getBoundingClientRect();
   const lines = linesAt(text, start + down, start + down + el.clientHeight);
   return { down, text: { nth, of: messageOf(text), at: top - start }, lines: lines.map((at) => ({ ...known(text, at), below: boxOf(at)!.top - top })) };
@@ -300,7 +301,8 @@ export class EmailPlace {
   }
 
   private know(el: HTMLElement): void {
-    const text = textAt(el, this.place);
+    // (A hidden one says no place, but goes like any other.)
+    const text = textAt(el, this.place) ?? el.querySelector<HTMLElement>(TEXT);
     this.known = [el, el.querySelector('h2.hP'), text, text?.firstElementChild].filter((x) => !!x);
     // (The pictures stand in the column as well, beside the card.)
     const column = el.closest(CARD)?.parentElement;

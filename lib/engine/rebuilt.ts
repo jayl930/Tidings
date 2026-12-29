@@ -38,7 +38,7 @@ import type { Env } from './env';
 import { boxOf, lineAt } from './line';
 import type { Picture } from './picture';
 import { isOurs } from './press';
-import { CARD, scrollerOf } from './reader';
+import { CARD, scrollerOf, textHere } from './reader';
 
 /** So long after its Undo was pressed Gmail may build the email anew, ms. */
 export const DUE_MS = 1_000;
@@ -63,8 +63,8 @@ export interface Reads {
   changes(id: ThreadId): boolean;
 }
 
-/** These are still on the page, and laid out. */
-const whole = (texts: readonly Element[]): boolean => texts.every((el) => el.isConnected) && (!texts.length || texts.some((el) => el.getClientRects().length > 0));
+/** These are still on the page, and stand there. */
+const whole = (texts: readonly HTMLElement[]): boolean => texts.every((el) => el.isConnected) && (!texts.length || texts.some(textHere));
 
 export class Rebuilt {
   private doc: Document;
@@ -72,7 +72,7 @@ export class Rebuilt {
   private id: ThreadId | null = null;
   private taken: Taken | null = null;
   /** Its texts, the line the user reads, and where that stood (the first of the texts where there is no line). */
-  private texts: Element[] = [];
+  private texts: HTMLElement[] = [];
   private line: Node | null = null;
   private top = 0;
   /** The user's last hand that scrolls, or what still came of it, and whether that leads down alone. */
@@ -129,7 +129,7 @@ export class Rebuilt {
 
   /** The email is as far down as this, and its text stands there. */
   private reads(el: HTMLElement): void {
-    this.texts = [...el.querySelectorAll(TEXT)];
+    this.texts = [...el.querySelectorAll<HTMLElement>(TEXT)];
     const edge = el.getBoundingClientRect().top;
     const its = this.texts.find((text) => text.getBoundingClientRect().bottom > edge);
     this.line = its ? lineAt(its, edge) : null;
@@ -164,11 +164,11 @@ export class Rebuilt {
   }
 
   /** Whether the texts have been there again for long enough, all of them, asked anew each time. */
-  private stands(texts: Element[]): () => boolean {
+  private stands(texts: HTMLElement[]): () => boolean {
     let last = this.env.now();
     return () => {
       const now = this.env.now();
-      const is = [...(scrollerOf(this.doc)?.querySelectorAll(TEXT) ?? [])];
+      const is = [...(scrollerOf(this.doc)?.querySelectorAll<HTMLElement>(TEXT) ?? [])];
       if (!is.length || is.length !== texts.length || !whole(texts)) last = now;
       texts = is;
       return now - last >= STANDS_MS;

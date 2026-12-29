@@ -3128,6 +3128,9 @@
     "a reply that was begun before bundles were switched on is not waited for: Gmail is sent from its email with it half written": "lib/app/theirPane.test.ts 14 was typed just now: our list comes once Gmail has saved it",
     "bundles that are switched on wait for a new box with nothing in it, for good": "lib/app/theirPane.test.ts 14 is nothing yet, in a new box: that goes, our list comes, and no empty window does",
     "a new box with no word in it is taken away as bundles are switched on, with the file that was just put to it": "lib/app/theirPane.test.ts 14 is no word, but a file: Gmail saves that first, and nothing is thrown away",
-    "a draft from before that has a file and no word is thrown away as bundles are switched on": "lib/app/theirPane.test.ts 14 is a draft from before, with \"one two\" in it, that came up with its email: our list comes, and the draft is kept"
+    "a draft from before that has a file and no word is thrown away as bundles are switched on": "lib/app/theirPane.test.ts 14 is a draft from before, with \"one two\" in it, that came up with its email: our list comes, and the draft is kept",
+    "z beside an email with an attachment alone has its picture stand there for two seconds": "lib/engine/rebuilt.test.ts 4 h an attachment alone stands there again: its text is hidden for good",
+    "a tab opened on an email with an attachment alone waits a second for its text": "lib/engine/textStands.test.ts 4 s seen as it is where nothing comes, or where it is not there itself",
+    "an email with attachments alone, read further down, is at its top once Gmail built it anew": "lib/engine/emailPlace.test.ts 31 also in an email with attachments alone, whose text is hidden"
   }
 }
