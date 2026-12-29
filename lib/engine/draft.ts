@@ -189,11 +189,20 @@ export class Draft {
    * `begun`: the view of an email that may have been written under before
    * anybody here listened. What stands in a box there counts as typed just now.
    * It is saved by the time a save would have begun, where Gmail has saved
-   * anything of that box before (its line is there), and else once it says so.
+   * anything of it before (`kept`: a draft of that email, or the line is there),
+   * and else once it says so. A box with no words that was never saved is a new
+   * one with nothing in it, unless a save begins by then: of a file, say, or of
+   * somebody it goes to as well.
    */
-  start(begun: HTMLElement | null = null): void {
+  start(begun: HTMLElement | null = null, kept = false): void {
     this.tend(begun);
-    for (const box of begun ? boxesIn(begun) : []) this.wrote(box, Infinity).over = !!box.querySelector('.oG');
+    const boxes = begun ? boxesIn(begun) : [];
+    for (const box of boxes) {
+      const saved = kept || !!box.querySelector('.oG');
+      const empty = !saved && !hasWords(box.querySelector(EDITOR)!);
+      this.wrote(box, empty ? this.env.now() + SURE_MS : Infinity).over = saved;
+      this.fresh = empty && boxes.length === 1;
+    }
     const win = this.env.doc.defaultView;
     if (!win) return;
     const heard: Record<string, (e: Event) => void> = {

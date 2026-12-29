@@ -102,12 +102,34 @@ describe('what is written under it', () => {
     came();
   });
 
-  it('is nothing yet, in a new box: that stays too, and no empty window comes of it', () => {
+  it('is nothing yet, in a new box: that goes, our list comes, and no empty window does', () => {
+    reading((gmail) => (gmail.replies.online = false));
+    reply();
+    turn(true, 8000);
+    came();
+    expect(became()).toEqual([undefined, [], [{ id: IT, text: '' }], 0]);
+  });
+
+  /** A file is dropped on the box, or one more is put to those it goes to. */
+  const puts = {
+    'a file': (box: Element) => box.dispatchEvent(Object.assign(new (w.gmail.doc.defaultView!.Event)('drop', { bubbles: true }), { dataTransfer: { files: [{}] } })),
+    'one more it goes to': (box: Element) => box.querySelector('.agP')!.dispatchEvent(new (w.gmail.doc.defaultView!.Event)('input', { bubbles: true })),
+  };
+  it.each(Object.entries(puts))('is no word, but %s: Gmail saves that first, and nothing is thrown away', (_what, put) => {
     reading();
     reply();
-    turn(true, 60_000);
-    stands('');
-    expect(became()).toEqual([undefined, [], [], 0]);
+    put(w.gmail.replies.editor!.closest('.M9')!);
+    turn(true, 10_000);
+    came();
+    expect(became()).toEqual(['', [], [], 0]);
+  });
+
+  it.each(['one two', ''])('is a draft from before, with "%s" in it, that came up with its email: our list comes, and the draft is kept', (text) => {
+    reading((gmail) => gmail.replies.saved.set(IT, text));
+    expect(w.gmail.replies.text).toBe(text);
+    turn(true, 8000);
+    came();
+    expect(became()).toEqual([text, [], [], 0]);
   });
 
   it('is waited for, and bundles are switched off again: the email is as it was, and stays', () => {

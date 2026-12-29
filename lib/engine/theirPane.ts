@@ -6,7 +6,8 @@
  * 2026-12-21), and over that list there is no Refresh for as long.
  *
  * - What is written under it comes first (draft.ts): until Gmail has all of
- *   that, or the box is gone, the email stays, and our list waits.
+ *   that, or the box is gone, the email stays, and our list waits. A new box
+ *   with nothing in it is taken away.
  * - Where Gmail's keys are turned off u does nothing, and the email stays in
  *   the pane behind our list. No other way to close it is known.
  * - Closed, it is still "the last one" to Gmail, which opens it again once the
@@ -14,6 +15,7 @@
  */
 import { emailIn, isList, mainView, pageOf } from './dom';
 import { Draft } from './draft';
+import { markIn } from './draftMark';
 import type { Env } from './env';
 import { pressKey } from './press';
 
@@ -27,8 +29,10 @@ export class TheirPane {
   leaves(): boolean {
     const { env } = this;
     const view = mainView(env.doc);
-    if (view && isList(view) && pageOf(env.hash()) !== null && emailIn(view) !== null) {
-      if (!this.draft) (this.draft = new Draft(env, () => {}, () => {})).start(view);
+    const id = view && isList(view) && pageOf(env.hash()) !== null ? emailIn(view) : null;
+    if (view && id !== null) {
+      const row = view.querySelector(`tr.zA:has([data-thread-id="#${id}"])`);
+      if (!this.draft) (this.draft = new Draft(env, () => {}, () => {})).start(view, !!row && !!markIn(row));
       if (this.draft.may(view) !== 'yes') return false;
       pressKey(env.doc, 'u');
     }
