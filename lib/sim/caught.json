@@ -2201,7 +2201,6 @@
     "Gmail is asked before a frame of the motion was painted, and holds it up": "lib/screen/reading.test.ts 14 t as the next one rises in from below, once that can be read",
     "the next email does not rise in, it is just there": "lib/screen/reading.test.ts 14 t as the next one rises in from below, once that can be read",
     "past the last row nothing happens at all": "lib/screen/reading.test.ts 4 he email only gives a little, and Gmail is asked for nothing",
-    "Gmail is sent to the next email though it may not leave the one that is up": "lib/screen/reading.test.ts 8 sor on the next one, which is asked for as soon as it may be",
     "an email the user has gone on from meanwhile rises in as if it were the wanted one": "lib/screen/reading.test.ts 13 one: it is there at once, and stays until Gmail has it again",
     "no other email comes, and the pane stays empty for good": "lib/screen/reading.test.ts 11 ly, 2.5s after a step and 1.2s after a key that took it away",
     "back to the email that is still up: it stays out of sight": "lib/screen/reading.test.ts 6 t one itself is there again, softly, with no picture over it",

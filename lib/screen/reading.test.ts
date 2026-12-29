@@ -444,7 +444,7 @@ describe('from one email to the next beside our list', () => {
     // (Gmail takes longer than anyone waits: the steps are tried on its page as it stands.)
     const w = started([mail('a'), mail('b'), mail('c')]);
     let up: string | null = 'a';
-    const r = new Reading(clock(w, s.doc), w.core, { step: (go) => go() }, { showing: () => up, moving: () => true, beside: () => true, mayLeave: () => true });
+    const r = new Reading(clock(w, s.doc), w.core, { step: (go) => go() }, { showing: () => up, moving: () => true, beside: () => true });
     w.core.open('a');
     r.look();
     r.step(1, false);
@@ -475,7 +475,7 @@ describe('from one email to the next beside our list', () => {
     const s = reading();
     const w = started([mail('a'), mail('b'), mail('c')]);
     let moving = true;
-    const r = new Reading(clock(w, s.doc), w.core, { step: (go) => go() }, { showing: () => 'a', moving: () => moving, beside: () => true, mayLeave: () => true });
+    const r = new Reading(clock(w, s.doc), w.core, { step: (go) => go() }, { showing: () => 'a', moving: () => moving, beside: () => true });
     w.core.open('a');
     r.look();
     for (const way of [1, -1] as const) {
@@ -494,7 +494,7 @@ describe('from one email to the next beside our list', () => {
   it('back at the email that Gmail could not be sent on from: that one itself is there again, with no picture over it', () => {
     const s = reading();
     const w = started([mail('a'), mail('b'), mail('c')]);
-    const r = new Reading(clock(w, s.doc), w.core, { step: (go) => go() }, { showing: () => 'a', moving: () => false, beside: () => true, mayLeave: () => false });
+    const r = new Reading(clock(w, s.doc), w.core, { step: (go) => go() }, { showing: () => 'a', moving: () => false, beside: () => true });
     w.core.open('a');
     r.look();
     r.step(1, false);
@@ -513,7 +513,7 @@ describe('from one email to the next beside our list', () => {
     const s = reading();
     const w = started([mail('a'), mail('b'), mail('c')]);
     let up = 'a';
-    const r = new Reading(clock(w, s.doc), w.core, { step: (go) => go() }, { showing: () => up, moving: () => true, beside: () => true, mayLeave: () => true });
+    const r = new Reading(clock(w, s.doc), w.core, { step: (go) => go() }, { showing: () => up, moving: () => true, beside: () => true });
     w.core.open('a');
     r.look();
     for (let i = 0; i < 2; i++) {
@@ -537,7 +537,7 @@ describe('from one email to the next beside our list', () => {
     const s = reading();
     const w = started([mail('a'), mail('b'), mail('c')]);
     let up = 'a';
-    const r = new Reading(clock(w, s.doc), w.core, { step: (go) => go() }, { showing: () => up, moving: () => true, beside: () => true, mayLeave: () => true });
+    const r = new Reading(clock(w, s.doc), w.core, { step: (go) => go() }, { showing: () => up, moving: () => true, beside: () => true });
     w.core.open('a');
     r.look();
     for (const [way, is] of [[1, 'a'], [1, 'b'], [-1, 'b']] as const) {
@@ -901,30 +901,6 @@ describe('quick steps', () => {
   });
 });
 
-describe('an email that Gmail may not leave yet', () => {
-  it('stays up with the cursor on the next one, which is asked for as soon as it may be', () => {
-    const w = started([mail('a'), mail('b'), mail('c')]);
-    const env = clock(w, (world = appWorld([])).gmail.doc);
-    let free = false;
-    let asked = 0;
-    const r = new Reading(env, w.core, { step: (go) => go() }, { showing: () => w.gmail.opened, moving: () => false, beside: () => false, mayLeave: () => (asked++, free) });
-    w.core.open('a');
-    w.sched.advance(3000);
-    r.step(1, false);
-    w.sched.advance(400);
-    expect([w.core.view.open, w.core.passing, w.gmail.opened, asked]).toEqual(['b', true, 'a', 9]);
-    // Another step meanwhile: the same.
-    r.step(1, false);
-    w.sched.advance(400);
-    expect([w.core.view.open, w.gmail.opened]).toEqual(['c', 'a']);
-    free = true;
-    w.sched.advance(3000);
-    expect(w.calls.flatMap((c) => (c.type === 'open' ? [c.id] : []))).toEqual(['a', 'c']);
-    expect(w.gmail.opened).toBe('c');
-    r.stop();
-  });
-});
-
 describe('through the email that is up', () => {
   it('Space goes a page down and Shift+Space a page up, in both layouts, and Gmail hears neither', () => {
     for (const split of [true, false]) {
@@ -1043,7 +1019,7 @@ describe('through the email that is up', () => {
     const w = started([mail('a'), mail('b'), mail('c')]);
     const el = s.doc.querySelector<HTMLElement>('div.Tm')!;
     let up: string | null = 'a';
-    const r = new Reading(clock(w, s.doc), w.core, { step: (go) => go() }, { showing: () => up, moving: () => false, beside: () => true, mayLeave: () => true });
+    const r = new Reading(clock(w, s.doc), w.core, { step: (go) => go() }, { showing: () => up, moving: () => false, beside: () => true });
     /** The user scrolls it to 300, and Gmail shows none for a moment, or another one. `does`: what the user does meanwhile. */
     const after = (does: () => void = () => {}): number => {
       el.scrollTop = 300;
