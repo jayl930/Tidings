@@ -34,6 +34,15 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+/** Whether a picture of an email has had its backgrounds taken off: the boxes that stand still in it, and those that move (each answer once). */
+const clear = (picture: HTMLElement): { still: boolean[]; moves: boolean[] } => {
+  const moves = [...picture.querySelectorAll<HTMLElement>('div.aeF, div.aeH')];
+  const boxes = [picture, ...picture.querySelectorAll<HTMLElement>('*')].filter((el) => !moves.includes(el) && moves.some((m) => el.contains(m)));
+  const of = (els: HTMLElement[]): boolean[] => [...new Set(els.map((el) => el.style.background.startsWith('none')))];
+  if (!boxes.some((el) => el.matches('div.Tm'))) throw new Error('what scrolls the email is not among them');
+  return { still: of(boxes), moves: of(moves) };
+};
+
 const say = (k: Keyframe): string => ['transform', 'translate', 'opacity'].filter((n) => k[n] !== undefined).map((n) => String(k[n])).join(' ');
 
 /**
@@ -354,6 +363,8 @@ describe('from one email to the next beside our list', () => {
       s.runs.length = 0;
       s.key('j');
       const still = s.doc.getElementById('tidings-email-still');
+      // (The one that stays hides what is behind it again.)
+      expect(clear(still!), stays).toEqual({ still: [false], moves: [false] });
       expect([subject(still), still === last, s.doc.querySelectorAll('[id^="tidings-email-still"]').length], stays).toEqual([want, stays === '6', 1]);
       expect(s.email(), stays).toEqual(both(`0 5px ${stays === '6' ? out : comes} > 0 0px 1, 150 ease-out none`));
       vi.restoreAllMocks();
@@ -613,6 +624,8 @@ describe('from one email to the next beside our list', () => {
       while (still(s)) s.w.sched.advance(1);
       const el = last(s)!;
       expect(s.up()).toBe('5');
+      // (What scrolls the email is white by itself in Gmail.)
+      expect(clear(el)).toEqual({ still: [true], moves: [false] });
       expect([el.style.pointerEvents, el.style.background.split(' ')[0], s.email().slice(-2)]).toEqual(['none', 'none', IN(18)]);
       await s.ended();
       expect(last(s)).toBeNull();

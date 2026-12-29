@@ -80,6 +80,18 @@ const writtenIn = (card: Element | null): boolean => [...(card?.querySelectorAll
 /** The picture on its way out: what is pressed goes through it, and what is behind it is seen. */
 const OUT_OF_THE_WAY = [['pointer-events', 'none'], ['background', 'none']] as const;
 
+/**
+ * All of the picture that stands still while the email in it goes out: the card, and every box from there down to what moves.
+ * Gmail has what scrolls the email white by itself, not the card alone. Left at that it hid the next email until the picture
+ * was gone: that one was there all at once, 0.12s late, after a pane with a fifth of the text in it (live 2026-12-29, by the
+ * frames that were drawn).
+ */
+function standing(still: HTMLElement): HTMLElement[] {
+  const all = new Set([still]);
+  for (const part of turningIn(still)) for (let el = part.parentElement; el && el !== still; el = el.parentElement) all.add(el);
+  return [...all];
+}
+
 /** Since when each picture stands there. (It may be handed on, and is the same one to the user.) */
 const came = new WeakMap<HTMLElement, number>();
 
@@ -172,7 +184,7 @@ export class EmailStill {
   goesOut(el: HTMLElement, gone: Promise<unknown>, over: () => void): void {
     this.ends();
     el.id = LAST_ID;
-    for (const [name, value] of OUT_OF_THE_WAY) el.style.setProperty(name, value, 'important');
+    for (const box of standing(el)) for (const [name, value] of OUT_OF_THE_WAY) box.style.setProperty(name, value, 'important');
     const last = (this.last = () => {
       el.remove();
       over();
@@ -189,7 +201,7 @@ export class EmailStill {
     this.last = null;
     this.stop();
     el.id = STILL_ID;
-    for (const [name] of OUT_OF_THE_WAY) el.style.removeProperty(name);
+    for (const box of standing(el)) for (const [name] of OUT_OF_THE_WAY) box.style.removeProperty(name);
     this.adopt(el);
     return its;
   }

@@ -20,7 +20,7 @@ const [UNREAD, READ, OPEN] = [6, 4, 5];
 const MAILS = [8, 7, 6, 5, 4, 3, 2, 1].map((n) => mail(n, { unread: n === UNREAD, labels: n > 2 ? ['Work'] : ['Receipts'] }));
 // (The count of a list and its arrows stand side by side, as Gmail has them.)
 const CSS = `html, body { background: #111 !important; }
-div.bkK > div.nH { background: #1f1f1f !important; }
+div.bkK > div.nH, div.Tm:has(h2.hP):not(:has(div.S3 h2.hP)), div.a98.iY { background: #1f1f1f !important; }
 table.F, div.aeF { color: #e3e3e3; }
 div.b8 { opacity: 0 !important; }
 div.ar5 > span.Di { display: flex; height: 20px; }`;

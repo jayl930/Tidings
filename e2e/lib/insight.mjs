@@ -8,7 +8,7 @@ import { record } from './frames.mjs';
 
 /** The colours, as rules for the page (fakeGmail in v2.mjs takes them). Our empty pane and our panel, which go by the colour of Gmail's card, get others. */
 export const COLORS = `
-div.bkK > div.nH { background: #40ff40 !important; }
+div.bkK > div.nH, div.Tm:has(h2.hP):not(:has(div.S3 h2.hP)), div.a98.iY { background: #40ff40 !important; }
 div.a3s { background: #ff00ff !important; }
 div.bkK tr.zA { background: #00ffff !important; }
 div.J-M { background: #0000ff !important; }
