@@ -126,6 +126,25 @@ describe('two tabs of one mailbox', () => {
     expect([5, 6].map((n) => box(b, n).unread)).toEqual([false, false]);
   });
 
+  it('the same mail archived and brought back once more, in a tab that is closed after that one, is back once more', () => {
+    const a = tab();
+    a.sched.advance(8000);
+    for (const round of [1, 2]) {
+      const b = tab({ beside: a });
+      b.sched.advance(8000);
+      busy(b, 6);
+      key(b, 'e');
+      // (Gmail's own Undo is for it no more.)
+      b.sched.advance(60_000);
+      expect(inbox(b), `round ${round}`).toBe('5 4 3 2 1');
+      key(b, 'z');
+      expect(noted(b), `round ${round}`).toEqual(['inbox 6']);
+      closed(b);
+      a.sched.advance(GRACE_MS + 20_000);
+      expect([inbox(a), rows(a), noted(a)], `round ${round}`).toEqual([ALL, ALL, []]);
+    }
+  });
+
   it('of three, one does it, and not both that stay', () => {
     const [a, b] = two();
     const c = tab({ beside: a });

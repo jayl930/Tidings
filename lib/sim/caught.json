@@ -3114,6 +3114,7 @@
     "with the list alone after a step the email is not held in its place by the browser": "lib/screen/reading.test.ts 3 the next one starts at its top also where a picture in the one before gets its height just as it comes up, and the browser has scrolled for that and told nobody yet",
     "what scrolls the email in the picture on its way out hides the next one until the picture is gone": "lib/screen/reading.test.ts 14 and on its way out over the next one, just as it stood, with nothing in front of that and no press for it",
     "a picture that is taken back on its way out lets the next email through": "lib/screen/reading.test.ts 3 a step in the middle of the motion goes on from what is seen: the email there is more of stays",
-    "an email that is still going pale as the next one comes drops to how pale it was to be, in one frame": "lib/screen/reading.test.ts 3 the next email comes as the one before is still going pale: that goes out from how much of it is seen"
+    "an email that is still going pale as the next one comes drops to how pale it was to be, in one frame": "lib/screen/reading.test.ts 3 the next email comes as the one before is still going pale: that goes out from how much of it is seen",
+    "a mail that was looked at once for a change of a closed tab is not looked at for the next one": "lib/app/owedTabs.test.ts 1 once more, in a tab that is closed after that one, is back once more"
   }
 }
