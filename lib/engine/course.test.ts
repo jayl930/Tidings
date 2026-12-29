@@ -6,8 +6,9 @@ import type { Wheel } from './env';
 /** Gmail's address, and the record of it. */
 function gmail() {
   let at = 'inbox';
-  const wheel = { hash: () => at, go: (to: string) => void (at = to), now: () => 0, steps: { at: () => null } } as unknown as Wheel;
-  return { course: new Course(wheel, () => {}), goes: (to: string) => void (at = to) };
+  const clock = { now: 0 };
+  const wheel = { hash: () => at, go: (to: string) => void (at = to), now: () => clock.now, takeBack: () => false, steps: { at: () => null } } as unknown as Wheel;
+  return { course: new Course(wheel, () => {}), clock, goes: (to: string) => void (at = to) };
 }
 
 it('an email the user goes to is not one we opened, from the moment Gmail is sent there: also before anybody has looked', () => {
@@ -22,4 +23,13 @@ it('a view the user has us take Gmail to is never written down as where the engi
   const { course } = gmail();
   course.door.go('user', 'starred');
   expect([course.now, course.to, course.ours, course.since]).toEqual(['starred', 'inbox', false, -Infinity]);
+});
+
+it('sent back to where it is to be, Gmail was sent there just now', () => {
+  const { course, clock, goes } = gmail();
+  course.door.go('us', 'all/FMfcgz');
+  goes('inbox');
+  clock.now = 900;
+  course.again();
+  expect([course.now, course.ours, course.since]).toEqual(['all/FMfcgz', true, 900]);
 });

@@ -216,14 +216,23 @@ await page.addInitScript(() => {
   };
   requestAnimationFrame(look);
 });
-await page.reload();
-await until(page, () => window.__bar > 20);
-const first = await page.evaluate(() => window.__first);
+/** Loaded anew, with Gmail in this theme: its first frames, and what the button wore in them, one after the other. */
+const loaded = async (css) => {
+  b.serve(await fakeGmail({ mails: MAILS, quirks: { bySelf: 0 } }, ICONS + css));
+  await page.reload();
+  await until(page, () => window.__bar > 20);
+  const frames = await page.evaluate(() => window.__first);
+  return { frames, wore: frames.map((f) => f[3]).filter((theme, i, all) => theme && theme !== all[i - 1]) };
+};
+const { frames: first, wore } = await loaded(DARK);
 check("loaded while off: Gmail's column can be seen in every frame, and nothing of ours is there", [...new Set(first.map((f) => `${f[0]} ${f[1]}`))], ['visible false']);
 check("the button is there in the first frame of Gmail's bar", first.every((f) => f[2]), true);
-check('and has the theme Gmail had last, until Gmail shows another', first.find((f) => f[3])?.[3], 'dark');
+check('and is dark in a dark Gmail, in every frame', wore, ['dark']);
 await page.waitForTimeout(300);
 check('and nothing comes later', await traces(page), []);
+// (Made light in another tab meanwhile. Gmail may show that by the first frame there is, or a moment later.)
+const light = await loaded('');
+check('in a Gmail that is light by now it has the theme of before for a moment at most, and then that one', [light.wore.at(-1), light.wore.length <= 2], ['light', true]);
 await page.evaluate(() => sessionStorage.removeItem('film'));
 
 // ---- tabs of one browser ----
