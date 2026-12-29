@@ -6,7 +6,10 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { HOME } from '../core/types';
 import { letGo, num, t, watchedTab } from '../fakepage/watchedTab';
-import { AGAIN_MS } from './saidAgain';
+import { Sched } from '../sim/sched';
+import { Course } from './course';
+import type { Wheel } from './env';
+import { AGAIN_MS, GAP_MS, SaidAgain } from './saidAgain';
 
 afterEach(letGo);
 const SEEDS = [1, 2, 3, 4, 5, 6, 7, 8];
@@ -39,6 +42,20 @@ function quick(seed: number, swallows: number, enter: number) {
 }
 
 describe('an email whose address Gmail lets go by', () => {
+  it('is where we sent Gmail, also once it was asked for once more', () => {
+    const sched = new Sched();
+    let at = 'all/X';
+    const wheel = { hash: () => at, go: (to: string) => void (at = to), now: () => sched.now, after: (ms: number, fn: () => void) => sched.after(ms, fn), steps: { at: () => null } } as unknown as Wheel;
+    const course = new Course(wheel, () => {});
+    const said = new SaidAgain(course, () => false, () => {});
+    course.door.go('us', 'all/Y');
+    said.sent();
+    sched.advance(AGAIN_MS);
+    expect([said.again(true), course.now]).toEqual(['said', 'inbox']);
+    sched.advance(GAP_MS);
+    expect([said.again(true), course.now, course.to, course.ours]).toEqual(['said', 'all/Y', 'all/Y', true]);
+  });
+
   it('is asked for once more, and nothing else is asked of Gmail before it is up', () => {
     let lost = 0;
     for (const seed of SEEDS)
