@@ -3108,6 +3108,9 @@
     "nobody says that the picture over the next email is of the one before, and the place in that is taken for its own": "lib/app/trip.test.ts 207 ail is up > the email is as far down after it as it was read",
     "an email that comes in after a picture counts from a frame too late": "lib/app/unseen.test.ts 9 l counts as read > and its row shows it as read from then on",
     "an email with an attachment alone comes up only after all the time its text may take": "lib/screen/reading.test.ts 3 an email with an attachment alone comes up as soon as it is laid out, and not where Gmail only has its text hidden yet",
-    "an email whose text Gmail has hidden for a frame before all is laid out counts as one without a text": "lib/screen/reading.test.ts 3 an email with an attachment alone comes up as soon as it is laid out, and not where Gmail only has its text hidden yet"
+    "an email whose text Gmail has hidden for a frame before all is laid out counts as one without a text": "lib/screen/reading.test.ts 3 an email with an attachment alone comes up as soon as it is laid out, and not where Gmail only has its text hidden yet",
+    "the next email starts further down where a picture in the one before came just as it did": "lib/screen/reading.test.ts 3 the next one starts at its top also where a picture in the one before gets its height just as it comes up, and the browser has scrolled for that and told nobody yet",
+    "an email is not held in its place by the browser any more once one was gone on from": "lib/screen/reading.test.ts 3 the next one starts at its top also where a picture in the one before gets its height just as it comes up, and the browser has scrolled for that and told nobody yet",
+    "with the list alone after a step the email is not held in its place by the browser": "lib/screen/reading.test.ts 3 the next one starts at its top also where a picture in the one before gets its height just as it comes up, and the browser has scrolled for that and told nobody yet"
   }
 }

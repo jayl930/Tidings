@@ -976,6 +976,37 @@ describe('through the email that is up', () => {
     expect([s.up(), el.scrollTop]).toEqual(['4', 200]);
   });
 
+  it('the next one starts at its top also where a picture in the one before gets its height just as it comes up, and the browser has scrolled for that and told nobody yet', () => {
+    const s = reading();
+    s.laidOut();
+    const el = s.doc.querySelector<HTMLElement>('div.Tm')!;
+    const anchors = (): boolean => el.style.getPropertyValue('overflow-anchor') !== 'none';
+    /** As the browser does it: the text stays where it is seen. The event for it comes a frame later. */
+    const grows = (): void => void (anchors() && (el.scrollTop += 262));
+    el.scrollTop = 700;
+    el.dispatchEvent(new (s.doc.defaultView!.Event)('scroll') as unknown as Event);
+    expect(anchors()).toBe(true);
+    s.key('j');
+    grows();
+    while (s.up() === '6') s.w.sched.advance(1);
+    // (That one is held in its place by the browser, as ever, also with the picture of the one before still over it.)
+    expect([s.up(), !!s.doc.getElementById('tidings-email-still'), el.scrollTop, anchors()]).toEqual(['5', true, 0, true]);
+    s.w.sched.advance(4000);
+    expect([s.up(), !!s.doc.getElementById('tidings-email-still'), el.scrollTop, anchors()]).toEqual(['5', false, 0, true]);
+    // Back at the one they had left, before the next one was there: that is read on.
+    s.key('j');
+    expect(anchors()).toBe(false);
+    s.key('k');
+    expect(anchors()).toBe(true);
+    s.w.sched.advance(4000);
+    expect([s.up(), anchors()]).toEqual(['5', true]);
+    // And with the list alone.
+    s.key('j');
+    s.key('u');
+    s.w.sched.advance(4000);
+    expect(anchors()).toBe(true);
+  });
+
   it('the same one once more, with Gmail alone having been away from it: the user reads on where they were', () => {
     const s = reading();
     s.laidOut();
