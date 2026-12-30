@@ -921,7 +921,7 @@
     "the x of a label that did nothing counts as done once a label of ours is on that email: z is about the x": "lib/engine/hands.test.ts 2 after that label of ours: it is off again in Gmail and in our list, and there is no more to take back",
     "the reader's Archive pressed twice is two changes: z finds no Undo for the second": "lib/engine/hands.test.ts 13 ive, pressed twice: it is one change, for our list and for z",
     "the second Undo Gmail gives for the reader's Archive, pressed twice, is taken for another change": "lib/engine/hands.test.ts 10 ive, pressed twice: it is one change, for our list and for z",
-    "what is seen a moment after the user pressed it counts as made then: z takes it for newer than a change of ours in between": "lib/engine/hands.test.ts 10 told once the x has its answer, and each z is about its own",
+    "what is seen a moment after the user pressed it counts as made then: z takes it for newer than a change of ours in between": "lib/engine/hands.test.ts 5 told once the x has its answer, and each z is about its own",
     "z right behind one of Gmail's keys is about an older change of ours: nothing has shown yet of what the user pressed": "lib/engine/hands.test.ts 13 n of it: z is about that, and not about the change before it",
     "Gmail leaving an email it has up for a label of ours counts as its word on the label, also where the user pressed Archive there": "lib/engine/hands.test.ts 13 abel of ours: that Gmail leaves it says nothing of the label",
     "the first page of several, empty for a moment as all of its rows were archived, is taken for an empty inbox": "lib/engine/gmailPort.test.ts 6 ge stands empty for a moment, and that is not an empty inbox",
@@ -1449,8 +1449,13 @@
     "the whole page is styled anew for each number of what is drawn over Gmail's search box": "lib/engine/away.test.ts 10 ft in it, and searches for them whichever way it is asked to",
     "what is drawn over Gmail's search box is measured after the page was told of it": "lib/engine/searchBox.test.ts 13 tten, and nothing is written where every element inherits it",
     "a label from Gmail's menu for a row waits for a subject that never comes": "lib/engine/rowLabel.test.ts 371 Gmail's Undo there or gone, and the next z the change before",
-    "a label from Gmail's menu for several rows waits for an Apply that menu has not": "lib/engine/rowLabel.test.ts 378 ticked: z takes back both, and the next z the change before",
-    "a label of the toolbar's menu for several counts as put on before its Apply": "lib/engine/rowLabel.test.ts 328 ing is changed before that, and z is about the change before"
+    "a label from Gmail's menu for several rows waits for an Apply that menu has not": "lib/engine/rowLabel.test.ts 8 ticked: z takes back both, and the next z the change before",
+    "a label of the toolbar's menu for several counts as put on before its Apply": "lib/engine/rowLabel.test.ts 4 ing is changed before that, and z is about the change before",
+    "Apply in Gmail's label menu for several emails is not known by its label: once Gmail's Undo is gone z goes to the change before": "lib/engine/applied.test.ts 327 one z takes back all of it, and the next z the change before",
+    "of several labels of one Apply z takes back one alone": "lib/engine/applied.test.ts 304 one z takes back all of it, and the next z the change before",
+    "a box in Gmail's label menu that is as it was counts as changed by Apply": "lib/engine/applied.test.ts 412 one z takes back all of it, and the next z the change before",
+    "Gmail's Undo for an Apply of several labels is taken to be for something nobody heard: z is about that": "lib/engine/applied.test.ts 407 one z takes back all of it, and the next z the change before",
+    "a label that was pressed and then filtered out of Gmail's menu is not known at its Apply": "lib/engine/applied.test.ts 331 er box has taken out of the menu again is known all the same"
   },
   "screen": {
     "Gmail's column comes on show the moment an email is asked for, with whatever Gmail has in it": "lib/screen/screen.test.ts 15 ch it comes up there, and left as Gmail has it anywhere else",
@@ -3014,7 +3019,7 @@
     "the step of an archived email is known for that of the next one, which Gmail never was at, and Back leads to it": "lib/app/steps.test.ts 20 archived where the user left the next one before Gmail was at it",
     "Gmail's Undo for a discarded draft is taken for that of an archive Gmail gave no notice for: z says the mail is back, and it is not": "lib/screen/otherUndo.test.ts 6 s Undo is for the draft, and the next z brings the mail back",
     "the Undo of a change of ours that comes right after a Discard is taken for that of the draft": "lib/screen/otherUndo.test.ts 6 e of the two is taken for the other, and z z takes ours back",
-    "z right behind a Discard, before Gmail has said so, is for older mail": "lib/screen/otherUndo.test.ts 6 n, and z is pressed before Gmail says so: z is for the draft",
+    "z right behind a Discard, before Gmail has said so, is for older mail": "lib/screen/otherUndo.test.ts 5 n, and z is pressed before Gmail says so: z is for the draft",
     "loaded anew with an email of a further page up, our list has no row of it before that page is read": "lib/app/reloadRows.test.ts 5 h the cursor on it, and all others, from the first moment on",
     "loaded anew, the cursor is on the first row there is, and not on the one it was on": "lib/app/reloadRows.test.ts 5  until its own is there, and a key of the user's goes before",
     "the cursor waits for its row though the user has gone to another one, and jumps back to it": "lib/app/reloadRows.test.ts 5  until its own is there, and a key of the user's goes before",
@@ -3143,7 +3148,9 @@
     "the mouse ends no trip, also not over the email": "lib/app/refreshTrip.test.ts 3 he hand goes to the email, with its sign there all the while",
     "to let go of the key that asked for a refresh ends its trip": "lib/app/refreshTrip.test.ts 3 the key that pressed the button may come up after that",
     "an empty Primary counts as an empty inbox before the other tabs were read": "lib/screen/startParted.test.ts 270 wn empty list never comes in sight: the other tabs have mail",
-    "the tick of a right click comes back with z: j and e are then about that mail, and not the one under the cursor": "lib/screen/rowMenu.test.ts 18 k, and j and e after that are about the row under the cursor",
-    "the user's own ticks do not come back with z once a row was right-clicked before them": "lib/screen/rowMenu.test.ts 187 em, and where they went on ticking after the menu was closed"
+    "the tick of a right click comes back with z: j and e are then about that mail, and not the one under the cursor": "lib/screen/rowMenu.test.ts 5 k, and j and e after that are about the row under the cursor",
+    "the user's own ticks do not come back with z once a row was right-clicked before them": "lib/screen/rowMenu.test.ts 5 em, and where they went on ticking after the menu was closed",
+    "a message that is sent is not heard: z before Gmail says so brings back mail that was archived before it": "lib/screen/otherUndo.test.ts 16 o: z is for the message, and the next z brings the mail back",
+    "z is about what was pressed in Gmail for a moment only, and then about the change before it, though Gmail has yet to answer": "lib/screen/otherUndo.test.ts 16 o: z is for the message, and the next z brings the mail back"
   }
 }

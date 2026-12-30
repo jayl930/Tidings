@@ -177,6 +177,8 @@ export interface Deed {
   only?: true;
   /** The moment of the press on the core's counter, where it is told later than that (core/port.ts). */
   stamp?: number;
+  /** One press did this and others: the same number for all of them. */
+  step?: number;
 }
 
 /** Gmail's Undo on offer, known to be for one command: the change it takes back. */
@@ -262,10 +264,10 @@ export class Answers {
   }
 
   /** The user told Gmail, at this very moment, with its own buttons, menus or keys. `takes`: it was Gmail's Undo they pressed, on offer for that change. */
-  byHand({ op, ids, only, stamp }: Deed, shows: Shows = {}, takes?: number): Told {
+  byHand({ op, ids, only, stamp, step }: Deed, shows: Shows = {}, takes?: number): Told {
     const t = this.enter(-++this.theirs, op, ids, takes !== undefined, shows);
     if (only) t.only = only;
-    this.loop.say({ type: 'theirs', cmd: t.cmd, op, ids: t.ids, ...(only ? { only } : {}), ...(takes === undefined ? {} : { takes }), ...(stamp === undefined ? {} : { stamp }) });
+    this.loop.say({ type: 'theirs', cmd: t.cmd, op, ids: t.ids, ...(only ? { only } : {}), ...(takes === undefined ? {} : { takes }), ...(stamp === undefined ? {} : { stamp }), ...(step === undefined ? {} : { step }) });
     return t;
   }
 
@@ -484,6 +486,15 @@ export class Answers {
   /** Gmail may be about to say something that no change to mail is behind: an Undo that comes on offer within `ms` is for that, unless a change waits for one. */
   aside(ms: number): void {
     this.overdue = Math.max(this.overdue, this.loop.env.now() + ms);
+  }
+
+  /** An Undo that comes on offer now may be for several changes the user made with one press: it is nobody's, and none is waited for any more. */
+  apart(): void {
+    for (const t of this.waiting()) {
+      t.passed = true;
+      this.lapse(t.cmd);
+    }
+    this.aside(HEARD_MS);
   }
 
   /** Gmail's Undo has come on offer: whose it is. */

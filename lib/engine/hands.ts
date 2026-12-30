@@ -25,9 +25,10 @@
  * that comes on offer for something nobody heard is a change of theirs all
  * the same, of which it is not known what mail it is about (answers.ts).
  *
- * A draft that is thrown away is no change to mail, but it has a notice with an
- * Undo as well. It is heard for that alone: that Undo is not to be taken for one
- * of a change of ours that still waits for its own (answers.ts).
+ * A draft that is thrown away is no change to mail, and nor is a message that is
+ * sent, but they have a notice with an Undo as well. They are heard for that
+ * alone: that Undo is not to be taken for one of a change of ours that still
+ * waits for its own (answers.ts), and z before it is there is about them.
  *
  * The presses the engine makes for a change of ours are not the user's.
  * Those it makes for a key of theirs in a view of Gmail's own (theirs.ts)
@@ -40,8 +41,8 @@ import { changeOf } from './act/changes';
 import type { Ticks } from './act/ticks';
 import { HEARD_MS, ITSELF_MS, SLOW_MS, type Answers, type Deed, type Offer, type Told } from './answers';
 import { inView, isOf } from './came';
-import { buttonAt, dialogUp, emailIn, headOf, headStars, isList, isOn, isTicked, itemCheck, itemLabel, menusOf, notice, readRows, starOf, systemNames, undoLink } from './dom';
-import { throwsAway } from './draft';
+import { buttonAt, dialogUp, emailIn, headOf, headStars, isList, isOn, isTicked, itemCheck, itemLabel, labelItem, menusOf, notice, readRows, starOf, systemNames, undoLink } from './dom';
+import { sends, throwsAway } from './draft';
 import type { Asked } from './inbox';
 import type { Reader, Turn } from './loop';
 import { isOurs } from './press';
@@ -51,6 +52,7 @@ import { inDrafts, inTrashOrSpam } from './theirs';
 export const STAR_MS = 400;
 
 type LabelOp = Extract<Op, { type: 'label' }>;
+type Check = ReturnType<typeof itemCheck>;
 
 /** Something the user pressed, of which it is yet to be seen that Gmail did it. */
 interface Doing extends Deed {
@@ -109,17 +111,21 @@ function meaning(item: Element, menu: Element): Op | 'away' | 'labels' | null {
 const isSame = (a: LabelOp, b: LabelOp): boolean => a.label === b.label && a.on === b.on;
 
 /**
- * What an item of Gmail's label menu does, where that is done at the press: to
- * a single email, and to several in the menu beside the one for a right click
- * on a row (live 2026-12-30: both had it at once, and the menu closed. In the
- * toolbar's it is Apply that does it). Undefined: it is no label, or some of
- * them have it and nobody knows what becomes of that.
+ * The label menu beside the one for a right click on a row does it at the
+ * press, also to several (live 2026-12-30: both had it at once, and the menu
+ * closed). In the toolbar's it is Apply that does it.
  */
-function labelled(item: Element, ids: readonly ThreadId[]): LabelOp | undefined {
+const ofRow = (item: Element): boolean => menusOf(item.ownerDocument).some((m) => isOf(m, 'row') && inView(m));
+
+/**
+ * What an item of Gmail's label menu does, where that is done at the press.
+ * Undefined: it is no label, or some of the emails have it and nobody knows
+ * what becomes of that.
+ */
+function labelled(item: Element): LabelOp | undefined {
   const label = itemLabel(item);
   const is = itemCheck(item);
   if (!item.matches('.J-LC') || !label || CATEGORIES.has(label) || is === 'some') return undefined;
-  if (ids.length > 1 && !menusOf(item.ownerDocument).some((m) => isOf(m, 'row') && inView(m))) return undefined;
   return { type: 'label', label, on: is === 'off' };
 }
 
@@ -128,7 +134,7 @@ interface Parts {
   loop: Turn & Reader;
   inbox: Pick<Asked, 'takenOutUnseen' | 'comingBack' | 'starred' | 'starredUnseen'>;
   ticks: Pick<Ticks, 'owe'>;
-  answers: Pick<Answers, 'byHand' | 'known' | 'offered' | 'onShow' | 'part' | 'isParting' | 'led' | 'pressed' | 'turnedOut' | 'takesOut' | 'whose' | 'begun' | 'untold' | 'ended' | 'hear' | 'saw' | 'since' | 'waits'>;
+  answers: Pick<Answers, 'apart' | 'byHand' | 'known' | 'offered' | 'onShow' | 'part' | 'isParting' | 'led' | 'pressed' | 'turnedOut' | 'takesOut' | 'whose' | 'begun' | 'untold' | 'ended' | 'hear' | 'saw' | 'since' | 'waits'>;
   /** The engine is at work with Gmail right now: a press that is made is one of its own. */
   working: () => boolean;
   /** The next number of the core's counter. */
@@ -150,6 +156,8 @@ export class ByHand {
   private down: Element | null = null;
   /** The mail Gmail's open menu is for, where that is not what is up or ticked: opened from our list (act/gmails.ts), or from a row. */
   private menuFor: readonly ThreadId[] | null = null;
+  /** The labels pressed in the label menu that is open for several emails, which waits for its Apply: how each stood before the first press, and how it stands. */
+  private boxes = new Map<string, { was: Check; is: Check }>();
   /** Something was picked in the menu that is for it, whatever that does. (A word in Move to and Enter picks an entry that nothing here tells.) */
   picks = false;
   /** z went to Gmail while this was on offer: whether Gmail took it is yet to be seen. */
@@ -177,8 +185,8 @@ export class ByHand {
       this.down = null;
       if (at && !e.button && this.pressable(e.target) === at) this.pressed(at);
     });
-    hear<MouseEvent>('click', (e) => (this.thrownAway(e), this.clicked(e.target as Element)));
-    hear<KeyboardEvent>('keydown', (e) => (this.thrownAway(e), this.typed(e)));
+    hear<MouseEvent>('click', (e) => (this.written(e), this.clicked(e.target as Element)));
+    hear<KeyboardEvent>('keydown', (e) => (this.written(e), this.typed(e)));
     const { answers, loop } = this.parts;
     answers.whose = () => this.heard();
     answers.begun = () => this.doing !== null && loop.env.now() - this.doing.at < SLOW_MS;
@@ -203,6 +211,7 @@ export class ByHand {
   about(ids: readonly ThreadId[] | null): void {
     this.menuFor = ids;
     this.picks = false;
+    this.boxes.clear();
   }
 
   /** The user has asked Gmail for something that shows as mail leaving the inbox, with a button of ours (act/gmails.ts). */
@@ -221,6 +230,7 @@ export class ByHand {
   private pressed(at: Element): void {
     const menu = at.closest(MENU);
     if (menu) return this.picked(at, menu);
+    this.boxes.clear();
     const act = at.getAttribute('act') ?? '';
     if (act === BACK) this.parts.answers.led();
     // (Nor is it Gmail leaving the email by itself for what they did to it a moment before, which it may not have taken.)
@@ -248,7 +258,8 @@ export class ByHand {
     const ids = this.menuFor ?? this.mail();
     if (!does || !ids.length) return;
     if (does === 'labels') {
-      const label = labelled(item, ids);
+      if (ids.length > 1 && !ofRow(item)) return this.inBoxes(item, menu, ids);
+      const label = labelled(item);
       // (Where that email is not up, as with the menu of a row, no subject will show it, and the press says all there is to
       // know. Waited for all the same it was told with no name, and z went past it to the change before.)
       return label && !this.isUp(ids) ? this.made(label, ids) : this.begin({ op: AWAY, ids, only: true }, this.labels(), label);
@@ -257,6 +268,47 @@ export class ByHand {
     if ((does === ARCHIVE || does === TRASH) && !item.hasAttribute('act')) return this.made(does, ids);
     // (Snooze's own dialog comes first: what is picked there is heard by its Undo alone, with the mail that is known now.)
     this.begin(does === 'away' ? { op: AWAY, ids, only: true } : { op: does, ids });
+  }
+
+  /**
+   * Something pressed in the label menu for several emails. It changes nothing
+   * before its Apply (the item with no number), and by then the labels that
+   * were pressed are known, and what became of each: on or off for all of
+   * them, or as it was. (Which of the emails that changes the core knows:
+   * core/byHand.ts.) Of several labels it is not known which of them Gmail's
+   * Undo is for. So that is left alone, and each is taken back by itself, all
+   * by one z.
+   */
+  private inBoxes(item: Element, menu: Element, ids: readonly ThreadId[]): void {
+    this.stand(menu);
+    if (item.matches('.J-LC')) {
+      const label = itemLabel(item);
+      const was = itemCheck(item);
+      if (!this.boxes.has(label)) this.boxes.set(label, { was, is: was });
+      return;
+    }
+    if (item.hasAttribute('act')) return;
+    const all = [...this.boxes].filter(([label, { was, is }]) => is !== was && is !== 'some' && !CATEGORIES.has(label)).map(([label, { is }]): LabelOp => ({ type: 'label', label, on: is === 'on' }));
+    const one = this.boxes.size === 1;
+    this.boxes.clear();
+    // (A category alone, say: its notice tells that there was something.)
+    if (!all.length) return this.begin({ op: AWAY, ids, only: true });
+    if (one) return this.made(all[0]!, ids);
+    const { answers, tick } = this.parts;
+    this.next();
+    answers.hear();
+    answers.apart();
+    const step = tick();
+    for (const op of all) answers.byHand({ op, ids, step }, { quiet: true });
+    this.soon();
+  }
+
+  /** How the labels that were pressed stand now. (Looked at before each press and each key in the menu: a word in its filter box takes them out of it.) */
+  private stand(menu: Element): void {
+    for (const [label, box] of this.boxes) {
+      const item = labelItem(menu as HTMLElement, label);
+      if (item) box.is = itemCheck(item);
+    }
   }
 
   /** What takes a click alone: the Undo in the notice, a star, a row's own buttons, the x of a label at the subject. */
@@ -289,11 +341,12 @@ export class ByHand {
     else if (headStars(view).some((star) => star.contains(at))) this.starred(id, headStars(view));
   }
 
-  /** Something that is written, and no mail (see above). */
-  private thrownAway(e: Event): void {
-    if (!throwsAway(e)) return;
+  /** Something that is written, and no mail (see above). (That a message was sent Gmail says once it is, which takes as long as it takes.) */
+  private written(e: Event): void {
+    const gone = throwsAway(e);
+    if (!gone && !sends(e)) return;
     this.begin({ op: AWAY, ids: [], only: true });
-    this.doing!.soon = true;
+    if (gone) this.doing!.soon = true;
   }
 
   /** The x of a label at the subject. (That of the inbox stands there too, or of a category: those are no labels.) */
@@ -307,6 +360,8 @@ export class ByHand {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     const at = (e.composedPath()[0] ?? e.target) as Element;
     const menu = at.closest?.(MENU) ?? null;
+    if (menu) this.stand(menu);
+    else this.boxes.clear();
     if (e.key === 'Enter' || e.key === ' ') {
       // (The one that is lit up, .J-N-JT, else the one that has the focus.)
       const item = menu?.querySelector('.J-N-JT') ?? (at.closest?.(ITEM) || null);
@@ -474,11 +529,12 @@ export class ByHand {
   }
 
   /**
-   * z is pressed right behind it, and nothing has shown of it yet: it is
-   * told now, and z is about that. Not of which mail: it may be nothing,
-   * and Gmail's Undo knows. True: there was something. (Its Undo alone may
-   * have come: then it is told, and z is about that one. Told once more, that
-   * Undo was off, and z changed nothing with Gmail's Undo there to press.)
+   * z is pressed behind it, and nothing has shown of it yet, for as long as it
+   * is waited for (HEARD_MS): it is told now, and z is about that. Not of which
+   * mail: it may be nothing, and Gmail's Undo knows. True: there was something.
+   * (Its Undo alone may have come: then it is told, and z is about that one.
+   * Told once more, that Undo was off, and z changed nothing with Gmail's Undo
+   * there to press.)
    *
    * But of a label whose x was clicked, or that was pressed in Gmail's label
    * menu, all is known. So z takes that back also where Gmail has no Undo for
@@ -489,7 +545,7 @@ export class ByHand {
   admit(): boolean {
     const { loop, answers } = this.parts;
     const d = this.doing;
-    if (!d || !answers.begun()) return false;
+    if (!d) return false;
     this.doing = null;
     const known: Pick<Deed, 'op' | 'ids' | 'only'> = d.label === undefined ? { op: AWAY, ids: [], only: true } : { op: d.label, ids: d.ids };
     if (d.label) this.knows(d.label, d.ids);

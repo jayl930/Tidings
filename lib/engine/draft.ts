@@ -117,6 +117,18 @@ export function throwsAway(e: Event): boolean {
   return (onButton && (key === 'Enter' || key === ' ')) || ((ctrlKey || metaKey) && shiftKey && letterOf(e as KeyboardEvent) === 'd');
 }
 
+/** Gmail's button that sends what is written (live 2026-12-30: .aoO, in the .M9 of its box). Not "More send options" beside it. */
+const SEND = '.aoO, [aria-label^="Send"], [data-tooltip^="Send"]';
+/** The user sends what is written, by the button of its box or by the key for that. */
+export function sends(e: Event): boolean {
+  const at = isOurs(e) ? null : (e.target as Element | null);
+  if (!at?.closest?.('.M9')) return false;
+  const onButton = !!at.closest(SEND);
+  if (e.type === 'click') return onButton;
+  const { key, ctrlKey, metaKey } = e as KeyboardEvent;
+  return key === 'Enter' ? onButton || ctrlKey || metaKey : key === ' ' && onButton;
+}
+
 /** What Gmail puts in a new box by itself: the user's signature, and the email that is forwarded. */
 const GIVEN = '.gmail_signature, .gmail_signature_prefix, .gmail_quote, .gmail_quote_container';
 /** There is anything else in it. */
