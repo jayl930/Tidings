@@ -5,6 +5,7 @@
  * test. Tabs can stand side by side: they share the clock and what the
  * browser keeps.
  */
+import { offerKey } from '../app/oldMail';
 import type { App } from '../app/app';
 import { notesIn, OFF_NOTE } from '../app/atHand';
 import { bootTab } from '../app/boot';
@@ -97,6 +98,7 @@ export function switchWorld(mails: readonly Facts[], o: SwitchOptions = {}): Swi
   const kept =
     other?.kept ??
     new TestKept(sched, {
+      ...(o.offer ? {} : { [offerKey(ACCOUNT)]: { answered: true } }),
       ...(o.off === undefined ? {} : { [ON_KEY]: !o.off }),
       ...(o.prefs ? { [PREFS_KEY]: o.prefs } : {}),
       ...(o.settings ? { [settingsKey(ACCOUNT)]: o.settings } : {}),
