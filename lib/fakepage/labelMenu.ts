@@ -17,9 +17,14 @@
  *   title, aria-checked "mixed" when only some of the conversations have
  *   it), a line, then Apply (hidden until it is needed), Create new (act 14)
  *   and Manage labels (act 78).
- * - A press on a label (the mouse going down and up, and the click) is done
- *   at once with one conversation, and the menu closes. With several the
- *   menu stays, and its Apply does it.
+ * - Where on a label the mouse goes down and up decides, for one conversation
+ *   as for several (2026-12-30): on its name it is done at once and the menu
+ *   closes; on its box (.J-LC-Jo) the box is ticked, the menu stays, and Apply
+ *   does it. Closed without that, nothing was done.
+ * - A press our engine makes is on the whole item: with one conversation that
+ *   is done at once, with several it waits for Apply.
+ * - With a word in the filter box the first label it leaves is lit up
+ *   (.J-LC-JT), and Enter does what a press on its name does (2026-12-30).
  * - A label it does not show is found by writing into the filter box.
  * - The four categories are in it too. A conversation is in one at most
  *   here: a press on another moves it there, a press on the one it is in
@@ -239,7 +244,8 @@ export class LabelMenu {
         if (!page.chance(page.habits().stuckMenu)) return this.shut();
         this.counts(false);
         this.turn++;
-      } else page.wrong(`the key ${e.key} went into the filter box of Gmail's label menu`);
+      } else if (e.key === 'Enter' && this.open && el.querySelector('.J-LC-JT')) this.pressed(el.querySelector('.J-LC-JT')!.getAttribute('title')!, false);
+      else page.wrong(`the key ${e.key} went into the filter box of Gmail's label menu`);
     });
     // An item takes the mouse going down and up on it, and the click.
     let down: Element | null = null;
@@ -257,7 +263,8 @@ export class LabelMenu {
       if (el !== this.el) return page.wrong('the label menu of an email that was left');
       // The mouse is where it was as the menu opened: it only went up again after that press.
       if (!this.open || (e.clientX === this.spot?.x && e.clientY === this.spot.y)) return;
-      if (it.classList.contains('J-LC')) this.pressed(it.getAttribute('title')!);
+      const at = e.target as Element;
+      if (it.classList.contains('J-LC')) this.pressed(it.getAttribute('title')!, at === it ? this.targets().length > 1 : !!at.closest('.J-LC-Jo'));
       else this.applied();
     });
     return el;
@@ -271,9 +278,9 @@ export class LabelMenu {
     list.replaceChildren(
       ...[...this.states]
         .filter(([label]) => (text ? label.toLowerCase().includes(text) : !page.tucked(label)))
-        .map(([label, state]) => {
+        .map(([label, state], i) => {
           const it = page.doc.createElement('div');
-          it.className = 'J-LC' + (state === 'true' ? ' J-Ks-KO J-LC-JR-Jp' : '');
+          it.className = 'J-LC' + (state === 'true' ? ' J-Ks-KO J-LC-JR-Jp' : '') + (text && !i ? ' J-LC-JT' : '');
           it.setAttribute('role', 'menuitemcheckbox');
           it.setAttribute('title', label);
           it.setAttribute('aria-checked', state);
@@ -288,13 +295,14 @@ export class LabelMenu {
     this.el!.querySelector<HTMLElement>('.J-JK:not([act])')!.style.display = on ? '' : 'none';
   }
 
-  private pressed(label: string): void {
+  /** `waits`: for Apply. */
+  private pressed(label: string, waits: boolean): void {
     const ids = this.targets();
     if (this.of !== ids.join(' ')) this.page.wrong("a label in Gmail's menu while that was for other mail");
     const on = this.states.get(label) !== 'true';
     // Gmail ignores what would take a conversation out of its category.
     const ignored = !on && CATEGORIES.has(label);
-    if (ids.length < 2) {
+    if (!waits) {
       if (ids.length && !ignored) this.page.change(label, on, ids);
       return this.shut();
     }

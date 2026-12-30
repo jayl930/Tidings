@@ -1,8 +1,9 @@
 /**
- * Labels put on or taken off several emails with the menu over Gmail's own
- * list, which waits for its Apply (hands.ts). z takes back what that Apply
- * did, all of it at once and nothing else, whether Gmail's notice is still to
- * come, is there, or is gone.
+ * Labels put on or taken off in Gmail's own label menu, over its list or
+ * beside the menu for a row, for one email or for several (hands.ts): a label's
+ * name does it at once, its box waits for Apply. z takes back what was done,
+ * all of it at once and nothing else, whether Gmail's notice is still to come,
+ * is there, or is gone.
  */
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Facts, ThreadId } from '../core/types';
@@ -44,14 +45,28 @@ function looks(menu: Element, word: string): void {
   box.dispatchEvent(new view.Event('input', { bubbles: true }));
   w.sched.advance(200);
 }
-/** The menu over Gmail's list for the third and the second, these labels pressed in it as often as they are named, and Apply. */
-function applies(names: readonly string[], find?: string): void {
-  for (const n of [3, 2]) byMouse(w.gmail.rowEl(t(n))!.querySelector('.oZ-jc'));
-  byMouse(w.gmail.doc.querySelector('div[role="main"] div.T-I.mw.T-I-ax7.L3'));
+type Menu = 'over the list' | 'of a row';
+/** Gmail's label menu for these. */
+function opens(which: Menu, those: readonly number[]): Element {
+  const { gmail } = w;
+  for (const n of those) byMouse(gmail.rowEl(t(n))!.querySelector('.oZ-jc'));
+  if (which === 'over the list') byMouse(gmail.doc.querySelector('div[role="main"] div.T-I.mw.T-I-ax7.L3'));
+  else {
+    const view = gmail.doc.defaultView as unknown as { MouseEvent: typeof MouseEvent };
+    gmail.byUser(() => gmail.rowEl(t(those[0]!))!.dispatchEvent(new view.MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2, clientX: 300, clientY: 200 })));
+    w.sched.advance(100);
+    byMouse(gmail.doc.querySelector('[data-what="label"]'), 210);
+  }
   w.sched.advance(600);
-  const menu = w.gmail.doc.querySelector('body > [role="menu"].aX1')!;
+  return gmail.doc.querySelector('body > [role="menu"].aX1')!;
+}
+const nameOf = (menu: Element, label: string): Element => menu.querySelector(`[title="${label}"] .fake-name`)!;
+const boxOf = (menu: Element, label: string): Element => menu.querySelector(`[title="${label}"] .J-LC-Jo`)!;
+/** The menu for the third and the second, the boxes of these labels pressed in it as often as they are named, and Apply. */
+function applies(names: readonly string[], find?: string, which: Menu = 'over the list'): void {
+  const menu = opens(which, [3, 2]);
   for (const name of names) {
-    byMouse(menu.querySelector(`[title="${name}"]`), 120);
+    byMouse(boxOf(menu, name), 120);
     w.sched.advance(200);
     if (find) looks(menu, find);
   }
@@ -95,6 +110,69 @@ describe("Apply in Gmail's label menu, for two", () => {
       w.app.core.undo();
       w.sched.advance(AFTER);
       expect([labels(3), labels(2), isIn(5)], `z after ${ms} ms`).toEqual([['A', 'A'], ['A,C', 'A,C'], false]);
+      w.dispose();
+    }
+  });
+});
+
+describe.each<[Menu, number[]]>([
+  ['over the list', [3, 2]],
+  ['over the list', [3]],
+  ['of a row', [3, 2]],
+  ['of a row', [3]],
+])("Gmail's label menu %s, for %j", (which, those) => {
+  /** Whether each has B: in Gmail, and as we know it. */
+  const hasB = (): string => those.map((n) => labels(n).map((l) => l.includes('B')).join()).join(' ');
+  const all = (is: boolean): string => those.map(() => `${is},${is}`).join(' ');
+
+  it.each<[string, (menu: Element) => void]>([
+    ['the name of a label', (menu) => byMouse(nameOf(menu, 'B'), 120)],
+    ['its box, and Apply', (menu) => (byMouse(boxOf(menu, 'B'), 120), w.sched.advance(200), byMouse(menu.querySelector('.J-JK:not([act])'), 130))],
+  ])('%s: z takes it back, and the next z the change before', (_name, does) => {
+    for (const ms of [20, 700, AFTER]) {
+      const is = `z after ${ms} ms`;
+      list(1);
+      does(opens(which, those));
+      w.sched.advance(ms);
+      if (ms === AFTER) expect(hasB(), is).toBe(all(true));
+      w.app.core.undo();
+      w.sched.advance(AFTER);
+      expect([hasB(), isIn(5)], is).toEqual([all(false), false]);
+      w.app.core.undo();
+      w.sched.advance(AFTER);
+      expect([hasB(), isIn(5), w.app.core.commands.failures.length], is).toEqual([all(false), true, 0]);
+      w.dispose();
+    }
+  });
+
+  it('a box that is pressed, and the menu closed without Apply: our list never says it was done, and z is for the change before', () => {
+    list(1);
+    let said = 0;
+    w.app.core.watch(() => void (said += Number(those.some((n) => w.app.core.facts(t(n))!.labels.includes('B')))));
+    byMouse(boxOf(opens(which, those), 'B'), 120);
+    w.sched.advance(900);
+    byMouse(w.gmail.doc.body, 700);
+    w.sched.advance(AFTER);
+    expect([said, hasB()]).toEqual([0, all(false)]);
+    w.app.core.undo();
+    w.sched.advance(AFTER);
+    expect([hasB(), isIn(5)]).toEqual([all(false), true]);
+  });
+});
+
+describe.each([[[3, 2]], [[3]]])('a word in the filter box and Enter, for %j', (those) => {
+  it('is that label, and z takes it back', () => {
+    for (const ms of [20, 700, AFTER]) {
+      list(1);
+      const menu = opens('over the list', those);
+      looks(menu, 'B');
+      const view = w.gmail.doc.defaultView as unknown as { KeyboardEvent: typeof KeyboardEvent };
+      w.gmail.byUser(() => menu.querySelector('input.bqf')!.dispatchEvent(new view.KeyboardEvent('keydown', { key: 'Enter', keyCode: 13, bubbles: true, cancelable: true })));
+      expect(those.map((n) => labels(n)[0]!.includes('B'))).toEqual(those.map(() => true));
+      w.sched.advance(ms);
+      w.app.core.undo();
+      w.sched.advance(AFTER);
+      expect([those.map((n) => labels(n).join('|').includes('B')), isIn(5)], `z after ${ms} ms`).toEqual([those.map(() => false), false]);
       w.dispose();
     }
   });

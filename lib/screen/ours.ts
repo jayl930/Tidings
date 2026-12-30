@@ -31,5 +31,5 @@ export const OURS: readonly OurKey[] = [
   { keys: ['z'], what: 'Undo', note: 'The last change' },
   { off: 'label', keys: ['l'], what: 'Labels', note: 'On the row under the cursor or the open email: type to find a label, Enter adds or takes it off' },
   { off: 'pin', keys: ['p'], what: 'Pin', note: 'In the panel' },
-  { off: 'refresh', keys: ['r'], what: 'Refresh', note: 'In the panel. Reads every inbox page' },
+  { off: 'refresh', keys: ['r'], what: 'Refresh', note: 'In the panel. Asks Gmail for new mail' },
 ];

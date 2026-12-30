@@ -40,8 +40,7 @@ import type { Op, ThreadId } from '../core/types';
 import { changeOf } from './act/changes';
 import type { Ticks } from './act/ticks';
 import { HEARD_MS, ITSELF_MS, SLOW_MS, type Answers, type Deed, type Offer, type Told } from './answers';
-import { inView, isOf } from './came';
-import { buttonAt, dialogUp, emailIn, headOf, headStars, isList, isOn, isTicked, itemCheck, itemLabel, labelItem, menusOf, notice, readRows, starOf, systemNames, undoLink } from './dom';
+import { buttonAt, dialogUp, emailIn, headOf, headStars, isList, isOn, isTicked, itemCheck, itemLabel, labelItem, notice, readRows, starOf, systemNames, undoLink } from './dom';
 import { sends, throwsAway } from './draft';
 import type { Asked } from './inbox';
 import type { Reader, Turn } from './loop';
@@ -111,14 +110,7 @@ function meaning(item: Element, menu: Element): Op | 'away' | 'labels' | null {
 const isSame = (a: LabelOp, b: LabelOp): boolean => a.label === b.label && a.on === b.on;
 
 /**
- * The label menu beside the one for a right click on a row does it at the
- * press, also to several (live 2026-12-30: both had it at once, and the menu
- * closed). In the toolbar's it is Apply that does it.
- */
-const ofRow = (item: Element): boolean => menusOf(item.ownerDocument).some((m) => isOf(m, 'row') && inView(m));
-
-/**
- * What an item of Gmail's label menu does, where that is done at the press.
+ * What a press on the name in an item of Gmail's label menu does.
  * Undefined: it is no label, or some of the emails have it and nobody knows
  * what becomes of that.
  */
@@ -156,7 +148,7 @@ export class ByHand {
   private down: Element | null = null;
   /** The mail Gmail's open menu is for, where that is not what is up or ticked: opened from our list (act/gmails.ts), or from a row. */
   private menuFor: readonly ThreadId[] | null = null;
-  /** The labels pressed in the label menu that is open for several emails, which waits for its Apply: how each stood before the first press, and how it stands. */
+  /** The labels whose box was pressed in the label menu that is open, which waits for its Apply: how each stood before the first press, and how it stands. */
   private boxes = new Map<string, { was: Check; is: Check }>();
   /** Something was picked in the menu that is for it, whatever that does. (A word in Move to and Enter picks an entry that nothing here tells.) */
   picks = false;
@@ -183,7 +175,7 @@ export class ByHand {
     hear<MouseEvent>('mouseup', (e) => {
       const at = this.down;
       this.down = null;
-      if (at && !e.button && this.pressable(e.target) === at) this.pressed(at);
+      if (at && !e.button && this.pressable(e.target) === at) this.pressed(at, e.target as Element);
     });
     hear<MouseEvent>('click', (e) => (this.written(e), this.clicked(e.target as Element)));
     hear<KeyboardEvent>('keydown', (e) => (this.written(e), this.typed(e)));
@@ -227,9 +219,9 @@ export class ByHand {
     return at?.closest?.(`div.T-I[role="button"], ${ITEM}`) ?? null;
   }
 
-  private pressed(at: Element): void {
+  private pressed(at: Element, on: Element): void {
     const menu = at.closest(MENU);
-    if (menu) return this.picked(at, menu);
+    if (menu) return this.picked(at, menu, on);
     this.boxes.clear();
     const act = at.getAttribute('act') ?? '';
     if (act === BACK) this.parts.answers.led();
@@ -251,19 +243,13 @@ export class ByHand {
     return { type: 'inbox', from: headOf(view)?.trash ? 'trash' : 'archive' };
   }
 
-  /** An item of one of Gmail's menus, with the mouse or with Enter. */
-  private picked(item: Element, menu: Element): void {
+  /** An item of one of Gmail's menus, with the mouse on this part of it, or with Enter. */
+  private picked(item: Element, menu: Element, on = item): void {
     this.picks = true;
     const does = meaning(item, menu);
     const ids = this.menuFor ?? this.mail();
     if (!does || !ids.length) return;
-    if (does === 'labels') {
-      if (ids.length > 1 && !ofRow(item)) return this.inBoxes(item, menu, ids);
-      const label = labelled(item);
-      // (Where that email is not up, as with the menu of a row, no subject will show it, and the press says all there is to
-      // know. Waited for all the same it was told with no name, and z went past it to the change before.)
-      return label && !this.isUp(ids) ? this.made(label, ids) : this.begin({ op: AWAY, ids, only: true }, this.labels(), label);
-    }
+    if (does === 'labels') return this.inLabels(item, menu, ids, on);
     // (Archive and Delete in the menu of a row do it at once, as the buttons of the toolbar do.)
     if ((does === ARCHIVE || does === TRASH) && !item.hasAttribute('act')) return this.made(does, ids);
     // (Snooze's own dialog comes first: what is picked there is heard by its Undo alone, with the mail that is known now.)
@@ -271,29 +257,37 @@ export class ByHand {
   }
 
   /**
-   * Something pressed in the label menu for several emails. It changes nothing
-   * before its Apply (the item with no number), and by then the labels that
-   * were pressed are known, and what became of each: on or off for all of
-   * them, or as it was. (Which of the emails that changes the core knows:
-   * core/byHand.ts.) Of several labels it is not known which of them Gmail's
-   * Undo is for. So that is left alone, and each is taken back by itself, all
-   * by one z.
+   * Something pressed in Gmail's label menu, whichever button or row it came up
+   * for, and for however many emails (live 2026-12-30). The name of a label, or
+   * Enter on it, does it at once. Its box does nothing before Apply (the item
+   * with no number), and by then the labels that were pressed are known, and
+   * what became of each: on or off for all of them, or as it was. (Which of the
+   * emails that changes the core knows: core/byHand.ts.) Of several labels it is
+   * not known which of them Gmail's Undo is for. So that is left alone, and each
+   * is taken back by itself, all by one z.
    */
-  private inBoxes(item: Element, menu: Element, ids: readonly ThreadId[]): void {
+  private inLabels(item: Element, menu: Element, ids: readonly ThreadId[], on: Element): void {
     this.stand(menu);
-    if (item.matches('.J-LC')) {
+    if (on.closest('.J-LC-Jo')) {
       const label = itemLabel(item);
       const was = itemCheck(item);
       if (!this.boxes.has(label)) this.boxes.set(label, { was, is: was });
       return;
     }
-    if (item.hasAttribute('act')) return;
-    const all = [...this.boxes].filter(([label, { was, is }]) => is !== was && is !== 'some' && !CATEGORIES.has(label)).map(([label, { is }]): LabelOp => ({ type: 'label', label, on: is === 'on' }));
-    const one = this.boxes.size === 1;
+    const applies = !item.matches('.J-LC') && !item.hasAttribute('act');
+    const all = applies ? [...this.boxes].filter(([label, { was, is }]) => is !== was && is !== 'some' && !CATEGORIES.has(label)).map(([label, { is }]): LabelOp => ({ type: 'label', label, on: is === 'on' })) : [];
+    const op = applies && this.boxes.size === 1 ? all[0] : labelled(item);
     this.boxes.clear();
-    // (A category alone, say: its notice tells that there was something.)
-    if (!all.length) return this.begin({ op: AWAY, ids, only: true });
-    if (one) return this.made(all[0]!, ids);
+    if (all.length && !op) return this.together(all, ids);
+    // (Where that email is not up, as with the menu of a row, no subject will show it, and the press says all there is to
+    // know. Waited for all the same it was told with no name, and z went past it to the change before. What is not known,
+    // a category say: its notice tells that there was something.)
+    if (op && !this.isUp(ids)) this.made(op, ids);
+    else this.begin({ op: AWAY, ids, only: true }, this.labels(), op);
+  }
+
+  /** Several changes to labels, by one press. */
+  private together(all: readonly LabelOp[], ids: readonly ThreadId[]): void {
     const { answers, tick } = this.parts;
     this.next();
     answers.hear();
@@ -363,8 +357,8 @@ export class ByHand {
     if (menu) this.stand(menu);
     else this.boxes.clear();
     if (e.key === 'Enter' || e.key === ' ') {
-      // (The one that is lit up, .J-N-JT, else the one that has the focus.)
-      const item = menu?.querySelector('.J-N-JT') ?? (at.closest?.(ITEM) || null);
+      // (The one that is lit up, else the one that has the focus. A label is lit up for Enter alone: the space goes into the filter box.)
+      const item = menu?.querySelector(e.key === 'Enter' ? '.J-N-JT, .J-LC-JT' : '.J-N-JT') ?? (at.closest?.(ITEM) || null);
       return item ? this.picked(item, item.closest(MENU)!) : undefined;
     }
     if (menu || this.parts.keysOff() || at.matches?.('input, textarea, [contenteditable="true"]')) return;

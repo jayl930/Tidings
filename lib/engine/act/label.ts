@@ -9,9 +9,10 @@
  *   draws its list anew 0.9s after a label, and a tick can go with that
  *   (Q262): where the ticks are not as they were, the menu that is up is not
  *   for these rows, and is opened afresh.
- * - With one conversation a press on a label does it, and the menu closes.
- *   With several the menu waits for its Apply. That one is known by coming
- *   on show with our press, and by having no number.
+ * - Our press is on the whole item of a label. With one conversation that
+ *   does it, and the menu closes. With several the menu waits for its Apply.
+ *   That one is known by coming on show with our press, and by having no
+ *   number. (The user's press is on the name or on the box: hands.ts.)
  * - Opened right after a change the menu may still say what was before it
  *   (Q54). A press turns a label over, so nothing is pressed that says what
  *   is wanted already: the menu is opened again a few times, and if it goes

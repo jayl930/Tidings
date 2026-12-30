@@ -75,7 +75,7 @@ Tidings is coming to the Chrome Web Store. Until then, download `tidings-main.zi
 | Pinned bundle | v | View all: every conversation with the bundle's label, archived ones too, in one list that goes on as you scroll. The header says "All mail" and hides Archive all / Trash all. v again (or the lit View all icon) goes back, and so does Esc from the list. On an open email or ticked rows, `v` stays Gmail's Move to |
 | Anywhere | z | Undo the last change, one after the other. Rows that were ticked come back ticked |
 | Anywhere | The browser's Back / Forward | Back to the bundle or screen you were on before, with the cursor on the same mail, and forward again. With an email open, Back closes it |
-| Panel | r | Refresh: ask Gmail for new mail and re-read every inbox page. Gmail's own refresh button above the list does the same |
+| Panel | r | Refresh: ask Gmail for new mail. Gmail's own refresh button above the list does the same |
 | Open email, right split | ↑ ↓ | Next / previous email in the same pane (the pane stays). The cursor glides along and the next email rises in; held or pressed quickly, only the email you stop on is marked read. At the first or last email it gives a small bounce |
 | Open email, right split | Space / Shift+Space | Page down / up through the email |
 | Open email, full view | ↑ ↓ | Scroll |

@@ -105,13 +105,13 @@ describe("a label from Gmail's menu for a row, with no email up", () => {
     }
   });
 
-  it("in the toolbar's menu a label for two that are ticked is put on by Apply: nothing is changed before that, and z is about the change before", () => {
+  it("in the toolbar's menu a label whose box is pressed, for two that are ticked, is put on by Apply: nothing is changed before that, and z is about the change before", () => {
     list(1);
     const main = w.gmail.doc.querySelector('div[role="main"]')!;
     for (const n of [3, 2]) byMouse(w.gmail.rowEl(t(n))!.querySelector('.oZ-jc'));
     byMouse(main.querySelector('div.T-I.mw.T-I-ax7.L3'));
     w.sched.advance(600);
-    byMouse(w.gmail.doc.querySelector('body > [role="menu"].aX1 [title="B"]'), 120);
+    byMouse(w.gmail.doc.querySelector('body > [role="menu"].aX1 [title="B"] .J-LC-Jo'), 120);
     w.sched.advance(600);
     expect([w.gmail.doc.querySelector('body > [role="menu"].aX1 [title="B"]')!.getAttribute('aria-checked'), labels(3), labels(2)]).toEqual(['true', ['A', 'A'], ['A', 'A']]);
     w.app.core.undo();
