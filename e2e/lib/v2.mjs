@@ -2,11 +2,12 @@
 // for the tab (e2e/v2/gmail.ts) and answered at Gmail's address; the extension is loaded beside it.
 import { build } from 'esbuild';
 import { chromium } from 'playwright';
+import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { letters, plainLetters, reading } from './approved.mjs';
 import { closeWelcome } from './close-welcome.mjs';
-import { folder, show, taken, watched } from './failing.mjs';
+import { after, folder, show, taken, watched } from './failing.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 export const GMAIL = 'https://mail.google.com/mail/u/0/';
@@ -199,6 +200,7 @@ export const GREY = '--disable-lcd-text';
  * scroll bars, which Playwright otherwise leaves out.
  */
 export async function launch(ext, profile = '', { bars = false, offer = false } = {}) {
+  const fresh = !profile || !existsSync(profile);
   const ctx = await chromium.launchPersistentContext(profile, {
     headless: true,
     channel: 'chromium',
@@ -206,7 +208,7 @@ export async function launch(ext, profile = '', { bars = false, offer = false } 
     ...(bars && { ignoreDefaultArgs: ['--hide-scrollbars'] }),
     viewport: { width: 1280, height: 800 },
   });
-  closeWelcome(ctx);
+  if (fresh) await closeWelcome(ctx);
   let body = '<!doctype html><title>Gmail</title>';
   await ctx.route('https://mail.google.com/**', (r) => r.fulfill({ contentType: 'text/html', body }));
   await ctx.addInitScript(reading);
@@ -232,9 +234,9 @@ export async function launch(ext, profile = '', { bars = false, offer = false } 
   };
   const watch = (page) => {
     page.on('pageerror', (e) => errs.push(String(e)));
-    // (Told to this page alone: told to all of them it fails while another one is closing, as the welcome page is at the start.)
+    // (Told to this page alone: told to all of them it fails while another one is closing.)
     let told = 0;
-    const written = plainLetters(page).catch(() => {}); // (The welcome page may be closed by then.)
+    const written = plainLetters(page).catch(() => {}); // (The tab may be closed by then.)
     for (const way of ['goto', 'reload']) {
       const go = page[way];
       page[way] = async (...how) => {
@@ -478,6 +480,7 @@ const began = Date.now();
 export function check(what, got, want) {
   const ok = JSON.stringify(got) === JSON.stringify(want);
   checks.push(ok);
+  after(what);
   if (process.env.CLOCK) console.log(`${((Date.now() - began) / 1000).toFixed(1)} s: ${what}`);
   if (ok) return;
   console.log(`FAIL ${what}: got ${JSON.stringify(got)}, wanted ${JSON.stringify(want)}`);
