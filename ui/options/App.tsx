@@ -4,7 +4,7 @@
  * from, and names it; there is no account picker.
  */
 import type { ComponentChildren } from 'preact';
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { useSignal } from '@preact/signals';
 import {
   account,
@@ -151,6 +151,9 @@ function Switch(props: { label: string; note?: string; on: boolean; onChange: (v
   );
 }
 
+const STEP: Record<string, number> = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 };
+
+/** One of a few, as radio buttons are: Tab goes to the chosen one, the arrows choose. */
 function Choice<T extends string>(props: { label: string; note?: string; value: T; options: { v: T; label: string }[]; onChange: (v: T) => void }) {
   return (
     <div class="row">
@@ -158,9 +161,22 @@ function Choice<T extends string>(props: { label: string; note?: string; value: 
         <span class="lbl">{props.label}</span>
         {props.note && <span class="note">{props.note}</span>}
       </span>
-      <div class="seg" role="radiogroup" aria-label={props.label}>
+      <div
+        class="seg"
+        role="radiogroup"
+        aria-label={props.label}
+        onKeyDown={(e) => {
+          const by = STEP[e.key];
+          if (!by || e.altKey || e.ctrlKey || e.metaKey) return;
+          e.preventDefault();
+          const n = props.options.length;
+          const to = (props.options.findIndex((o) => o.v === props.value) + by + n) % n;
+          props.onChange(props.options[to]!.v);
+          (e.currentTarget as HTMLElement).querySelectorAll('button')[to]!.focus();
+        }}
+      >
         {props.options.map((o) => (
-          <button key={o.v} role="radio" aria-checked={o.v === props.value} class={o.v === props.value ? 'on' : ''} onClick={() => props.onChange(o.v)}>
+          <button key={o.v} role="radio" aria-checked={o.v === props.value} tabIndex={o.v === props.value ? 0 : -1} class={o.v === props.value ? 'on' : ''} onClick={() => props.onChange(o.v)}>
             {o.label}
           </button>
         ))}
@@ -381,6 +397,35 @@ function SortMail() {
   );
 }
 
+/**
+ * The focus stays in a list whose rows move or go: on the row that was
+ * moved, or on the one that is in the place of the one removed; there on the
+ * same button, or where that is off now on the one nearest to it.
+ */
+function useFocusIn() {
+  const list = useRef<HTMLUListElement>(null);
+  const due = useRef<{ row: number; at: number } | null>(null);
+  const buttons = (li?: Element | null) => [...(li?.querySelectorAll('button') ?? [])];
+  useLayoutEffect(() => {
+    if (!due.current) return;
+    const { row, at } = due.current;
+    due.current = null;
+    const rows = list.current?.children;
+    const li = rows?.[Math.min(row, rows.length - 1)];
+    const all = buttons(li);
+    const far = (b: HTMLButtonElement) => Math.abs(all.indexOf(b) - at);
+    // (The only section of Home has no button that is on: its search.)
+    (all.filter((b) => !b.disabled).sort((a, b) => far(a) - far(b))[0] ?? li?.querySelector<HTMLInputElement>('.q'))?.focus();
+  });
+  /** The row whose button was pressed is about to be, or to make room for, the one at `row`. */
+  const goesTo = (row: number) => {
+    const here = document.activeElement;
+    const at = buttons(here?.closest('li')).findIndex((b) => b === here);
+    if (at >= 0) due.current = { row, at };
+  };
+  return { list, goesTo };
+}
+
 /** `items` with the one at `from` moved to `to`. */
 function moved<T>(items: readonly T[], from: number, to: number): T[] {
   const next = [...items];
@@ -391,6 +436,7 @@ function moved<T>(items: readonly T[], from: number, to: number): T[] {
 /** Labels, each to be taken out again. With `onOrder` they can be moved. */
 function OrderedList({ items, onOrder, onRemove }: { items: readonly string[]; onOrder?: (v: string[]) => void; onRemove: (l: string) => void }) {
   const sortable = !!onOrder;
+  const { list, goesTo } = useFocusIn();
   /** What is being dragged, and the order the rows stand in meanwhile. It is kept once, on letting go: the browser refuses more than 120 writes a minute. */
   const [drag, setDrag] = useState<{ label: string; order: string[] } | null>(null);
   const dragging = drag !== null;
@@ -405,10 +451,12 @@ function OrderedList({ items, onOrder, onRemove }: { items: readonly string[]; o
   }, [dragging]);
   if (!items.length) return null;
   const move = (from: number, to: number) => {
-    if (to >= 0 && to < items.length) onOrder?.(moved(items, from, to));
+    if (to < 0 || to >= items.length) return;
+    goesTo(to);
+    onOrder?.(moved(items, from, to));
   };
   return (
-    <ul class="items">
+    <ul class="items" ref={list}>
       {(drag?.order ?? items).map((l, i) => (
         <li
           key={l}
@@ -451,7 +499,7 @@ function OrderedList({ items, onOrder, onRemove }: { items: readonly string[]; o
               </button>
             </>
           )}
-          <button class="ic" aria-label={`Remove ${leaf(l)}`} onClick={() => onRemove(l)}>
+          <button class="ic" aria-label={`Remove ${leaf(l)}`} onClick={() => (goesTo(i), onRemove(l))}>
             <svg viewBox="0 0 24 24" width="18" height="18"><path d="M7 7l10 10M17 7 7 17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" /></svg>
           </button>
         </li>
@@ -490,9 +538,11 @@ function AddLabel({ exclude, known, verb, onAdd }: { exclude: string[]; known: s
 
 function Home() {
   const home = settings.value.home;
+  const { list, goesTo } = useFocusIn();
   const set = (h: HomeSection[]) => setSettings({ home: h });
   const edit = (i: number, patch: Partial<HomeSection>) => set(home.map((x, j) => (j === i ? { ...x, ...patch } : x)));
   const move = (i: number, d: number) => {
+    goesTo(i + d);
     set(moved(home, i, i + d));
   };
   return (
@@ -508,7 +558,7 @@ function Home() {
         <span>Name</span>
         <span>Gmail search</span>
       </div>
-      <ul class="items home">
+      <ul class="items home" ref={list}>
         {home.map((h, i) => (
           <li key={h.id}>
             <input class="field name" value={h.name} aria-label="Section name" onChange={(e) => edit(i, { name: (e.currentTarget as HTMLInputElement).value })} />
@@ -519,7 +569,7 @@ function Home() {
             <button class="ic" aria-label={`Move ${h.name} down`} disabled={i === home.length - 1} onClick={() => move(i, 1)}>
               <svg viewBox="0 0 24 24" width="18" height="18"><path d="m7 10 5 5 5-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>
             </button>
-            <button class="ic" aria-label={`Remove ${h.name}`} disabled={home.length === 1} onClick={() => set(home.filter((_, j) => j !== i))}>
+            <button class="ic" aria-label={`Remove ${h.name}`} disabled={home.length === 1} onClick={() => (goesTo(i), set(home.filter((_, j) => j !== i)))}>
               <svg viewBox="0 0 24 24" width="18" height="18"><path d="M7 7l10 10M17 7 7 17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" /></svg>
             </button>
           </li>

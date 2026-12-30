@@ -3165,6 +3165,12 @@
     "the settings page cannot take a pinned bundle out that a label under it pins": "lib/options/page.test.ts 6 h, added, moved and removed with all that is pinned under it",
     "a pinned bundle that is dragged is written down with every row it passes": "lib/options/page.test.ts 3 ng go, and leaves it as it was where the drag was called off",
     "a drag that was called off with Escape leaves its order": "lib/options/page.test.ts 3 ng go, and leaves it as it was where the drag was called off",
-    "a row let go of the moment it has moved under the mouse goes back": "lib/options/page.test.ts 3 ng go, and leaves it as it was where the drag was called off"
+    "a row let go of the moment it has moved under the mouse goes back": "lib/options/page.test.ts 3 ng go, and leaves it as it was where the drag was called off",
+    "after a row was moved in Settings the focus is nowhere": "lib/options/page.test.ts 3 e that one is off, and on what is left after one was removed",
+    "after a row was removed in Settings the focus is nowhere": "lib/options/page.test.ts 3 e that one is off, and on what is left after one was removed",
+    "the focus goes to a button that has just been turned off": "lib/options/page.test.ts 2 e that one is off, and on what is left after one was removed",
+    "on Home a section that is moved leaves the focus behind": "lib/options/page.test.ts 2 e that one is off, and on what is left after one was removed",
+    "the arrows do not choose among radio buttons": "lib/options/page.test.ts 3 ose one from Tab finds the chosen one, and the arrows choose",
+    "Tab stops at every radio button": "lib/options/page.test.ts 3 ose one from Tab finds the chosen one, and the arrows choose"
   }
 }

@@ -171,3 +171,52 @@ it('keeps the order of a drag once, on letting go, and leaves it as it was where
   await drag();
   expect([shown(), mine()!.pinned, writes()]).toEqual(['BACD', ['B', 'A', 'C', 'D'], 1]);
 });
+
+/** What has the focus, by its name. */
+const focus = () => document.activeElement!.getAttribute('aria-label') ?? document.activeElement!.textContent;
+/** A control is gone to and pressed, by the keyboard. */
+const use = async (name: string) => {
+  const b = $(`[aria-label="${name}"]`)!;
+  b.focus();
+  b.click();
+  await rest();
+};
+const key = async (key: string, more: KeyboardEventInit = {}) => {
+  document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...more }));
+  await rest();
+};
+
+it('the focus stays with a row that is moved, on its other button once that one is off, and on what is left after one was removed', async () => {
+  kept.values.set(settingsOf(ME), { pinned: ['A', 'B', 'C'], home: ['P', 'Q', 'R'].map((name) => ({ id: name, name, query: name })) });
+  await press(ME);
+  for (const [section, [a, b, c]] of [['bundles', ['A', 'B', 'C']], ['home', ['P', 'Q', 'R']]] as const) {
+    await open(section);
+    const went = [];
+    for (const name of [`Move ${a} down`, `Move ${a} down`, `Move ${a} up`, `Move ${a} up`, `Remove ${b}`, `Remove ${c}`]) {
+      await use(name);
+      went.push(focus());
+    }
+    expect(went).toEqual([`Move ${a} down`, `Move ${a} up`, `Move ${a} up`, `Move ${a} down`, `Remove ${c}`, section === 'home' ? 'Gmail search' : `Remove ${a}`]);
+    render(null, document.body);
+  }
+  kept.values.set(settingsOf(ME), { pinned: ['A', 'B'] });
+  render(null, document.body);
+  await open('bundles');
+  $('[aria-label="Move A down"]')!.focus();
+  await key('ArrowDown', { altKey: true });
+  expect([focus(), mine()!.pinned]).toEqual(['Move A up', ['B', 'A']]);
+});
+
+it('of the buttons to choose one from Tab finds the chosen one, and the arrows choose', async () => {
+  await press(ME);
+  await open('bundles');
+  const stops = () => $$('[role=radio]').filter((x) => x.tabIndex === 0).map((x) => x.textContent);
+  expect(stops()).toEqual(['No mail left', 'A bundle each']);
+  $('[role=radio]')!.focus();
+  await key('ArrowRight');
+  expect([focus(), mine(), stops()]).toEqual(['No unread left', { countMode: 'unread' }, ['No unread left', 'A bundle each']]);
+  await key('ArrowDown');
+  expect([focus(), mine()]).toEqual(['No mail left', { countMode: 'all' }]);
+  await key('ArrowLeft', { altKey: true });
+  expect(focus()).toBe('No mail left');
+});
