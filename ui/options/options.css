@@ -34,8 +34,12 @@ button, input, select { font: inherit; color: inherit; }
 .page { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px; padding: 16px 16px 16px 8px; min-height: 100vh; }
 
 /* ---- left menu ---- */
-.menu { flex: 0 0 248px; display: flex; flex-direction: column; gap: 2px; padding-top: 8px; position: sticky; top: 16px; }
+.menu { flex: 0 0 248px; min-width: 0; padding-top: 8px; position: sticky; top: 16px; }
+.menu, .links { display: flex; flex-direction: column; gap: 2px; }
 .menu h1 { margin: 0; padding: 6px 16px 18px; font-size: 22px; font-weight: 400; }
+.menu h1:has(+ .who) { padding-bottom: 2px; }
+/* The account this page is about. */
+.who { margin: 0; padding: 0 16px 18px; font-size: 13px; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .menu a {
   display: flex; align-items: center; height: 36px; padding: 0 16px; border-radius: 999px;
   color: var(--ink-2); text-decoration: none; font-size: 14px;
@@ -166,7 +170,9 @@ kbd {
 /* ---- narrow windows: menu across the top ---- */
 @media (max-width: 760px) {
   .page { padding: 8px; }
-  .menu { flex: 1 1 100%; flex-direction: row; overflow-x: auto; position: static; padding: 0; }
+  .menu { flex: 1 1 100%; gap: 0; position: static; padding: 0; }
+  .links { flex-direction: row; overflow-x: auto; }
+  .who { padding-bottom: 6px; }
   .menu h1 { display: none; }
   .menu a { flex: none; }
   .menu .n { margin-left: 8px; }

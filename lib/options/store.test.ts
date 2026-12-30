@@ -3,36 +3,7 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import { DEFAULT_PREFS } from '../app/stored';
 import { DEFAULT_PANEL } from '../core/panel';
 
-const kept = vi.hoisted(() => {
-  const values = new Map<string, unknown>();
-  const watchers = new Set<{ key: string; fn: (v: unknown) => void }>();
-  const slow = new Set<string>();
-  const waits: (() => void)[] = [];
-  return {
-    values,
-    writes: [] as string[],
-    slow,
-    /** What was slow to be read is read. */
-    go: () => (slow.clear(), waits.splice(0).forEach((w) => w())),
-    clear: () => [values, watchers, slow].forEach((x) => x.clear()),
-    storage: {
-      getItem: async (key: string) => {
-        if (slow.has(key)) await new Promise<void>((w) => waits.push(w));
-        return structuredClone(values.get(key) ?? null);
-      },
-      setItem: async (key: string, value: unknown) => {
-        kept.writes.push(key);
-        values.set(key, structuredClone(value));
-        for (const w of watchers) if (w.key === key) w.fn(structuredClone(value));
-      },
-      watch: (key: string, fn: (v: unknown) => void) => {
-        const w = { key, fn };
-        watchers.add(w);
-        return () => watchers.delete(w);
-      },
-    },
-  };
-});
+const kept = await vi.hoisted(async () => (await import('../fakepage/extensionStorage')).extensionStorage());
 vi.mock('wxt/utils/storage', () => ({ storage: kept.storage }));
 
 const { account, exportSettings, importSettings, prefs, resetSettings, selectAccount, setPrefs, setSettings, settings } = await import('./store');

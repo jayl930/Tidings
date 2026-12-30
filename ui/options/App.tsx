@@ -1,16 +1,16 @@
 /**
  * The extension's options page: a left menu like Gmail's sidebar, the label
  * log as a table, opened from Settings in the panel footer. It shows the Gmail account it was opened
- * from; there is no account picker.
+ * from, and names it; there is no account picker.
  */
 import type { ComponentChildren } from 'preact';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { useSignal } from '@preact/signals';
 import {
   account,
-  accounts,
   clearLog,
   filterList,
+  followPanel,
   runSort,
   sortJob,
   stopSort,
@@ -21,10 +21,8 @@ import {
   init,
   knownLabels,
   log,
-  onIntent,
   prefs,
   resetSettings,
-  selectAccount,
   setPrefs,
   setSettings,
   settings,
@@ -56,16 +54,8 @@ export function App() {
   const ready = useSignal(false);
 
   useEffect(() => {
-    let started = 0;
-    const off = onIntent((i) => {
-      // A later click on the panel's gear: follow its account.
-      if (!started || i.at < started) return;
-      if (i.account && i.account !== account.peek() && accounts.peek().includes(i.account)) void selectAccount(i.account);
-    });
-    void init(new URLSearchParams(location.search).get('account')).then(() => {
-      started = Date.now();
-      ready.value = true;
-    });
+    const off = followPanel();
+    void init().then(() => (ready.value = true));
     const onHash = () => setSection(sectionFromHash());
     addEventListener('hashchange', onHash);
     // The hash may have changed between the first render and now.
@@ -85,12 +75,19 @@ export function App() {
     <div class="page">
       <nav class="menu" aria-label="Settings">
         <h1>Settings</h1>
-        {SECTIONS.map((s) => (
-          <a key={s.id} href={`#${s.id}`} class={s.id === section ? 'on' : ''} aria-current={s.id === section ? 'page' : undefined}>
-            {s.name}
-            {s.id === 'log' && log.value.length > 0 && <span class="n">{log.value.length}</span>}
-          </a>
-        ))}
+        {account.value && (
+          <p class="who" title={account.value}>
+            {account.value}
+          </p>
+        )}
+        <div class="links">
+          {SECTIONS.map((s) => (
+            <a key={s.id} href={`#${s.id}`} class={s.id === section ? 'on' : ''} aria-current={s.id === section ? 'page' : undefined}>
+              {s.name}
+              {s.id === 'log' && log.value.length > 0 && <span class="n">{log.value.length}</span>}
+            </a>
+          ))}
+        </div>
       </nav>
       <main class="card">
         {!ready.value ? null : !account.value ? (

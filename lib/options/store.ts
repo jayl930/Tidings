@@ -12,7 +12,6 @@ import type { PanelSettings } from '../core/panel';
 import { browserKept } from './browserKept';
 import { jobKey, listKey, reqKey, STALE_MS, type FilterList, type SortJob, type SortReq } from '../sort/protocol';
 
-export const accounts = signal<string[]>([]);
 export const account = signal<string | null>(null);
 export const settings = signal<PanelSettings>(asSettings(null));
 export const prefs = signal<Prefs>(asPrefs(null));
@@ -21,7 +20,7 @@ export const log = signal<LabelChange[]>([]);
 const lKey = (a: string) => `local:labellog:${a}` as const;
 
 /** Accounts that have settings or a log on this browser. */
-export async function listAccounts(): Promise<string[]> {
+async function listAccounts(): Promise<string[]> {
   const [sync, local] = await Promise.all([browser.storage.sync.get(null), browser.storage.local.get(null)]);
   const found = new Set<string>();
   for (const k of Object.keys(sync)) if (k.startsWith('settings:')) found.add(k.slice(9));
@@ -32,11 +31,13 @@ export async function listAccounts(): Promise<string[]> {
 /** The settings of the account on show. */
 let stored: Stored | null = null;
 let unwatch: (() => void) | null = null;
+/** The account that was asked for last: the one on show, or one whose settings are still being read. */
+let wanted: string | null = null;
 
 /** The page is about this account, once its settings were read: until then a click is for the one before. */
 export async function selectAccount(a: string) {
+  wanted = a;
   void storage.setItem('local:optionsAccount', a);
-  void loadKnownLabels(a);
   const its = await new Promise<Stored>((read) => {
     const s: Stored = new Stored(browserKept(), () => {
       if (s === stored) show(s);
@@ -44,13 +45,18 @@ export async function selectAccount(a: string) {
     });
     s.use(a);
   });
-  const l = await storage.getItem<LabelChange[]>(lKey(a));
+  const [l, known] = await Promise.all([storage.getItem<LabelChange[]>(lKey(a)), loadKnownLabels(a)]);
+  // (Another one was named meanwhile.)
+  if (wanted !== a) return its.stop();
   stored?.stop();
   unwatch?.();
   stored = its;
   account.value = a;
   show(its);
+  knownLabels.value = known;
   log.value = l ?? [];
+  // (The filters and the run on show were the account's before.)
+  filterList.value = sortJob.value = null;
   unwatch = storage.watch<LabelChange[]>(lKey(a), (v) => (log.value = v ?? []));
 }
 
@@ -62,22 +68,19 @@ function show(s: Stored) {
 /** Labels this account has shown in its inbox, with Gmail's colour for each. */
 export const knownLabels = signal<Map<string, string>>(new Map());
 
-export async function loadKnownLabels(a: string) {
+async function loadKnownLabels(a: string) {
   const snap = await storage.getItem<{ rows: { labels: string[]; labelColors: Record<string, string> }[] }>(`local:inbox:${a}`);
   const m = new Map<string, string>();
   for (const r of snap?.rows ?? []) for (const l of r.labels) if (!m.has(l) || (!m.get(l) && r.labelColors[l])) m.set(l, r.labelColors[l] ?? '');
-  knownLabels.value = m;
+  return m;
 }
 
-/**
- * Show the account the panel opened us from (or the URL names); else the one
- * last shown here; else any we know.
- */
-export async function init(prefer?: string | null) {
-  accounts.value = await listAccounts();
-  const intent = await storage.getItem<OptionsIntent>('local:optionsIntent');
-  const last = await storage.getItem<string>('local:optionsAccount');
-  const pick = [prefer, intent?.account, last, accounts.value[0]].find((a) => a && accounts.value.includes(a));
+const INTENT = 'local:optionsIntent';
+
+/** Show the account the panel opened us from. Where it named none: the one last shown here, else any we know. */
+export async function init() {
+  const [intent, last, known] = await Promise.all([storage.getItem<OptionsIntent>(INTENT), storage.getItem<string>('local:optionsAccount'), listAccounts()]);
+  const pick = wanted ?? intent?.account ?? [last, known[0]].find((a) => a && known.includes(a));
   if (pick) await selectAccount(pick);
 }
 
@@ -96,11 +99,8 @@ export interface OptionsIntent {
   at: number;
 }
 
-/** What the panel asked to show (the account), now and whenever it asks again. */
-export function onIntent(cb: (i: OptionsIntent) => void) {
-  void storage.getItem<OptionsIntent>('local:optionsIntent').then((i) => i && cb(i));
-  return storage.watch<OptionsIntent>('local:optionsIntent', (i) => i && cb(i));
-}
+/** Settings was pressed in a panel while the page is open: it goes to the account named there. */
+export const followPanel = () => storage.watch<OptionsIntent>(INTENT, (i) => void (i?.account && i.account !== wanted && selectAccount(i.account)));
 
 /** Everything a person set, as one file: this account's settings and the shared prefs. */
 export function exportSettings(): string {

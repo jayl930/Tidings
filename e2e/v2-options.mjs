@@ -111,7 +111,7 @@ await own('#tidings-panel').locator('.foot .dots').click();
 const [options] = await Promise.all([b.ctx.waitForEvent('page'), own('#tidings-panel').locator('.menu .mi', { hasText: 'Settings' }).click()]);
 await options.waitForLoadState();
 await options.waitForSelector('.card section');
-check("Settings in the panel's menu opens the options page on this account", [new URL(options.url()).pathname, await options.evaluate(async () => (await chrome.storage.local.get('optionsAccount')).optionsAccount)], ['/options.html', ACCOUNT]);
+check("Settings in the panel's menu opens the options page on this account, and it says so", [new URL(options.url()).pathname, await options.evaluate(async () => (await chrome.storage.local.get('optionsAccount')).optionsAccount), await options.locator('.who').textContent()], ['/options.html', ACCOUNT, ACCOUNT]);
 
 {
   const pages = b.ctx.pages().length;
