@@ -415,8 +415,9 @@ export function appWorld(mails: readonly Facts[], o: AppWorldOptions = {}): AppW
     shown: true,
     sight(on) {
       w.shown = on;
-      watchers.forEach((fn) => fn(on));
+      // (Both hear it of the browser, in the order they asked for it: startApp has the waking first.)
       if (on) w.wake();
+      watchers.forEach((fn) => fn(on));
     },
     options: [],
     tabs,

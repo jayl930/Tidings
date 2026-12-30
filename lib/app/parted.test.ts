@@ -7,6 +7,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { INBOX, type Facts, type ThreadId } from '../core/types';
 import { stageOf } from '../engine/column';
+import { QUIET_MS } from '../engine/quiet';
 import { appWorld, type AppWorld, type AppWorldOptions } from '../fakepage/world';
 import { mail } from '../sim/world';
 
@@ -73,8 +74,8 @@ describe('an inbox with tabs', () => {
     rests();
     expect(inbox()).toBe(ALL);
     w.wake();
-    // One page of the search is all it takes.
-    expect(until(() => inbox() === `13 ${ALL}`)).toBeLessThan(2_500);
+    // One page of the search is all it takes, once the hands are off.
+    expect(until(() => inbox() === `13 ${ALL}`)).toBeLessThan(QUIET_MS + 2_500);
     rests();
     w.gmail.arrive(mail(t(14)));
     w.gmail.catchUp();

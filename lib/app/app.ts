@@ -840,20 +840,21 @@ export function startApp(env: Wheel, outside: Outside, kept: Kept, byHand = fals
   // ---- bringing Gmail's list up to date ----
   let cool: (() => void) | null = null;
   let wanted = false;
+  /**
+   * Not under the user's hands: Gmail is sent to its inbox and back for it, and
+   * draws a list anew each time. A key was up to 0.2 s late meanwhile (live
+   * 2026-12-30). So it waits until they pause (Quiet).
+   */
   const freshen = (): void => {
     if (!on) return;
-    if (cool) {
-      wanted = true;
-      return;
-    }
+    wanted = !!cool || !quiet.still;
+    if (wanted) return;
     engine.freshen();
     home.freshen();
     core.freshen();
     cool = env.after(FRESHEN_GAP_MS, () => {
       cool = null;
-      if (!wanted) return;
-      wanted = false;
-      freshen();
+      if (wanted) freshen();
     });
   };
   let unread = unreadIn(doc.title, inboxName(doc)) ?? '';
@@ -881,9 +882,14 @@ export function startApp(env: Wheel, outside: Outside, kept: Kept, byHand = fals
   };
 
   // The title is not in the page yet when Gmail starts (seen live, 2026-12-24): its place is watched, not the title itself.
-  const stops = [outside.onWake(() => (engine.anew(), woken())), env.watch(doc.head ?? doc.documentElement, retitled), () => title.stop()];
+  // (Before the others hear that the tab is on show again: until then nobody's hands are in it, and the inbox is brought up to date at once. Gmail is at it, and goes on to the list the user looks at right after that.)
+  const stops = [outside.onWake(() => (engine.anew(), quiet.back(), woken())), env.watch(doc.head ?? doc.documentElement, retitled), () => title.stop()];
   const rest = new LongRest(env.after, () => runner.rested());
-  const quiet = new Quiet(env, { up: () => core.view.open, beside: () => stageOf(doc) === 'read-split' }, (is, ends) => (runner.quiet(is, ends), rest.quiet(is)));
+  const quiet = new Quiet(env, { up: () => core.view.open, beside: () => stageOf(doc) === 'read-split' }, (is, ends) => {
+    runner.quiet(is, ends);
+    rest.quiet(is);
+    if (is && wanted) freshen();
+  });
   runner.leaves = (asked) => {
     if (!screen || quiet.refuses()) return false;
     // (Nobody is kept from an email in a tab that is out of sight, nor by what they asked for.)
