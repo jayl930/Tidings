@@ -64,11 +64,11 @@ export class TestKept implements Kept {
     return () => this.watchers.get(key)!.delete(fn);
   }
 
-  write(key: string, value: unknown, done: () => void): void {
+  write(key: string, value: unknown, done: (kept: boolean) => void): void {
     this.written.push([key, value]);
     this.sched.after(this.delay, () => {
       this.set(key, value);
-      done();
+      done(true);
     });
   }
 

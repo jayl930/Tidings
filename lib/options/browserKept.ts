@@ -21,5 +21,5 @@ export const browserKept = (): Kept => ({
     }
   },
   // (Refused, for too many in a minute or for the same reason: the tab goes on with what the user set.)
-  write: (key, value, done) => void storage.setItem(key as StorageItemKey, value).then(done, done),
+  write: (key, value, done) => void storage.setItem(key as StorageItemKey, value).then(() => done(true), () => done(false)),
 });

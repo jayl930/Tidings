@@ -13,7 +13,7 @@
  */
 import type { HomeSection } from '../core/home';
 import { DEFAULT_PANEL, type PanelSettings } from '../core/panel';
-import { fields, Item, type Change, type Kept } from './item';
+import { fields, Item, type Change, type Kept, type Told } from './item';
 
 export type { Kept } from './item';
 
@@ -123,13 +123,13 @@ export class Stored {
   }
 
   /** The user changed how the screen is laid out, here on the screen: these fields of it. */
-  setPrefs(change: Partial<Prefs>): void {
-    if (this.on) this.look.change(() => change);
+  setPrefs(change: Partial<Prefs>, told?: Told): void {
+    if (this.on) this.look.change(() => change, told);
   }
 
   /** The user changed something about the bundles: `change` makes the new fields from the settings as they stand. */
-  setSettings(change: Change<PanelSettings>): void {
-    if (this.on) this.rules.change(change);
+  setSettings(change: Change<PanelSettings>, told?: Told): void {
+    if (this.on) this.rules.change(change, told);
   }
 
   /** The account whose bundle settings count: read now, and followed from now on. */

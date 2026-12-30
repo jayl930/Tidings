@@ -111,20 +111,32 @@ export function exportSettings(): string {
   return JSON.stringify({ kind: 'gmail-bundles-settings', version: 1, settings: settings.peek(), prefs: prefs.peek() }, null, 2);
 }
 
-export function importSettings(text: string): string | null {
-  let data: { kind?: string; settings?: Partial<PanelSettings>; prefs?: unknown };
+/** The file has a value in this shape: what is not in it is the default. */
+function fits(value: unknown, as: (v: unknown) => object): boolean {
+  if (Array.isArray(value) || typeof value !== 'object') return false;
+  const [there, read, none] = [value, as(value), as(null)].map((v) => new Map(Object.entries(v ?? {}).map(([k, x]) => [k, JSON.stringify(x)]))) as [Map<string, string>, Map<string, string>, Map<string, string>];
+  // (Of a field in another shape nothing is read: the default stands, though the file says something else.)
+  return [...none].every(([k, d]) => !there.has(k) || there.get(k) === read.get(k) || read.get(k) !== d);
+}
+
+/** The settings of a file in place of those there are. What it says when that could not be. */
+export async function importSettings(text: string): Promise<string | null> {
+  let data: { kind?: string; settings?: unknown; prefs?: unknown };
   try {
     data = JSON.parse(text);
   } catch {
     return 'That file is not a settings file.';
   }
-  if (data?.kind !== 'gmail-bundles-settings' || !data.settings || typeof data.settings !== 'object') return 'That file is not a settings file.';
-  const s = data.settings;
-  const strs = (x: unknown) => Array.isArray(x) && x.every((y) => typeof y === 'string');
-  if ((s.pinned && !strs(s.pinned)) || (s.hidden && !strs(s.hidden))) return 'That settings file is damaged.';
-  setSettings(asSettings(s));
-  if (data.prefs && typeof data.prefs === 'object') setPrefs(asPrefs(data.prefs));
-  return null;
+  if (data?.kind !== 'gmail-bundles-settings' || !data.settings) return 'That file is not a settings file.';
+  if (!fits(data.settings, asSettings) || !fits(data.prefs ?? {}, asPrefs)) return 'That settings file is damaged.';
+  const its = stored;
+  // (Whether the panel is folded is how it stands, and no setting of this page.)
+  const { collapsed, ...look } = asPrefs(data.prefs);
+  const kept =
+    its !== null &&
+    (await new Promise<boolean>((told) => its.setSettings(() => asSettings(data.settings), told))) &&
+    (!data.prefs || (await new Promise<boolean>((told) => its.setPrefs(look, told))));
+  return kept ? null : 'Chrome could not save these settings.';
 }
 
 export function resetSettings() {

@@ -876,7 +876,7 @@ function Data() {
             const input = e.currentTarget as HTMLInputElement;
             const f = input.files?.[0];
             if (!f) return;
-            const err = importSettings(await f.text());
+            const err = await importSettings(await f.text());
             setMsg(err ?? `Imported ${f.name}`);
             // The same file can be picked again: the browser says nothing of a file that is picked already.
             input.value = '';
