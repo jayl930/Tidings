@@ -34,6 +34,7 @@ const KEYS = [
 ];
 const isOn = (name) => options.getByLabel(name + ' on', { exact: true });
 check('there is a switch for each of them, and for View all', await options.locator('.keys input').count(), KEYS.length + 1);
+check('no key is wider than its box, and lies over the next', await options.$$eval('.keys kbd', (ks) => ks.filter((k) => k.scrollWidth > k.clientWidth).map((k) => k.textContent)), []);
 for (const [name] of KEYS) await isOn(name).click();
 await options.waitForTimeout(500);
 const LIST = KEYS.slice(0, 4);
