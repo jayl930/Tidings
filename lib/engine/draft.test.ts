@@ -437,6 +437,7 @@ describe('a change that is only the writing', () => {
     ['a line more', () => editor().insertAdjacentHTML('beforeend', '<div><br></div>')],
     ['all of it taken out', () => editor().replaceChildren()],
     ['a mark on the editor', () => editor().setAttribute('aria-expanded', 'false')],
+    ['a mark on the line under the box, which Gmail writes at every key', () => line().setAttribute('class', 'oG aOy')],
     ['a button of the box', () => box()!.querySelector('.oh')!.setAttribute('class', 'oh J-Z-I J-Z-I-JW')],
   ])('%s', (_, does) => expect(is(does)).toBe(true));
 

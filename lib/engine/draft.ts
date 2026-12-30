@@ -161,7 +161,9 @@ function inWriting({ target, addedNodes, removedNodes, attributeName }: Change):
   const at = target.nodeType === 1 ? (target as Element) : target.parentElement;
   if (!at || attributeName === 'contenteditable') return false;
   if (at.closest(`.M9 ${EDITOR}`)) return true;
-  return !at.matches('.M9') && !!at.closest('.M9') && !at.closest('.oG') && ![addedNodes, removedNodes].some((nodes) => holds(nodes, `.oG, ${EDITOR}`));
+  // (Gmail writes the class of the line at every key, too. What it says are its words.)
+  if (at.closest('.M9 .oG')) return attributeName !== null;
+  return !at.matches('.M9') && !!at.closest('.M9') && ![addedNodes, removedNodes].some((nodes) => holds(nodes, `.oG, ${EDITOR}`));
 }
 
 /** What was typed in a box, for as long as it is not known to be saved. */

@@ -433,6 +433,8 @@ it('a letter costs no look at Gmail, and what the line under the box says does',
   const w = up();
   open(w, 5);
   reply(w, 'a');
+  // (Saved once: the line is there from then on.)
+  w.sched.advance(5000);
   const looks = vi.spyOn(Draft.prototype, 'tend');
   type(w, 'nd so on');
   expect(looks).toHaveBeenCalledTimes(0);
