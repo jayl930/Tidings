@@ -46,6 +46,8 @@ const STYLE_ID = 'tidings-notice';
 const OURS = `div.b8.UC[${OUR_NOTICE}]`;
 /** On the page's root element while Gmail's notice is for something nobody pressed a key for (hush.ts). */
 export const HUSHED = 'data-tidings-hushed';
+/** The same while ours stands. (Not told by a `:has()`: reader.ts, SUBJECT.) */
+export const NOTICED = 'data-tidings-noticed';
 /** The button that closes the notice. */
 const CLOSE = 'div.bBe';
 
@@ -56,7 +58,7 @@ const unseen = (sel: string): string => `${sel}, ${sel} * { visibility: hidden !
 export const noticeCss = (): string => `
 html[${PANEL}="wide"] .b8.bAp .vh { translate: var(--tidings-panel-w, ${PANEL_W}px) 0; }
 html[${PANEL}="rail"] .b8.bAp .vh { translate: ${RAIL_W}px 0; }
-${unseen(`div.b8.UC:has(~ ${OURS})`)}
+${unseen(`html[${NOTICED}] div.b8.UC:not([${OUR_NOTICE}])`)}
 ${OURS} ${CLOSE}:hover:not(:focus)::before { content: ""; display: block; position: absolute; top: -10px; left: -10px; width: 40px; height: 40px; box-sizing: border-box; border: 0; border-radius: 50%; background: rgba(255, 255, 255, 0.08); box-shadow: none; opacity: 1; transform: none; }
 ${unseen(`html[${HUSHED}] div.b8.UC:not([${OUR_NOTICE}])`)}
 ${OURS} { position: absolute !important; }
@@ -154,11 +156,13 @@ export function showNotice(doc: Document, words: string): void {
   // (Gmail always had its element when it was looked at. Without one the words are still said.)
   if (gmails) gmails.after(ours);
   else doc.body.append(ours);
+  doc.documentElement.setAttribute(NOTICED, '');
 }
 
 /** Our notice is taken off the page. */
 export function hideNotice(doc: Document): void {
   for (const el of doc.querySelectorAll(OURS)) el.remove();
+  doc.documentElement.removeAttribute(NOTICED);
 }
 
 /** One notice of Gmail's: the element its words stand in, and the words. */

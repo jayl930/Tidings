@@ -42,7 +42,7 @@
  * trip. It shows nowhere that this could read.
  */
 import type { ThreadId } from '../core/types';
-import { boxesIn } from './draft';
+import { boxesIn, boxOf } from './draft';
 import type { Env } from './env';
 import { popupUp } from './popups';
 import { isOurs } from './press';
@@ -132,8 +132,8 @@ export class Quiet {
     const over = !!(e.target as Element | null)?.closest?.(CARD);
     const inEmail = over && e.type === 'mousedown';
     if (inEmail || e.type === 'mouseup') this.held = inEmail;
-    // (Before Gmail hears of it.)
-    if (PRESSES.test(e.type)) this.unfolded.note();
+    // (Before Gmail hears of it. Nothing in the box of a reply folds a message.)
+    if (PRESSES.test(e.type) && !boxOf(e.target)) this.unfolded.note();
     if (inEmail) this.clicked = this.env.now();
     this.touched(e.type === 'mousemove' ? over : !LETS_GO.test(e.type));
   };

@@ -6,7 +6,7 @@
  */
 import { Window } from 'happy-dom';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { Draft, EARLY_MS, FILE_MS, GONE_MS, SAID_MS, SAVE_MS, SLOW_SAVE_MS, SURE_MS } from './draft';
+import { Draft, EARLY_MS, FILE_MS, GONE_MS, SAID_MS, SAVE_MS, SLOW_SAVE_MS, SURE_MS, throwsAway } from './draft';
 import type { Env } from './env';
 
 let win: Window;
@@ -389,5 +389,31 @@ describe('a box with nothing written in it', () => {
     says('Draft saved');
     says('');
     expect([may(), heard]).toEqual(['yes', []]);
+  });
+});
+
+describe('what is thrown away', () => {
+  const key = (at: Element, more: KeyboardEventInit): boolean => {
+    let is = false;
+    const heard = (e: Event): void => void (is = throwsAway(e));
+    doc.addEventListener('keydown', heard);
+    send(at, 'keydown', more);
+    doc.removeEventListener('keydown', heard);
+    return is;
+  };
+
+  it('is asked of the key first: the text, which can be long, is read for no letter', () => {
+    // (What is typed is read by the draft itself, once.)
+    draft.stop();
+    draw('words');
+    let read = 0;
+    Object.defineProperty(editor(), 'innerHTML', { get: () => (read++, 'words') });
+    expect([key(editor(), { key: 'd' }), key(editor(), { key: 'Enter' }), key(editor(), { key: 'd', ctrlKey: true }), read]).toEqual([false, false, false, 0]);
+    expect([key(editor(), { key: 'D', ctrlKey: true, shiftKey: true }), key(box()!.querySelector('.oh')!, { key: 'Enter' }), read]).toEqual([true, true, 2]);
+  });
+
+  it('is nothing where the box is empty', () => {
+    draw('<br>');
+    expect(key(editor(), { key: 'D', metaKey: true, shiftKey: true })).toBe(false);
   });
 });

@@ -5,6 +5,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { PANEL } from '../engine/column';
+import { NOTICED } from '../engine/notice';
 import { notice, OUR_NOTICE, rowButton, undoLink } from '../engine/dom';
 import { LOOK_MS } from '../engine/gmailPort';
 import { tap } from '../engine/press';
@@ -362,8 +363,8 @@ describe("the notice on Gmail's page", () => {
       if (!w) continue;
       n++;
       expect([says(w), w.gmail.did.map((d) => [d.op.type, d.ids])], at).toEqual(["Couldn't archive 2 conversations.", [['archive', [t(6)]]]]);
-      // (The rule that hides Gmail's own while ours stands after it.)
-      expect(doc(w).getElementById('tidings-notice')!.textContent).toContain('div.b8.UC:has(~ div.b8.UC[');
+      // (By which a rule of ours hides Gmail's own while ours stands after it.)
+      expect(doc(w).documentElement.hasAttribute(NOTICED), at).toBe(true);
       expect(gmails(w).nextElementSibling, at).toBe(ours(w));
       key(w, 'z');
       expect(w.app.core.rows(), at).toEqual([6, 5, 4, 3, 2, 1].map(t));

@@ -88,7 +88,7 @@ describe('the rules', () => {
   });
 
   it('cut a subject off after two lines, and keep a line for the chips where none are there yet', () => {
-    expect(RULES.find((r) => r.selector.endsWith('.ha:has(> h2.hP) > h2.hP'))!.body).toContain('-webkit-line-clamp: 2; overflow: hidden;');
+    expect(RULES.find((r) => r.selector.endsWith('.ha > h2.hP'))!.body).toContain('-webkit-line-clamp: 2; overflow: hidden;');
     expect(body(' > h2.hP + *')).toContain('min-height: 24px;');
   });
 

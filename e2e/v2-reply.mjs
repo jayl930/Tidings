@@ -8,6 +8,7 @@
 // - A saved draft comes with its email: Gmail puts the caret in it by itself, and the next j is no letter in it. A
 //   click into it, and it is written in.
 // - A new message in a window at the corner: its keys are Gmail's, those outside it ours, and it stays as it is.
+// - A line more in a reply does not have the browser style the page anew.
 // - The tab is loaded again with something unsaved: the browser asks, once. With nothing unsaved it does not.
 import { check, clickBundle, ELSEWHERE, fakeGmail, forget, GMAIL, idOf, launch, mail, report, stageIs, stages, toInbox, until } from './lib/v2.mjs';
 
@@ -52,6 +53,19 @@ async function read(n) {
   await emailIs(idOf(n));
   await until(page, () => /^read/.test(document.documentElement.getAttribute('data-tidings-stage') ?? ''));
   await rest(1200);
+}
+/** The most elements the browser styles in one go while `does` is done. */
+async function styled(does) {
+  const cdp = await b.ctx.newCDPSession(page);
+  const counts = [];
+  cdp.on('Tracing.dataCollected', ({ value }) => counts.push(...value.filter((e) => e.name === 'UpdateLayoutTree').map((e) => e.args.elementCount)));
+  const done = new Promise((r) => cdp.once('Tracing.tracingComplete', r));
+  await cdp.send('Tracing.start', { categories: 'devtools.timeline', transferMode: 'ReportEvents' });
+  await does();
+  await cdp.send('Tracing.end');
+  await done;
+  await cdp.detach();
+  return counts.length ? Math.max(...counts) : 'nothing was counted';
 }
 /** Gmail's key for a new box, and its caret in it. */
 async function reply() {
@@ -193,6 +207,16 @@ await emailIs(idOf(7));
 check('beside our list, written, Esc, j: the next email once it is saved', [await saved(8), await stages(page), await boxes()], ['thanks', ['read-split'], FINE]);
 await rest(1200);
 await reply();
+await page.evaluate(() => {
+  const long = document.createElement('div');
+  long.innerHTML = '<p>.</p>'.repeat(1000);
+  document.querySelector('div[role="main"] div.a3s').append(long);
+});
+await rest(300);
+const most = await styled(async () => {
+  for (let i = 0; i < 3; i++) await press('Enter'), await rest(100);
+});
+check('a line more in the reply has the browser style next to nothing of the page anew', most < 200 || most, true);
 await type('again');
 await clickBundle(page, 'label:Work');
 await rest(1000);

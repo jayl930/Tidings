@@ -110,11 +110,12 @@ const isBlank = (html: string): boolean => !html.replace(/<\/?(br|div|p|span)\b[
 export function throwsAway(e: Event): boolean {
   const at = isOurs(e) ? null : (e.target as Element | null);
   const box = at?.closest?.<HTMLElement>('.M9');
-  if (!box || isBlank(textOf(box))) return false;
+  if (!box) return false;
   const onButton = !!at!.closest(DISCARD);
-  if (e.type === 'click') return onButton;
   const { key, ctrlKey, metaKey, shiftKey } = e as KeyboardEvent;
-  return (onButton && (key === 'Enter' || key === ' ')) || ((ctrlKey || metaKey) && shiftKey && letterOf(e as KeyboardEvent) === 'd');
+  const asks = e.type === 'click' ? onButton : (onButton && (key === 'Enter' || key === ' ')) || ((ctrlKey || metaKey) && shiftKey && letterOf(e as KeyboardEvent) === 'd');
+  // (The text last: this is asked at every key, and a forwarded email can be long.)
+  return asks && !isBlank(textOf(box));
 }
 
 /** Gmail's button that sends what is written (live 2026-12-30: .aoO, in the .M9 of its box). Not "More send options" beside it. */
