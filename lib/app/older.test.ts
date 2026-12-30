@@ -93,6 +93,17 @@ describe('an inbox of thousands', () => {
     expect(all.filter((id) => !w.app.engine.row(id))).toEqual([]);
   });
 
+  it('a read that ends at the newest part does not take the older ones for gone', () => {
+    start();
+    show('label:Work');
+    const rows = [...core().rows()];
+    w.app.runner.refresh();
+    let least = rows.length;
+    until(() => ((least = Math.min(least, core().rows().length)), w.gmail.address === 'inbox/p5'));
+    until(() => ((least = Math.min(least, core().rows().length)), w.app.runner.idle()));
+    expect([least, core().isPart(INBOX)]).toEqual([rows.length, true]);
+  });
+
   it('an older one is drawn, and is archived as any other', () => {
     start();
     show('label:Work');
