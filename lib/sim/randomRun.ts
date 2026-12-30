@@ -291,6 +291,8 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
 
   const w = profile.make(mails, { seed, page, grouping, goesOn, before: door });
   /** What of the mail that came up unread was on show, and for how long. */
+  /** Every email the user had up. */
+  const wereUp = new Set<ThreadId>();
   const eyes = new SeenMail((id) => w.gmail.box.get(id)?.unread === true);
   /** How much Gmail had made of our changes (`did`) as each email last came up for the user. */
   const madeAt = new Map<ThreadId, number>();
@@ -350,6 +352,7 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
     const up = ev.type === 'opened' || ev.type === 'entered' ? ev.id : null;
     // (Unread as it came up, it is unread again where they went on before they had seen it.)
     if (up !== null && core.facts(up)?.unread) unreadAsKnown.add(up);
+    if (up !== null) wereUp.add(up);
     if (ev.type === 'opened' || ev.type === 'entered' || ev.type === 'left') eyes.cameUp(up, !!profile.sees && up !== null && !!core.facts(up)?.unread, sched.now);
     if (up !== null) {
       madeAt.set(up, gmail.did.length);
@@ -516,7 +519,12 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
     if (call.type === 'act') {
       const c = core.commands.get(call.cmd);
       if (c && !fixed.has(c.id) && c.mends) {
-        // No key gave it: mail nobody has read is made unread again.
+        // No key gave it: an email the user had up, and that Gmail did not mark by itself, is made read.
+        if (c.op.type === 'read' && c.op.on) {
+          expect([call.op, call.ids.length, wereUp.has(call.ids[0]!)], 'only an email the user had up is made read without a key').toEqual([{ type: 'read', on: true }, 1, true]);
+          return expect(eyes.due, 'and none they had not seen').not.toContain(call.ids[0]!);
+        }
+        // Or mail nobody has read is made unread again.
         expect([call.op, call.ids.length], 'all that is ever changed without a key').toEqual([{ type: 'read', on: false }, 1]);
         expect(unreadAsKnown.has(call.ids[0]!), 'mail is only made unread that was unread when it was opened behind our list').toBe(true);
         // (Seen, and marked as read by Gmail for that: see SeenMail.)

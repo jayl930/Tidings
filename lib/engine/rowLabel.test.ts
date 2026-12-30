@@ -118,4 +118,18 @@ describe("a label from Gmail's menu for a row, with no email up", () => {
     w.sched.advance(AFTER);
     expect([labels(3), labels(2), isIn(5)]).toEqual([['A', 'A'], ['A', 'A'], true]);
   });
+
+  it("in the toolbar's menu a press on a label beside its name and its box, for two that are ticked, puts it on at once, and z takes it off both", () => {
+    list(1);
+    const main = w.gmail.doc.querySelector('div[role="main"]')!;
+    for (const n of [3, 2]) byMouse(w.gmail.rowEl(t(n))!.querySelector('.oZ-jc'));
+    byMouse(main.querySelector('div.T-I.mw.T-I-ax7.L3'));
+    w.sched.advance(600);
+    byMouse(w.gmail.doc.querySelector('body > [role="menu"].aX1 .J-LC[title="B"]'), 120);
+    w.sched.advance(600);
+    expect([labels(3), labels(2)]).toEqual([['A,B', 'A,B'], ['A,B', 'A,B']]);
+    w.app.core.undo();
+    w.sched.advance(AFTER);
+    expect([labels(3), labels(2), isIn(5)]).toEqual([['A', 'A'], ['A', 'A'], false]);
+  });
 });

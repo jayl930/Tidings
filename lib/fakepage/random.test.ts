@@ -427,7 +427,7 @@ describe.skipIf(ONE)('random use against the page the engine reads', () => {
 
   // (A few of them, and none where only a part of the seeds is asked for: more are run by name, ",clicks".)
   it.skipIf(SEEDS < 20)('the user right-clicks rows of our list as well, a few runs', { timeout: TIMEOUT }, async () => {
-    for (let seed = FROM; seed < FROM + 3; seed++) {
+    for (let seed = FROM; seed < FROM + 5; seed++) {
       use(ALL_QUIRKS, seed, seed % 2 === 0, { clicks: true });
       await breathe();
     }

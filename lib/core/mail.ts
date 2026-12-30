@@ -48,6 +48,8 @@ interface Change {
    * same, for what Gmail may do by itself to an email it has up.
    */
   doubt?: true | 'up';
+  /** The user reads it, and Gmail was to mark it by itself: where it did not, it is told (Commands.evidence), if this says that no other message has come into it since. */
+  read?: () => boolean;
 }
 
 interface Rec {
@@ -371,14 +373,14 @@ export class Mail {
    * when an email counts as read). That is a doubt: not on screen, and settled
    * by the next fresh look.
    */
-  byGmail(id: ThreadId, op: Op, perhaps = false): void {
+  byGmail(id: ThreadId, op: Op, how?: 'perhaps' | (() => boolean)): void {
     const r = this.recs.get(id);
     if (!r) return;
     r.changes = r.changes.filter((c) => !c.doubt || aspect(c.op) !== aspect(op));
     const told = r.changes.filter((c) => c.at !== null);
     const now = told.filter(stands).reduce(apply, r.seen);
     if (applyOp(op, now) === now) return;
-    r.changes.splice(told.length, 0, { cmd: 0, op, at: this.tick(), ...(perhaps ? { doubt: 'up' } : {}) });
+    r.changes.splice(told.length, 0, { cmd: 0, op, at: this.tick(), ...(how === 'perhaps' ? { doubt: 'up' } : how && { read: how }) });
   }
 
   /**
@@ -497,8 +499,8 @@ export class Mail {
       settled.add(aspect(c.op));
       const ok = last ? verdict(c.op, f) : true;
       if (ok === null) unseen.push(c);
-      // No command stands behind a change Gmail made by itself: nothing to prove.
-      else if (c.cmd) out.push({ cmd: c.cmd, id: f.id, ok });
+      // No command stands behind a change Gmail made by itself: nothing to prove, but that the user has read it, and has not changed that since.
+      else if (c.cmd || (!ok && c.read?.() && !r.changes.some((x) => !judged.includes(x) && aspect(x.op) === aspect(c.op)))) out.push({ cmd: c.cmd, id: f.id, ok });
     }
     if (r.seen.inbox && !f.inbox) r.leftAt = asOf;
     if (says(r.seen) !== says(f)) r.otherAt = this.clock;
@@ -524,7 +526,8 @@ export class Mail {
       r.listAt = Math.max(r.listAt, asOf);
       return;
     }
-    // It has been in the inbox since it was last seen, or was told to be, and is not now: archived or deleted, there is no telling which.
-    this.see({ ...r.seen, inbox: false, trash: undefined }, stamp, asOf, out, place);
+    // Seen in the inbox, or told since to be there or in Trash, it is archived or deleted now, there is no telling which. Else it is where it was seen.
+    const was = r.seen.inbox || r.changes.some((c) => c.at !== null && c.at < stamp && place(c) && c.op.type !== 'archive');
+    this.see({ ...r.seen, inbox: false, ...(was && { trash: undefined }) }, stamp, asOf, out, place);
   }
 }
