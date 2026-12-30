@@ -123,10 +123,15 @@ function motion(frames, by) {
   return { count: last - first + 1, longest, from: v[0], to: v.at(-1), ms: frames[Math.min(last, frames.length - 1)].t - frames[first].t, steps: v.slice(first - 1, last + 1) };
 }
 /** In enough frames, and none of them held up. */
-const isSmooth = (m, least) => [m.count >= least, m.longest <= 60];
-const smooth = (what, m, least) => {
-  console.log(`     ${what}: ${m.count} frames, ${m.ms} ms, the longest ${m.longest} ms`);
-  check(`${what}: it moves in enough frames, and none is held up`, isSmooth(m, least), [true, true]);
+const isSmooth = (m, least) => m.count >= least && m.longest <= 60;
+/**
+ * Filmed three times, and the middle one counts: a frame can come late because the machine had something else to do, and that
+ * is one film of three. What our code holds up is late in the others too.
+ */
+const smooth = (what, films, least) => {
+  for (const m of films) console.log(`     ${what}: ${m.count} frames, ${m.ms} ms, the longest ${m.longest} ms`);
+  const fine = films.filter((m) => isSmooth(m, least)).length;
+  check(`${what}: it moves in enough frames, and none is held up, in two films of three`, fine >= 2 ? 'so' : films.map((m) => [m.count, m.longest]), 'so');
 };
 /** The button: where it stands and how it looks, each piece of it, where in it and how, and what is painted along its edges. */
 const button = async (page) => {
@@ -167,12 +172,8 @@ const edgeOf = ({ frames }) => frames.findIndex((f, i) => i > 0 && f.panel === n
 const going = (off) => motion(off.frames.slice(0, edgeOf(off)), 'left');
 const coming = (on) => motion(on.frames, 'left');
 const [GOING, COMING] = [5, 6];
-const isFine = (m, least) => isSmooth(m, least).every(Boolean);
-// (A frame that comes late can be the machine's doing, with something else to do at that moment, or ours. Ours is late every
-// time: so where one was, the same is filmed again, up to three times in all, and the last film counts for how smooth it is.
-// Everything else has to hold in every film.)
-while (offs.length < 3 && !(isFine(going(offs.at(-1)), GOING) && isFine(coming(ons.at(-1)), COMING))) {
-  console.log(`     filmed again: off ${going(offs.at(-1)).longest} ms in ${going(offs.at(-1)).count} frames, on ${coming(ons.at(-1)).longest} ms in ${coming(ons.at(-1)).count} frames`);
+// (Everything but how smooth it is has to hold in every film.)
+while (offs.length < 3) {
   await page.waitForTimeout(500);
   offs.push(await film(page, 900, 'document.querySelector(arg).click()', BUTTON));
   await gone(page);
@@ -190,8 +191,8 @@ await page.keyboard.press('Shift+Backslash');
 await here(page);
 await page.waitForTimeout(500);
 if (process.env.MOVES) console.log(offs[0].moves, ons[0].moves);
-smooth(`off`, going(offs.at(-1)), GOING);
-smooth(`on`, coming(ons.at(-1)), COMING);
+smooth('off', offs.map(going), GOING);
+smooth('on', ons.map(coming), COMING);
 for (const off of offs) {
   check('off: the browser is asked for the approved motion', unlike('the motion off', off.moves), []);
   const edge = edgeOf(off);
