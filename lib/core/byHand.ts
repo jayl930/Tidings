@@ -39,6 +39,7 @@ export interface Theirs {
   only?: true;
   takes?: number;
   stamp?: number;
+  step?: number;
 }
 
 /** What Gmail does with mail that no command of ours stands for, as our list shows it: the mail leaves the inbox. */
@@ -61,7 +62,7 @@ export function adopt(cs: Queue, mail: Mail, t: Theirs): Command {
   const was = cs.get(t.cmd);
   const out = only ? ids.filter((id) => !mail.believed(id)!.inbox) : [];
   const unnamed = !t.ids.length;
-  if (!was) return cs.enter(t.op, ids, only ? { hand: t.cmd, only: true, ...(unnamed ? { unnamed } : {}), ...(out.length ? { out } : {}) } : { hand: t.cmd }, t.stamp);
+  if (!was) return cs.enter(t.op, ids, only ? { hand: t.cmd, only: true, ...(unnamed ? { unnamed } : {}), ...(out.length ? { out } : {}) } : { hand: t.cmd, ...(t.step === undefined ? {} : { step: t.step }) }, t.stamp);
   // Its notice was there before it was known which mail it is about.
   if (!unnamed) delete was.unnamed;
   if (was.ids.length || !ids.length) return was;

@@ -180,6 +180,8 @@ export interface Command {
    * Undo of it under that.
    */
   hand?: number;
+  /** One press of theirs made this and others: they have the same number here, and are one change for z. */
+  step?: number;
   /**
    * No change of ours puts it back as it was (mail that was snoozed, muted,
    * moved or reported as spam, or a change of which nobody here knows the

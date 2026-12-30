@@ -28,6 +28,9 @@
  * - Discarded, an empty box is gone after 31ms, without a word. One with
  *   text in it gets a notice, "Draft discarded" with an Undo, 52 to 72ms
  *   after the press (live round 14).
+ * - Sent, by its Send button (div.aoO) or with Ctrl Enter, the box is gone,
+ *   and "Message sent" with an Undo comes once it is. (How long that takes was
+ *   not measured: `sendMs`. Here its Undo brings the draft back.)
  * - The row of a conversation with a draft in it has a mark after the names
  *   (page.ts draws it from `saved`). The row of the list that is kept behind
  *   the email is not drawn again for a draft that comes or goes: it was seen
@@ -105,6 +108,10 @@ export class ReplyBoxes {
   caretMs = 150;
   /** A box that was discarded with text in it gets a notice with an Undo, that much after it went (ms). */
   says = 22;
+  /** How long it takes until Gmail says that a message was sent. */
+  sendMs = 1500;
+  /** The messages that were sent, and not taken back. */
+  readonly sent: Typed[] = [];
   /** What was typed in an email that was left before it was saved: gone. */
   readonly lost: Typed[] = [];
   /** The boxes that were discarded, with what the user had written in them. */
@@ -250,7 +257,7 @@ export class ReplyBoxes {
     el.tabIndex = -1;
     el.innerHTML =
       '<div class="fake-reply-body"><input class="agP" aria-label="To recipients"><div role="textbox" contenteditable="true" class="Pv5YRd TIYGAd UNQklc"></div><div role="textbox" contenteditable="true" g_editable="true" aria-label="Message Body" class="Am Al editable"></div>' +
-      '<div role="button" class="ajR" tabindex="0" aria-label="Show trimmed content"></div><div class="oh J-Z-I" role="button" tabindex="1" aria-label="Discard draft"></div></div>';
+      '<div role="button" class="ajR" tabindex="0" aria-label="Show trimmed content"></div><div class="oh J-Z-I" role="button" tabindex="1" aria-label="Discard draft"></div><div class="T-I J-J5-Ji aoO v7 T-I-atl L3" role="button" tabindex="1" aria-label="Send"></div></div>';
     const editor = el.querySelector<HTMLElement>('.Am')!;
     editor.textContent = text;
     const box: Box = (this.box = { id, el, editor, kept: kept ? text : null, typed: false, edits: 0, covered: 0, saving: 0 });
@@ -261,6 +268,8 @@ export class ReplyBoxes {
       editor.blur();
       if (this.lingers) el.focus();
     });
+    el.querySelector('.aoO')!.addEventListener('click', () => this.send(box));
+    editor.addEventListener('keydown', (e) => e.key === 'Enter' && (e.ctrlKey || e.metaKey) && this.send(box));
     const heard: string[] = [];
     for (const type of ['mousedown', 'mouseup', 'click']) {
       el.querySelector('.oh')!.addEventListener(type, () => {
@@ -271,6 +280,22 @@ export class ReplyBoxes {
     view.append(el);
     this.page.touch(view);
     return box;
+  }
+
+  private send(box: Box): void {
+    if (this.box !== box) return;
+    const message: Typed = { id: box.id, text: box.editor.textContent ?? '' };
+    this.saved.delete(box.id);
+    this.box = null;
+    box.el.remove();
+    this.sent.push(message);
+    this.page.after(this.sendMs, () =>
+      this.page.note('Message sent.', () => {
+        this.sent.splice(this.sent.indexOf(message), 1);
+        this.restore(message.id, message.text);
+      }),
+    );
+    this.page.touch(this.up!.view);
   }
 
   private discard(box: Box): void {

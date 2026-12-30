@@ -127,7 +127,7 @@ export class Commands {
    * old as that then: of two of theirs that are told late the later one is the
    * newer (two labels within a moment: z took back the first).
    */
-  enter(op: Op, ids: ThreadId[], more: Pick<Command, 'hand' | 'only' | 'unnamed' | 'undoes' | 'out'>, stamp = Infinity): Command {
+  enter(op: Op, ids: ThreadId[], more: Pick<Command, 'hand' | 'step' | 'only' | 'unnamed' | 'undoes' | 'out'>, stamp = Infinity): Command {
     const c = this.join(op, ids, more);
     this.all.set(c.hand!, c);
     const later = (x: Command): boolean => x.given > stamp || (x.given === stamp && x.hand === undefined);
@@ -193,7 +193,7 @@ export class Commands {
   }
 
   /** A new command, last in the queue, its change on screen. */
-  private join(op: Op, ids: ThreadId[], more: Pick<Command, 'undoes' | 'mends' | 'unseen' | 'hand' | 'only' | 'unnamed' | 'out'>): Command {
+  private join(op: Op, ids: ThreadId[], more: Pick<Command, 'undoes' | 'mends' | 'unseen' | 'hand' | 'step' | 'only' | 'unnamed' | 'out'>): Command {
     const c: Command = { id: ++this.seq, op, ids, state: 'queued', given: this.mail.now(), tries: 0, told: false, heard: false, asked: [], later: [], proven: [], ...more };
     this.all.set(c.id, c);
     this.live.push(c);
@@ -237,7 +237,9 @@ export class Commands {
       }
       const back = this.add(inverse(c.op), c.ids, c.id);
       if (back) c.undoneBy = back.id;
-      return back ?? (c.state === 'cancelled' ? c : null);
+      // (And with it what the same press of theirs made.)
+      const rest = c.step !== undefined && this.all.get(this.undoable.at(-1) ?? 0)?.step === c.step ? this.undo() : null;
+      return back ?? rest ?? (c.state === 'cancelled' ? c : null);
     }
   }
 

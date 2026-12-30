@@ -184,6 +184,30 @@ describe.each([false, true])('beside our list: %s', (split) => {
     expect([out(w), ours(w), words(w)]).toEqual(['', '', '']);
   });
 
+  it.each<[string, (w: AppWorld) => void]>([
+    ['its button', (w) => mouse(w, doc(w).querySelector('.M9 .aoO'))],
+    ['Ctrl Enter', (w) => {
+      const win = doc(w).defaultView!;
+      w.gmail.byUser(() => w.gmail.replies.editor!.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true, cancelable: true }) as unknown as Event));
+    }],
+  ])('a message is sent by %s, and z is pressed before Gmail says so: z is for the message, and the next z brings the mail back', (_how, sends) => {
+    for (const [sendMs, ms] of [[100, 50], [1500, 0], [1500, 300], [1500, 1200], [3500, 3000]] as const) {
+      const w = up(split, [1]);
+      w.gmail.replies.sendMs = sendMs;
+      replied(w);
+      sends(w);
+      (doc(w).activeElement as HTMLElement).blur();
+      w.sched.advance(ms);
+      expect([w.gmail.replies.sent.length, undoUp(w)], `${ms} of ${sendMs}`).toEqual([1, false]);
+      z(w, '1');
+      w.sched.advance(2000);
+      expect([w.gmail.replies.sent.length, drafts(w), words(w)], `${ms} of ${sendMs}`).toEqual([0, 'the draft is there', '']);
+      z(w, '');
+      told(w);
+      expect([out(w), ours(w), words(w)], `${ms} of ${sendMs}`).toEqual(['', '', '']);
+    }
+  });
+
   describe.each([[[1]], [[2, 1]]])('after %j were archived', (before) => {
     it.each(NO_MAIL)('%s: z is for that while its notice stands', (_what, does, seen, back) => {
       for (const ms of [200, 3000, 7000]) {
