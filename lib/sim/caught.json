@@ -489,7 +489,8 @@
     "a change counts as taken back since though Gmail has not made the z for it": "lib/sim/outdone.test.ts 2 Gmail has not made the z, where the mail is not as that asks, and for other mail",
     "mail of an earlier part counts as changed since though it was not as asked when that part was taken for made": "lib/sim/outdone.test.ts 2 counts as it was when that part was taken for made",
     "with a bundle per top label two pinned labels under one of them are two rows": "lib/core/panel.test.ts 2 s to by another way of counting, for any labels and settings",
-    "a pinned bundle is moved without the labels that are pinned under it": "lib/core/panel.test.ts 2 moves them > move with every label that is pinned under them"
+    "a pinned bundle is moved without the labels that are pinned under it": "lib/core/panel.test.ts 2 moves them > move with every label that is pinned under them",
+    "a setting that takes an email's place away brings up the next one, and marks it read": "lib/core/onHome.test.ts 5 as another search, and in a bundle by a label that is hidden"
   },
   "engine": {
     "a list Gmail still has on show from somewhere else is taken for the inbox as soon as the address says inbox": "lib/engine/gmailPort.test.ts 9 for what it is though the user left it the moment it came up",

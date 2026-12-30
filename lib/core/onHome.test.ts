@@ -483,3 +483,32 @@ describe('Home at the start of a tab', () => {
     expect(c.rows(HOME)).toEqual(['s1', 'm1', 's2']);
   });
 });
+
+describe('an email being read whose place on its screen the settings take away', () => {
+  const FEW = [{ id: 'important', name: 'Important', query: 'is:important' }];
+
+  it('is closed, on Home by a section that is gone or has another search, and in a bundle by a label that is hidden', () => {
+    for (const home of [FEW, [section('Starred', 'label:Z'), ...FEW]]) {
+      const { c, set } = core();
+      c.show(HOME);
+      c.open('s1');
+      set({ home });
+      expect([c.view.open, c.view.cursor, c.rows()]).toEqual([null, 'b1', ['m1', 'b1', 'm2']]);
+    }
+    const { c, set } = core({ nested: 'parent' }, [mail('a1', ['A/One']), mail('a2', ['A/Two'])]);
+    c.show(labelView('A'));
+    c.open('a1');
+    set({ hidden: ['A/One'] });
+    expect([c.view.key, c.view.open, c.view.cursor]).toEqual([labelView('A'), null, 'a2']);
+  });
+
+  it('stays up where it still has one, and what the user does with it brings up the next one as before', () => {
+    const { c, set } = core();
+    c.show(HOME);
+    c.open('m1');
+    set({ home: FEW });
+    expect(c.view.open).toBe('m1');
+    told(c, TRASH);
+    expect(c.view.open).toBe('b1');
+  });
+});
