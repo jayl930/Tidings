@@ -134,8 +134,10 @@ export const PLAIN_SETUP: Setup = { prefs: () => DEFAULT_PREFS, prefsKnown: () =
 
 /** What the user asks for on the screen that is not the screen's own to do. */
 export interface Asks {
-  /** The inbox is read afresh. */
+  /** The inbox is read afresh, and Gmail is asked what is on Home. */
   refresh(): void;
+  /** Its word on that is still to come. */
+  seeks(): boolean;
   /** Our options page opens. */
   options(): void;
   /** Runs whenever the screen was made to show how things stand. */
@@ -302,7 +304,7 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
     turnOn: () => engine.leaveFor(() => asks.shortcuts?.turnOn()),
   }, more, notes.home, bar);
   around.grey = notes.look.read()?.bundles ?? null;
-  /** The user asked for the inbox to be read afresh, and it is not in yet. */
+  /** The user asked for a refresh, and not all of it is in yet: the inbox, and what is on Home. */
   let reading = false;
   const refresh = (): void => {
     reading = true;
@@ -339,6 +341,9 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
       },
       get pictured() {
         return picture.on;
+      },
+      get picturedOf() {
+        return picture.of;
       },
       get reopened() {
         return picture.is('again');
@@ -432,7 +437,7 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
     // (What our list has is not said around it before its rows are seen.)
     if (fresh || (!stage.waiting && (stale || seen || look !== drawn))) {
       drawn = look;
-      if (!core.resorting) reading = false;
+      if (!core.resorting && !asks.seeks()) reading = false;
       around.render(mode ?? 'native', stage.rail, stage.dark, reading, stage.empty);
     }
     const from = `${mode}|${engine.turn}`;
@@ -922,7 +927,7 @@ export function startApp(env: Wheel, outside: Outside, kept: Kept, byHand = fals
     engine.start(!byHand);
     // (Before the keys of the screen, which let none of theirs go on: a trip is over before the key does its work.)
     quiet.start();
-    screen = startScreen(env, core, engine, { refresh, options: () => outside.options(account), laidOut: () => quiet.look(), rested: () => runner.wake(), shortcuts }, stored, byHand, notes);
+    screen = startScreen(env, core, engine, { refresh, seeks: () => runner.seeks, options: () => outside.options(account), laidOut: () => quiet.look(), rested: () => runner.wake(), shortcuts }, stored, byHand, notes);
     if (last?.cursor && last.down !== undefined) screen.stoodAt(last.cursor, last.down);
     who();
     refresh();

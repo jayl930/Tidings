@@ -188,7 +188,7 @@ export class Runner {
   /** The inbox is to be read again when Gmail is free. */
   private fresh = false;
   /** The read that is with Gmail: which email was wanted in its reader as it was asked for, whether it was hurried since, whether it is a look at the very email being read, and which page of "View all" it is, or which bundle's own search, where it is one, and whether it is a read of the inbox. */
-  private reading: { wanted: ThreadId | null; hurried: boolean; here: boolean; inbox?: boolean; all?: Asking; first?: Wish; check?: Check } | null = null;
+  private reading: { wanted: ThreadId | null; hurried: boolean; here: boolean; inbox?: boolean; home?: boolean; all?: Asking; first?: Wish; check?: Check } | null = null;
   /** Gmail is to be asked what is on Home, once it is free. */
   private seek = false;
   /** A search that is to be made once there is nothing else at all. */
@@ -360,6 +360,11 @@ export class Runner {
   /** After `finish`: nothing is with Gmail, and nothing that waits can be told where Gmail is. */
   get done(): boolean {
     return !this.busy && !this.core.commands.awaits((c, ids) => this.near(c, ids, false), (c) => this.slow.has(c.id));
+  }
+
+  /** What Gmail is to say of Home is still to come: it is asked, or is yet to be. */
+  get seeks(): boolean {
+    return this.seek || !!this.reading?.home;
   }
 
   /** Nothing is with Gmail and nothing waits to go. (But for mail nobody has seen, which waits for the email that is up to be left.) */
@@ -911,7 +916,7 @@ export class Runner {
 
   private read(list: ListKey, here = false): void {
     this.busy = true;
-    this.reading = { wanted: this.up, hurried: false, here, inbox: list === INBOX };
+    this.reading = { wanted: this.up, hurried: false, here, inbox: list === INBOX, home: isSearch(list) };
     if (list === INBOX) this.verify = this.fresh = false;
     this.port.read(list, this.core.mail.tick());
   }

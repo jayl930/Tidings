@@ -91,7 +91,7 @@
  */
 import type { Core } from '../core/core';
 import { allOf, HOME, INBOX, type ThreadId } from '../core/types';
-import { cardColor, firstOf, GLIDE_MS, installStage, leaveRow, mount, PANEL_W, panelOf, RAIL_W, setGlide, setPanel, setStage, splitOf, stageOf, THEME, unclaimed, unmount, type Places, type Stage as Mode } from '../engine/column';
+import { cardColor, firstOf, GLIDE_MS, installStage, leaveRow, mount, PANEL_W, panelOf, RAIL_W, setGlide, setLoads, setPanel, setStage, splitOf, stageOf, THEME, unclaimed, unmount, type Places, type Stage as Mode } from '../engine/column';
 import { copyFrame, drawNear, holdPlace, isNarrow, isSplit, narrowFrame, placeOf, reveal, sizeRows, standing, type Frame } from '../engine/copy';
 import { cleanHash, mainView } from '../engine/dom';
 import type { Env } from '../engine/env';
@@ -134,6 +134,8 @@ export interface StageSource {
   readonly pictured: boolean;
   /** That is the picture of the email being read, which was closed a moment ago and is opened again: it has its place beside our list at once (reopen.ts). */
   readonly reopened: boolean;
+  /** The email a still picture is there of, whatever Gmail has up. */
+  readonly picturedOf: ThreadId | null;
   /** What is on show is to be worked out again: time has passed. */
   again(): void;
 }
@@ -509,6 +511,9 @@ export class Stage {
   /** The word goes on the page, and with it, in the same step, Gmail's reader is laid out for where it stands. */
   private show(mode: Mode | null): void {
     setStage(this.doc, mode);
+    // (The user waits for an email they asked for that is not there yet. Not for one that Gmail has left for a moment: its picture is.)
+    const { open } = this.core.view;
+    setLoads(this.doc, ours(mode) && (open === null || open === this.gmail.showing() || open === this.gmail.picturedOf));
     this.reader.update(mode === 'read-split');
     if (this.gmail.arriving !== 'now' || mode !== 'boot') this.still.over(mode === 'read' || mode === 'read-split' ? this.gmail.showing() : null);
   }

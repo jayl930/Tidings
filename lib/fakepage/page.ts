@@ -1460,7 +1460,8 @@ export class FakePage implements Truth {
       if (this.chance(this.quirks.stalls)) return;
       const said = this.searchAfter?.(++this.searches);
       if (said === Infinity) return;
-      const up = this.loading(this.between(100, 400));
+      // (No "Loading…" in the time a search takes: live, with each of four for Home. One that takes longer was not seen.)
+      const up = this.loading(2_200 + this.between(100, 400));
       const ms = said !== undefined ? said : this.chance(this.quirks.oddSearch) ? this.between(500, 3000) : forLabel(words) ? this.between(569, 780) : this.searched ? this.between(1212, 1400) : this.between(1400, 2300);
       this.searched = true;
       return this.sched.after(ms, () => {

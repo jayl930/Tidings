@@ -78,6 +78,8 @@ export const EARLY = 'data-tidings-early';
 
 /** The attribute on the page's root element that is there while what Gmail has on show is ours and not the user's: it was sent there behind our list (away.ts). */
 export const BEHIND = 'data-tidings-behind';
+/** On the root element while what Gmail loads is for us, behind our list: its "Loading…" is out of sight. (By its visibility: whoever reads the notice goes by its class.) */
+export const OURS_LOADS = 'data-tidings-loads';
 
 /** The attribute on the page's root element that says Gmail is in a dark theme ("dark"). Absent: a light one. */
 export const THEME = 'data-tidings-theme';
@@ -125,6 +127,7 @@ html[${STAGE}="boot"][${FIRST}="email"] ${COLUMN} > div.nH > * { visibility: hid
 ${each(['boot', 'native', 'read'], COLUMN).replace(/html\[/g, `html:not([${PANEL}])[`)} { margin-left: 16px; }
 ${each(['list', 'list-split'], COLUMN)} { flex: 0 0 0px !important; width: 0 !important; min-width: 0 !important; max-width: 0 !important; margin: 0 !important; padding: 0 !important; overflow: hidden !important; }
 html[${BEHIND}][${STAGE}="native"] ${COLUMN} > div.nH > * { visibility: hidden !important; }
+html[${OURS_LOADS}] body > div.vY, html[${OURS_LOADS}] body > div.vY * { visibility: hidden !important; }
 html[${STAGE}="read-split"] ${COLUMN} { flex: var(--tidings-pane-grow, 60) 0 0px !important; min-width: 344px !important; margin-left: 0 !important; }
 html[${STAGE}="read-split"] ${COLUMN} > div.nH { border-top-left-radius: 0 !important; border-bottom-left-radius: 0 !important; }
 #${PANEL_ID}, #${HOST_ID}, #${DIVIDE_ID}, #${PANE_ID} { display: none; box-sizing: border-box; min-width: 0; align-self: stretch; contain: size; margin: 0 0 16px 0; overflow: hidden; }
@@ -188,6 +191,7 @@ export const setGlide = (doc: Document, on: boolean): void => void doc.documentE
 export const panelOf = (doc: Document): PanelMode | null => doc.documentElement.getAttribute(PANEL) as PanelMode | null;
 
 /** What Gmail has on show is ours, or it is the user's (again). */
+export const setLoads = (doc: Document, on: boolean): void => void doc.documentElement.toggleAttribute(OURS_LOADS, on);
 export const setBehind = (doc: Document, on: boolean): void => void doc.documentElement.toggleAttribute(BEHIND, on);
 
 /** Gmail is in a dark theme, or in a light one: what we draw on its page takes its colours for it. */
@@ -343,6 +347,7 @@ export function unmount(doc: Document): void {
   setGlide(doc, false);
   setDark(doc, false);
   setBehind(doc, false);
+  setLoads(doc, false);
   // (Whatever of ours was written on the page's root for its style sheets, by whichever part.)
   const { style } = doc.documentElement;
   for (let i = style.length - 1; i >= 0; i--) if (style[i]?.startsWith('--tidings-')) style.removeProperty(style[i]!);
