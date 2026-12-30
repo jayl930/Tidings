@@ -147,6 +147,29 @@ describe("Gmail's theme changed with the tab open", () => {
     w.dispose();
   });
 
+  it('is not asked for as an email comes up, with which Gmail puts an empty style element in its page; as the theme changes it is', () => {
+    const w = up(box(4));
+    const win = doc(w).defaultView!;
+    const real = win.getComputedStyle.bind(win);
+    let asked = 0;
+    win.getComputedStyle = ((...a: Parameters<typeof real>) => ((asked += Number(a[0].matches('div.aeF'))), real(...a))) as typeof win.getComputedStyle;
+    const sheets = new Set<Element>();
+    for (const n of [4, 3, 2]) {
+      w.app.core.open(t(n));
+      w.sched.advance(LOOK_AGAIN_MS[1]! + 1000);
+      expect(w.gmail.opened).toBe(t(n));
+      sheets.add(doc(w).querySelector('style.email')!);
+    }
+    expect([sheets.size, asked]).toEqual([3, 0]);
+    // The same element says something later: that may be a theme.
+    doc(w).querySelector('style.email')!.textContent = DARK;
+    (w.gmail as unknown as { touch(el: Node): void }).touch(doc(w).head);
+    w.sched.advance(FRAME);
+    expect(asked).toBeGreaterThan(0);
+    expect(themes(w)).toBe('dark dark dark');
+    w.dispose();
+  });
+
   it('is asked for again at the next look where the list does not say yet what it stands on', () => {
     const w = up(box(4), {}, '');
     expect(themes(w)).toBe('light light light');

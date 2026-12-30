@@ -1903,6 +1903,7 @@ export class FakePage implements Truth {
     if (this.headAfter !== null) this.headLate(el, this.textAfter + this.headAfter);
     this.rebuilds.picturesLate(el);
     this.show('reader');
+    this.emailSheet();
     this.entitle(f.subject);
     this.afar = afar;
     if (behind) this.visited = id;
@@ -1933,6 +1934,16 @@ export class FakePage implements Truth {
     // (With the times of real Gmail at once: it was sent there by the address, 18 of 18, live 2026-12-25.)
     const marks = this.between(0, 3200);
     this.sched.after(this.newAfter ? 0 : marks, () => came.marks && this.markRead(id));
+  }
+
+  /** A style element comes into the head of Gmail's page with every email, and the one of the email before goes. There is nothing in it (live 2026-12-30). */
+  private emailSheet(): void {
+    const { head } = this.doc;
+    head.querySelector('style.email')?.remove();
+    const el = this.doc.createElement('style');
+    el.className = 'email';
+    head.append(el);
+    this.touch(head);
   }
 
   /** What stands above the text of this email is not there yet. */

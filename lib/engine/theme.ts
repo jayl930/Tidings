@@ -18,6 +18,9 @@
  *   with every bundle that comes on screen. They say nothing of Gmail's
  *   theme, and looking all the same would have the page styled once more in
  *   the very frame our list is drawn in.
+ * - Nor does a style element with nothing in it: Gmail puts a new one there
+ *   with every email that comes up (live 2026-12-30), and the page was styled
+ *   up to six times for it, the first in the middle of the motion.
  *
  * What is taken: the colour of the card Gmail's lists stand on, whether that
  * is a dark one, and for our list's place the colours Gmail has under names
@@ -49,7 +52,7 @@ export const LOOK_AGAIN_MS = [300, 1500];
 
 /** Everything about Gmail's page that a change of theme changes: its style sheets, and the classes on its body. */
 function marks(doc: Document): unknown[] {
-  const sheets = [...doc.head.querySelectorAll<HTMLElement>('style, link')].filter((el) => !el.id.startsWith(OURS));
+  const sheets = [...doc.head.querySelectorAll<HTMLElement>('style, link')].filter((el) => !el.id.startsWith(OURS) && (el.tagName !== 'STYLE' || el.firstChild));
   return [doc.body?.className, ...sheets.flatMap((el) => [el, el.firstChild, (el.firstChild as CharacterData | null)?.length, el.getAttribute('media'), el.getAttribute('href')])];
 }
 
