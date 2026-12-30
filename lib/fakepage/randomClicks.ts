@@ -119,8 +119,13 @@ export function rightClick(w: PageWorld, dice: Dice, pass: (ms: number) => void,
     mouse(page, doc.body);
     return did(`${item}, and nothing to pick there`);
   }
-  mouse(page, at);
-  return did(`${item} ${words}`);
+  // (A label by its name, or by its box: that waits for Apply, or the menu is closed without it.)
+  const box = at.querySelector('.J-LC-Jo');
+  const part = box ? some(['name', 'box', 'box, no Apply']) : '';
+  mouse(page, part.startsWith('box') ? box! : (at.querySelector('.fake-name') ?? at));
+  if (part === 'box') mouse(page, opened()!.querySelector('.J-JK')!);
+  else if (part) mouse(page, doc.body);
+  return did(`${item} ${words}${part && `, by its ${part}`}`);
 }
 
 /** The menu on show is for these conversations and for no others. */
