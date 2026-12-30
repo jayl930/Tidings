@@ -16,6 +16,11 @@ export type Finds = (f: Facts) => boolean;
 /** A label as a search names it: "Projects/To do" is projects-to-do. */
 const hyphened = (label: string): string => label.toLowerCase().replace(/[^\p{L}\p{N}_.]+/gu, '-').replace(/^-+|-+$/g, '');
 const holds = (text: string, words: string): boolean => text.toLowerCase().includes(words.toLowerCase());
+/** What day it is when a scene begins: its clock, and what a search takes for today. */
+export const TODAY = 1_790_000_000_000;
+const DAYS: Record<string, number> = { d: 1, m: 30, y: 365 };
+/** The first message of a conversation came at the time its number says, as on real Gmail: a search goes by any message, whatever came after it. */
+const firstAt = (f: Facts): number => Number(BigInt(/\d*$/.exec(f.id)![0] || 0) >> 20n);
 const NEVER: Finds = () => false;
 
 /** What stands before the colon, and what it asks for with these words behind it. */
@@ -26,6 +31,7 @@ const TERMS: Record<string, (words: string) => Finds> = {
   has: (w) => ({ attachment: (f: Facts) => f.attachment, userlabels: (f: Facts) => f.labels.length > 0, nouserlabels: (f: Facts) => !f.labels.length })[w] ?? ((f) => f.starred && (f.star ?? 'yellow-star') === w),
   label: (w) => (w === 'inbox' || w === 'starred' || w === 'important' || w === 'unread' ? TERMS[w === 'inbox' ? 'in' : 'is']!(w) : (f) => f.labels.some((l) => hyphened(l) === hyphened(w))),
   from: (w) => (f) => f.senders.some((s) => holds(s, w)),
+  older_than: (w) => (f) => firstAt(f) < TODAY - parseInt(w, 10) * (DAYS[w.slice(-1)] ?? NaN) * 86_400_000,
   subject: (w) => (f) => holds(f.subject, w),
 };
 
@@ -34,7 +40,7 @@ const cut = (words: string): string[] => words.match(/-?[({]|[)}]|-?(?:[^\s(){}"
 
 /** The test one term makes. */
 function termOf(term: string): Finds {
-  const m = /^([a-z]+):(.+)$/i.exec(term);
+  const m = /^([a-z_]+):(.+)$/i.exec(term);
   const words = (m ? m[2]! : term).replace(/"/g, '');
   if (!m) return (f) => holds(f.subject, words) || f.senders.some((s) => holds(s, words));
   return TERMS[m[1]!.toLowerCase()]?.(words.toLowerCase()) ?? NEVER;
@@ -76,7 +82,7 @@ export function finds(words: string): Finds {
 /** The plain words of a search, which Gmail marks in the rows it finds. */
 export const plainWords = (words: string): string[] =>
   cut(words)
-    .filter((p) => !/^-|^[(){}]$|^(OR|AND)$/.test(p) && !/^(?!subject:)[a-z]+:/i.test(p))
+    .filter((p) => !/^-|^[(){}]$|^(OR|AND)$/.test(p) && !/^(?!subject:)[a-z_]+:/i.test(p))
     .map((p) => p.replace(/^subject:/i, '').replace(/"/g, ''))
     .filter(Boolean);
 

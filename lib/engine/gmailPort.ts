@@ -67,7 +67,7 @@
  * answered with no rows.
  */
 import type { Said } from '../core/numbers';
-import type { Port, PortEvent } from '../core/port';
+import type { Picks, Port, PortEvent } from '../core/port';
 import { BY_ID, INBOX, SEARCH, type Facts, type ListKey, type Op, type ThreadId } from '../core/types';
 import { acting, grace } from './act/act';
 import { Ahead } from './ahead';
@@ -820,6 +820,11 @@ export class GmailPort implements Port {
     this.limit(START_MS);
   }
 
+  onPage(cmd: number, op: Op, list: ListKey, page: number, picks: Picks): void {
+    this.take({ type: 'act', cmd, op, ids: [], stamp: 0, sent: false, trip: null, ticking: false, part: { list, page, picks } });
+    this.limit(START_MS);
+  }
+
   undo(cmd: number, of: number): void {
     this.take({ type: 'undo', cmd, of });
   }
@@ -1193,7 +1198,7 @@ export class GmailPort implements Port {
   private over(ev: PortEvent): void {
     const { job } = this;
     if (ev.type === 'told' && job?.type === 'act' && job.op.type === 'star') this.inbox.starred(ev.ids ?? job.ids, job.op.on);
-    if (ev.type === 'told' && job?.type === 'act' && job.op.type === 'inbox') this.rowsDue.told(ev.ids ?? job.ids);
+    if (ev.type === 'told' && job?.type === 'act' && job.op.type === 'inbox' && !job.part) this.rowsDue.told(ev.ids ?? job.ids);
     // Gmail was sent out of its reader for a change that is given up on the way, for the email the user has asked for by
     // now. Said as it is: told as the user's own way back to the list, it closed that email before it was ever up.
     if (ev.type === 'refused' && ev.held && job?.type === 'act' && job.sent && !job.trip && this.shown !== null && pageOf(this.env.hash()) !== null) {

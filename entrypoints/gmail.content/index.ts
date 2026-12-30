@@ -9,6 +9,7 @@ import { browserOutside } from '../../lib/app/outside';
 import { startSorting } from '../../lib/app/sorting';
 import { browserEnv } from '../../lib/engine/browser';
 import { browserKept } from '../../lib/options/browserKept';
+import { applyLabelRules } from '../../lib/sort/labelRules';
 import { installSortRunner } from '../../lib/sort/runner';
 
 /** Our options page opens on this account (entrypoints/background.ts): a tab cannot open it by itself, nor ask for it once the extension was updated under it. */
@@ -30,7 +31,7 @@ export default defineContentScript({
     const env = browserEnv(window);
     const mine = browserKept();
     forgetEarlier(mine, () => localStorage);
-    const tab = startSwitched(env, browserOutside(window, options), mine, notesIn(() => localStorage, () => sessionStorage));
+    const tab = startSwitched(env, { ...browserOutside(window, options), rules: applyLabelRules }, mine, notesIn(() => localStorage, () => sessionStorage));
     ctx.onInvalidated(() => tab.stop());
     ctx.addEventListener(window, 'pagehide', () => noteErrand(() => sessionStorage, tab.app?.engine.errand ?? null));
     // Sort existing mail runs here when the options page asks, bundles on or off.

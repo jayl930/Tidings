@@ -19,6 +19,7 @@ import { INBOX, type ViewKey } from '../core/types';
 import { Coverage, COVERAGE_CSS, type CoverageState } from './coverage';
 import { arrange, el, HOUSE, icon, line, pin, plainChip, rootOf, setTheme } from './el';
 import { KeysCard, KEYS_CSS, type KeysState } from './keysCard';
+import { OldCard, OLD_CSS, type OldAsks, type OldState } from './oldCard';
 import { dotsOf, More, MORE_CSS, type MoreAsks, type MoreState } from './more';
 import { Moves } from './moves';
 import { RailTip } from './railTip';
@@ -45,6 +46,8 @@ export interface PanelState {
   read: boolean;
   /** Gmail's keyboard shortcuts are off: the card at the foot. Left out: nothing is said of them. */
   keys?: KeysState;
+  /** The offer to archive old mail, and how far that is. */
+  old?: OldState | null;
   /** It is not known yet which bundles there are: rows in grey stand for them. Null: it is. */
   grey?: Grey | null;
   /** The keys went on to one of those rows already, the so many-th (0: Home): it is lit, in the place of the bundle on screen. Null, or left out: they did not. */
@@ -77,6 +80,8 @@ export interface PanelAsks extends MoreAsks {
   drag(by: number | null): void;
   /** Gmail's keyboard shortcuts are to be turned on. */
   turnOn?(): void;
+  /** What the card about old mail is asked. */
+  old?: OldAsks;
 }
 
 /** The attribute that names the bundle of a row. */
@@ -200,7 +205,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 }
 .resize:hover::after, .resize:active::after { opacity: 1; }
 .rail .resize { display: none; }
-${COVERAGE_CSS}${KEYS_CSS}${MORE_CSS}`;
+${COVERAGE_CSS}${KEYS_CSS}${OLD_CSS}${MORE_CSS}`;
 
 /** What a row is drawn from, as one word: the row is drawn again only when it is another one. */
 const says = (b: BundleInfo, on: boolean, cur: boolean, rail: boolean): string => JSON.stringify([rail, on, cur, b.kind, b.name, b.parent ?? '', b.total, b.unread, b.color, b.done, b.pinned, b.part]);
@@ -357,6 +362,7 @@ export class Panel {
   private folder: HTMLButtonElement;
   private more: More;
   private card: KeysCard;
+  private old: OldCard | null;
   private coverage: Coverage;
   /** How the button that folds is drawn. */
   private folded: boolean | null = null;
@@ -395,6 +401,7 @@ export class Panel {
     this.more = new More(this.aside, asks, parts.dots);
     this.coverage = new Coverage(this.list);
     this.card = new KeysCard(this.sum.parentElement!, () => asks.turnOn?.());
+    this.old = asks.old ? new OldCard(this.sum.parentElement!, asks.old) : null;
     this.aside.append(edge(doc, (by) => asks.drag(by)));
     this.root.append(this.aside);
     this.list.addEventListener('click', (e) => {
@@ -491,6 +498,7 @@ export class Panel {
     this.more.render(s.more);
     this.coverage.render(s.short ?? null);
     this.card.render(s.keys ?? null);
+    this.old?.render(s.old ?? null);
     // The bundle that came on screen is brought into sight, by scrolling the panel's own list alone.
     if (s.on !== this.on) {
       this.on = s.on;

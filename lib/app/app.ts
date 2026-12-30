@@ -28,7 +28,7 @@ import { Core } from '../core/core';
 import { lookedAt, onScreen } from '../core/ahead';
 import { whereabouts } from '../core/gather';
 import { pinnedWith, type PanelSettings } from '../core/panel';
-import { Runner } from '../core/runner';
+import { isJob, Runner } from '../core/runner';
 import { bundleOf, HOME, INBOX, type ThreadId, type ViewKey } from '../core/types';
 import { cardOf, middleOf, panelOf, stageOf, type Stage as Mode } from '../engine/column';
 import { accountOf, accountSlot, inboxName, isHome, pageOf, senderIn, shortIn } from '../engine/dom';
@@ -86,6 +86,7 @@ import { LabelLog, type About, type Clock } from './labelLog';
 import { leave } from './leave';
 import { emptyLeftovers } from './leftovers';
 import { LongRest } from './longRest';
+import { OldMail, type Rules } from './oldMail';
 import { Owed } from './owed';
 import { OwedNotes } from './owedNotes';
 import { DEFAULT_PREFS, Stored, type Kept, type Prefs } from './stored';
@@ -111,6 +112,8 @@ export interface Outside {
   options(account: string | null): void;
   /** The time of day, for what is written down with it. */
   clock: Clock;
+  /** Applies the user's label rules to the mail that is there, in Gmail's settings (it knows them in English only). Left out: nothing can. */
+  rules?: Rules;
   /** This page is one of the browser's tabs on this site from now on, until it says that it is not. */
   joins(): Tabs;
 }
@@ -146,6 +149,8 @@ export interface Asks {
   rested?(): void;
   /** Gmail's keyboard shortcuts: whether they are off, and the way to turn them on. Left out: nothing is said of them. */
   shortcuts?: Pick<Shortcuts, 'says' | 'turnOn'>;
+  /** The offer to archive old mail. */
+  old?: OldMail;
 }
 
 export interface Screen {
@@ -302,6 +307,7 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
     allKey: () => !setup.prefs().keysOff.includes('viewAll'),
     keys: () => asks.shortcuts?.says ?? null,
     turnOn: () => engine.leaveFor(() => asks.shortcuts?.turnOn()),
+    ...(asks.old && { old: asks.old }),
   }, more, notes.home, bar);
   around.grey = notes.look.read()?.bundles ?? null;
   /** The user asked for a refresh, and what it can bring is not in yet. (Once it is, nobody waits for what is still read behind that.) */
@@ -434,7 +440,7 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
     const places = stage.places;
     const fresh = !!places && around.into(places);
     note(mode);
-    const look = `${mode}|${stage.empty}|${stage.rail}|${stage.dark}|${asks.shortcuts?.says}`;
+    const look = `${mode}|${stage.empty}|${stage.rail}|${stage.dark}|${asks.shortcuts?.says}|${JSON.stringify(asks.old?.state)}`;
     // (What our list has is not said around it before its rows are seen.)
     if (fresh || (!stage.waiting && (stale || seen || look !== drawn))) {
       drawn = look;
@@ -613,7 +619,7 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
   engine.keysOff = () => asks.shortcuts?.says === 'off';
   // (What z takes back by itself, too: Gmail's Undo of that would do what they have just undone. Back into the inbox
   // nothing else brings mail, so that is a z also where the tab before left it to this one, owed.ts.)
-  engine.unasked = (cmd) => ((c) => !!c && (!!c.mends || c.undoes !== undefined || c.op.type === 'inbox'))(core.commands.get(cmd));
+  engine.unasked = (cmd) => isJob(cmd) || ((c) => !!c && (!!c.mends || c.undoes !== undefined || c.op.type === 'inbox'))(core.commands.get(cmd));
   stops.push(awaitFirst(doc, redraw));
   const screen: Screen = {
     update,
@@ -799,6 +805,7 @@ export function startApp(env: Wheel, outside: Outside, kept: Kept, byHand = fals
     stored.use(name);
     log.use(name);
     note.use(name);
+    old.use(name);
     stops.push(emptyLeftovers(env, kept, name));
   };
   /** Gmail's page is asked whose it is, until it says. */
@@ -900,12 +907,13 @@ export function startApp(env: Wheel, outside: Outside, kept: Kept, byHand = fals
     at = core.view.key;
     if (at !== HOME) engine.wants();
   }));
-  stops.push(core.watch(() => core.runsLow && engine.readOn()));
+  stops.push(core.watch(() => core.runsLow && !old.works && engine.readOn()));
   const refresh = (asked = false): void => {
     engine.anew();
     runner.refresh(asked);
     home.ask();
   };
+  const old: OldMail = new OldMail(env, core, runner, kept, () => (inboxName(doc) === 'Inbox' && outside.rules) || null, outside.clock, () => screen?.update());
   const shortcuts = new Shortcuts(engine.env, () => engine.resting(), () => screen?.update());
 
   const stop = (): void => {
@@ -919,6 +927,7 @@ export function startApp(env: Wheel, outside: Outside, kept: Kept, byHand = fals
     home.stop();
     elsewhere.stop();
     shortcuts.stop();
+    old.leave();
     note.stop();
     stored.stop();
     engine.stop();
@@ -929,7 +938,7 @@ export function startApp(env: Wheel, outside: Outside, kept: Kept, byHand = fals
     engine.start(!byHand);
     // (Before the keys of the screen, which let none of theirs go on: a trip is over before the key does its work.)
     quiet.start();
-    screen = startScreen(env, core, engine, { refresh: () => refresh(true), brings: () => runner.brings, options: () => outside.options(account), laidOut: () => quiet.look(), rested: () => runner.wake(), shortcuts }, stored, byHand, notes);
+    screen = startScreen(env, core, engine, { refresh: () => refresh(true), brings: () => runner.brings, options: () => outside.options(account), laidOut: () => quiet.look(), rested: () => runner.wake(), shortcuts, old }, stored, byHand, notes);
     if (last?.cursor && last.down !== undefined) screen.stoodAt(last.cursor, last.down);
     who();
     refresh();
