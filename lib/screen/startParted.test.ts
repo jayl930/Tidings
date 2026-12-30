@@ -10,6 +10,7 @@ import { INBOX, type Facts, type ThreadId } from '../core/types';
 import { PANEL, STAGE } from '../engine/column';
 import { gmailLongId } from '../fakepage/page';
 import type { Parts } from '../fakepage/parts';
+import { SECOND_MS, switchWorld } from '../fakepage/switchWorld';
 import { appWorld, type AppWorld, type AppWorldOptions } from '../fakepage/world';
 import { mail } from '../sim/world';
 import { ROW } from './list';
@@ -124,5 +125,46 @@ describe.each([
     w.sched.advance(60_000);
     expect([since(seen).at(-1), rows(w)]).toEqual(['our list', '11 10 8 5 4']);
     w.dispose();
+  });
+});
+
+describe("a tab starts on Home, and the user clicks Gmail's Inbox while the inbox is still to be read", () => {
+  /** What is in sight from the click on, with the click so long after our second script has run, until nothing happens any more. */
+  function clicked(ms: number, mails: readonly Facts[], divided?: Parts): { seen: string[]; rows: string } {
+    const first = (g: AppWorld['gmail']): void => {
+      if (divided) g.divided = divided;
+      if (divided === 'tabs') for (const [id, name] of Object.entries(CATEGORIES)) g.category.set(id, name);
+    };
+    const w = switchWorld([...mails], { page: 50, firstList: 1_300, first });
+    w.sched.advance(SECOND_MS + ms);
+    const seen: string[] = [];
+    w.sched.onMoment = () => {
+      const now = sight(w);
+      if (now !== seen.at(-1)) seen.push(now);
+    };
+    // (Our screen hears the click, and the link sends Gmail there.)
+    doc(w).querySelector('.aeN a[href$="#inbox"]')!.dispatchEvent(new (doc(w).defaultView!.MouseEvent)('click', { bubbles: true, cancelable: true, detail: 1 }) as unknown as Event);
+    w.gmail.visit('inbox');
+    w.sched.advance(30_000);
+    const is = { seen, rows: rows(w) };
+    w.dispose();
+    return is;
+  }
+  /** Mail of the other tabs only, and nothing of it for Home: that is empty, until the inbox is read. */
+  const NONE_ON_HOME = MAILS.filter((f) => CATEGORIES[f.id]).map((f) => ({ ...f, important: false }));
+  const TIMES = Array.from({ length: 70 }, (_, i) => 100 + i * 100);
+
+  it("with nothing in Primary, Gmail's own empty list never comes in sight: the other tabs have mail", () => {
+    for (const ms of TIMES) {
+      const { seen, rows } = clicked(ms, NONE_ON_HOME, 'tabs');
+      expect([seen.includes("Gmail's list"), rows], `after ${ms} ms: ${seen.join(', ')}`).toEqual([false, '11 10 8 5 4']);
+    }
+  });
+
+  it.each<[string, Parts | undefined]>([
+    ['one list', undefined],
+    ['tabs', 'tabs'],
+  ])("with nothing in the inbox at all, %s: Gmail's own empty list is what they come to", (_name, divided) => {
+    for (const ms of TIMES) expect(clicked(ms, [], divided).seen.at(-1), `after ${ms} ms`).toBe("Gmail's list");
   });
 });
