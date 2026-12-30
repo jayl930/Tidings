@@ -3143,6 +3143,16 @@
     "the sign of a refresh goes as the inbox is in, with the search for Home still to come": "lib/app/homeSearch.test.ts 4 s until the inbox is in and the search for Home was answered",
     "Gmail's sign that it loads stays out of sight with bundles off": "lib/screen/screen.test.ts 5 a search for Home behind our list, at whatever moment of it",
     "an email that is asked for has nothing of Gmail's to say that it loads": "lib/screen/loads.test.ts 2 om the key that opens an email until it is up (split: false)",
-    "Gmail's sign that it loads comes over an email it has left for a moment": "lib/app/trip.test.ts 5 the email is on show, and nobody waits for what Gmail loads"
+    "Gmail's sign that it loads comes over an email it has left for a moment": "lib/app/trip.test.ts 5 the email is on show, and nobody waits for what Gmail loads",
+    "a refresh with an email up waits until it is quiet": "lib/app/refreshTrip.test.ts 3 stays to be seen, also with the hand moving on over the list",
+    "a refresh with an email up reads all of the inbox on its trip": "lib/app/refreshTrip.test.ts 3 stays to be seen, also with the hand moving on over the list",
+    "the further pages are given up where a trip has read the first": "lib/app/refreshTrip.test.ts 3 stays to be seen, also with the hand moving on over the list",
+    "of an inbox in parts all pages are read where the first is asked for": "lib/app/refreshTrip.test.ts 3 box in tabs the first page of its search is all that is read",
+    "a refresh waits until the email has been up for a while": "lib/app/refreshTrip.test.ts 3 stays to be seen, also with the hand moving on over the list",
+    "a refresh whose trip was ended is given up": "lib/app/refreshTrip.test.ts 3 stays to be seen, also with the hand moving on over the list",
+    "the sign of a refresh goes on with an email up until all of the inbox is in": "lib/app/refreshTrip.test.ts 3 stays to be seen, also with the hand moving on over the list",
+    "the mouse ends a trip wherever it moves": "lib/app/refreshTrip.test.ts 3 stays to be seen, also with the hand moving on over the list",
+    "the mouse ends no trip, also not over the email": "lib/app/refreshTrip.test.ts 3 he hand goes to the email, with its sign there all the while",
+    "to let go of the key that asked for a refresh ends its trip": "lib/app/refreshTrip.test.ts 3 the key that pressed the button may come up after that"
   }
 }

@@ -88,6 +88,17 @@ describe('Refresh with an email up', () => {
     expect([then.pages.includes('inbox/p2'), then.pages.includes('inbox/p3'), then.over]).toEqual([true, true, 0]);
   });
 
+  it('the key that pressed the button may come up after that', () => {
+    const w = reading();
+    const button = band(w).querySelector<HTMLElement>(`[${PART}="refresh"]`)!;
+    const does = (type: string): unknown => button.dispatchEvent(new (doc(w).defaultView!.KeyboardEvent)(type, { key: 'Enter', code: 'Enter', bubbles: true, cancelable: true }) as unknown as Event);
+    button.focus();
+    does('keydown');
+    const is = watch(w, 20_000, (at) => void (at === 5 * FRAME && does('keyup')));
+    expect([is.sees, is.left, is.pages]).toEqual(['11', 1, '']);
+    expect(is.came).toBeLessThan(QUIET_MS + 500);
+  });
+
   it('waits for the next quiet moment where the hand goes to the email, with its sign there all the while', () => {
     const w = reading();
     press(w);
