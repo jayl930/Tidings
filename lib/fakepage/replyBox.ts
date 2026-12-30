@@ -261,7 +261,11 @@ export class ReplyBoxes {
     const editor = el.querySelector<HTMLElement>('.Am')!;
     editor.textContent = text;
     const box: Box = (this.box = { id, el, editor, kept: kept ? text : null, typed: false, edits: 0, covered: 0, saving: 0 });
-    el.addEventListener('input', () => !this.own && this.wrote(box));
+    el.addEventListener('input', () => {
+      if (this.own) return;
+      this.page.touch(box.editor);
+      this.wrote(box);
+    });
     el.addEventListener('drop', (e) => this.takesFiles && !!(e as DragEvent).dataTransfer?.files.length && this.wrote(box));
     editor.addEventListener('keydown', (e) => {
       if (e.key !== 'Escape') return;

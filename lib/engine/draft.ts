@@ -43,7 +43,7 @@
  * long ago that another save would have begun by now.
  */
 import { emailIn } from './dom';
-import type { Env } from './env';
+import type { Change, Env } from './env';
 import { popupUp } from './popups';
 import { focused, isOurs, letterOf, pick } from './press';
 
@@ -143,6 +143,25 @@ function hasWords(at: Node): boolean {
 export function lineOf(box: HTMLElement): { words: Node | null; says: string } {
   const line = box.querySelector('.oG');
   return { words: line?.firstChild ?? null, says: line?.textContent?.trim() ?? '' };
+}
+
+/** An element like this, or something it is in. */
+const holds = (nodes: Iterable<Node>, what: string): boolean => [...nodes].some((n) => n.nodeType === 1 && ((n as Element).matches(what) || !!(n as Element).querySelector(what)));
+
+/**
+ * Nothing changed but what is in the box of a reply: a letter was typed, say.
+ * That is no reason to look at Gmail again, and a look at every letter made
+ * them late (live 2026-12-30). It is one where the box itself comes, goes or
+ * is drawn anew, or the line under it says something else.
+ */
+export function onlyWriting(changes: readonly Change[]): boolean {
+  return changes.length > 0 && changes.every(inWriting);
+}
+function inWriting({ target, addedNodes, removedNodes, attributeName }: Change): boolean {
+  const at = target.nodeType === 1 ? (target as Element) : target.parentElement;
+  if (!at || attributeName === 'contenteditable') return false;
+  if (at.closest(`.M9 ${EDITOR}`)) return true;
+  return !at.matches('.M9') && !!at.closest('.M9') && !at.closest('.oG') && ![addedNodes, removedNodes].some((nodes) => holds(nodes, `.oG, ${EDITOR}`));
 }
 
 /** What was typed in a box, for as long as it is not known to be saved. */

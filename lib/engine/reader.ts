@@ -103,7 +103,7 @@ ${R} ${SCROLLER} ${ICONS} { position: absolute !important; z-index: 2; top: ${(B
 ${R} ${SUBJECT} { display: flow-root; margin-top: -${LESS}px !important; }
 ${R} ${SUBJECT} > h2.hP { display: -webkit-box !important; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; margin-right: ${PAD}px !important; }
 ${R} ${SUBJECT} > h2.hP + * { display: flex !important; flex-wrap: wrap !important; min-height: ${CHIPS_LINE}px; margin-right: ${PAD}px !important; }
-${R} ${SUBJECT} > h2.hP + * > .ahR { flex-shrink: 0; max-width: 100%; box-sizing: border-box; }
+${R} ${SUBJECT} > h2.hP + * > * { flex-shrink: 0; max-width: 100%; box-sizing: border-box; }
 ${R} ${SUBJECT} > h2.hP + * .ahR > :has(.hN) { min-width: 0; }
 ${R} ${SUBJECT} > h2.hP + * .ahR > :has(.hO) { flex-shrink: 0; }
 ${R} ${SUBJECT} > h2.hP + * .hN { max-width: 100%; box-sizing: border-box; overflow: hidden; text-overflow: ellipsis; }

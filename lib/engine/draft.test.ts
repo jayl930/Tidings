@@ -6,7 +6,7 @@
  */
 import { Window } from 'happy-dom';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { Draft, EARLY_MS, FILE_MS, GONE_MS, SAID_MS, SAVE_MS, SLOW_SAVE_MS, SURE_MS, throwsAway } from './draft';
+import { Draft, EARLY_MS, FILE_MS, GONE_MS, SAID_MS, SAVE_MS, SLOW_SAVE_MS, SURE_MS, onlyWriting, throwsAway } from './draft';
 import type { Env } from './env';
 
 let win: Window;
@@ -416,4 +416,40 @@ describe('what is thrown away', () => {
     draw('<br>');
     expect(key(editor(), { key: 'D', metaKey: true, shiftKey: true })).toBe(false);
   });
+});
+
+describe('a change that is only the writing', () => {
+  /** Whether what this does to the page is. */
+  const is = (does: () => void): boolean => {
+    const seen = new doc.defaultView!.MutationObserver(() => {});
+    seen.observe(doc.body, { childList: true, subtree: true, attributes: true, characterData: true });
+    does();
+    const changes = seen.takeRecords();
+    seen.disconnect();
+    expect(changes.length).toBeGreaterThan(0);
+    return onlyWriting(changes);
+  };
+  const line = (): Element => box()!.querySelector('.oG')!;
+  beforeEach(() => draw('words', 'Draft saved'));
+
+  it.each<[string, () => void]>([
+    ['a letter', () => void ((editor().firstChild as Text).data += 'x')],
+    ['a line more', () => editor().insertAdjacentHTML('beforeend', '<div><br></div>')],
+    ['all of it taken out', () => editor().replaceChildren()],
+    ['a mark on the editor', () => editor().setAttribute('aria-expanded', 'false')],
+    ['a button of the box', () => box()!.querySelector('.oh')!.setAttribute('class', 'oh J-Z-I J-Z-I-JW')],
+  ])('%s', (_, does) => expect(is(does)).toBe(true));
+
+  it.each<[string, () => void]>([
+    ['the line under the box', () => void (line().textContent = 'Draft saving...')],
+    ['the words in that line', () => void ((line().firstChild as Text).data = 'Draft saving...')],
+    ['that line going', () => line().remove()],
+    ['the box going', () => box()!.remove()],
+    ['another box', () => draw()],
+    ['the box drawn anew from inside', () => void (box()!.firstElementChild!.innerHTML = '<div contenteditable="true"></div>')],
+    ['an editor that can be written in from now on, or no more', () => editor().setAttribute('contenteditable', 'false')],
+    ['the email over it, with a letter', () => (((editor().firstChild as Text).data += 'x'), view().setAttribute('class', 'new'))],
+  ])('not %s', (_, does) => expect(is(does)).toBe(false));
+
+  it('nor where it is not known what changed', () => expect(onlyWriting([])).toBe(false));
 });

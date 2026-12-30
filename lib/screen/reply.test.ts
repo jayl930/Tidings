@@ -5,10 +5,11 @@
  * page's box loses what was not saved when its email is left
  * (lib/fakepage/replyBox.ts).
  */
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Facts, ThreadId } from '../core/types';
 import { HOST_ID, PANEL_ID, STAGE } from '../engine/column';
 import { appWorld, type AppWorld, type AppWorldOptions } from '../fakepage/world';
+import { Draft } from '../engine/draft';
 import { longId } from '../engine/token';
 import { GOES_MS } from '../engine/stays';
 import { mail } from '../sim/world';
@@ -426,6 +427,19 @@ describe.each(LAYOUTS)('an email with a reply that is not saved yet, %s', (_name
       expect([did(w), at(w), box(w).lost]).toEqual([['archive 4'], split ? 'the email, 3' : 'our list, none', []]);
     }
   });
+});
+
+it('a letter costs no look at Gmail, and what the line under the box says does', () => {
+  const w = up();
+  open(w, 5);
+  reply(w, 'a');
+  const looks = vi.spyOn(Draft.prototype, 'tend');
+  type(w, 'nd so on');
+  expect(looks).toHaveBeenCalledTimes(0);
+  w.sched.advance(5000);
+  expect(looks).toHaveBeenCalled();
+  looks.mockRestore();
+  expect(saved(w, 5)).toBe('and so on');
 });
 
 describe('a box that was just opened, with nothing typed in it', () => {
