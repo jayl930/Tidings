@@ -207,7 +207,7 @@ function General() {
       <Head title="General" />
       <Switch label="After a bundle is emptied, go to the next one" on={p.autoAdvance} onChange={(v) => setPrefs({ autoAdvance: v })} />
       <h3>Split view</h3>
-      <Switch label="Collapse the panel while an email is open" note="Gives the email more room. ← brings the panel back." on={p.autoCollapse} onChange={(v) => setPrefs({ autoCollapse: v })} />
+      <Switch label="Collapse the panel while an email is open" note="Gives the email more room. \ brings the panel back." on={p.autoCollapse} onChange={(v) => setPrefs({ autoCollapse: v })} />
       <Switch label="Hide the reading pane until an email is open" on={p.hideEmptyPane} onChange={(v) => setPrefs({ hideEmptyPane: v })} />
       <Switch label="Mark read as soon as an email opens" note="Gmail waits about 3 seconds, and forgets if you move on sooner." on={p.markReadOnOpen} onChange={(v) => setPrefs({ markReadOnOpen: v })} />
       <h3>Panel</h3>
@@ -593,7 +593,7 @@ function Home() {
   };
   return (
     <section>
-      <Head title="Home" sub="Your to-do list at the top of the panel: one Gmail search per section. Mail stays in Home after you archive it, until it no longer matches." />
+      <Head title="Home" sub="Your to-do list at the top of the panel: one Gmail search per section. Mail stays in Home until it no longer matches." />
       <Switch
         label="Show sections as separate cards"
         note="Each section gets its own card, like Multiple Inboxes. Sections are sorted by what a row shows: label:, is:starred, is:important, is:unread, in:inbox. Mail a section's search can't be told apart by goes under Other."
@@ -871,7 +871,7 @@ function Data() {
   const stamp = new Date().toISOString().slice(0, 10);
   return (
     <section>
-      <Head title="Backup" sub="Settings sync to your other browsers by themselves. A file is for keeping a copy, or setting up someone else." />
+      <Head title="Backup" sub="With Chrome sync on, settings sync to your other browsers. A file is for keeping a copy, or setting up someone else." />
       <div class="row">
         <span class="grow">
           <span class="lbl">Export settings</span>
@@ -909,7 +909,7 @@ function Data() {
       <div class="row">
         <span class="grow">
           <span class="lbl">Reset to defaults</span>
-          <span class="note">The label log is kept</span>
+          <span class="note">The label log and the panel's width are kept</span>
         </span>
         <button
           class={`btn text ${sure ? 'danger' : ''}`}

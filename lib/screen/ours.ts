@@ -17,7 +17,7 @@ export interface OurKey extends SheetRow {
 }
 
 export const OURS: readonly OurKey[] = [
-  { keys: ['←'], what: 'Bundles panel', note: 'From Gmail’s list, or back from an open email' },
+  { keys: ['←'], what: 'Bundles panel', note: 'From Gmail’s list. From an open email: back to the list' },
   { keys: ['↑', '↓'], what: 'Next, previous', note: 'With an email open in the right split: the next or previous email, in the same pane' },
   { keys: ['Space', '⇧Space'], what: 'Scroll the open email', note: 'Right split: a page down or up' },
   { keys: ['→'], what: 'Open', note: 'A bundle, then the email under the cursor' },
@@ -25,7 +25,7 @@ export const OURS: readonly OurKey[] = [
   { keys: ['⇧\\'], what: 'Bundles on/off', note: 'Same as the layers button in Gmail’s top bar. Off = plain Gmail' },
   { off: 'archiveBundle', keys: ['e'], what: 'Archive bundle', note: 'In the panel: every conversation in the bundle under the cursor, with Undo' },
   { off: 'trashBundle', keys: ['d'], what: 'Trash bundle', note: 'In the panel: every conversation in the bundle under the cursor, with Undo' },
-  { off: 'viewAll', keys: ['v'], what: 'View all', note: 'In a pinned bundle: every conversation with its label, archived too. Again: back to the inbox. On an open email or ticked rows, v is Gmail’s Move to' },
+  { off: 'viewAll', keys: ['v'], what: 'View all', note: 'In a pinned bundle: every conversation with its label, archived too. Again: back to the bundle. On an open email or ticked rows, v is Gmail’s Move to' },
   { off: 'archiveRow', keys: ['e'], what: 'Archive the row under the cursor', note: 'Gmail’s e needs a ticked row; this one doesn’t' },
   { off: 'deleteRow', keys: ['d', '#'], what: 'Delete the row under the cursor', note: 'Or the open email. Gmail’s # needs a ticked row; this one doesn’t' },
   { keys: ['z'], what: 'Undo', note: 'The last change' },
