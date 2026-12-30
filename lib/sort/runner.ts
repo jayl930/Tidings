@@ -8,7 +8,7 @@
  * It touches nothing of ours, and knows of the tab only its address (`Way`).
  */
 import { storage } from 'wxt/utils/storage';
-import { countFromLabel, filterId, jobKey, listKey, reqKey, STALE_MS, type FilterInfo, type SortJob, type SortReq } from './protocol';
+import { CLAIM_MS, countFromLabel, filterId, jobKey, listKey, reqKey, STALE_MS, type FilterInfo, type SortJob, type SortReq } from './protocol';
 import * as F from './filtersDom';
 
 const TAB = Math.random().toString(36).slice(2);
@@ -39,7 +39,7 @@ export function installSortRunner(account: string, way: Way): () => void {
     const l = await storage.getItem<{ tab: string; at: number }>(lockKey(account));
     if (l && l.tab !== TAB && Date.now() - l.at < STALE_MS) return false;
     await storage.setItem(lockKey(account), { tab: TAB, at: Date.now() });
-    await sleep(120 + Math.random() * 120);
+    await sleep((CLAIM_MS / 2) * (1 + Math.random()));
     return (await storage.getItem<{ tab: string }>(lockKey(account)))?.tab === TAB;
   };
   const release = () => quiet(storage.removeItem(lockKey(account)));
@@ -56,7 +56,7 @@ export function installSortRunner(account: string, way: Way): () => void {
       if (r.kind === 'list') await list();
       else await run(r.ids);
     } catch (e) {
-      console.error('[gmail-bundles] sort', e);
+      console.error('[tidings] sort mail:', e);
     } finally {
       back();
       busy = false;

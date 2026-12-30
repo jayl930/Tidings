@@ -198,3 +198,22 @@ describe('an option changed while Gmail is open', () => {
     expect(all.filter((name) => !SCENES[name] && !ELSEWHERE.includes(name) && !NONE.includes(name))).toEqual([]);
   });
 });
+
+it.each([
+  ['the section it stood in is gone', { home: [{ id: 'important', name: 'Important', query: 'is:important' }, { id: 'unread', name: 'Unread', query: 'label:Work/Beta' }] }],
+  ['its section has another search', { home: [{ id: 'starred', name: 'Starred', query: 'label:Work/Beta' }] }],
+])('an email open from Home is closed when %s, and no other comes up and is marked read', (_, change) => {
+  for (const split of [false, true]) {
+    const s = start({ home: true, split });
+    s.w.app.core.show(HOME);
+    s.w.app.core.open('thread-f:6');
+    s.w.sched.advance(3_000);
+    expect(s.w.app.runner.showing()).toBe('thread-f:6');
+    s.set(change);
+    s.w.sched.advance(8_000);
+    const { core, runner } = s.w.app;
+    expect([core.view.open, runner.showing() === 'thread-f:4', core.facts('thread-f:4')!.unread, s.w.gmail.box.get('thread-f:4')!.unread]).toEqual([null, false, true, true]);
+    s.w.dispose();
+  }
+  world = null;
+});

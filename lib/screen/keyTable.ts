@@ -229,7 +229,7 @@ export type KeyMode =
   /** The sheet of keys is. */
   | 'sheet';
 
-/** The options of the options page that turn a key off, by their ids (lib/options/keys.ts). */
+/** The options of the options page that turn a key off, by their ids (prefs.keysOff). */
 export type KeyOption = 'collapse' | 'archiveBundle' | 'trashBundle' | 'viewAll' | 'archiveRow' | 'deleteRow' | 'pin' | 'refresh' | 'label';
 
 /** What the keys do their work with. */

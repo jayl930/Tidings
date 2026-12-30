@@ -122,7 +122,7 @@ describe('the place it is kept in', () => {
       kept: {
         read: (_key: string, fn: (v: unknown) => void) => void waiting.push(() => fn(s.value)),
         watch: () => () => {},
-        write: (_key: string, v: unknown, done: () => void) => void waiting.push(() => ((s.value = v), s.writes++, done())),
+        write: (_key: string, v: unknown, done: (kept: boolean) => void) => void waiting.push(() => ((s.value = v), s.writes++, done(true))),
       },
     };
     return s;

@@ -50,6 +50,8 @@ interface Reading {
 export class Labels {
   /** Runs when a reading is over. Set by whoever asks. */
   onLabels: (() => void) | null = null;
+  /** Gmail's list of them was read, and this is it. Set by the app, for the options page. */
+  onRead: ((all: readonly GmailLabel[]) => void) | null = null;
   private known: readonly GmailLabel[] | null = null;
   /** What the menu said last, and the mail that was for. */
   private said: { ids: readonly ThreadId[]; checks: ReadonlyMap<string, Check> } | null = null;
@@ -153,6 +155,7 @@ export class Labels {
     const items = menu && labelItems(menu);
     if (!items?.length) return this.wait();
     this.known = items.map((e) => ({ label: itemLabel(e), color: '' }));
+    this.onRead?.(this.known);
     this.said = { ids: mail, checks: new Map(items.map((e) => [itemLabel(e), itemCheck(e)])) };
     return this.over(r);
   }

@@ -1023,11 +1023,16 @@ export class Core {
 
   /**
    * The settings that decide what is a bundle changed: every list is as
-   * they say from now on, and the cursor, the ticks, the email being read
-   * and the bundle on screen follow as they do when mail leaves a list.
+   * they say from now on, and the cursor, the ticks and the bundle on screen
+   * follow as they do when mail leaves a list. An email being read that has
+   * no place in its list any more is closed: only what the user does with
+   * mail brings up the next one, and marks that read.
    */
   regroup(): void {
-    this.change(() => {});
+    this.change(() => {
+      const { open } = this.view;
+      if (open !== null && !this.line().includes(open)) this.view.open = null;
+    });
   }
 
   // ---- Gmail, through the runner ----

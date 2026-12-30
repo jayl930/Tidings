@@ -15,9 +15,12 @@ export interface Grouping {
 
 export const DEFAULT_GROUPING: Grouping = { hidden: [], nested: 'leaf' };
 
+/** The bundle a label falls in: its own, or its top-level label's. */
+export const bundleFor = (label: string, g: Pick<Grouping, 'nested'>): string => (g.nested === 'parent' ? label.split('/')[0]! : label);
+
 /** The bundles a conversation's labels put it in. None: it is in "No label". */
 export function bundleLabels(f: Facts, g: Grouping): string[] {
-  const keyOf = (l: string) => (g.nested === 'parent' ? l.split('/')[0]! : l);
+  const keyOf = (l: string) => bundleFor(l, g);
   const keys = new Set<string>();
   for (const l of f.labels) if (!g.hidden.includes(l) && !g.hidden.includes(keyOf(l))) keys.add(keyOf(l));
   return [...keys];

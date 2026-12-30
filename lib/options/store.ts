@@ -4,24 +4,26 @@
  * Settings and prefs are read, followed and changed as a tab does it
  * (lib/app/stored.ts), so that a change here is of its own fields only.
  */
-import { signal } from '@preact/signals';
+import { computed, signal } from '@preact/signals';
 import { storage } from 'wxt/utils/storage';
+import { asNoted, notedLabels, noteKey } from '../app/inboxNote';
 import type { LabelChange } from '../app/labelLog';
 import { asPrefs, asSettings, Stored, type Prefs } from '../app/stored';
+import { CATEGORIES } from '../core/ops';
 import type { PanelSettings } from '../core/panel';
 import { browserKept } from './browserKept';
 import { jobKey, listKey, reqKey, STALE_MS, type FilterList, type SortJob, type SortReq } from '../sort/protocol';
 
-export const accounts = signal<string[]>([]);
 export const account = signal<string | null>(null);
 export const settings = signal<PanelSettings>(asSettings(null));
 export const prefs = signal<Prefs>(asPrefs(null));
 export const log = signal<LabelChange[]>([]);
 
 const lKey = (a: string) => `local:labellog:${a}` as const;
+const nKey = (a: string) => noteKey(a) as `local:${string}`;
 
 /** Accounts that have settings or a log on this browser. */
-export async function listAccounts(): Promise<string[]> {
+async function listAccounts(): Promise<string[]> {
   const [sync, local] = await Promise.all([browser.storage.sync.get(null), browser.storage.local.get(null)]);
   const found = new Set<string>();
   for (const k of Object.keys(sync)) if (k.startsWith('settings:')) found.add(k.slice(9));
@@ -31,12 +33,14 @@ export async function listAccounts(): Promise<string[]> {
 
 /** The settings of the account on show. */
 let stored: Stored | null = null;
-let unwatch: (() => void) | null = null;
+let unwatch: (() => void)[] = [];
+/** The account that was asked for last: the one on show, or one whose settings are still being read. */
+let wanted: string | null = null;
 
 /** The page is about this account, once its settings were read: until then a click is for the one before. */
 export async function selectAccount(a: string) {
+  wanted = a;
   void storage.setItem('local:optionsAccount', a);
-  void loadKnownLabels(a);
   const its = await new Promise<Stored>((read) => {
     const s: Stored = new Stored(browserKept(), () => {
       if (s === stored) show(s);
@@ -44,14 +48,19 @@ export async function selectAccount(a: string) {
     });
     s.use(a);
   });
-  const l = await storage.getItem<LabelChange[]>(lKey(a));
+  const [l, n] = await Promise.all([storage.getItem<LabelChange[]>(lKey(a)), storage.getItem<unknown>(nKey(a))]);
+  // (Another one was named meanwhile.)
+  if (wanted !== a) return its.stop();
   stored?.stop();
-  unwatch?.();
+  for (const off of unwatch) off();
   stored = its;
   account.value = a;
   show(its);
+  note.value = n;
   log.value = l ?? [];
-  unwatch = storage.watch<LabelChange[]>(lKey(a), (v) => (log.value = v ?? []));
+  // (The filters and the run on show were the account's before.)
+  filterList.value = sortJob.value = null;
+  unwatch = [storage.watch<LabelChange[]>(lKey(a), (v) => (log.value = v ?? [])), storage.watch<unknown>(nKey(a), (v) => (note.value = v))];
 }
 
 function show(s: Stored) {
@@ -59,25 +68,23 @@ function show(s: Stored) {
   prefs.value = s.prefs();
 }
 
-/** Labels this account has shown in its inbox, with Gmail's colour for each. */
-export const knownLabels = signal<Map<string, string>>(new Map());
+/** The note of the inbox its tabs write (lib/app/inboxNote.ts). */
+const note = signal<unknown>(null);
 
-export async function loadKnownLabels(a: string) {
-  const snap = await storage.getItem<{ rows: { labels: string[]; labelColors: Record<string, string> }[] }>(`local:inbox:${a}`);
+/** The labels of this account: those in its inbox, with Gmail's colour for each, and those the label picker read. */
+export const knownLabels = computed(() => {
   const m = new Map<string, string>();
-  for (const r of snap?.rows ?? []) for (const l of r.labels) if (!m.has(l) || (!m.get(l) && r.labelColors[l])) m.set(l, r.labelColors[l] ?? '');
-  knownLabels.value = m;
-}
+  for (const r of asNoted(note.value) ?? []) for (const l of r.labels) if (!CATEGORIES.has(l) && !m.get(l)) m.set(l, r.labelColors[l] ?? '');
+  for (const l of notedLabels(note.value) ?? []) if (!m.has(l)) m.set(l, '');
+  return m;
+});
 
-/**
- * Show the account the panel opened us from (or the URL names); else the one
- * last shown here; else any we know.
- */
-export async function init(prefer?: string | null) {
-  accounts.value = await listAccounts();
-  const intent = await storage.getItem<OptionsIntent>('local:optionsIntent');
-  const last = await storage.getItem<string>('local:optionsAccount');
-  const pick = [prefer, intent?.account, last, accounts.value[0]].find((a) => a && accounts.value.includes(a));
+const INTENT = 'local:optionsIntent';
+
+/** Show the account the panel opened us from. Where it named none: the one last shown here, else any we know. */
+export async function init() {
+  const [intent, last, known] = await Promise.all([storage.getItem<OptionsIntent>(INTENT), storage.getItem<string>('local:optionsAccount'), listAccounts()]);
+  const pick = wanted ?? intent?.account ?? [last, known[0]].find((a) => a && known.includes(a));
   if (pick) await selectAccount(pick);
 }
 
@@ -96,31 +103,40 @@ export interface OptionsIntent {
   at: number;
 }
 
-/** What the panel asked to show (the account), now and whenever it asks again. */
-export function onIntent(cb: (i: OptionsIntent) => void) {
-  void storage.getItem<OptionsIntent>('local:optionsIntent').then((i) => i && cb(i));
-  return storage.watch<OptionsIntent>('local:optionsIntent', (i) => i && cb(i));
-}
+/** Settings was pressed in a panel while the page is open: it goes to the account named there. */
+export const followPanel = () => storage.watch<OptionsIntent>(INTENT, (i) => void (i?.account && i.account !== wanted && selectAccount(i.account)));
 
 /** Everything a person set, as one file: this account's settings and the shared prefs. */
 export function exportSettings(): string {
   return JSON.stringify({ kind: 'gmail-bundles-settings', version: 1, settings: settings.peek(), prefs: prefs.peek() }, null, 2);
 }
 
-export function importSettings(text: string): string | null {
-  let data: { kind?: string; settings?: Partial<PanelSettings>; prefs?: unknown };
+/** The file has a value in this shape: what is not in it is the default. */
+function fits(value: unknown, as: (v: unknown) => object): boolean {
+  if (Array.isArray(value) || typeof value !== 'object') return false;
+  const [there, read, none] = [value, as(value), as(null)].map((v) => new Map(Object.entries(v ?? {}).map(([k, x]) => [k, JSON.stringify(x)]))) as [Map<string, string>, Map<string, string>, Map<string, string>];
+  // (Of a field in another shape nothing is read: the default stands, though the file says something else.)
+  return [...none].every(([k, d]) => !there.has(k) || there.get(k) === read.get(k) || read.get(k) !== d);
+}
+
+/** The settings of a file in place of those there are. What it says when that could not be. */
+export async function importSettings(text: string): Promise<string | null> {
+  let data: { kind?: string; settings?: unknown; prefs?: unknown };
   try {
     data = JSON.parse(text);
   } catch {
     return 'That file is not a settings file.';
   }
-  if (data?.kind !== 'gmail-bundles-settings' || !data.settings || typeof data.settings !== 'object') return 'That file is not a settings file.';
-  const s = data.settings;
-  const strs = (x: unknown) => Array.isArray(x) && x.every((y) => typeof y === 'string');
-  if ((s.pinned && !strs(s.pinned)) || (s.hidden && !strs(s.hidden))) return 'That settings file is damaged.';
-  setSettings(asSettings(s));
-  if (data.prefs && typeof data.prefs === 'object') setPrefs(asPrefs(data.prefs));
-  return null;
+  if (data?.kind !== 'gmail-bundles-settings' || !data.settings) return 'That file is not a settings file.';
+  if (!fits(data.settings, asSettings) || !fits(data.prefs ?? {}, asPrefs)) return 'That settings file is damaged.';
+  const its = stored;
+  // (Whether the panel is folded is how it stands, and no setting of this page.)
+  const { collapsed, ...look } = asPrefs(data.prefs);
+  const kept =
+    its !== null &&
+    (await new Promise<boolean>((told) => its.setSettings(() => asSettings(data.settings), told))) &&
+    (!data.prefs || (await new Promise<boolean>((told) => its.setPrefs(look, told))));
+  return kept ? null : 'Chrome could not save these settings.';
 }
 
 export function resetSettings() {
@@ -138,15 +154,17 @@ let unwatchSort: Array<() => void> = [];
 /** Ask this account's Gmail tab to read its filters, and follow its answers. */
 export async function watchSort() {
   const a = account.peek();
-  unwatchSort.forEach((u) => u());
+  unwatchSortState();
   if (!a) return;
-  const [l, j] = await Promise.all([storage.getItem<FilterList>(listKey(a)), storage.getItem<SortJob>(jobKey(a))]);
-  filterList.value = l;
-  sortJob.value = j;
-  unwatchSort = [
+  const mine = (unwatchSort = [
     storage.watch<FilterList>(listKey(a), (v) => (filterList.value = v)),
     storage.watch<SortJob>(jobKey(a), (v) => (sortJob.value = v)),
-  ];
+  ]);
+  const [l, j] = await Promise.all([storage.getItem<FilterList>(listKey(a)), storage.getItem<SortJob>(jobKey(a))]);
+  // (Left, or asked again, meanwhile.)
+  if (unwatchSort !== mine) return;
+  filterList.value = l;
+  sortJob.value = j;
   if (j?.state !== 'running' || Date.now() - j.at > STALE_MS) void storage.setItem<SortReq>(reqKey(a), { kind: 'list', at: Date.now() });
 }
 

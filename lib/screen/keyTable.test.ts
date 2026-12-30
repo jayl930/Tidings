@@ -5,8 +5,8 @@
  * the screen: screen.test.ts.)
  */
 import { describe, expect, it } from 'vitest';
-import { KEYS as CATALOG } from '../options/keys';
 import { entryOf, KEYS, stops, type KeyMode } from './keyTable';
+import { OURS } from './ours';
 
 const MODES: readonly KeyMode[] = ['starting', 'rowless', 'list', 'panel', 'coming', 'changing', 'reading', 'reading-split', 'gmail', 'gmail-email', 'gmail-panel', 'guest', 'empty', 'menu', 'sheet'];
 /** Keys nobody has an entry for: a letter, those that go on to Gmail from everywhere, those that are nobody's. */
@@ -328,7 +328,7 @@ describe('the table of keys', () => {
   });
 
   it('turns keys off by the options of the options page, and an option that is not known turns nothing off', () => {
-    const known = CATALOG.flatMap((k) => k.id ?? []);
+    const known = OURS.flatMap((k) => k.off ?? []);
     expect(KEYS.flatMap((e) => (e.off && !known.includes(e.off) ? [`${e.keys.join(' ')}: ${e.off}`] : []))).toEqual([]);
     for (const e of KEYS)
       for (const key of e.keys)
