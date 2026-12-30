@@ -29,6 +29,7 @@ import {
 } from '../../lib/options/store';
 import type { LabelChange } from '../../lib/app/labelLog';
 import type { HomeSection } from '../../lib/core/home';
+import { pinnedAs, pinnedBundles, pinnedWith } from '../../lib/core/panel';
 import { KEYS } from '../../lib/options/keys';
 import { download, labelLogCsv, labelLogJson } from '../../lib/options/logFile';
 import { STALE_MS, type FilterInfo } from '../../lib/sort/protocol';
@@ -206,6 +207,8 @@ function Bundles() {
   const s = settings.value;
   // With a bundle per top label those are what there is to pin or hide.
   const known = [...new Set([...knownLabels.value.keys()].map((l) => (s.nested === 'parent' ? l.split('/')[0]! : l)))].sort((a, b) => a.localeCompare(b));
+  const pinned = pinnedBundles(s);
+  const taken = [...pinned, ...s.hidden];
   return (
     <section>
       <Head title="Bundles" />
@@ -233,13 +236,13 @@ function Bundles() {
 
       <h3>Pinned</h3>
       <p class="note top">Pinned bundles stay at the top, in this order, even when done. Drag to reorder.</p>
-      <OrderedList items={s.pinned} onChange={(pinned) => setSettings({ pinned })} />
-      <AddLabel exclude={[...s.pinned, ...s.hidden]} known={known} verb="Pin" onAdd={(l) => setSettings({ pinned: [...s.pinned, l] })} />
+      <OrderedList items={pinned} onOrder={(order) => setSettings({ pinned: pinnedAs(s, order) })} onRemove={(l) => setSettings({ pinned: pinnedWith(s, l, false) })} />
+      <AddLabel exclude={taken} known={known} verb="Pin" onAdd={(l) => setSettings({ pinned: pinnedWith(s, l, true) })} />
 
       <h3>Hidden</h3>
       <p class="note top">Labels that never become a bundle. Their mail goes to its other labels, or No label.</p>
-      <OrderedList items={s.hidden} onChange={(hidden) => setSettings({ hidden })} sortable={false} />
-      <AddLabel exclude={[...s.hidden, ...s.pinned]} known={known} verb="Hide" onAdd={(l) => setSettings({ hidden: [...s.hidden, l] })} />
+      <OrderedList items={s.hidden} onRemove={(l) => setSettings({ hidden: s.hidden.filter((x) => x !== l) })} />
+      <AddLabel exclude={taken} known={known} verb="Hide" onAdd={(l) => setSettings({ hidden: [...s.hidden, l] })} />
     </section>
   );
 }
@@ -378,7 +381,9 @@ function SortMail() {
   );
 }
 
-function OrderedList({ items, onChange, sortable = true }: { items: readonly string[]; onChange: (v: string[]) => void; sortable?: boolean }) {
+/** Labels, each to be taken out again. With `onOrder` they can be moved. */
+function OrderedList({ items, onOrder, onRemove }: { items: readonly string[]; onOrder?: (v: string[]) => void; onRemove: (l: string) => void }) {
+  const sortable = !!onOrder;
   const [drag, setDrag] = useState<number | null>(null);
   if (!items.length) return null;
   const move = (from: number, to: number) => {
@@ -386,7 +391,7 @@ function OrderedList({ items, onChange, sortable = true }: { items: readonly str
     const next = [...items];
     const [x] = next.splice(from, 1);
     next.splice(to, 0, x!);
-    onChange(next);
+    onOrder?.(next);
   };
   return (
     <ul class="items">
@@ -434,7 +439,7 @@ function OrderedList({ items, onChange, sortable = true }: { items: readonly str
               </button>
             </>
           )}
-          <button class="ic" aria-label={`Remove ${leaf(l)}`} onClick={() => onChange(items.filter((x) => x !== l))}>
+          <button class="ic" aria-label={`Remove ${leaf(l)}`} onClick={() => onRemove(l)}>
             <svg viewBox="0 0 24 24" width="18" height="18"><path d="M7 7l10 10M17 7 7 17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" /></svg>
           </button>
         </li>

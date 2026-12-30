@@ -4,7 +4,7 @@
  * them against a reckoning of its own). A bundle's key is the key of its screen
  * (inView), so the panel's count and the list it opens always agree.
  */
-import type { Grouping } from './bundles';
+import { bundleFor, type Grouping } from './bundles';
 import { DEFAULT_HOME, type HomeSection } from './home';
 import { HOME, INBOX, labelView, NO_LABEL, type Facts, type ViewKey } from './types';
 
@@ -66,8 +66,7 @@ const splitPath = (label: string): { name: string; parent?: string } => {
  */
 export function bundlesOf(rows: readonly Counted[], s: PanelSettings): BundleInfo[] {
   const parentMode = s.nested === 'parent';
-  /** The bundle a label falls in: its own, or its top-level label's. */
-  const keyOf = (l: string): string => (parentMode ? l.split('/')[0]! : l);
+  const keyOf = (l: string): string => bundleFor(l, s);
   const byLabel = new Map<string, Counted[]>();
   const colors = new Map<string, string>();
   const noLabel: Counted[] = [];
@@ -87,8 +86,8 @@ export function bundlesOf(rows: readonly Counted[], s: PanelSettings): BundleInf
       byLabel.get(k)!.push(r);
     }
   }
-  // In parent mode a pinned sublabel pins its top-level bundle. A pinned bundle is listed with no mail in it too.
-  const pinnedKeys = [...new Set(s.pinned.map(keyOf))];
+  // A pinned bundle is listed with no mail in it too.
+  const pinnedKeys = pinnedBundles(s);
   for (const p of pinnedKeys) if (!byLabel.has(p) && !s.hidden.includes(p)) byLabel.set(p, []);
 
   const count = (list: readonly Counted[]): Pick<BundleInfo, 'total' | 'unread' | 'done'> => {
@@ -117,6 +116,15 @@ export function bundlesOf(rows: readonly Counted[], s: PanelSettings): BundleInf
     if (!s.hideDone || !none.done) out.push(none);
   }
   return out;
+}
+
+/** The bundles that are pinned, in their order. With one per top-level label a pinned label below it pins that. */
+export const pinnedBundles = (s: Pick<PanelSettings, 'pinned' | 'nested'>): string[] => [...new Set(s.pinned.map((l) => bundleFor(l, s)))];
+
+/** The pinned labels once the pinned bundles stand as in `order`: those under one bundle move together, and none is lost. */
+export function pinnedAs(s: Pick<PanelSettings, 'pinned' | 'nested'>, order: readonly string[]): string[] {
+  const place = (l: string): number => order.indexOf(bundleFor(l, s));
+  return [...s.pinned].sort((a, b) => place(a) - place(b));
 }
 
 /**

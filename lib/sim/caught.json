@@ -487,7 +487,9 @@
     "mail the user marked as read with others is made unread again, as it was gone before they had seen it": "lib/core/decides.test.ts 2 ad marked all of them as read, and it was gone from Gmail before they saw it",
     "a \"mark as unread\" that is called done with its mail read counts as taken back though nobody pressed z": "lib/sim/outdone.test.ts 2 is held against it where nobody took it back: the unread mail is lost",
     "a change counts as taken back since though Gmail has not made the z for it": "lib/sim/outdone.test.ts 2 Gmail has not made the z, where the mail is not as that asks, and for other mail",
-    "mail of an earlier part counts as changed since though it was not as asked when that part was taken for made": "lib/sim/outdone.test.ts 2 counts as it was when that part was taken for made"
+    "mail of an earlier part counts as changed since though it was not as asked when that part was taken for made": "lib/sim/outdone.test.ts 2 counts as it was when that part was taken for made",
+    "with a bundle per top label two pinned labels under one of them are two rows": "lib/core/panel.test.ts 2 s to by another way of counting, for any labels and settings",
+    "a pinned bundle is moved without the labels that are pinned under it": "lib/core/panel.test.ts 2 moves them > move with every label that is pinned under them"
   },
   "engine": {
     "a list Gmail still has on show from somewhere else is taken for the inbox as soon as the address says inbox": "lib/engine/gmailPort.test.ts 9 for what it is though the user left it the moment it came up",
@@ -3158,6 +3160,8 @@
     "Gmail's labels are gone from the note once the inbox is another": "lib/app/inboxNote.test.ts 7 xt tab, and so does a newer one that another tab has written",
     "a tab writes the labels it once read over a newer list from another": "lib/app/inboxNote.test.ts 4 xt tab, and so does a newer one that another tab has written",
     "an open settings page does not gain the labels that are new in the note": "lib/options/page.test.ts 3 ker has read of Gmail's, and gains new ones while it is open",
-    "the settings page offers only labels that are in the inbox": "lib/options/page.test.ts 2 ker has read of Gmail's, and gains new ones while it is open"
+    "the settings page offers only labels that are in the inbox": "lib/options/page.test.ts 2 ker has read of Gmail's, and gains new ones while it is open",
+    "with a bundle per top label the settings page lists pinned labels the panel does not have": "lib/options/page.test.ts 6 h, added, moved and removed with all that is pinned under it",
+    "the settings page cannot take a pinned bundle out that a label under it pins": "lib/options/page.test.ts 6 h, added, moved and removed with all that is pinned under it"
   }
 }

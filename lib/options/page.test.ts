@@ -120,3 +120,19 @@ it('with a bundle per top label it offers those, to pin and to hide', async () =
   await choose('Hide', 'Clients');
   expect([mine(), offered('Pin'), offered('Hide')]).toEqual([{ nested: 'parent', hidden: ['Clients'] }, ['Work'], ['Work']]);
 });
+
+it('with a bundle per top label Pinned is what the panel has: a row for each, added, moved and removed with all that is pinned under it', async () => {
+  const pinned = ['Clients/Acme', 'Work', 'Clients/Beta'];
+  kept.values.set(settingsOf(ME), { nested: 'parent', pinned });
+  await kept.storage.setItem(noteOf(ME), { at: 1, rows: [row('1', ['Clients/Acme', 'Work', 'News/Daily'])] });
+  await press(ME);
+  await open('bundles');
+  expect([said('.items .grow'), offered('Pin'), offered('Hide')]).toEqual([['Clients', 'Work'], ['News'], ['News']]);
+  $('[aria-label="Move Clients down"]')!.click();
+  await rest();
+  expect([said('.items .grow'), mine()!.pinned]).toEqual([['Work', 'Clients'], ['Work', 'Clients/Acme', 'Clients/Beta']]);
+  await choose('Pin', 'News');
+  $('[aria-label="Remove Clients"]')!.click();
+  await rest();
+  expect([said('.items .grow'), mine()!.pinned]).toEqual([['Work', 'News'], ['Work', 'News']]);
+});
