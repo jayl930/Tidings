@@ -3142,6 +3142,8 @@
     "the mouse ends a trip wherever it moves": "lib/app/refreshTrip.test.ts 3 stays to be seen, also with the hand moving on over the list",
     "the mouse ends no trip, also not over the email": "lib/app/refreshTrip.test.ts 3 he hand goes to the email, with its sign there all the while",
     "to let go of the key that asked for a refresh ends its trip": "lib/app/refreshTrip.test.ts 3 the key that pressed the button may come up after that",
-    "an empty Primary counts as an empty inbox before the other tabs were read": "lib/screen/startParted.test.ts 270 wn empty list never comes in sight: the other tabs have mail"
+    "an empty Primary counts as an empty inbox before the other tabs were read": "lib/screen/startParted.test.ts 270 wn empty list never comes in sight: the other tabs have mail",
+    "the tick of a right click comes back with z: j and e are then about that mail, and not the one under the cursor": "lib/screen/rowMenu.test.ts 18 k, and j and e after that are about the row under the cursor",
+    "the user's own ticks do not come back with z once a row was right-clicked before them": "lib/screen/rowMenu.test.ts 187 em, and where they went on ticking after the menu was closed"
   }
 }
