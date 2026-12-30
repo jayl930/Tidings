@@ -106,6 +106,16 @@ export class Quiet {
     this.say(true);
   }
 
+  /** The user is back at the window: their hands are about to be in it. Ends nothing. */
+  back(): void {
+    if (this.seen) this.touched(false);
+  }
+
+  /** It is quiet. */
+  get still(): boolean {
+    return this.on;
+  }
+
   private hand = (e: Event): void => {
     // (Our own presses on Gmail's buttons are nobody's hand.)
     if (isOurs(e)) return;

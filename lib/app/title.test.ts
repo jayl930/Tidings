@@ -112,7 +112,7 @@ describe('what the tab shows while Gmail is somewhere behind our list', () => {
     const s = start([m(9, { inbox: false, starred: true }), m(3, { unread: true }), m(2, { unread: true }), m(1)], { home: true });
     s.w.wake();
     const search = watched(s.w, 6000);
-    expect([search.behind, search.names]).toEqual([['inbox', 'search', 'inbox', 'search'], ['Inbox (2)']]);
+    expect([search.behind, search.names]).toEqual([['search', 'inbox', 'search', 'inbox', 'search'], ['Inbox (2)']]);
     s.w.app.core.show(INBOX);
     s.w.app.core.actOn(['thread-f:1'], { type: 'archive' });
     s.w.sched.advance(60_000);
