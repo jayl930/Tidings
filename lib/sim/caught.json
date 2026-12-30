@@ -3183,6 +3183,13 @@
     "Import folds the panel, or unfolds it": "lib/options/store.test.ts 5 he default, and with anything in it damaged nothing is taken",
     "an exported settings file has the old name of the extension": "lib/options/page.test.ts 4 file of an export has the name of the extension and the day",
     "the lists of keys leave out z": "lib/screen/screen.test.ts 17 he keys that are not turned off; from the list it is Gmail's",
-    "where no label is known the settings page has an empty space under Pinned and Hidden": "lib/options/page.test.ts 4 or hide where none is known, and nothing where all are taken"
+    "where no label is known the settings page has an empty space under Pinned and Hidden": "lib/options/page.test.ts 4 or hide where none is known, and nothing where all are taken",
+    "a filter that was run is chosen for the next run": "lib/options/page.test.ts 10 h what came of it beside it, and does not run the same again",
+    "a filter that was off is on after a run of the others": "lib/options/page.test.ts 10 h what came of it beside it, and does not run the same again",
+    "a filter that deletes goes into the next run by itself where it failed": "lib/options/page.test.ts 11 had no turn, but never by itself with a filter that deletes",
+    "what was chosen by hand for one run is chosen for the next": "lib/options/page.test.ts 11 had no turn, but never by itself with a filter that deletes",
+    "the settings page sends the user to Gmail while its tab is still reading the filters": "lib/options/page.test.ts 9 sends the user to Gmail, and asks again when they come back",
+    "back from Gmail the settings page does not ask for the filters again": "lib/options/page.test.ts 9 sends the user to Gmail, and asks again when they come back",
+    "come back to, Sort mail shows the last run for a moment": "lib/options/page.test.ts 7 h what came of it beside it, and does not run the same again"
   }
 }

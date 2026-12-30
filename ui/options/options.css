@@ -192,7 +192,9 @@ kbd {
 .fl .m { display: block; font: 12.5px/1.3 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--ink-2); overflow-wrap: anywhere; }
 .fl .a { display: block; font-size: 13px; margin-top: 3px; }
 .fl .a.x { color: var(--bad); }
-.fl .st { width: 120px; flex: none; text-align: right; font-size: 12.5px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.fl .st { flex: none; text-align: right; font-size: 12.5px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+/* (While it runs they stand alone, in one column.) */
+.fl.runs .st { width: 120px; }
 .fl .st.ok { color: #146c2e; }
 .fl .st.bad { color: var(--bad); }
 .spin { display: inline-block; width: 12px; height: 12px; margin-right: 6px; vertical-align: -2px; border-radius: 50%; border: 2px solid #c4c7c5; border-top-color: var(--accent); animation: spin 0.9s linear infinite; }

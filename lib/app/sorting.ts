@@ -22,7 +22,7 @@ import { ACCOUNT_ASK_MS, ACCOUNT_WAIT_MS, type App } from './app';
 
 /** Where Gmail lists its filters. */
 export const FILTERS = 'settings/filters';
-/** Gmail gets this long to be through with what it does for us. It is sent there all the same then. (The options page gives up on a tab that does not answer after 10 s.) */
+/** Gmail gets this long to be through with what it does for us. It is sent there all the same then. (The options page waits for that, and for the look at them after it: ASK_MS in ui/options/App.tsx.) */
 export const FREE_MS = 5_000;
 /** How often it is looked whether it is. */
 const LOOK_MS = 50;

@@ -7,6 +7,8 @@
  * now: other languages say so in the options page.
  */
 
+import { DRAW_MS, WAIT_MS } from './protocol';
+
 export interface FilterRow {
   el: HTMLElement;
   match: string;
@@ -16,7 +18,6 @@ export interface FilterRow {
 
 const MATCHES = /^\s*Matches:\s*/i;
 const DO_THIS = /\s*Do this:\s*/i;
-const WAIT_MS = 15_000;
 
 const visible = (el: Element) => (el as HTMLElement).offsetParent !== null || getComputedStyle(el).position === 'fixed';
 const clean = (s: string) => s.replace(/[ \s]+/g, ' ').trim();
@@ -76,7 +77,7 @@ export async function openFilters(): Promise<void> {
   if (!/^#settings\/filters/.test(location.hash)) location.hash = '#settings/filters';
   await waitFor(filtersShown);
   // Let Gmail finish drawing every row.
-  await new Promise((r) => setTimeout(r, 300));
+  await new Promise((r) => setTimeout(r, DRAW_MS));
 }
 
 /**

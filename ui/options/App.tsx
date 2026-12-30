@@ -28,11 +28,12 @@ import {
   settings,
 } from '../../lib/options/store';
 import type { LabelChange } from '../../lib/app/labelLog';
+import { FREE_MS } from '../../lib/app/sorting';
 import type { HomeSection } from '../../lib/core/home';
 import { pinnedAs, pinnedBundles, pinnedWith } from '../../lib/core/panel';
 import { download, labelLogCsv, labelLogJson } from '../../lib/options/logFile';
 import { OURS } from '../../lib/screen/ours';
-import { STALE_MS, type FilterInfo } from '../../lib/sort/protocol';
+import { LIST_MS, STALE_MS, type FilterInfo, type SortJob } from '../../lib/sort/protocol';
 
 const SECTIONS = [
   { id: 'general', name: 'General' },
@@ -283,38 +284,69 @@ function Bundles() {
 
 /* ---------- Sort mail ---------- */
 
-const ASK_MS = 10_000;
+/** How it is with a filter in a run, or what came of it. */
+function How({ st }: { st?: SortJob['items'][number] }) {
+  if (!st) return <span class="st">Off</span>;
+  if (st.status === 'waiting') return <span class="st">Waiting</span>;
+  if (st.status === 'failed') return <span class="st bad">Not run</span>;
+  if (st.status === 'done') return <span class="st ok">{st.count != null ? `${st.count.toLocaleString()} sorted` : 'Done'}</span>;
+  return (
+    <span class="st">
+      <span class="spin" aria-hidden="true" />
+      Sorting
+    </span>
+  );
+}
+
+/** The longest a tab of Gmail takes to answer: it is through with what it does for us, and then reads its filters. After that there is none that would. */
+const ASK_MS = FREE_MS + LIST_MS;
 
 function SortMail() {
-  const [asked, setAsked] = useState(0);
+  const [asked, setAsked] = useState(Date.now);
   const [, tick] = useState(0);
+  /** The switches as they were pressed. The others stand as they do by themselves (`isOn`). */
   const [on, setOn] = useState<Record<string, boolean>>({});
-  useEffect(() => {
+  const ask = () => {
     setAsked(Date.now());
     void watchSort();
-    const t = setTimeout(() => tick((n) => n + 1), ASK_MS + 100);
-    return () => {
-      clearTimeout(t);
-      unwatchSortState();
-    };
+  };
+  useEffect(() => {
+    ask();
+    return unwatchSortState;
   }, [account.value]);
+  useEffect(() => {
+    const t = setTimeout(() => tick((n) => n + 1), ASK_MS + 100);
+    return () => clearTimeout(t);
+  }, [asked]);
 
   const list = filterList.value;
   const job = sortJob.value;
-  const fresh = !!list && list.at >= asked - 1000;
+  const fresh = !!list && list.at >= asked;
   const running = job?.state === 'running' && Date.now() - job.at < STALE_MS;
-  const ran = job && job.state !== 'running' && job.at >= asked;
+  const ran = !!job && !running && job.at >= asked;
   const filters = list?.filters ?? [];
-  const isOn = (f: FilterInfo) => on[f.id] ?? !f.deletes;
-  const chosen = filters.filter(isOn);
   const status = new Map((running || ran ? job!.items : []).map((i) => [i.id, i]));
+  // After a run: what was not in it was off, and what was done is. What failed or never had its turn is on for the next one, but for a filter that deletes.
+  const isOn = (f: FilterInfo) => on[f.id] ?? (!f.deletes && (!ran || (status.has(f.id) && status.get(f.id)!.status !== 'done')));
+  const chosen = filters.filter(isOn);
+  useEffect(() => {
+    if (running) setOn({});
+  }, [running]);
+  // The user was sent to Gmail for want of filters and comes back: the tab is asked again.
+  const wants = !running && !ran && !(fresh && filters.length);
+  useEffect(() => {
+    if (!wants) return;
+    const back = () => document.visibilityState === 'visible' && ask();
+    document.addEventListener('visibilitychange', back);
+    return () => document.removeEventListener('visibilitychange', back);
+  }, [wants]);
   const gmail = `https://mail.google.com/mail/u/?authuser=${encodeURIComponent(account.value ?? '')}#settings/filters`;
   const total = job?.items.length ?? 0;
   const finished = job?.items.filter((i) => i.status === 'done' || i.status === 'failed').length ?? 0;
   const sorted = job?.items.reduce((n, i) => n + (i.count ?? 0), 0) ?? 0;
 
   let body: ComponentChildren;
-  if (!fresh && !running) {
+  if (!fresh && !running && !ran) {
     body =
       Date.now() - asked < ASK_MS ? (
         <p class="empty">Reading your filters from Gmail…</p>
@@ -334,7 +366,7 @@ function SortMail() {
   } else {
     body = (
       <>
-        <ul class="fl">
+        <ul class={running ? 'fl runs' : 'fl'}>
           {filters.map((f) => {
             const st = status.get(f.id);
             return (
@@ -345,20 +377,8 @@ function SortMail() {
                   {f.deletes && <span class="note">Moves every match to Trash. Off unless you turn it on.</span>}
                   {st?.note && <span class="note">{st.note}</span>}
                 </span>
-                {running || ran ? (
-                  <span class={`st ${st?.status === 'done' ? 'ok' : ''} ${st?.status === 'failed' ? 'bad' : ''}`}>
-                    {!st ? 'Off' : st.status === 'waiting' ? 'Waiting' : st.status === 'failed' ? 'Not run' : st.status === 'running' ? (
-                      <>
-                        <span class="spin" aria-hidden="true" />
-                        Sorting
-                      </>
-                    ) : st.count != null ? (
-                      `${st.count.toLocaleString()} sorted`
-                    ) : (
-                      'Done'
-                    )}
-                  </span>
-                ) : (
+                {(running || st?.status === 'done' || st?.status === 'failed') && <How st={st} />}
+                {!running && (
                   <input
                     type="checkbox"
                     role="switch"

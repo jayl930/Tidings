@@ -1,7 +1,9 @@
 // @vitest-environment happy-dom
 /** The options page as the user has it before them (ui/options/App.tsx), over a storage made for the test: whose settings it shows and changes, and what a press on it does. */
 import { h, render } from 'preact';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { FREE_MS } from '../app/sorting';
+import { LIST_MS } from '../sort/protocol';
 
 const kept = await vi.hoisted(async () => (await import('../fakepage/extensionStorage')).extensionStorage());
 vi.mock('wxt/utils/storage', () => ({ storage: kept.storage }));
@@ -13,7 +15,9 @@ for (const e of ['ondragstart', 'ondragover', 'ondragend']) Object.definePropert
 const ME = 'me@example.com';
 const settingsOf = (a: string) => `sync:settings:${a}`;
 const mine = () => kept.values.get(settingsOf(ME)) as Record<string, unknown> | undefined;
-const rest = (ms = 20) => new Promise((r) => setTimeout(r, ms));
+const real = setTimeout;
+/** (Where a scene sets the clock itself, that goes on.) */
+const rest = (ms = 20): Promise<unknown> => (setTimeout === real ? new Promise((r) => real(r, ms)) : vi.advanceTimersByTimeAsync(ms));
 const $ = <T extends HTMLElement>(sel: string) => document.querySelector<T>(sel);
 const $$ = <T extends HTMLElement>(sel: string) => [...document.querySelectorAll<T>(sel)];
 /** What is said there, top to bottom. */
@@ -323,4 +327,94 @@ it('says why there is no label to pin or hide where none is known, and nothing w
   expect([why(), offered('Pin')]).toEqual([[], ['Work']]);
   await choose('Pin', 'Work');
   expect([why(), $$('select').length]).toEqual([[], 0]);
+});
+
+describe('Sort mail', () => {
+  const FILTERS = [
+    { id: 'a', match: 'from:a', action: 'Apply label "A"', deletes: false },
+    { id: 'b', match: 'from:b', action: 'Apply label "B"', deletes: false },
+    { id: 'x', match: 'from:x', action: 'Delete it', deletes: true },
+  ];
+  const reqs = () => kept.values.get(`local:sortReq:${ME}`) as { kind: string; ids?: string[] } | undefined;
+  /** The tab answers with the filters it read, and tells how a run stands. */
+  const lists = async (filters = FILTERS) => (await kept.storage.setItem(`local:filters:${ME}`, { at: Date.now(), filters }), await rest());
+  const job = async (state: string, ...how: [string, string, number?][]) =>
+    (await kept.storage.setItem(`local:sortJob:${ME}`, { at: Date.now(), state, items: how.map(([id, status, count]) => ({ id, status, count, ...(status === 'failed' && { note: 'Gmail did not answer.' }) })) }), await rest());
+  /** Each filter as it stands: what is said at its right end, and how its switch is. */
+  const stand = () => $$('.fl li').map((li) => `${li.querySelector('.st')?.textContent ?? ''}|${li.querySelector<HTMLInputElement>('.switch') ? (li.querySelector<HTMLInputElement>('.switch')!.checked ? 'on' : 'off') : ''}`);
+  const button = () => $$<HTMLButtonElement>('.btn.filled').map((x) => `${x.textContent}${x.disabled ? ', off' : ''}`).join();
+  const start = async (...pressed: number[]) => {
+    await press(ME);
+    await open('sort');
+    await lists();
+    for (const i of pressed) $$('.fl .switch')[i]!.click();
+    await rest();
+    $('.btn.filled')!.click();
+    await rest();
+  };
+
+  it('has every switch back after a run, with what came of it beside it, and does not run the same again', async () => {
+    await start(1);
+    expect([reqs(), stand()]).toEqual([{ kind: 'run', at: expect.any(Number), ids: ['a'] }, ['|on', '|off', '|off']]);
+    await job('running', ['a', 'running']);
+    expect([stand(), button()]).toEqual([['Sorting|', 'Off|', 'Off|'], '']);
+    await job('done', ['a', 'done', 1284]);
+    expect([stand(), button(), said('.bar .note')]).toEqual([['1,284 sorted|off', '|off', '|off'], 'Sort, off', ['Done. 1,284 conversations sorted.']]);
+    // Chosen anew it can run, and the numbers stay until it does.
+    $$('.fl .switch')[1]!.click();
+    await rest();
+    expect([stand(), button()]).toEqual([['1,284 sorted|off', '|on', '|off'], 'Sort with 1 filter']);
+    // Left and come back to, nothing of it is there any more, not for a moment.
+    location.hash = 'general';
+    await rest();
+    const seen: string[] = [];
+    const eye = new MutationObserver(() => seen.push(...stand()));
+    eye.observe(document.body, { childList: true, subtree: true });
+    location.hash = 'sort';
+    await rest();
+    eye.disconnect();
+    expect([seen, said('.empty')]).toEqual([[], ['Reading your filters from Gmail…']]);
+  });
+
+  it('goes on with what failed or had no turn, but never by itself with a filter that deletes', async () => {
+    await start(2);
+    await job('running', ['a', 'done', 3], ['b', 'running'], ['x', 'waiting']);
+    expect(stand()).toEqual(['3 sorted|', 'Sorting|', 'Waiting|']);
+    await job('stopped', ['a', 'done', 3], ['b', 'waiting'], ['x', 'waiting']);
+    expect([stand(), button(), said('.bar .note')]).toEqual([['3 sorted|off', '|on', '|off'], 'Sort with 1 filter', ['Stopped. Filters already run stay applied.']]);
+    await job('running', ['b', 'running'], ['x', 'waiting']);
+    await job('done', ['b', 'failed'], ['x', 'failed']);
+    expect([stand(), button(), said('.fl .note').filter((x) => x.startsWith('Gmail'))]).toEqual([['|off', 'Not run|on', 'Not run|off'], 'Sort with 1 filter', ['Gmail did not answer.', 'Gmail did not answer.']]);
+    // Gmail's tab went wrong in the middle.
+    await job('running', ['b', 'running']);
+    await job('failed', ['b', 'running']);
+    expect([stand(), button(), said('.bar .note')]).toEqual([['|off', '|on', '|off'], 'Sort with 1 filter', ['Gmail stopped answering. Filters already run stay applied.']]);
+  });
+
+  it('waits for the longest answer there is before it sends the user to Gmail, and asks again when they come back', async () => {
+    vi.useFakeTimers();
+    await press(ME);
+    await open('sort');
+    const says = () => said('.empty').join().slice(0, 20);
+    const asked = () => writes(`local:sortReq:${ME}`);
+    await rest(FREE_MS + LIST_MS - 200);
+    expect([says(), asked()]).toEqual(['Reading your filters', 1]);
+    await rest(1_000);
+    expect([says(), asked()]).toEqual([`Open Gmail for ${ME}`.slice(0, 20), 1]);
+    document.dispatchEvent(new Event('visibilitychange'));
+    await rest(200);
+    expect([says(), asked()]).toEqual(['Reading your filters', 2]);
+    await rest(FREE_MS + LIST_MS - 1_000);
+    expect(says()).toBe('Reading your filters');
+    await lists([]);
+    expect(says()).toBe('You have no Gmail filters yet.'.slice(0, 20));
+    document.dispatchEvent(new Event('visibilitychange'));
+    await rest(200);
+    await lists();
+    expect([stand().length, asked()]).toEqual([3, 3]);
+    // With the filters there nothing is asked for any more.
+    document.dispatchEvent(new Event('visibilitychange'));
+    await rest(200);
+    expect(asked()).toBe(3);
+  });
 });

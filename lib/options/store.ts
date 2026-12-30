@@ -154,15 +154,17 @@ let unwatchSort: Array<() => void> = [];
 /** Ask this account's Gmail tab to read its filters, and follow its answers. */
 export async function watchSort() {
   const a = account.peek();
-  unwatchSort.forEach((u) => u());
+  unwatchSortState();
   if (!a) return;
-  const [l, j] = await Promise.all([storage.getItem<FilterList>(listKey(a)), storage.getItem<SortJob>(jobKey(a))]);
-  filterList.value = l;
-  sortJob.value = j;
-  unwatchSort = [
+  const mine = (unwatchSort = [
     storage.watch<FilterList>(listKey(a), (v) => (filterList.value = v)),
     storage.watch<SortJob>(jobKey(a), (v) => (sortJob.value = v)),
-  ];
+  ]);
+  const [l, j] = await Promise.all([storage.getItem<FilterList>(listKey(a)), storage.getItem<SortJob>(jobKey(a))]);
+  // (Left, or asked again, meanwhile.)
+  if (unwatchSort !== mine) return;
+  filterList.value = l;
+  sortJob.value = j;
   if (j?.state !== 'running' || Date.now() - j.at > STALE_MS) void storage.setItem<SortReq>(reqKey(a), { kind: 'list', at: Date.now() });
 }
 

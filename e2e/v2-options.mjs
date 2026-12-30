@@ -212,7 +212,7 @@ await isBack();
 check('the tab is where it was', await stands(), wanted);
 await options.click('.btn.filled');
 await until(options, () => /^Done\./.test(document.querySelector('.bar .note')?.textContent ?? ''), null, 30000);
-check('they ran, and what they did is told', [await options.$$eval('.fl .st', (s) => s.map((x) => x.textContent)), await options.textContent('.bar .note'), await page.evaluate(() => window.gmail.settings.saved)], [['1,284 sorted', '342 sorted', 'Off'], 'Done. 1,626 conversations sorted.', [[0, true], [1, true]]]);
+check('they ran, and what they did is told beside their switches, which are off now', [await options.$$eval('.fl li', (ls) => ls.map((l) => [l.querySelector('.st')?.textContent ?? '', l.querySelector('.switch').checked])), await options.isDisabled('.btn.filled'), await options.textContent('.bar .note'), await page.evaluate(() => window.gmail.settings.saved)], [[['1,284 sorted', false], ['342 sorted', false], ['', false]], true, 'Done. 1,626 conversations sorted.', [[0, true], [1, true]]]);
 await isBack();
 check('the tab is where it was, again', await stands(), wanted);
 await page.bringToFront();
