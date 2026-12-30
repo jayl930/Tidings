@@ -254,6 +254,8 @@ for (const collapsed of [false, true]) {
   await b.keep('prefs', { collapsed });
   b.serve('<!doctype html><title>Gmail</title>');
   await page.goto(ELSEWHERE);
+  // (The bundles stand in the order of their mail here, and not in the one the tab before noted.)
+  await b.ctx.serviceWorkers()[0].evaluate((key) => chrome.storage.local.remove(key), 'inbox:' + ACCOUNT);
   b.serve(await fakeGmail({ mails: MAILS, quirks: { bySelf: 0 } }));
   await page.goto(GMAIL + '#inbox');
   await until(page, (folded) => {
