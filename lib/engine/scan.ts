@@ -57,7 +57,7 @@ import { INBOX, type ThreadId } from '../core/types';
 import type { Ticks } from './act/ticks';
 import type { Answers } from './answers';
 import { cleanHash, pageHash, pagerOf, type Row, type Where } from './dom';
-import { diff, facts, ids, type Home, type Pages, type Parts } from './inbox';
+import { diff, facts, ids, MAX_PAGES, MOST_READ, type Home, type Pages, type Parts } from './inbox';
 import { BACK_MS, START_MS, type Reader, type Turn, type Upkeep } from './loop';
 import { saysMore } from './parted';
 import { refresh, type Fresh } from './refresh';
@@ -68,8 +68,6 @@ import { isLoading } from './unheard';
 export const PAGE_MS = 8_000;
 /** And so often as long again, while it says that it is loading. */
 export const MORE = 3;
-/** A longer inbox is not gone through to its end: it counts as not read in full. */
-export const MAX_PAGES = 20;
 /** A read that could not tell the whole inbox is made again by itself after this long, and after twice as long each further time. */
 export const RETRY_MS = 5_000;
 /** But never longer than this. */
@@ -366,7 +364,7 @@ export class Scans {
         // A page with fewer rows than the first has is the last. After a full one Gmail's count says whether more
         // follow, and on a page just loaded that count may be an old one: the larger of it and the first page's decides.
         if (p && rows.length >= job.first.length && p.to < Math.max(p.total ?? 0, job.total ?? 0)) {
-          if (job.n < MAX_PAGES) return this.toPage(job, job.n + 1, p.to);
+          if (job.n < MAX_PAGES && p.to < MOST_READ) return this.toPage(job, job.n + 1, p.to);
           job.holes = job.capped = true;
         }
         return this.toBack(job);
@@ -417,7 +415,7 @@ export class Scans {
   private finish(job: Scan, all: ThreadId[], complete: boolean): void {
     // (The rest is asked for in its own time.)
     if (job.only && !complete) return this.answer(job, all, false);
-    this.inbox.known(complete ? all : null, this.loop.shown());
+    this.inbox.known(complete ? all : null, this.loop.shown(), job.capped);
     // Whatever was to be caught up with, this read did.
     this.loop.caughtUp();
     if (complete) this.tries = 0;
@@ -476,10 +474,11 @@ export class Scans {
   }
 
   /** What Gmail says of an inbox that was not read in full. */
-  private short({ sweep, first, total }: Scan): Short {
-    if (sweep) return { total: sweep.first?.total ?? null, size: sweep.first?.ids.length ?? 0 };
+  private short({ sweep, first, total, capped }: Scan): Short {
+    const most = capped && { most: true as const };
+    if (sweep) return { total: sweep.first?.total ?? null, size: sweep.first?.ids.length ?? 0, ...most };
     const { home } = this.inbox;
     // (Cut short before the further pages were begun, it goes by the first one as it stands.)
-    return first.length || !home ? { total, size: first.length } : { total: pagerOf(home.view)?.total ?? null, size: home.rows.length };
+    return first.length || !home ? { total, size: first.length, ...most } : { total: pagerOf(home.view)?.total ?? null, size: home.rows.length };
   }
 }

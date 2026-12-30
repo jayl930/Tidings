@@ -94,7 +94,7 @@ export function shownBundle(core: Core): BundleInfo {
   const unread = rows.filter((id) => core.facts(id)?.unread).length;
   // (That nothing is left in it is said once all of the inbox is known: a tab may start on it, lib/app/lastView.ts. Gmail's
   // first page tells where that is all there is, seconds before the inbox is read: whoever empties a bundle right then is told at once.)
-  const base = { key, total: rows.length, unread, color: '', pinned: false, done: !rows.length && (!core.resorting || core.readThrough) };
+  const base = { key, total: rows.length, unread, color: '', pinned: false, done: !rows.length && (!core.resorting || core.readThrough) && !core.isPart(key) };
   if (key === NO_LABEL) return { ...base, kind: 'nolabel', name: 'No label' };
   const label = key.slice(key.indexOf(':') + 1);
   const cut = label.lastIndexOf('/');

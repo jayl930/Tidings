@@ -32,10 +32,16 @@
  */
 import type { Facts, ListKey, Op, ThreadId, Total } from './types';
 
-/** What Gmail says of an inbox that is not known in full: how many it counts in it (null: it says "many"), and how many it has on a page. */
+/**
+ * What Gmail says of an inbox that is not known in full: how many it counts in
+ * it (null: it says "many"), and how many it has on a page. `most`: that is as
+ * much as is ever read of one, the newest of it. Else the read did not come to
+ * its end, and another one may.
+ */
 export interface Short {
   total: number | null;
   size: number;
+  most?: true;
 }
 
 /** A page of what a search finds: which one it is (from 1), the numbers Gmail has over it, and the last of them in Gmail's words where it is none ("many"). */

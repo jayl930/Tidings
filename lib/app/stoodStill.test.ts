@@ -58,13 +58,13 @@ describe('pages of the inbox that do not come', () => {
     const due = waits.map((_, i) => Math.min(RETRY_MS * 2 ** i, RETRY_MOST_MS));
     expect(waits.length).toBeGreaterThan(MAX_RETRIES + 3);
     waits.forEach((ms, i) => expect([i, ms >= due[i]! && ms < due[i]! + 6_000]).toEqual([i, true]));
-    expect(w.gmail.doc.getElementById('tidings-panel')!.shadowRoot!.querySelector('.coverage span')?.textContent).toBe('Counting 3 of 8 inbox emails. Refresh to count all.');
+    expect(w.gmail.doc.getElementById('tidings-panel')!.shadowRoot!.querySelector('.coverage')?.textContent).toBe('Counting 3 of 8 inbox emails. Refresh to count all.');
     w.gmail.quirks.stalls = 0;
     // No number is said on the way that is not so.
     const said = new Set<string>();
     until(w, () => (said.add(JSON.stringify(w.app.core.inboxShort())), rows(w) === 8), RETRY_MOST_MS + 10_000);
     w.sched.advance(10_000);
-    expect(said).toEqual(new Set([3, 6].map((seen) => JSON.stringify({ seen, total: 8, size: 3 })).concat('null')));
+    expect(said).toEqual(new Set([3, 6].map((seen) => JSON.stringify({ seen, total: 8, most: false })).concat('null')));
     expect(w.app.core.inboxShort()).toBeNull();
     const { length } = went;
     w.sched.advance(600_000);

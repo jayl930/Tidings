@@ -19,22 +19,22 @@ describe('an inbox that is known in part', () => {
     const { c, read } = core();
     expect(c.inboxShort()).toBeNull();
     read(ROWS, false, { total: 10, size: 2 });
-    expect(c.inboxShort()).toEqual({ seen: 4, total: 10, size: 2 });
+    expect(c.inboxShort()).toEqual({ seen: 4, total: 10, most: false });
     c.show(INBOX);
     c.actOn(['m2'], { type: 'archive' });
-    expect(c.inboxShort()).toEqual({ seen: 3, total: 9, size: 2 });
+    expect(c.inboxShort()).toEqual({ seen: 3, total: 9, most: false });
     // (New mail stands on top of Gmail's first page, and that is said before it is news.)
     const page = [mail('n1'), mail('n2'), ROWS[0]!];
     c.observed(INBOX, 0, page, false);
     c.news(INBOX, page.slice(0, 2));
-    expect(c.inboxShort()).toEqual({ seen: 5, total: 11, size: 2 });
+    expect(c.inboxShort()).toEqual({ seen: 5, total: 11, most: false });
   });
 
   it('and gets to be more of the same number as the missing ones come in, for it is read again by itself', () => {
     const { c, read } = core();
     read(ROWS, false, { total: 10, size: 2 });
     c.news(INBOX, [mail('o1'), mail('o2')]);
-    expect(c.inboxShort()).toEqual({ seen: 6, total: 10, size: 2 });
+    expect(c.inboxShort()).toEqual({ seen: 6, total: 10, most: false });
     c.news(INBOX, [3, 4, 5, 6].map((n) => mail('o' + n)));
     expect(c.inboxShort()).toBeNull();
   });
@@ -42,7 +42,7 @@ describe('an inbox that is known in part', () => {
   it('is of nobody knows how many where Gmail does not count', () => {
     const { c, read } = core();
     read(ROWS, false, { total: null, size: 50 });
-    expect(c.inboxShort()).toEqual({ seen: 4, total: null, size: 50 });
+    expect(c.inboxShort()).toEqual({ seen: 4, total: null, most: false });
   });
 
   it('is so until all of it is known, from a read or from the one page Gmail has it on; a read that is made again says nothing of it', () => {

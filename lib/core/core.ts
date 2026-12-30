@@ -18,6 +18,7 @@ import { factsOf, LastInbox, type Noted } from './lastInbox';
 import { applyOp } from './ops';
 import { OnHome, type Card, type HomeCard } from './onHome';
 import { bundlesOf, homeEntry, inboxEntry, keepOrder, nextOf, orderOf, type BundleInfo, type Counted, type PanelSettings } from './panel';
+import { Older } from './older';
 import type { FoundPage, Short } from './port';
 import { Ticks } from './ticks';
 import { Trail, type Passage } from './trail';
@@ -52,7 +53,7 @@ export class Core {
   /** All of the inbox was read once, or as much as is ever read of it. */
   private through = false;
   /** The inbox was not read in full: how many of it are not known (null: Gmail does not say), and how many Gmail has on a page. */
-  private lacks: { rest: number | null; size: number } | null = null;
+  private lacks: { rest: number | null; size: number; most: boolean; read: number } | null = null;
   /** How many conversations it has beside those that are known. (Once it was read in full that is not asked any more.) */
   private count = new InboxCount();
   /** An email that was up before the inbox was ever read, and was closed: the cursor goes on its row when the rows come. */
@@ -79,6 +80,8 @@ export class Core {
   private all: AllMail;
   /** What Gmail is asked for a bundle the user goes to before the inbox was read. */
   private early: BundleFirst;
+  /** And before all of it is known, where the inbox is too long to be read to its end. */
+  private older: Older;
   /** Where the screen went by itself, and the way back. */
   private trail = new Trail();
   /** The ticks the user's changes used up, for z. */
@@ -132,6 +135,7 @@ export class Core {
     this.home = new OnHome(this.mail, settings);
     this.all = new AllMail(this.mail, settings);
     this.early = new BundleFirst(settings);
+    this.older = new Older(settings, this.mail.isPaged);
   }
 
   // ---- what the screen shows ----
@@ -176,13 +180,13 @@ export class Core {
    */
   bundles(): readonly BundleInfo[] {
     const all = (ids: readonly ThreadId[]): Facts[] => ids.map((id) => this.facts(id)!);
-    this.listed ??= [homeEntry(all(this.home.now())), ...keepOrder(this.held, bundlesOf(this.counted(), this.settings()))];
+    this.listed ??= [homeEntry(all(this.home.now())), ...keepOrder(this.held, bundlesOf(this.counted(), this.settings())).map((b) => (this.isPart(b.key) ? { ...b, part: true, done: b.done && b.total > 0 } : b))];
     return this.listed;
   }
 
   /** The whole inbox, which the panel does not list. */
   inbox(): BundleInfo {
-    return inboxEntry(this.counted());
+    return { ...inboxEntry(this.counted()), ...(this.isPart(INBOX) && { part: true }) };
   }
 
   /** What the panel's counts are made from. */
@@ -231,8 +235,19 @@ export class Core {
     return this.last !== null;
   }
 
+  /** This bundle, or the whole inbox, has older mail that is not read: the inbox is too long for that. */
+  isPart(key: ViewKey): boolean {
+    return !!this.lacks?.most && this.inboxShort() !== null && this.older.rest(key) !== 0 && (key === INBOX || key === NO_LABEL || labelOf(key) !== null);
+  }
+
+  /** Of the newest part of a long inbox more than half is dealt with, and there is more after it. */
+  get runsLow(): boolean {
+    return this.isPart(INBOX) && this.rows(INBOX).length < this.lacks!.read / 2;
+  }
+
   /** All of the inbox is known. */
   private whole(): void {
+    this.older.forget();
     // (Gone since: the cursor is on the one that stood below it.)
     if (this.wanted !== null) this.wanted = this.last?.nearest(this.wanted, new Set(this.rows())) ?? this.wanted;
     this.lacks = null;
@@ -241,12 +256,12 @@ export class Core {
     this.through = true;
   }
 
-  /** The inbox is known in part only: so many of its conversations, of so many (null: Gmail does not count them), and Gmail has `size` on a page. Null: nothing says so. */
-  inboxShort(): { seen: number; total: number | null; size: number } | null {
+  /** The inbox is known in part only: so many of its conversations, of so many (null: Gmail does not count them). `most`: no more of it is read by itself. Null: nothing says so. */
+  inboxShort(): { seen: number; total: number | null; most: boolean } | null {
     if (!this.lacks || (this.lacks.rest !== null && this.lacks.rest <= 0)) return null;
-    const { rest, size } = this.lacks;
+    const { rest, most } = this.lacks;
     const seen = this.rows(INBOX).length;
-    return { seen, total: rest === null ? null : seen + rest, size };
+    return { seen, total: rest === null ? null : seen + rest, most };
   }
 
   /**
@@ -263,6 +278,7 @@ export class Core {
     const rows = this.rows();
     const rowless = rows.filter((id) => this.mail.isAdrift(id)).length;
     if (key === INBOX && short) return short.total === null ? (typeof rest === 'string' ? rest : 'many') : short.total - short.seen + rowless;
+    if (this.isPart(key)) return this.older.rest(key) ?? 'many';
     // (All of it was read: Gmail's count may still be off.)
     if (this.through) return 0;
     if (key === INBOX || rest === 0) return typeof rest === 'number' ? rest + rowless : rest;
@@ -529,6 +545,7 @@ export class Core {
     this.wanted = null;
     this.home.anew();
     this.all.come(key);
+    this.older.come();
     Object.assign(this.view, { key, cursor: null, picked: [], open: null, guest: null, zone });
   }
 
@@ -556,9 +573,10 @@ export class Core {
     return allOf(this.view.key) !== null && !this.view.picked.length && this.viewAll();
   }
 
-  /** The user has come down to the row `i` of the list on screen (from 0): near the end of what was read of "View all", there is more to read. */
+  /** The user has come down to the row `i` of the list on screen (from 0): near the end of what was read of "View all", or of a bundle of a long inbox, there is more to read. */
   down(i: number): void {
-    if (allOf(this.view.key) !== null && this.all.down(i)) this.change(() => {});
+    const { key } = this.view;
+    if (allOf(key) !== null ? this.all.down(i) : this.isPart(key) && this.older.down(key, i, this.rows().length)) this.change(() => {});
   }
 
   /**
@@ -1090,7 +1108,11 @@ export class Core {
       // (What of it is not known stays as it is while the user archives and mail comes in.)
       if (short) this.last = null;
       this.through ||= !!short;
-      if (short) this.lacks = { size: short.size, rest: short.total === null ? null : short.total - this.rows(INBOX).length };
+      if (short) {
+        const read = this.rows(INBOX).length;
+        this.lacks = { size: short.size, most: !!short.most, read, rest: short.total === null ? null : short.total - read };
+        this.older.forget();
+      }
       this.home.inboxRead(complete || !!short);
       if (!this.sortDue) return;
       this.sortDue = false;
@@ -1148,10 +1170,11 @@ export class Core {
   /** The bundle on screen has mail that no page of Gmail's has shown yet, and Gmail is to be asked for it before the inbox is read (bundleFirst.ts). Null: nothing of that. */
   bundleDue(): Wish | null {
     const { key } = this.view;
-    if (this.through) return null;
+    const labels = (): string[] => this.counted().flatMap((r) => r.labels);
+    if (this.through) return this.isPart(key) ? this.older.due(key, this.rows(key), this.lacks!.size, labels) : null;
     const total = this.bundles().find((b) => b.key === key)?.total ?? 0;
     // (Those that are there by the note alone are still to be shown by Gmail.)
-    return this.early.due(key, this.rows(key).filter((id) => !this.mail.isNoted(id)).length, total, () => this.counted().flatMap((r) => r.labels));
+    return this.early.due(key, this.rows(key).filter((id) => !this.mail.isNoted(id)).length, total, labels);
   }
 
   /** The bundle on screen has mail by the panel, and none of its rows is there yet: they are on their way. */
@@ -1160,8 +1183,9 @@ export class Core {
     return !this.through && bundleSearch(key, this.settings(), () => []) !== null && !this.rows(key).length && !!this.bundles().find((b) => b.key === key)?.total;
   }
 
-  /** Gmail was asked for it, and has answered with these. */
-  bundleCame(wish: Wish, rows: readonly Facts[]): void {
+  /** Gmail was asked for it, and has answered with these. `had`: the rows it had before, `page`: Gmail's numbers over that page, where one was asked for. */
+  bundleCame(wish: Wish, rows: readonly Facts[], had: ReadonlySet<ThreadId>, page?: FoundPage): void {
+    if (wish.page) return this.change(() => this.older.came(wish.key, rows.map((f) => f.id), had, this.rows(wish.key).length, page));
     const has = new Set(this.rows(wish.key));
     this.early.came(wish, rows.some((f) => has.has(f.id)));
   }

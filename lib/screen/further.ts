@@ -4,6 +4,9 @@
  * (lib/core/allMail.ts). They come there by the keys, with the wheel, or have
  * a window so high that the end is in sight at once.
  *
+ * The same goes for a bundle of an inbox that is too long to be read to its end
+ * (lib/core/older.ts).
+ *
  * And when Gmail's search could not be made (no network, or the user was in
  * Gmail's search box) it is made again after a while, three times, each time
  * after twice as long: on a list that stands still nothing else asks before the
@@ -37,9 +40,15 @@ export class Further {
     frame.scroller.addEventListener('scroll', this.moved, { passive: true });
   }
 
+  /** The list on screen can have more than was read of it. */
+  private on(): boolean {
+    const { key } = this.core.view;
+    return allOf(key) !== null || this.core.isPart(key);
+  }
+
   /** The list was scrolled: it is looked at with the next frame. */
   private moved = (): void => {
-    if (allOf(this.core.view.key) === null) return;
+    if (!this.on()) return;
     this.due ??= this.env.frame(() => {
       this.due = null;
       this.look();
@@ -49,7 +58,7 @@ export class Further {
   /** After every drawing of our list. */
   look(): void {
     const { core, frame } = this;
-    if (allOf(core.view.key) === null) return this.calm();
+    if (!this.on()) return this.calm();
     if (core.allFailed && this.times < TIMES) {
       this.wait ??= this.env.after(AGAIN_MS * 2 ** this.times, () => {
         this.times++;

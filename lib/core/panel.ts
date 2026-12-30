@@ -43,7 +43,12 @@ export interface BundleInfo {
   pinned: boolean;
   /** Nothing left, by the count mode. */
   done: boolean;
+  /** It has older mail that is not counted: the inbox is too long to be read to its end. */
+  part?: boolean;
 }
+
+/** How much is in it, with a plus where it can have more. */
+export const sumOf = (b: Pick<BundleInfo, 'total' | 'part'>): string => `${b.total}${b.part ? '+' : ''}`;
 
 /** What the panel goes by of a conversation in the inbox. */
 export type Counted = Pick<Facts, 'unread' | 'labels' | 'labelColors'>;

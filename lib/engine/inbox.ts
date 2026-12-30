@@ -43,6 +43,16 @@ import { countOver, pagerOf, readRows, systemNames, wordsOf, type Row } from './
 import type { Loop } from './loop';
 import { asOne, partedIn, type Parted } from './parted';
 
+/**
+ * A longer inbox is not gone through to its end: its newest conversations are
+ * read, up to the page that has this one, and a bundle's older ones when the
+ * user comes to it (lib/core/older.ts). Read to its end one of 5,000 takes
+ * minutes, each time.
+ */
+export const MOST_READ = 500;
+/** Nor for more pages than this, where Gmail has few on each. */
+export const MAX_PAGES = 20;
+
 /** Gmail's count and its rows move a moment apart: a difference between them counts once it has stood this long. */
 export const DOUBT_MS = 1_000;
 /** How long Gmail's count has to stand before a page that looks like the whole inbox is taken for it, where rows left that page with no telling why: the count moves a moment apart from the rows. Less than DOUBT_MS. */
@@ -87,8 +97,9 @@ export interface Pages {
   /**
    * The inbox was read through: these are its conversations, or (null) the
    * read could not tell them all. `reading`: the email that is being read.
+   * `most`: it told as much as is ever read of one.
    */
-  known(all: readonly ThreadId[] | null, reading: ThreadId | null): void;
+  known(all: readonly ThreadId[] | null, reading: ThreadId | null, most?: boolean): void;
   /** Each of these conversations as it was last read, wherever that was. */
   facts(list: readonly ThreadId[]): Facts[];
 }
@@ -270,6 +281,8 @@ export class Inbox implements Pages, Parts, Found, Asked {
   private doubt: (() => void) | null = null;
   private doubted = false;
   private staleSaid = false;
+  /** Its newest part was read, and the rest is not read by itself. */
+  private most = false;
   /**
    * Rows of conversations Gmail was told to take out of the inbox, as they
    * stood then. Such a row can still stand for a moment, even change what
@@ -377,6 +390,11 @@ export class Inbox implements Pages, Parts, Found, Asked {
   /** It is known which conversations are in the inbox. */
   isKnown(): boolean {
     return this.sure;
+  }
+
+  /** All of it was read, or as much as is ever read of one: Refresh on its first page is enough to keep up with it. */
+  isRead(): boolean {
+    return this.sure || this.most;
   }
 
   /** When all of it was last read. Null: that is not known. */
@@ -712,7 +730,8 @@ export class Inbox implements Pages, Parts, Found, Asked {
       // (A copy of its own is kept: with Gmail's row the whole list would be, which Gmail throws away.)
       this.sought.set(r.id, still ? old : { row: { ...r, el: r.el.cloneNode(true) as HTMLElement }, words: says, rev: ++this.drawn });
     }
-    const spare = [...this.sought.keys()].filter((id) => !wanted.has(id));
+    // (Of a long inbox the older rows are nowhere else.)
+    const spare = [...this.sought].filter(([id, { row }]) => !wanted.has(id) && !(this.most && row.facts.inbox)).map(([id]) => id);
     for (const id of spare.slice(0, Math.max(0, spare.length - KEPT_FOUND))) this.sought.delete(id);
   }
 
@@ -764,8 +783,9 @@ export class Inbox implements Pages, Parts, Found, Asked {
     this.starring.clear();
   }
 
-  known(all: readonly ThreadId[] | null, reading: ThreadId | null): void {
+  known(all: readonly ThreadId[] | null, reading: ThreadId | null, most = false): void {
     this.sure = !!all;
+    this.most = most;
     this.staleSaid = false;
     this.undoubt();
     this.wondered.clear();

@@ -415,15 +415,13 @@ describe('the note that the counts are of a part of the inbox', () => {
   const note = (host: HTMLElement): HTMLElement | null => root(host).querySelector('.coverage');
 
   it('says so in words, right under the bundles, over the card about the shortcuts', () => {
-    const { host, panel } = made(state(ALL, { keys: 'off', short: { seen: 100, total: 230, size: 50 } }));
-    expect(note(host)!.querySelector('span')!.textContent).toBe('Counting 100 of 230 inbox emails. Refresh to count all.');
+    const { host, panel } = made(state(ALL, { keys: 'off', short: { seen: 100, total: 230, most: false } }));
+    expect(note(host)!.textContent).toBe('Counting 100 of 230 inbox emails. Refresh to count all.');
     expect([...aside(host).children].map((x) => x.className).slice(1, 5)).toEqual(['list', 'coverage', 'keys-off', 'foot']);
-    const tip = note(host)!.querySelector('a')!;
-    expect([tip.textContent, tip.getAttribute('href'), tip.title]).toEqual(["Tip: set Gmail's page size to 100", '#settings/general', 'Gmail Settings → General → Maximum page size']);
-    panel.render(state(ALL, { short: { seen: 99, total: null, size: 100 } }));
-    expect([note(host)!.textContent, note(host)!.querySelector('a')]).toEqual(['Counting 99 of many inbox emails. Refresh to count all.', null]);
-    panel.render(state(ALL, { short: { seen: 99, total: 230, size: 50 } }));
-    expect(note(host)!.querySelectorAll('a')).toHaveLength(1);
+    panel.render(state(ALL, { short: { seen: 99, total: null } }));
+    expect(note(host)!.textContent).toBe('Counting 99 of many inbox emails.');
+    panel.render(state(ALL, { short: { seen: 500, total: 5000, most: true } }));
+    expect(note(host)!.textContent).toBe('Showing 500 of 5000 inbox emails. Open a bundle for its older ones.');
     panel.render(state(ALL));
     expect(note(host)).toBeNull();
   });

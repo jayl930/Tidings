@@ -127,16 +127,16 @@ export { UNTICK_LOOKS } from './act/ticks';
 export { KINDS, REST_MS, RESTS } from './act/turns';
 export { HEARD_MS, PART_MS, SLOW_MS } from './answers';
 export { BLINK_MS, STAYS_MS } from './blink';
-export { DOUBT_MS, KEPT_FOUND, KEPT_LEFT, SETTLE_MS } from './inbox';
+export { DOUBT_MS, KEPT_FOUND, KEPT_LEFT, MAX_PAGES, SETTLE_MS } from './inbox';
 export { LABEL_MS } from './act/label';
 export { READ_MS } from './labels';
 export { LATE_MS } from './menu';
 export { STRAY_MS } from './away';
 export { BACK_MS, OPEN_MS, START_MS } from './loop';
 export { REFRESH_MS } from './refresh';
-export { HANDS_MS, MAX_PAGES, MAX_RETRIES, PAGE_MS, RETRY_MOST_MS, RETRY_MS } from './scan';
+export { HANDS_MS, MAX_RETRIES, PAGE_MS, RETRY_MOST_MS, RETRY_MS } from './scan';
 export { SEARCH_MS } from './search';
-export { ALL_HASH, MAX_SWEPT } from './sweep';
+export { ALL_HASH } from './sweep';
 export { COME_MS, FIRST_MS } from './visits';
 
 /** While a request is with Gmail, it is looked at this often whatever else is noticed. */
@@ -754,7 +754,7 @@ export class GmailPort implements Port {
    * the whole inbox, all of it is read again.
    */
   freshen(): void {
-    if (this.inbox.isKnown()) this.want = true;
+    if (this.inbox.isRead()) this.want = true;
     else this.redo = true;
     this.glance.want();
     if (this.on && !this.settling) this.later();
@@ -763,6 +763,12 @@ export class GmailPort implements Port {
   /** The user asks for the inbox, or is back at the tab: a read of it that comes to nothing is made again soon, however often it did before. */
   anew(): void {
     this.scans.anew();
+  }
+
+  /** The newest part of a long inbox is mostly dealt with: it is read again for what comes after it, once Gmail's Undo is not on offer any more. */
+  readOn(): void {
+    this.redo = true;
+    if (this.on && !this.settling) this.later();
   }
 
   /** The user looks at mail that may not all be there: where the inbox was to be read again in a while, it is now. */

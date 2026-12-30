@@ -900,6 +900,7 @@ export function startApp(env: Wheel, outside: Outside, kept: Kept, byHand = fals
     at = core.view.key;
     if (at !== HOME) engine.wants();
   }));
+  stops.push(core.watch(() => core.runsLow && engine.readOn()));
   const refresh = (asked = false): void => {
     engine.anew();
     runner.refresh(asked);

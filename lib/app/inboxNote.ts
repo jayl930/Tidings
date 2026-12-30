@@ -12,12 +12,14 @@
  * once it is known.
  *
  * It is written once the whole inbox was read, and again when it is another,
- * a moment after the last change: a run of changes is one write. It is kept
+ * a moment after the last change: a run of changes is one write. Of an inbox
+ * that is too long to be read to its end it has the newest part. It is kept
  * on this computer only.
  */
 import type { Core } from '../core/core';
 import { INBOX } from '../core/types';
 import type { Env } from '../engine/env';
+import { MOST_READ } from '../engine/inbox';
 import type { Noted } from '../core/lastInbox';
 import { fields, type Kept } from './item';
 
@@ -121,7 +123,7 @@ export class InboxNote {
   private write(): void {
     // (Until the inbox was read there is nothing to say of it, and what was noted before stands.)
     if (this.account === null || !this.core.readThrough) return;
-    const rows = this.core.rows(INBOX).map((id) => {
+    const rows = this.core.rows(INBOX).slice(0, MOST_READ).map((id) => {
       const { unread, important, senders, labels, labelColors, subject } = this.core.facts(id)!;
       return { id: '#' + id, unread, important: important === true, senders, labels, labelColors, subject };
     });

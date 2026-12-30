@@ -32,6 +32,8 @@ import { labelOf, NO_LABEL, searchOf, type ListKey, type ViewKey } from './types
 export interface Wish {
   key: ViewKey;
   list: ListKey;
+  /** This page of it (older.ts). Left out: the first, and Gmail's numbers over it are not asked for. */
+  page?: number;
 }
 
 /** The search that finds a bundle's mail in the inbox. `labels`: all that are known of. Null: that screen is no bundle. */
