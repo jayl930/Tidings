@@ -5,8 +5,8 @@
  * either: they close. (How they look: lib/widgets/more.ts. Which key does
  * what in them: keyTable.ts.)
  */
-import { MENU, type MenuId, type MoreState, type SheetRow } from '../widgets/more';
-import type { KeyOption } from './keyTable';
+import { MENU, type MenuId, type MoreState } from '../widgets/more';
+import { OURS } from './ours';
 
 /** What an entry of the menu does that is not the menu's own, and what it goes by. */
 export interface MoreSource {
@@ -21,28 +21,6 @@ export interface MoreSource {
   /** What this says is another thing than before. */
   changed(): void;
 }
-
-/**
- * What the sheet says: the keys that are ours. A key goes in when it works here
- * (more.test.ts holds this list against the table of keys; Shift+\ is the
- * switch's own: lib/app/onOff.ts).
- */
-export const SHEET: readonly (SheetRow & { off?: KeyOption })[] = [
-  { keys: ['←'], what: 'Bundles panel' },
-  { keys: ['↑', '↓'], what: 'Next, previous' },
-  { keys: ['Space', '⇧Space'], what: 'Scroll the open email' },
-  { keys: ['→'], what: 'Open' },
-  { off: 'collapse', keys: ['\\'], what: 'Collapse panel' },
-  { keys: ['⇧\\'], what: 'Bundles on/off' },
-  { off: 'archiveBundle', keys: ['e'], what: 'Archive bundle' },
-  { off: 'trashBundle', keys: ['d'], what: 'Trash bundle' },
-  { off: 'viewAll', keys: ['v'], what: 'View all' },
-  { off: 'archiveRow', keys: ['e'], what: 'Archive the row under the cursor' },
-  { off: 'deleteRow', keys: ['d', '#'], what: 'Delete the row under the cursor' },
-  { off: 'label', keys: ['l'], what: 'Labels' },
-  { off: 'pin', keys: ['p'], what: 'Pin' },
-  { off: 'refresh', keys: ['r'], what: 'Refresh' },
-];
 
 export class MorePlace {
   open: MoreState['open'] = null;
@@ -94,7 +72,7 @@ export class MorePlace {
       open: this.open,
       lit: this.open === 'menu' && this.keyed ? MENU[this.at]!.id : null,
       on: MENU.find((m) => m.id === view)?.id ?? null,
-      rows: SHEET.filter((r) => !r.off || !off.includes(r.off)).map(({ what, keys }) => ({ what, keys })),
+      rows: OURS.filter((r) => !r.off || !off.includes(r.off)).map(({ what, keys }) => ({ what, keys })),
     };
   }
 

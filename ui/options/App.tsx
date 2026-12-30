@@ -30,8 +30,8 @@ import {
 import type { LabelChange } from '../../lib/app/labelLog';
 import type { HomeSection } from '../../lib/core/home';
 import { pinnedAs, pinnedBundles, pinnedWith } from '../../lib/core/panel';
-import { KEYS } from '../../lib/options/keys';
 import { download, labelLogCsv, labelLogJson } from '../../lib/options/logFile';
+import { OURS } from '../../lib/screen/ours';
 import { STALE_MS, type FilterInfo } from '../../lib/sort/protocol';
 
 const SECTIONS = [
@@ -622,7 +622,7 @@ function Keys() {
     <section>
       <Head title="Keys" sub="Shortcuts the extension adds to Gmail. Turn one off if it clashes with something you use." />
       <ul class="keys">
-        {KEYS.map((k) => (
+        {OURS.map((k) => (
           <li key={k.what}>
             <span class="kk">
               {k.keys.map((c) => (
@@ -633,16 +633,16 @@ function Keys() {
               <span class="lbl">{k.what}</span>
               {k.note && <span class="note">{k.note}</span>}
             </span>
-            {k.id ? (
+            {k.off ? (
               <input
                 type="checkbox"
                 role="switch"
                 class="switch"
                 aria-label={`${k.what} on`}
-                checked={!off.includes(k.id)}
+                checked={!off.includes(k.off)}
                 onChange={(e) => {
                   const on = (e.currentTarget as HTMLInputElement).checked;
-                  setPrefs({ keysOff: on ? off.filter((x) => x !== k.id) : [...off, k.id!] });
+                  setPrefs({ keysOff: on ? off.filter((x) => x !== k.off) : [...off, k.off!] });
                 }}
               />
             ) : (

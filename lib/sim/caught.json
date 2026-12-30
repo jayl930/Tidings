@@ -1773,8 +1773,8 @@
     "a key that types something gets to Gmail from the open menu: / goes to its search": "lib/screen/screen.test.ts 8 e keys while it is open, and hands them back where they were",
     "the menu stays open when the mouse goes down somewhere else": "lib/widgets/panel.test.ts 4 t is open at its foot when the mouse goes down anywhere else",
     "the menu comes up anew at every key in it": "lib/widgets/panel.test.ts 3 , with the entry the keys are on and the view on show marked",
-    "the sheet names keys that are turned off": "lib/screen/screen.test.ts 4 he keys that are not turned off; from the list it is Gmail's",
-    "the sheet names a key that does nothing here": "lib/screen/screen.test.ts 11 he keys that are not turned off; from the list it is Gmail's",
+    "the sheet names keys that are turned off": "lib/screen/screen.test.ts 5 he keys that are not turned off; from the list it is Gmail's",
+    "the sheet names a key that does nothing here": "lib/screen/screen.test.ts 5 he keys that are not turned off; from the list it is Gmail's",
     "a menu that was open when the panel folded takes the keys on the rail": "lib/screen/more.test.ts 6 panel > is closed on the rail, where there is no room for it",
     "Gmail's other views write over the step of the tab's history the user was on": "lib/screen/screen.test.ts 14 one step on in the tab's history, and marks the one on show",
     "the keys go on into Gmail's search box after a click on a button of the panel": "lib/widgets/panel.test.ts 4 take the browser's focus from where it is when it is clicked",
@@ -2391,7 +2391,7 @@
     "v does nothing beside an empty inbox": "lib/screen/keyTable.test.ts 3 ble of keys > says of every mode what it does with every key",
     "v with rows ticked goes to \"View all\"": "lib/screen/viewAll.test.ts 10 bel\", the whole inbox, with rows ticked, or in an open email",
     "the key v cannot be turned off": "lib/screen/keyTable.test.ts 2 mode, never two: a second only for a key that is turned off",
-    "the sheet of keys does not name v": "lib/screen/screen.test.ts 11 he keys that are not turned off; from the list it is Gmail's",
+    "the lists of keys do not say that v can be turned off": "lib/screen/keyTable.test.ts 186 ions page, and an option that is not known turns nothing off",
     "the icon names a key that is turned off": "lib/screen/viewAll.test.ts 9 nd the icon does it still, with no key named in what it says",
     "no bundle is lit in the panel while all mail of its label is on screen": "lib/screen/viewAll.test.ts 6 e list as from the panel, and Gmail hears nothing of the key",
     "the header does not say that all mail is on screen": "lib/widgets/header.test.ts 4 lone, stays the same element, and the header says \"All mail\"",
@@ -2493,7 +2493,7 @@
     "the Snooze button of a row does nothing": "lib/screen/gmailsKeys.test.ts 6 : a tick of Gmail's has its row drawn anew, and ours follows",
     "* and a letter ticks nothing": "lib/screen/gmailsKeys.test.ts 11 a ticks these rows of our list, and * n takes the ticks off",
     "s well after a * ticks the starred rows instead of putting a star on": "lib/screen/gmailsKeys.test.ts 11 a second later, or after another key, the letter is its own",
-    "the card of shortcuts leaves out how to scroll the open email": "lib/screen/screen.test.ts 13 he keys that are not turned off; from the list it is Gmail's",
+    "the card of shortcuts leaves out how to scroll the open email": "lib/screen/screen.test.ts 2 he keys that are not turned off; from the list it is Gmail's",
     "with Gmail's keys turned off u does not close an email in Sent": "lib/screen/keyTable.test.ts 3 ble of keys > says of every mode what it does with every key",
     "Escape in a new box with nothing in it does nothing one can see": "lib/screen/reply.test.ts 9 , where one can see it, and the next Escape closes the email",
     "Escape takes the new box away while a menu of Gmail's is open over it": "lib/screen/reply.test.ts 10 of Gmail's that is open first, and for the box with the next",
@@ -3072,8 +3072,7 @@
     "the options page finds another field in the note of the inbox than the one it knows": "lib/app/inboxNote.test.ts 8 the note of the inbox > is what the options page goes by",
     "the label log of today is left behind, and a new one is begun": "lib/app/labelLog.test.ts 8 a browser has > has its name, and entries with these fields",
     "an entry of the label log lacks what a file made of it has a column for": "lib/app/labelLog.test.ts 3 a browser has > has its name, and entries with these fields",
-    "the options page calls a key something else than the sheet of keys does": "lib/screen/more.test.ts 6 s of the keys, in its order, and only of keys that work here",
-    "a key that can be turned off on the options page is another one than the table of keys has": "lib/screen/keyTable.test.ts 2 ions page, and an option that is not known turns nothing off",
+    "a key that can be turned off on the options page is another one than the table of keys has": "lib/screen/keyTable.test.ts 1 ions page, and an option that is not known turns nothing off",
     "how the panel stood is forgotten at every start, as if only an earlier version had noted it": "lib/app/leftovers.test.ts 4 with its note, and what the user set stays exactly as it was",
     "the motion goes by the head of the next email, whose text is not there yet": "lib/screen/reading.test.ts 6 t as the next one rises in from below, once that can be read",
     "the motion begins in the frame that lays out the text of the next email, which Gmail holds up": "lib/screen/reading.test.ts 6 t as the next one rises in from below, once that can be read",
@@ -3182,6 +3181,7 @@
     "Import says a file was taken in that the browser did not keep": "lib/options/store.test.ts 150 a file the browser does not keep is not said to be taken in",
     "a settings file with a damaged field is taken in with the default in its place": "lib/options/store.test.ts 6 he default, and with anything in it damaged nothing is taken",
     "Import folds the panel, or unfolds it": "lib/options/store.test.ts 5 he default, and with anything in it damaged nothing is taken",
-    "an exported settings file has the old name of the extension": "lib/options/page.test.ts 4 file of an export has the name of the extension and the day"
+    "an exported settings file has the old name of the extension": "lib/options/page.test.ts 4 file of an export has the name of the extension and the day",
+    "the lists of keys leave out z": "lib/screen/screen.test.ts 17 he keys that are not turned off; from the list it is Gmail's"
   }
 }
