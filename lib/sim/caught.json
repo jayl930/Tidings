@@ -3154,6 +3154,10 @@
     "z is about what was pressed in Gmail for a moment only, and then about the change before it, though Gmail has yet to answer": "lib/screen/otherUndo.test.ts 16 o: z is for the message, and the next z brings the mail back",
     "the options page shows, and changes, another account than the one its panel named, where nothing of that one was kept yet": "lib/options/page.test.ts 4 othing of it was ever kept, names it, and writes to no other",
     "the options page stays on its account when Settings is pressed in the panel of another": "lib/options/page.test.ts 4 er, and is about the one before until its settings were read",
-    "of two accounts asked for on the options page the one that is read last is shown": "lib/options/page.test.ts 2 er, and is about the one before until its settings were read"
+    "of two accounts asked for on the options page the one that is read last is shown": "lib/options/page.test.ts 2 er, and is about the one before until its settings were read",
+    "Gmail's labels are gone from the note once the inbox is another": "lib/app/inboxNote.test.ts 7 xt tab, and so does a newer one that another tab has written",
+    "a tab writes the labels it once read over a newer list from another": "lib/app/inboxNote.test.ts 4 xt tab, and so does a newer one that another tab has written",
+    "an open settings page does not gain the labels that are new in the note": "lib/options/page.test.ts 3 ker has read of Gmail's, and gains new ones while it is open",
+    "the settings page offers only labels that are in the inbox": "lib/options/page.test.ts 2 ker has read of Gmail's, and gains new ones while it is open"
   }
 }

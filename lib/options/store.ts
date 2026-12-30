@@ -4,10 +4,12 @@
  * Settings and prefs are read, followed and changed as a tab does it
  * (lib/app/stored.ts), so that a change here is of its own fields only.
  */
-import { signal } from '@preact/signals';
+import { computed, signal } from '@preact/signals';
 import { storage } from 'wxt/utils/storage';
+import { asNoted, notedLabels, noteKey } from '../app/inboxNote';
 import type { LabelChange } from '../app/labelLog';
 import { asPrefs, asSettings, Stored, type Prefs } from '../app/stored';
+import { CATEGORIES } from '../core/ops';
 import type { PanelSettings } from '../core/panel';
 import { browserKept } from './browserKept';
 import { jobKey, listKey, reqKey, STALE_MS, type FilterList, type SortJob, type SortReq } from '../sort/protocol';
@@ -18,6 +20,7 @@ export const prefs = signal<Prefs>(asPrefs(null));
 export const log = signal<LabelChange[]>([]);
 
 const lKey = (a: string) => `local:labellog:${a}` as const;
+const nKey = (a: string) => noteKey(a) as `local:${string}`;
 
 /** Accounts that have settings or a log on this browser. */
 async function listAccounts(): Promise<string[]> {
@@ -30,7 +33,7 @@ async function listAccounts(): Promise<string[]> {
 
 /** The settings of the account on show. */
 let stored: Stored | null = null;
-let unwatch: (() => void) | null = null;
+let unwatch: (() => void)[] = [];
 /** The account that was asked for last: the one on show, or one whose settings are still being read. */
 let wanted: string | null = null;
 
@@ -45,19 +48,19 @@ export async function selectAccount(a: string) {
     });
     s.use(a);
   });
-  const [l, known] = await Promise.all([storage.getItem<LabelChange[]>(lKey(a)), loadKnownLabels(a)]);
+  const [l, n] = await Promise.all([storage.getItem<LabelChange[]>(lKey(a)), storage.getItem<unknown>(nKey(a))]);
   // (Another one was named meanwhile.)
   if (wanted !== a) return its.stop();
   stored?.stop();
-  unwatch?.();
+  for (const off of unwatch) off();
   stored = its;
   account.value = a;
   show(its);
-  knownLabels.value = known;
+  note.value = n;
   log.value = l ?? [];
   // (The filters and the run on show were the account's before.)
   filterList.value = sortJob.value = null;
-  unwatch = storage.watch<LabelChange[]>(lKey(a), (v) => (log.value = v ?? []));
+  unwatch = [storage.watch<LabelChange[]>(lKey(a), (v) => (log.value = v ?? [])), storage.watch<unknown>(nKey(a), (v) => (note.value = v))];
 }
 
 function show(s: Stored) {
@@ -65,15 +68,16 @@ function show(s: Stored) {
   prefs.value = s.prefs();
 }
 
-/** Labels this account has shown in its inbox, with Gmail's colour for each. */
-export const knownLabels = signal<Map<string, string>>(new Map());
+/** The note of the inbox its tabs write (lib/app/inboxNote.ts). */
+const note = signal<unknown>(null);
 
-async function loadKnownLabels(a: string) {
-  const snap = await storage.getItem<{ rows: { labels: string[]; labelColors: Record<string, string> }[] }>(`local:inbox:${a}`);
+/** The labels of this account: those in its inbox, with Gmail's colour for each, and those the label picker read. */
+export const knownLabels = computed(() => {
   const m = new Map<string, string>();
-  for (const r of snap?.rows ?? []) for (const l of r.labels) if (!m.has(l) || (!m.get(l) && r.labelColors[l])) m.set(l, r.labelColors[l] ?? '');
+  for (const r of asNoted(note.value) ?? []) for (const l of r.labels) if (!CATEGORIES.has(l) && !m.get(l)) m.set(l, r.labelColors[l] ?? '');
+  for (const l of notedLabels(note.value) ?? []) if (!m.has(l)) m.set(l, '');
   return m;
-}
+});
 
 const INTENT = 'local:optionsIntent';
 

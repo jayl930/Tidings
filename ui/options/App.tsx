@@ -204,7 +204,8 @@ function General() {
 
 function Bundles() {
   const s = settings.value;
-  const known = [...knownLabels.value.keys()].sort((a, b) => a.localeCompare(b));
+  // With a bundle per top label those are what there is to pin or hide.
+  const known = [...new Set([...knownLabels.value.keys()].map((l) => (s.nested === 'parent' ? l.split('/')[0]! : l)))].sort((a, b) => a.localeCompare(b));
   return (
     <section>
       <Head title="Bundles" />
@@ -233,7 +234,7 @@ function Bundles() {
       <h3>Pinned</h3>
       <p class="note top">Pinned bundles stay at the top, in this order, even when done. Drag to reorder.</p>
       <OrderedList items={s.pinned} onChange={(pinned) => setSettings({ pinned })} />
-      <AddLabel exclude={[...s.pinned, ...s.hidden]} known={s.nested === 'parent' ? [...new Set(known.map((l) => l.split('/')[0]!))] : known} verb="Pin" onAdd={(l) => setSettings({ pinned: [...s.pinned, l] })} />
+      <AddLabel exclude={[...s.pinned, ...s.hidden]} known={known} verb="Pin" onAdd={(l) => setSettings({ pinned: [...s.pinned, l] })} />
 
       <h3>Hidden</h3>
       <p class="note top">Labels that never become a bundle. Their mail goes to its other labels, or No label.</p>

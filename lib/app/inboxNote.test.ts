@@ -40,6 +40,45 @@ function start(mails: readonly Facts[], o: AppWorldOptions = {}) {
   };
 }
 
+describe("Gmail's list of labels in the note", () => {
+  /** The label picker is opened by its key, reads Gmail's labels, and is closed. */
+  const pick = (w: AppWorld): void => {
+    for (const key of ['l', 'Escape']) {
+      w.gmail.doc.body.dispatchEvent(new (w.gmail.doc.defaultView!.KeyboardEvent)('keydown', { key, bubbles: true, cancelable: true }) as unknown as Event);
+      w.sched.advance(2_000);
+    }
+    w.sched.advance(NOTE_MS * 3);
+  };
+  const MAILS = [m(3, ['Work']), m(2, ['News']), m(1)];
+  const names = (note: () => object | null) => (note() as { labels?: string[] }).labels;
+
+  it('is in it once the picker has read it, all but the categories, and written once', () => {
+    const { w, note, writes } = start(MAILS);
+    w.gmail.labels = ['Quiet/Later'];
+    w.sched.advance(10_000);
+    expect(Object.keys(note()!)).toEqual(['at', 'rows']);
+    const before = writes();
+    pick(w);
+    expect([names(note), note()!.rows.length, writes()]).toEqual([['News', 'Quiet/Later', 'Work'], 3, before + 1]);
+    // Read again and the same, nothing is written.
+    pick(w);
+    expect(writes()).toBe(before + 1);
+  });
+
+  it('stays in it when the inbox is another, and in the next tab, and so does a newer one that another tab has written', () => {
+    const { w, note } = start(MAILS);
+    w.kept.set(noteKey(ACCOUNT), { at: 1, rows: [], labels: ['Old/Name'] });
+    w.sched.advance(10_000);
+    expect([names(note), note()!.rows.length]).toEqual([['Old/Name'], 3]);
+    pick(w);
+    expect(names(note)).toEqual(['News', 'Work']);
+    w.kept.set(noteKey(ACCOUNT), { ...note()!, labels: ['News', 'Newer', 'Work'] });
+    w.app.core.act({ type: 'archive' });
+    w.sched.advance(NOTE_MS * 5);
+    expect([names(note), note()!.rows.length]).toEqual([['News', 'Newer', 'Work'], 2]);
+  });
+});
+
 describe('the note of the inbox', () => {
   it('is what the options page goes by', () => {
     const { w, note } = start([m(3, ['Work'], { unread: true }), m(2, ['Home', 'Work'], { unread: false, important: true }), m(1, [], { unread: false })]);

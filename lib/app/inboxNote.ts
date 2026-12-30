@@ -5,6 +5,11 @@
  * by any version, so its name and its shape stay as they are
  * (inboxNote.test.ts).
  *
+ * All of Gmail's labels are in it too, as the label picker last read them
+ * (`labels`; Gmail is never asked for them only for this). No note has them
+ * until a picker was open. Other tabs write the note as well: what is kept of
+ * them stays, unless this tab has read them since it last wrote.
+ *
  * A tab starts with it as well: until this tab has read the inbox the panel
  * lists it as it was (lib/core/lastInbox.ts, which says what that may be used
  * for and what not). A note that is not as it is written here is as none, and
@@ -49,6 +54,9 @@ export function asNoted(value: unknown): Noted[] | null {
   return all.includes(null) ? null : (all as Noted[]);
 }
 
+/** The labels of Gmail's that were noted with it. Null: none were. */
+export const notedLabels = (value: unknown): string[] | null => textsOf(fields(value).labels);
+
 export class InboxNote {
   private account: string | null = null;
   private timer: (() => void) | null = null;
@@ -62,6 +70,8 @@ export class InboxNote {
   private over = false;
   /** The rows as they were last written. */
   private said = '';
+  /** Gmail's labels as they were last read in this tab, and whether they are still to be written. */
+  private names: { all: string[]; due: boolean } | null = null;
 
   constructor(
     private env: Pick<Env, 'after'>,
@@ -105,6 +115,14 @@ export class InboxNote {
     this.core.remember(rows);
   }
 
+  /** The label picker has read all of Gmail's labels. */
+  labelsRead(all: string[]): void {
+    if (this.names && this.names.all.join('\n') === all.join('\n')) return;
+    this.names = { all, due: true };
+    this.said = '';
+    this.soon();
+  }
+
   stop(): void {
     this.over = true;
     for (const s of this.stops.splice(0)) s();
@@ -130,6 +148,12 @@ export class InboxNote {
     const said = JSON.stringify(rows);
     if (said === this.said) return;
     this.said = said;
-    this.kept.write(noteKey(this.account), { at: this.now(), rows }, () => {});
+    const key = noteKey(this.account);
+    const write = (labels: string[] | null): void => this.kept.write(key, { at: this.now(), rows, ...(labels && { labels }) }, () => {});
+    if (this.names?.due) {
+      this.names.due = false;
+      return write(this.names.all);
+    }
+    this.kept.read(key, (value) => value !== undefined && !this.over && write(notedLabels(value)));
   }
 }

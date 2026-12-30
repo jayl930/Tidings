@@ -27,6 +27,7 @@
 import { Core } from '../core/core';
 import { lookedAt, onScreen } from '../core/ahead';
 import { whereabouts } from '../core/gather';
+import { CATEGORIES } from '../core/ops';
 import { pinnedWith, type PanelSettings } from '../core/panel';
 import { isJob, Runner } from '../core/runner';
 import { bundleOf, HOME, INBOX, type ThreadId, type ViewKey } from '../core/types';
@@ -778,6 +779,7 @@ export function startApp(env: Wheel, outside: Outside, kept: Kept, byHand = fals
   // ---- what is written down for the options page ----
   const log = new LabelLog(kept, outside.clock, () => stored.prefs());
   const note = new InboxNote(env, core, kept, () => outside.clock.now(), () => stored.settingsKnown());
+  engine.labels.onRead = (all) => note.labelsRead(all.map((l) => l.label).filter((l) => !CATEGORIES.has(l)));
   core.noteDue = () => note.due;
   core.noteSought = () => note.sought;
   core.watch(() => {

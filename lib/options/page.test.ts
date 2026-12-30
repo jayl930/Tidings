@@ -88,3 +88,35 @@ it('where no account is named it is the one shown last, or else any there is', a
   await open();
   expect(said('.who')).toEqual(['a@example.com']);
 });
+
+const noteOf = (a: string) => `local:inbox:${a}`;
+const row = (id: string, labels: string[], labelColors: Record<string, string> = {}) => ({ id: '#' + id, unread: true, important: false, senders: [], labels, labelColors, subject: '' });
+/** What can be picked there: "Pin a label" or "Hide a label". */
+const offered = (verb: string) => said(`select[aria-label="${verb} a label"] option`).slice(1);
+const choose = async (verb: string, label: string) => {
+  const s = $<HTMLSelectElement>(`select[aria-label="${verb} a label"]`)!;
+  s.value = label;
+  s.dispatchEvent(new Event('change', { bubbles: true }));
+  await rest();
+};
+
+it("offers the inbox's labels and all the picker has read of Gmail's, and gains new ones while it is open", async () => {
+  await kept.storage.setItem(noteOf(ME), { at: 1, rows: [row('1', ['Work', 'Updates'], { Work: 'rgb(1, 2, 3)' })], labels: ['Quiet/Later', 'Work'] });
+  await press(ME);
+  await open('bundles');
+  expect([offered('Pin'), offered('Hide')]).toEqual([['Quiet/Later', 'Work'], ['Quiet/Later', 'Work']]);
+  // A note from before there was a list of them in it.
+  await kept.storage.setItem(noteOf(ME), { at: 2, rows: [row('1', ['Work']), row('2', ['Fresh'])] });
+  await rest();
+  expect(offered('Pin')).toEqual(['Fresh', 'Work']);
+});
+
+it('with a bundle per top label it offers those, to pin and to hide', async () => {
+  kept.values.set(settingsOf(ME), { nested: 'parent' });
+  await kept.storage.setItem(noteOf(ME), { at: 1, rows: [row('1', ['Clients/Acme', 'Clients/Beta', 'Work'])] });
+  await press(ME);
+  await open('bundles');
+  expect([offered('Pin'), offered('Hide')]).toEqual([['Clients', 'Work'], ['Clients', 'Work']]);
+  await choose('Hide', 'Clients');
+  expect([mine(), offered('Pin'), offered('Hide')]).toEqual([{ nested: 'parent', hidden: ['Clients'] }, ['Work'], ['Work']]);
+});
