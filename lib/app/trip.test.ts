@@ -7,7 +7,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Port } from '../core/port';
 import type { Facts, ThreadId } from '../core/types';
-import { STAGE } from '../engine/column';
+import { OURS_LOADS, STAGE } from '../engine/column';
 import { STILL_ID } from '../engine/emailStill';
 import { isOurs } from '../engine/press';
 import { CLICKED_MS, QUIET_MS } from '../engine/quiet';
@@ -229,6 +229,18 @@ describe('what waits because an email is up', () => {
     // (A frame with its text is painted.)
     w.sched.advance(PAINTS);
     expect(place(w)).toBe('3');
+  });
+
+  it("Gmail's sign that it loads is out of sight all the while: the email is on show, and nobody waits for what Gmail loads", () => {
+    const w = broughtBack();
+    let away = false;
+    for (let i = 0; i < QUIET_MS + 4000; i += 5) {
+      w.sched.advance(5);
+      away ||= w.app.runner.away;
+      expect(w.gmail.doc.documentElement.hasAttribute(OURS_LOADS), `at ${i}`).toBe(true);
+    }
+    expect([away, inbox(w)]).toEqual([true, ALL]);
+    w.dispose();
   });
 
   it('what is left of it waits until the next email was up for a while, and goes in one trip then', () => {

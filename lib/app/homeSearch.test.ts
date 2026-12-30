@@ -6,6 +6,7 @@
 import { describe, expect, it } from 'vitest';
 import { isSearch } from '../core/home';
 import { HOME, INBOX, type Facts, type ListKey } from '../core/types';
+import { PART } from '../engine/bar';
 import { stageOf } from '../engine/column';
 import { settingsKey } from './stored';
 import { ACCOUNT, appWorld, type AppWorld, type AppWorldOptions } from '../fakepage/world';
@@ -198,6 +199,60 @@ describe('when Home asks Gmail', () => {
     w.kept.set(settingsKey(ACCOUNT), { home: [{ id: 'w', name: 'Old', query: 'is:starred -in:inbox' }] });
     w.sched.advance(5000);
     expect([asked.length, asked.at(-1), num(w)]).toEqual([2, 'search:is:starred -in:inbox', '1']);
+    w.dispose();
+  });
+});
+
+describe('a refresh the user asked for', () => {
+  const band = (w: AppWorld): HTMLElement => w.gmail.doc.querySelector<HTMLElement>('#tidings-list .tidings-band')!;
+  /** The round sign that stands in the place of Refresh. */
+  const sign = (w: AppWorld): Element | null => band(w).querySelector('[data-tidings-busy]');
+  const press = (w: AppWorld): void => {
+    const win = w.gmail.doc.defaultView!;
+    for (const type of ['mousedown', 'mouseup', 'click']) band(w).querySelector(`[${PART}="refresh"]`)!.dispatchEvent(new win.MouseEvent(type, { bubbles: true, cancelable: true }) as unknown as Event);
+  };
+  /** Which signs were there until all was done, and what of it was still to come as the last one went. */
+  const signs = (w: AppWorld): { many: number; left: boolean } => {
+    const seen = new Set<Element | null>([sign(w)]);
+    until(w, () => (seen.add(sign(w)), !sign(w)));
+    const left = w.app.core.resorting || w.app.runner.seeks;
+    for (let i = 0; i < 1000; i++) w.sched.advance(10), seen.add(sign(w));
+    return { many: seen.size - 1, left };
+  };
+
+  it('has one sign, from the press until the inbox is in and the search for Home was answered', () => {
+    const { w, asked } = tab(3000);
+    w.sched.advance(20_000);
+    const before = asked.length;
+    press(w);
+    expect(sign(w)).not.toBeNull();
+    until(w, () => !w.app.core.resorting);
+    expect([sign(w) !== null, w.app.runner.seeks]).toEqual([true, true]);
+    expect(signs(w)).toEqual({ many: 1, left: false });
+    expect(asked.length).toBe(before + 1);
+    w.dispose();
+  });
+
+  it('has it no longer than that where the search comes to nothing, or where the inbox says it all', () => {
+    for (const settings of [undefined, { home: [{ id: 's', name: 'Starred', query: 'is:starred in:inbox' }] }]) {
+      const { w } = tab(null, { settings });
+      w.sched.advance(20_000);
+      press(w);
+      expect(sign(w)).not.toBeNull();
+      expect(signs(w)).toEqual({ many: 1, left: false });
+      w.dispose();
+    }
+  });
+
+  it('has none for a search nobody pressed anything for', () => {
+    const { w, asked } = tab(3000);
+    w.sched.advance(20_000);
+    const before = asked.length;
+    w.app.core.show(INBOX);
+    w.sched.advance(HOME_OLD_MS + 1000);
+    w.app.core.show(HOME);
+    until(w, () => asked.length > before);
+    for (let i = 0; i < 500; i++) w.sched.advance(10), expect(sign(w)).toBeNull();
     w.dispose();
   });
 });

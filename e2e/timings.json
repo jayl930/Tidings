@@ -68,6 +68,7 @@
   "v2-read": 27,
   "v2-read-next": 73,
   "v2-rebuilt": 65,
+  "v2-refresh": 45,
   "v2-reload-rows": 91,
   "v2-reply": 49,
   "v2-reply-keys": 45,
