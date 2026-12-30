@@ -8,8 +8,9 @@
  * below. The tick stays when it is closed with Escape. It is for the ticked
  * rows. Its entries have no number: Archive has the icon .aDD, Delete .aDF,
  * Mute .aDE.s1. Move to and Label as (div.J-Ph) open another menu beside it,
- * which is of the make of the toolbar's own (.aX2, .aX1; 2026-12-18). An entry
- * that does not apply is there and hidden.
+ * which is of the make of the toolbar's own (.aX2, .aX1; 2026-12-18): a label
+ * is put on at once by its name, and by its box only with Apply (2026-12-30,
+ * for one row and for two). An entry that does not apply is there and hidden.
  *
  * Not looked up, and made here so that a mistake of ours would show: a row
  * that is not ticked is ticked beside those that are; an entry does what it
@@ -167,20 +168,31 @@ export class RowMenu {
     el.style.cssText = `user-select: none; left: ${at.right}px; top: ${at.top}px;`;
     const box = '<div class="fake-find"><input class="bqf" type="text"></div>';
     if (what === 'move') el.innerHTML = `${box}<div class="J-M-Jz aXjCH">${page.labels().map(() => '<div class="J-N" role="menuitem" act="76"><div class="J-N-Jz"></div></div>').join('')}</div>`;
-    else el.innerHTML = `${box}<div class="J-M-Jz aXjCH">${page.labels().map(() => '<div class="J-LC" role="menuitemcheckbox"><div class="J-LC-Jz"></div></div>').join('')}</div><div class="J-JK" role="menuitem" style="display: none;"><div class="J-JK-Jz">Apply</div></div>`;
+    else el.innerHTML = `${box}<div class="J-M-Jz aXjCH">${page.labels().map(() => '<div class="J-LC" role="menuitemcheckbox"><div class="J-LC-Jz"><div class="J-LC-Jo"></div><div class="fake-name"></div></div></div>').join('')}</div><div class="J-JK" role="menuitem" style="display: none;"><div class="J-JK-Jz">Apply</div></div>`;
     page.labels().forEach((label, i) => {
       const it = el.querySelectorAll('[act="76"], .J-LC')[i]!;
       it.setAttribute('title', label);
-      it.firstElementChild!.textContent = label;
+      (it.querySelector('.fake-name') ?? it.firstElementChild!).textContent = label;
       if (what === 'label') it.setAttribute('aria-checked', String(page.ticked().every((r) => page.has(r.id, label))));
     });
+    const boxes = new Map<string, boolean>();
+    const does = (label: string, on: boolean): void => page.does({ type: 'label', label, on });
     el.addEventListener('mouseup', (e) => {
-      const it = (e.target as Element).closest('[title]');
-      if (!it) return;
-      const label = it.getAttribute('title')!;
+      const at = e.target as Element;
+      const it = at.closest('[title]');
+      if (!it && !at.closest('.J-JK')) return;
+      const label = it?.getAttribute('title') ?? '';
+      const on = it?.getAttribute('aria-checked') !== 'true';
+      if (it && at.closest('.J-LC-Jo')) {
+        it.setAttribute('aria-checked', String(on));
+        boxes.set(label, on);
+        el.querySelector<HTMLElement>('.J-JK')!.style.display = '';
+        return;
+      }
       this.shut();
-      if (what === 'move') page.move(label);
-      else page.does({ type: 'label', label, on: it.getAttribute('aria-checked') !== 'true' });
+      if (!it) boxes.forEach((is, name) => does(name, is));
+      else if (what === 'move') page.move(label);
+      else does(label, on);
     });
     page.doc.body.append(el);
     el.querySelector('input')!.focus();
