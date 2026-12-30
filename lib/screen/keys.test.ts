@@ -63,6 +63,19 @@ function page(): Page {
 const ALL = ['keydown', 'keypress', 'keyup'];
 
 describe('the keys', () => {
+  it('a letter that is typed somewhere asks nothing of the screen', () => {
+    const p = page();
+    p.stop();
+    let asked = 0;
+    const stop = installKeys(p.doc, () => (asked++, 'off'), {} as Hands);
+    p.doc.body.insertAdjacentHTML('beforeend', '<div contenteditable="true"></div><input>');
+    for (const at of p.doc.querySelectorAll('[contenteditable], input')) expect(p.press('j', at, 2)).toEqual({ heard: ['keydown', 'keypress', 'keydown', 'keypress', 'keydown', 'keypress', 'keyup'], prevented: [] });
+    expect(asked).toBe(0);
+    p.press('j');
+    expect(asked).toBe(1);
+    stop();
+  });
+
   it("go on to Gmail, every one of them, while nothing of ours is on show: its list is, and acts on them", () => {
     const p = page();
     p.mode = 'off';
