@@ -698,6 +698,8 @@ export class Commands {
   evidence(found: readonly Evidence[]): void {
     const wrong = new Set<number>();
     for (const e of found) {
+      // The user has read it, and Gmail did not mark it by itself: it is told.
+      if (!e.cmd) this.join(READ, [e.id], { mends: true });
       const c = this.all.get(e.cmd);
       if (!c || over(c) || c.proven.includes(e.id)) continue;
       if (!e.ok) wrong.add(c.id), this.amiss.push([c, e.id]);

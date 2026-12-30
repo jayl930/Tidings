@@ -580,4 +580,16 @@ describe('a look at a mail by itself, and its row', () => {
     expect(m.list(INBOX)).toEqual(['t2', 't1', 't3']);
     expect(m.shown('t2')!.unread).toBe(true);
   });
+
+  it('mail that was seen in Trash is still there once it was archived and the inbox was read without it, but not once it was brought back', () => {
+    for (const [op, trash] of [[ARCHIVE, true], [{ type: 'inbox', from: 'trash' } as Op, undefined]] as const) {
+      const { m, rows } = inbox();
+      m.observe(byId(['t2']), m.tick(), [{ ...rows[1]!, inbox: false, trash: true }], false, true);
+      m.change(1, op, ['t2']);
+      m.told(1);
+      m.observe(INBOX, m.tick(), [rows[0]!, rows[2]!], true);
+      expect(m.shown('t2')).toMatchObject({ inbox: false });
+      expect(m.shown('t2')!.trash, op.type).toBe(trash);
+    }
+  });
 });

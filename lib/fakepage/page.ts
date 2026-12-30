@@ -1589,6 +1589,8 @@ export class FakePage implements Truth {
   newAfter: [number, number] | null = null;
   allAfter: [number, number] | null = null;
   onAfter: [number, number] = [300, 500];
+  /** After how long Gmail marks an email it has up as read, ms, by the user's own setting there. Null: by chance. (Never: `staysUnread`.) */
+  marksAfter: number | null = null;
   /** From when on, and until when, the last one that is new to the tab is loaded. (Taken to be so, and not seen: one Gmail had not begun with as it was sent on once more is not loaded at all.) */
   private queue = { from: -Infinity, till: -Infinity };
 
@@ -1934,7 +1936,7 @@ export class FakePage implements Truth {
     if (this.chance(this.quirks.staysUnread)) return void (f.unread && this.unshown(id));
     // (With the times of real Gmail at once: it was sent there by the address, 18 of 18, live 2026-12-25.)
     const marks = this.between(0, 3200);
-    this.sched.after(this.newAfter ? 0 : marks, () => came.marks && this.markRead(id));
+    this.sched.after(this.marksAfter ?? (this.newAfter ? 0 : marks), () => came.marks && this.markRead(id));
   }
 
   /** A style element comes into the head of Gmail's page with every email, and the one of the email before goes. There is nothing in it (live 2026-12-30). */
