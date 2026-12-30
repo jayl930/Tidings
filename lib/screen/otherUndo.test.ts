@@ -65,6 +65,11 @@ const MAIL: [string, (w: AppWorld) => void][] = [
   ['Move to', (w) => (mouse(w, readersButton(w.gmail, 'Move to')), w.sched.advance(300), mouse(w, menuItem(w.gmail, 'A')))],
 ];
 
+function enter(w: AppWorld, at: Element, held: { ctrlKey?: true; metaKey?: true } = {}): void {
+  const win = doc(w).defaultView!;
+  w.gmail.byUser(() => at.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'Enter', ...held, bubbles: true, cancelable: true }) as unknown as Event));
+}
+
 /** The user throws away the draft that is there under the fifth, with this. */
 const DISCARDS: [string, (w: AppWorld) => void][] = [
   ['its button', (w) => mouse(w, doc(w).querySelector('.M9 .oh.J-Z-I'))],
@@ -186,10 +191,9 @@ describe.each([false, true])('beside our list: %s', (split) => {
 
   it.each<[string, (w: AppWorld) => void]>([
     ['its button', (w) => mouse(w, doc(w).querySelector('.M9 .aoO'))],
-    ['Ctrl Enter', (w) => {
-      const win = doc(w).defaultView!;
-      w.gmail.byUser(() => w.gmail.replies.editor!.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true, cancelable: true }) as unknown as Event));
-    }],
+    ['Ctrl Enter', (w) => enter(w, w.gmail.replies.editor!, { ctrlKey: true })],
+    ['Command Enter', (w) => enter(w, w.gmail.replies.editor!, { metaKey: true })],
+    ['Enter on its button', (w) => enter(w, doc(w).querySelector('.M9 .aoO')!)],
   ])('a message is sent by %s, and z is pressed before Gmail says so: z is for the message, and the next z brings the mail back', (_how, sends) => {
     for (const [sendMs, ms] of [[100, 50], [1500, 0], [1500, 300], [1500, 1200], [3500, 3000]] as const) {
       const w = up(split, [1]);

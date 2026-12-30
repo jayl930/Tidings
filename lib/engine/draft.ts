@@ -117,7 +117,7 @@ export function throwsAway(e: Event): boolean {
   return (onButton && (key === 'Enter' || key === ' ')) || ((ctrlKey || metaKey) && shiftKey && letterOf(e as KeyboardEvent) === 'd');
 }
 
-/** Gmail's button that sends what is written. (Not "More send options" beside it.) */
+/** Gmail's button that sends what is written (live 2026-12-30: .aoO, in the .M9 of its box). Not "More send options" beside it. */
 const SEND = '.aoO, [aria-label^="Send"], [data-tooltip^="Send"]';
 /** The user sends what is written, by the button of its box or by the key for that. */
 export function sends(e: Event): boolean {

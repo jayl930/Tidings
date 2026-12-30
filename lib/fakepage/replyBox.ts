@@ -28,9 +28,9 @@
  * - Discarded, an empty box is gone after 31ms, without a word. One with
  *   text in it gets a notice, "Draft discarded" with an Undo, 52 to 72ms
  *   after the press (live round 14).
- * - Sent, by its Send button (div.aoO) or with Ctrl Enter, the box is gone,
- *   and "Message sent" with an Undo comes once it is. (How long that takes was
- *   not measured: `sendMs`. Here its Undo brings the draft back.)
+ * - Sent, by its Send button (div.aoO, live 2026-12-30) or with Ctrl Enter, the
+ *   box is gone, and "Message sent" with an Undo comes once it is. (How long
+ *   that takes was not measured: `sendMs`. Here its Undo brings the draft back.)
  * - The row of a conversation with a draft in it has a mark after the names
  *   (page.ts draws it from `saved`). The row of the list that is kept behind
  *   the email is not drawn again for a draft that comes or goes: it was seen
@@ -269,6 +269,7 @@ export class ReplyBoxes {
       if (this.lingers) el.focus();
     });
     el.querySelector('.aoO')!.addEventListener('click', () => this.send(box));
+    el.querySelector('.aoO')!.addEventListener('keydown', (e) => (e as KeyboardEvent).key === 'Enter' && this.send(box));
     editor.addEventListener('keydown', (e) => e.key === 'Enter' && (e.ctrlKey || e.metaKey) && this.send(box));
     const heard: string[] = [];
     for (const type of ['mousedown', 'mouseup', 'click']) {
