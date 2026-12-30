@@ -577,6 +577,11 @@ export class GmailPort implements Port {
     return w.at === 'list' && w.page === 1 ? (this.inbox.home?.rows.length ?? null) : null;
   }
 
+  /** Gmail splits the inbox, and nothing is known yet of the parts its own list does not have: that list may be empty, and the inbox is not. */
+  partly(): boolean {
+    return !this.inbox.ready;
+  }
+
   /** What is written under the email Gmail has up is not saved yet: it stays on show until it can be left, whatever was asked for. */
   get staying(): boolean {
     const view = this.view();

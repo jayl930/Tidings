@@ -124,6 +124,8 @@ export interface StageSource {
   before(): number | null;
   /** How many conversations stand on the first page of Gmail's own list of the inbox, all of them known to the core. Null: that is not on show. */
   listed(): number | null;
+  /** That list is one part of the inbox, and nothing is known of the others yet. */
+  partly(): boolean;
   /** That email is to be left, and stays on show until what is written under it is saved. */
   readonly staying: boolean;
   /** Gmail's mail is on show, or another app of Gmail's in its place. */
@@ -360,9 +362,11 @@ export class Stage {
    * by the core, or Gmail has yet to be told of some of it (it leaves its
    * list for mail that has no row there), or a row is still seen leaving
    * ours. Or Gmail is not back on that list, and up to now ours was in
-   * sight, or an email that was opened from it.
+   * sight, or an email that was opened from it. Or that list is empty, and
+   * is only Primary: the other tabs are still to be read.
    */
   private outlasts(stood: Mode | null): boolean {
+    if (this.gmail.partly()) return true;
     const left = this.gmail.listed();
     if (left === null) return ours(stood) || stood === 'read';
     return left > 0 || this.gmail.leaves() || this.core.commands.open().some((c) => c.state !== 'sent' || c.later.length);

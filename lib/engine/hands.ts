@@ -39,7 +39,8 @@ import type { Op, ThreadId } from '../core/types';
 import { changeOf } from './act/changes';
 import type { Ticks } from './act/ticks';
 import { HEARD_MS, ITSELF_MS, SLOW_MS, type Answers, type Deed, type Offer, type Told } from './answers';
-import { buttonAt, dialogUp, emailIn, headOf, headStars, isList, isOn, isTicked, itemCheck, itemLabel, notice, readRows, starOf, systemNames, undoLink } from './dom';
+import { inView, isOf } from './came';
+import { buttonAt, dialogUp, emailIn, headOf, headStars, isList, isOn, isTicked, itemCheck, itemLabel, menusOf, notice, readRows, starOf, systemNames, undoLink } from './dom';
 import { throwsAway } from './draft';
 import type { Asked } from './inbox';
 import type { Reader, Turn } from './loop';
@@ -108,13 +109,18 @@ function meaning(item: Element, menu: Element): Op | 'away' | 'labels' | null {
 const isSame = (a: LabelOp, b: LabelOp): boolean => a.label === b.label && a.on === b.on;
 
 /**
- * What an item of Gmail's label menu does to a single email: that is done at
- * the press. (For several it is the menu's Apply that does it.) Undefined: it
- * is no label.
+ * What an item of Gmail's label menu does, where that is done at the press: to
+ * a single email, and to several in the menu beside the one for a right click
+ * on a row (live 2026-12-30: both had it at once, and the menu closed. In the
+ * toolbar's it is Apply that does it). Undefined: it is no label, or some of
+ * them have it and nobody knows what becomes of that.
  */
 function labelled(item: Element, ids: readonly ThreadId[]): LabelOp | undefined {
   const label = itemLabel(item);
-  return ids.length === 1 && item.matches('.J-LC') && label && !CATEGORIES.has(label) ? { type: 'label', label, on: itemCheck(item) !== 'on' } : undefined;
+  const is = itemCheck(item);
+  if (!item.matches('.J-LC') || !label || CATEGORIES.has(label) || is === 'some') return undefined;
+  if (ids.length > 1 && !menusOf(item.ownerDocument).some((m) => isOf(m, 'row') && inView(m))) return undefined;
+  return { type: 'label', label, on: is === 'off' };
 }
 
 /** What of the engine this works with. */
@@ -241,7 +247,12 @@ export class ByHand {
     const does = meaning(item, menu);
     const ids = this.menuFor ?? this.mail();
     if (!does || !ids.length) return;
-    if (does === 'labels') return this.begin({ op: AWAY, ids, only: true }, this.labels(), labelled(item, ids));
+    if (does === 'labels') {
+      const label = labelled(item, ids);
+      // (Where that email is not up, as with the menu of a row, no subject will show it, and the press says all there is to
+      // know. Waited for all the same it was told with no name, and z went past it to the change before.)
+      return label && !this.isUp(ids) ? this.made(label, ids) : this.begin({ op: AWAY, ids, only: true }, this.labels(), label);
+    }
     // (Archive and Delete in the menu of a row do it at once, as the buttons of the toolbar do.)
     if ((does === ARCHIVE || does === TRASH) && !item.hasAttribute('act')) return this.made(does, ids);
     // (Snooze's own dialog comes first: what is picked there is heard by its Undo alone, with the mail that is known now.)
@@ -319,6 +330,12 @@ export class ByHand {
     const ticked = isList(view) ? readRows(view, systemNames(view.ownerDocument)).filter((r) => isTicked(r.el)) : [];
     const up = emailIn(view);
     return ticked.length ? ticked.map((r) => r.id) : up === null ? [] : [up];
+  }
+
+  /** This very email is up: its labels are to be seen at the subject. */
+  private isUp(ids: readonly ThreadId[]): boolean {
+    const view = this.parts.loop.view();
+    return !!view && emailIn(view) === ids.join();
   }
 
   private labels(): readonly string[] {
@@ -515,9 +532,7 @@ export class ByHand {
    * counted as taken off.)
    */
   private relabelled(d: Doing): void {
-    const { loop } = this.parts;
-    const view = loop.view();
-    if (!view || emailIn(view) !== d.ids.join()) return;
+    if (!this.isUp(d.ids)) return;
     const now = this.labels();
     const was = d.labels!;
     const { answers } = this.parts;
