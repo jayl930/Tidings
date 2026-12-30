@@ -107,6 +107,7 @@ await options.getByLabel('Move Important up').click();
 await options.waitForTimeout(400);
 await section('Backup');
 const [file] = await Promise.all([options.waitForEvent('download'), options.locator('.btn', { hasText: 'Export' }).click()]);
+check('the exported file has the name of the extension and the day', /^tidings-settings-\d{4}-\d\d-\d\d\.json$/.test(file.suggestedFilename()), true);
 const saved = JSON.parse(fs.readFileSync(await file.path(), 'utf8'));
 check('the export has what was set', [saved.prefs.width, saved.settings.home.map((h) => h.name)], [320, ['Important', 'Starred']]);
 await options.locator('.btn', { hasText: 'Reset' }).click();

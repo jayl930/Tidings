@@ -3181,6 +3181,7 @@
     "the label log stays filtered by a label that is not in it any more": "lib/options/page.test.ts 4 he log is no longer filtered by a label that is gone from it",
     "Import says a file was taken in that the browser did not keep": "lib/options/store.test.ts 150 a file the browser does not keep is not said to be taken in",
     "a settings file with a damaged field is taken in with the default in its place": "lib/options/store.test.ts 6 he default, and with anything in it damaged nothing is taken",
-    "Import folds the panel, or unfolds it": "lib/options/store.test.ts 5 he default, and with anything in it damaged nothing is taken"
+    "Import folds the panel, or unfolds it": "lib/options/store.test.ts 5 he default, and with anything in it damaged nothing is taken",
+    "an exported settings file has the old name of the extension": "lib/options/page.test.ts 4 file of an export has the name of the extension and the day"
   }
 }

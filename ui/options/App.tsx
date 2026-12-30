@@ -857,7 +857,7 @@ function Data() {
           <span class="lbl">Export settings</span>
           <span class="note">Bundles, Home, keys and the options on this page</span>
         </span>
-        <button class="btn tonal" onClick={() => download(`gmail-bundles-settings-${stamp}.json`, exportSettings(), 'application/json')}>
+        <button class="btn tonal" onClick={() => download(`tidings-settings-${stamp}.json`, exportSettings(), 'application/json')}>
           Export
         </button>
       </div>

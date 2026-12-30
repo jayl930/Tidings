@@ -300,3 +300,15 @@ it('the log is no longer filtered by a label that is gone from it', async () => 
   await rest();
   expect([label.value, rows()]).toEqual(['', ['News', 'Other']]);
 });
+
+it('the file of an export has the name of the extension and the day', async () => {
+  await press(ME);
+  await open('data');
+  const names: string[] = [];
+  const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+    names.push(this.download);
+  });
+  $$('.btn').find((x) => x.textContent === 'Export')!.click();
+  click.mockRestore();
+  expect(names).toEqual([`tidings-settings-${new Date().toISOString().slice(0, 10)}.json`]);
+});
