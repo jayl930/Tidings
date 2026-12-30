@@ -26,7 +26,7 @@ body { font: 14px/1.4 var(--font); color: var(--ink); -webkit-font-smoothing: an
 button, input, select { font: inherit; color: inherit; }
 /* Keyboard focus is a fill, never an outline. */
 :focus, :focus-visible { outline: none; }
-.menu a:focus-visible, .btn.tonal:focus-visible, .ic:focus-visible, .seg button:focus-visible { background: #e1e3e1; }
+.menu a:focus-visible, .menu a.on:focus-visible, .btn.tonal:focus-visible, .ic:focus-visible, .seg button:focus-visible, .seg button.on:focus-visible, .range:focus-visible { background: #e1e3e1; }
 .btn.text:focus-visible { background: #e8f0fe; }
 .switch:focus-visible { filter: brightness(0.9); }
 .items li:focus-within { background: var(--hover); }
@@ -90,7 +90,7 @@ label.row { cursor: pointer; }
 .seg button:hover { color: var(--ink); }
 .seg button.on { background: var(--bg); color: var(--ink); font-weight: 500; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12); }
 
-.range { width: 140px; accent-color: var(--accent); }
+.range { width: 140px; border-radius: 999px; accent-color: var(--accent); }
 
 /* Buttons */
 .btn { border: 0; border-radius: 999px; padding: 7px 14px; font-size: 13px; font-weight: 500; cursor: pointer; flex: none; }
