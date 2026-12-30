@@ -1363,7 +1363,7 @@ describe('the panel of bundles', () => {
     w.gmail.visit('sent');
     w.sched.advance(5000);
     expect([stage(w), side(w)]).toEqual(['native', 'rail']);
-    // Unfolded on the options page, or in another tab: followed at once.
+    // Unfolded in another tab: followed at once.
     w.kept.setPrefs({ collapsed: false });
     w.sched.advance(10);
     expect(side(w)).toBe('wide');
@@ -1683,7 +1683,7 @@ describe('the panel of bundles', () => {
       key(w, 'ArrowLeft');
       expect(key(w, '?', { shiftKey: true })).toBe(false);
       expect(open(w)).toBe('sheet');
-      expect([...panelRoot(w).querySelectorAll('.sheet dt')].map((e) => e.textContent)).toEqual(['Bundles panel', 'Next, previous', 'Scroll the open email', 'Open', 'Collapse panel', 'Bundles on/off', 'Archive bundle', 'Trash bundle', 'View all', 'Archive the row under the cursor', 'Delete the row under the cursor', 'Labels', 'Refresh']);
+      expect([...panelRoot(w).querySelectorAll('.sheet dt')].map((e) => e.textContent)).toEqual(['Bundles panel', 'Next, previous', 'Scroll the open email', 'Open', 'Collapse panel', 'Bundles on/off', 'Archive bundle', 'Trash bundle', 'View all', 'Archive the row under the cursor', 'Delete the row under the cursor', 'Undo', 'Labels', 'Refresh']);
       key(w, 'ArrowDown');
       expect(panel(w)).toBe('Home: - Work:3 News:2 None:1');
       key(w, '?', { shiftKey: true });

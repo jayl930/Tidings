@@ -48,8 +48,8 @@
  *   script that starts everything hands it to lib/app/sorting.ts, which has
  *   the way there and back.
  * - lib/options: what stands behind the options page (ui/options): the
- *   settings and the label log as they are kept, and the list of keys. The
- *   page is an ordinary one of ours, not Gmail's.
+ *   settings and the label log as they are kept. The page is an ordinary one
+ *   of ours, not Gmail's.
  */
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, normalize, relative } from 'node:path';

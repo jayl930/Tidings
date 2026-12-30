@@ -51,7 +51,7 @@ class Browser {
             this.values[key] = sorted;
             for (const f of this.followers) if (f.key === key) f.tell(structuredClone(sorted));
           }
-          down.push(done);
+          down.push(() => done(true));
         }),
     };
   }

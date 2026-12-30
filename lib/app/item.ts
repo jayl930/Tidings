@@ -26,8 +26,8 @@ export interface Kept {
   read(key: string, fn: (value: unknown) => void): void;
   /** `fn` gets the new value whenever the one under `key` changes, in this tab or in another. Returns the call that stops it. */
   watch(key: string, fn: (value: unknown) => void): () => void;
-  /** `value` is kept under `key` from now on, in place of what was there. `done` runs once it is, or when it could not be. */
-  write(key: string, value: unknown, done: () => void): void;
+  /** `value` is kept under `key` from now on, in place of what was there. `done` runs once it is (true), or when it could not be. */
+  write(key: string, value: unknown, done: (kept: boolean) => void): void;
 }
 
 /**
@@ -36,6 +36,9 @@ export interface Kept {
  * changes nothing then ("this label is pinned", never "one more label").
  */
 export type Change<T> = (now: T) => Partial<T>;
+
+/** Whoever made a change hears whether it was kept. */
+export type Told = (kept: boolean) => void;
 
 type Fields = Record<string, unknown>;
 export const fields = (v: unknown): Fields => (v !== null && typeof v === 'object' && !Array.isArray(v) ? (v as Fields) : {});
@@ -49,7 +52,7 @@ export class Item<T extends object> {
   private key: string | null = null;
   private unwatch: (() => void) | null = null;
   /** Changes made here that are not kept yet, oldest first. */
-  private due: Change<T>[] = [];
+  private due: { fn: Change<T>; told?: Told }[] = [];
   /** A write is on its way, from the look at what is kept until the word that it is done. */
   private saving = false;
   /** The last value that came in since that look. None: none did. */
@@ -83,8 +86,8 @@ export class Item<T extends object> {
   }
 
   /** The value changes, here at once and then where it is kept. */
-  change(fn: Change<T>): void {
-    this.due.push(fn);
+  change(fn: Change<T>, told?: Told): void {
+    this.due.push({ fn, told });
     this.set({ ...this.now, ...fn(this.now) }, this.known);
     this.save();
   }
@@ -95,7 +98,7 @@ export class Item<T extends object> {
     this.unwatch = null;
     if (this.key === null) return;
     this.key = null;
-    this.due = [];
+    for (const { told } of this.due.splice(0)) told?.(false);
     this.saving = false;
   }
 
@@ -116,7 +119,7 @@ export class Item<T extends object> {
 
   /** `v` with the changes that are not kept yet over it. Nothing else in it is touched. */
   private over(v: Fields): Fields {
-    return this.due.reduce<Fields>((out, fn) => ({ ...out, ...fn(this.as(out)) }), v);
+    return this.due.reduce<Fields>((out, { fn }) => ({ ...out, ...fn(this.as(out)) }), v);
   }
 
   /** What is due is kept: over the value as it is at this moment. */
@@ -130,26 +133,27 @@ export class Item<T extends object> {
       // (What came in meanwhile is newer than what the read brings.)
       const was = this.came ?? (v === undefined ? null : fields(v));
       if (was) this.write(key, was, this.due.length, false);
-      else this.settle(this.due.length);
+      else this.settle(this.due.length, false);
     });
   }
 
   /** The first `n` changes that are due go over `was`. `again`: they did already, and somebody else's value came in without them. */
   private write(key: string, was: Fields, n: number, again: boolean): void {
     const value = this.over(was);
-    if (same(value, was)) return this.settle(n);
+    if (same(value, was)) return this.settle(n, true);
     this.without = null;
-    this.kept.write(key, value, () => {
+    this.kept.write(key, value, (kept) => {
       if (this.key !== key) return;
       if (this.without && !again) this.write(key, this.without, n, true);
-      else this.settle(n);
+      else this.settle(n, kept);
     });
   }
 
   /** The first `n` changes are kept, or cannot be: they are the value's own from now on. */
-  private settle(n: number): void {
-    this.due.splice(0, n);
+  private settle(n: number, kept: boolean): void {
+    const over = this.due.splice(0, n);
     this.saving = false;
+    for (const { told } of over) told?.(kept);
     if (this.due.length) this.save();
   }
 }

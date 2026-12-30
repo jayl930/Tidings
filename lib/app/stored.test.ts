@@ -27,7 +27,7 @@ function shelf(values: Record<string, unknown> = {}) {
       written.push([key, value]);
       waiting.push(() => {
         set(key, value);
-        done();
+        done(true);
       });
     },
   };

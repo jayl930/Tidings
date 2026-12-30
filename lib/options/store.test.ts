@@ -3,36 +3,7 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import { DEFAULT_PREFS } from '../app/stored';
 import { DEFAULT_PANEL } from '../core/panel';
 
-const kept = vi.hoisted(() => {
-  const values = new Map<string, unknown>();
-  const watchers = new Set<{ key: string; fn: (v: unknown) => void }>();
-  const slow = new Set<string>();
-  const waits: (() => void)[] = [];
-  return {
-    values,
-    writes: [] as string[],
-    slow,
-    /** What was slow to be read is read. */
-    go: () => (slow.clear(), waits.splice(0).forEach((w) => w())),
-    clear: () => [values, watchers, slow].forEach((x) => x.clear()),
-    storage: {
-      getItem: async (key: string) => {
-        if (slow.has(key)) await new Promise<void>((w) => waits.push(w));
-        return structuredClone(values.get(key) ?? null);
-      },
-      setItem: async (key: string, value: unknown) => {
-        kept.writes.push(key);
-        values.set(key, structuredClone(value));
-        for (const w of watchers) if (w.key === key) w.fn(structuredClone(value));
-      },
-      watch: (key: string, fn: (v: unknown) => void) => {
-        const w = { key, fn };
-        watchers.add(w);
-        return () => watchers.delete(w);
-      },
-    },
-  };
-});
+const kept = await vi.hoisted(async () => (await import('../fakepage/extensionStorage')).extensionStorage());
 vi.mock('wxt/utils/storage', () => ({ storage: kept.storage }));
 
 const { account, exportSettings, importSettings, prefs, resetSettings, selectAccount, setPrefs, setSettings, settings } = await import('./store');
@@ -72,19 +43,39 @@ it('until the settings of another account were read, the page is about the one b
   expect([kept.values.get(A), kept.values.get(B)]).toEqual([{ pinned: ['Work', 'News'], include: { Work: ['x'] } }, { pinned: ['Home'] }]);
 });
 
-it('a file of settings is taken in whole, and what is damaged in it is the default', async () => {
+it('a file of settings is taken in whole: what it lacks is the default, and with anything in it damaged nothing is taken', async () => {
   const file = exportSettings();
   setSettings({ pinned: [], countMode: 'unread' });
-  setPrefs({ width: 300 });
-  expect(importSettings(file)).toBeNull();
-  await rest();
-  expect([settings.value.pinned, settings.value.countMode, prefs.value.width]).toEqual([['Work'], 'all', 264]);
-  expect(importSettings(JSON.stringify({ ...JSON.parse(file), settings: { home: 'no list' }, prefs: { width: 'wide' } }))).toBeNull();
-  await rest();
-  expect([settings.value.home.map((s) => s.id), prefs.value.width]).toEqual([['starred', 'important'], 264]);
+  setPrefs({ width: 300, collapsed: true });
+  expect(await importSettings(file)).toBeNull();
+  // (Whether the panel is folded is not of the file.)
+  expect([settings.value.pinned, settings.value.countMode, prefs.value.width, prefs.value.collapsed]).toEqual([['Work'], 'all', 264, true]);
+  const withThis = (more: object) => importSettings(JSON.stringify({ ...JSON.parse(file), ...more }));
+  const damaged: object[] = [{ settings: { pinned: 'Work' } }, { settings: [] }, { settings: { home: 'no list' } }, { settings: { home: [{ id: 'a', name: 'A' }] } }, { settings: { nested: 'both' } }, { prefs: { width: 'wide' } }, { prefs: { autoAdvance: null } }, { prefs: 'none' }];
+  for (const bad of damaged) expect([bad, await withThis(bad)]).toEqual([bad, 'That settings file is damaged.']);
+  expect([settings.value.pinned, prefs.value.width]).toEqual([['Work'], 264]);
+  // As a version before some of the options wrote it, and with one this version does not know.
+  expect(await withThis({ settings: { countMode: 'unread', labelForms: {} }, prefs: { width: 500 } })).toBeNull();
+  expect([settings.value.countMode, settings.value.pinned, settings.value.home.map((s) => s.id), prefs.value.width]).toEqual(['unread', [], ['starred', 'important'], 440]);
   expect((kept.values.get(A) as { include: unknown }).include).toEqual({ Work: ['x'] });
-  for (const bad of ['{', '{}', 'null', JSON.stringify({ ...JSON.parse(file), settings: null })]) expect(importSettings(bad)).toBe('That file is not a settings file.');
-  expect(importSettings(JSON.stringify({ ...JSON.parse(file), settings: { pinned: 'Work' } }))).toBe('That settings file is damaged.');
+  for (const bad of ['{', '{}', 'null', JSON.stringify({ ...JSON.parse(file), settings: null })]) expect(await importSettings(bad)).toBe('That file is not a settings file.');
+});
+
+it('a file the browser does not keep is not said to be taken in', async () => {
+  const file = exportSettings();
+  for (const key of [A, PREFS]) {
+    setSettings({ countMode: 'unread' });
+    setPrefs({ width: 300 });
+    await rest();
+    kept.refused.add(key);
+    expect(await importSettings(file)).toBe('Chrome could not save these settings.');
+    kept.refused.clear();
+  }
+});
+
+it('a file from before the extension had its name comes in', async () => {
+  expect(await importSettings('{"kind":"gmail-bundles-settings","version":1,"settings":{"pinned":["Mine"],"hidden":[]},"prefs":{"width":300}}')).toBeNull();
+  expect([kept.values.get(A), prefs.value.width]).toMatchObject([{ pinned: ['Mine'] }, 300]);
 });
 
 it('all as it was at first, but for the panel as it stands', async () => {

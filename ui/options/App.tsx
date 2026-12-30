@@ -1,16 +1,16 @@
 /**
  * The extension's options page: a left menu like Gmail's sidebar, the label
  * log as a table, opened from Settings in the panel footer. It shows the Gmail account it was opened
- * from; there is no account picker.
+ * from, and names it; there is no account picker.
  */
 import type { ComponentChildren } from 'preact';
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { useSignal } from '@preact/signals';
 import {
   account,
-  accounts,
   clearLog,
   filterList,
+  followPanel,
   runSort,
   sortJob,
   stopSort,
@@ -21,19 +21,19 @@ import {
   init,
   knownLabels,
   log,
-  onIntent,
   prefs,
   resetSettings,
-  selectAccount,
   setPrefs,
   setSettings,
   settings,
 } from '../../lib/options/store';
 import type { LabelChange } from '../../lib/app/labelLog';
+import { FREE_MS } from '../../lib/app/sorting';
 import type { HomeSection } from '../../lib/core/home';
-import { KEYS } from '../../lib/options/keys';
+import { pinnedAs, pinnedBundles, pinnedWith } from '../../lib/core/panel';
 import { download, labelLogCsv, labelLogJson } from '../../lib/options/logFile';
-import { STALE_MS, type FilterInfo } from '../../lib/sort/protocol';
+import { OURS } from '../../lib/screen/ours';
+import { LIST_MS, STALE_MS, type FilterInfo, type SortJob } from '../../lib/sort/protocol';
 
 const SECTIONS = [
   { id: 'general', name: 'General' },
@@ -56,16 +56,8 @@ export function App() {
   const ready = useSignal(false);
 
   useEffect(() => {
-    let started = 0;
-    const off = onIntent((i) => {
-      // A later click on the panel's gear: follow its account.
-      if (!started || i.at < started) return;
-      if (i.account && i.account !== account.peek() && accounts.peek().includes(i.account)) void selectAccount(i.account);
-    });
-    void init(new URLSearchParams(location.search).get('account')).then(() => {
-      started = Date.now();
-      ready.value = true;
-    });
+    const off = followPanel();
+    void init().then(() => (ready.value = true));
     const onHash = () => setSection(sectionFromHash());
     addEventListener('hashchange', onHash);
     // The hash may have changed between the first render and now.
@@ -85,12 +77,19 @@ export function App() {
     <div class="page">
       <nav class="menu" aria-label="Settings">
         <h1>Settings</h1>
-        {SECTIONS.map((s) => (
-          <a key={s.id} href={`#${s.id}`} class={s.id === section ? 'on' : ''} aria-current={s.id === section ? 'page' : undefined}>
-            {s.name}
-            {s.id === 'log' && log.value.length > 0 && <span class="n">{log.value.length}</span>}
-          </a>
-        ))}
+        {account.value && (
+          <p class="who" title={account.value}>
+            {account.value}
+          </p>
+        )}
+        <div class="links">
+          {SECTIONS.map((s) => (
+            <a key={s.id} href={`#${s.id}`} class={s.id === section ? 'on' : ''} aria-current={s.id === section ? 'page' : undefined}>
+              {s.name}
+              {s.id === 'log' && log.value.length > 0 && <span class="n">{log.value.length}</span>}
+            </a>
+          ))}
+        </div>
       </nav>
       <main class="card">
         {!ready.value ? null : !account.value ? (
@@ -134,9 +133,9 @@ function Head({ title, sub, children }: { title: string; sub?: string; children?
   );
 }
 
-function Switch(props: { label: string; note?: string; on: boolean; onChange: (v: boolean) => void; disabled?: boolean }) {
+function Switch(props: { label: string; note?: string; on: boolean; onChange: (v: boolean) => void }) {
   return (
-    <label class={`row ${props.disabled ? 'disabled' : ''}`}>
+    <label class="row">
       <span class="grow">
         <span class="lbl">{props.label}</span>
         {props.note && <span class="note">{props.note}</span>}
@@ -146,13 +145,15 @@ function Switch(props: { label: string; note?: string; on: boolean; onChange: (v
         role="switch"
         class="switch"
         checked={props.on}
-        disabled={props.disabled}
         onChange={(e) => props.onChange((e.currentTarget as HTMLInputElement).checked)}
       />
     </label>
   );
 }
 
+const STEP: Record<string, number> = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 };
+
+/** One of a few, as radio buttons are: Tab goes to the chosen one, the arrows choose. */
 function Choice<T extends string>(props: { label: string; note?: string; value: T; options: { v: T; label: string }[]; onChange: (v: T) => void }) {
   return (
     <div class="row">
@@ -160,9 +161,22 @@ function Choice<T extends string>(props: { label: string; note?: string; value: 
         <span class="lbl">{props.label}</span>
         {props.note && <span class="note">{props.note}</span>}
       </span>
-      <div class="seg" role="radiogroup" aria-label={props.label}>
+      <div
+        class="seg"
+        role="radiogroup"
+        aria-label={props.label}
+        onKeyDown={(e) => {
+          const by = STEP[e.key];
+          if (!by || e.altKey || e.ctrlKey || e.metaKey) return;
+          e.preventDefault();
+          const n = props.options.length;
+          const to = (props.options.findIndex((o) => o.v === props.value) + by + n) % n;
+          props.onChange(props.options[to]!.v);
+          (e.currentTarget as HTMLElement).querySelectorAll('button')[to]!.focus();
+        }}
+      >
         {props.options.map((o) => (
-          <button key={o.v} role="radio" aria-checked={o.v === props.value} class={o.v === props.value ? 'on' : ''} onClick={() => props.onChange(o.v)}>
+          <button key={o.v} role="radio" aria-checked={o.v === props.value} tabIndex={o.v === props.value ? 0 : -1} class={o.v === props.value ? 'on' : ''} onClick={() => props.onChange(o.v)}>
             {o.label}
           </button>
         ))}
@@ -182,12 +196,18 @@ const leaf = (l: string) => l.split('/').pop() ?? l;
 
 function General() {
   const p = prefs.value;
+  /** A key is down on the width. It is kept once, on letting go, as with the mouse: each step of a held arrow says that it was changed, and the browser refuses more than 120 writes a minute. */
+  const keyed = useRef(false);
+  const keep = () => {
+    keyed.current = false;
+    setPrefs({ width: prefs.peek().width });
+  };
   return (
     <section>
       <Head title="General" />
       <Switch label="After a bundle is emptied, go to the next one" on={p.autoAdvance} onChange={(v) => setPrefs({ autoAdvance: v })} />
       <h3>Split view</h3>
-      <Switch label="Collapse the panel while an email is open" note="Gives the email more room. ← brings the panel back." on={p.autoCollapse} onChange={(v) => setPrefs({ autoCollapse: v })} />
+      <Switch label="Collapse the panel while an email is open" note="Gives the email more room. \ brings the panel back." on={p.autoCollapse} onChange={(v) => setPrefs({ autoCollapse: v })} />
       <Switch label="Hide the reading pane until an email is open" on={p.hideEmptyPane} onChange={(v) => setPrefs({ hideEmptyPane: v })} />
       <Switch label="Mark read as soon as an email opens" note="Gmail waits about 3 seconds, and forgets if you move on sooner." on={p.markReadOnOpen} onChange={(v) => setPrefs({ markReadOnOpen: v })} />
       <h3>Panel</h3>
@@ -196,7 +216,20 @@ function General() {
           <span class="lbl">Width</span>
           <span class="note">Same as dragging the panel's edge</span>
         </span>
-        <input type="range" class="range" min={208} max={440} step={4} value={p.width} onInput={(e) => (prefs.value = { ...p, width: +(e.currentTarget as HTMLInputElement).value })} onChange={(e) => setPrefs({ width: +(e.currentTarget as HTMLInputElement).value })} aria-label="Panel width" />
+        <input
+          type="range"
+          class="range"
+          min={208}
+          max={440}
+          step={4}
+          value={p.width}
+          onInput={(e) => (prefs.value = { ...p, width: +(e.currentTarget as HTMLInputElement).value })}
+          onKeyDown={() => (keyed.current = true)}
+          onChange={() => !keyed.current && keep()}
+          onKeyUp={keep}
+          onBlur={() => keyed.current && keep()}
+          aria-label="Panel width"
+        />
         <span class="val">{p.width} px</span>
       </div>
     </section>
@@ -207,7 +240,10 @@ function General() {
 
 function Bundles() {
   const s = settings.value;
-  const known = [...knownLabels.value.keys()].sort((a, b) => a.localeCompare(b));
+  // With a bundle per top label those are what there is to pin or hide.
+  const known = [...new Set([...knownLabels.value.keys()].map((l) => (s.nested === 'parent' ? l.split('/')[0]! : l)))].sort((a, b) => a.localeCompare(b));
+  const pinned = pinnedBundles(s);
+  const taken = [...pinned, ...s.hidden];
   return (
     <section>
       <Head title="Bundles" />
@@ -235,51 +271,82 @@ function Bundles() {
 
       <h3>Pinned</h3>
       <p class="note top">Pinned bundles stay at the top, in this order, even when done. Drag to reorder.</p>
-      <OrderedList items={s.pinned} onChange={(pinned) => setSettings({ pinned })} />
-      <AddLabel exclude={[...s.pinned, ...s.hidden]} known={s.nested === 'parent' ? [...new Set(known.map((l) => l.split('/')[0]!))] : known} verb="Pin" onAdd={(l) => setSettings({ pinned: [...s.pinned, l] })} />
+      <OrderedList items={pinned} onOrder={(order) => setSettings({ pinned: pinnedAs(s, order) })} onRemove={(l) => setSettings({ pinned: pinnedWith(s, l, false) })} />
+      <AddLabel exclude={taken} known={known} verb="Pin" onAdd={(l) => setSettings({ pinned: pinnedWith(s, l, true) })} />
 
       <h3>Hidden</h3>
       <p class="note top">Labels that never become a bundle. Their mail goes to its other labels, or No label.</p>
-      <OrderedList items={s.hidden} onChange={(hidden) => setSettings({ hidden })} sortable={false} />
-      <AddLabel exclude={[...s.hidden, ...s.pinned]} known={known} verb="Hide" onAdd={(l) => setSettings({ hidden: [...s.hidden, l] })} />
+      <OrderedList items={s.hidden} onRemove={(l) => setSettings({ hidden: s.hidden.filter((x) => x !== l) })} />
+      <AddLabel exclude={taken} known={known} verb="Hide" onAdd={(l) => setSettings({ hidden: [...s.hidden, l] })} />
     </section>
   );
 }
 
 /* ---------- Sort mail ---------- */
 
-const ASK_MS = 10_000;
+/** How it is with a filter in a run, or what came of it. */
+function How({ st }: { st?: SortJob['items'][number] }) {
+  if (!st) return <span class="st">Off</span>;
+  if (st.status === 'waiting') return <span class="st">Waiting</span>;
+  if (st.status === 'failed') return <span class="st bad">Not run</span>;
+  if (st.status === 'done') return <span class="st ok">{st.count != null ? `${st.count.toLocaleString()} sorted` : 'Done'}</span>;
+  return (
+    <span class="st">
+      <span class="spin" aria-hidden="true" />
+      Sorting
+    </span>
+  );
+}
+
+/** The longest a tab of Gmail takes to answer: it is through with what it does for us, and then reads its filters. After that there is none that would. */
+const ASK_MS = FREE_MS + LIST_MS;
 
 function SortMail() {
-  const [asked, setAsked] = useState(0);
+  const [asked, setAsked] = useState(Date.now);
   const [, tick] = useState(0);
+  /** The switches as they were pressed. The others stand as they do by themselves (`isOn`). */
   const [on, setOn] = useState<Record<string, boolean>>({});
-  useEffect(() => {
+  const ask = () => {
     setAsked(Date.now());
     void watchSort();
-    const t = setTimeout(() => tick((n) => n + 1), ASK_MS + 100);
-    return () => {
-      clearTimeout(t);
-      unwatchSortState();
-    };
+  };
+  useEffect(() => {
+    ask();
+    return unwatchSortState;
   }, [account.value]);
+  useEffect(() => {
+    const t = setTimeout(() => tick((n) => n + 1), ASK_MS + 100);
+    return () => clearTimeout(t);
+  }, [asked]);
 
   const list = filterList.value;
   const job = sortJob.value;
-  const fresh = !!list && list.at >= asked - 1000;
+  const fresh = !!list && list.at >= asked;
   const running = job?.state === 'running' && Date.now() - job.at < STALE_MS;
-  const ran = job && job.state !== 'running' && job.at >= asked;
+  const ran = !!job && !running && job.at >= asked;
   const filters = list?.filters ?? [];
-  const isOn = (f: FilterInfo) => on[f.id] ?? !f.deletes;
-  const chosen = filters.filter(isOn);
   const status = new Map((running || ran ? job!.items : []).map((i) => [i.id, i]));
+  // After a run: what was not in it was off, and what was done is. What failed or never had its turn is on for the next one, but for a filter that deletes.
+  const isOn = (f: FilterInfo) => on[f.id] ?? (!f.deletes && (!ran || (status.has(f.id) && status.get(f.id)!.status !== 'done')));
+  const chosen = filters.filter(isOn);
+  useEffect(() => {
+    if (running) setOn({});
+  }, [running]);
+  // The user was sent to Gmail for want of filters and comes back: the tab is asked again.
+  const wants = !running && !ran && !(fresh && filters.length);
+  useEffect(() => {
+    if (!wants) return;
+    const back = () => document.visibilityState === 'visible' && ask();
+    document.addEventListener('visibilitychange', back);
+    return () => document.removeEventListener('visibilitychange', back);
+  }, [wants]);
   const gmail = `https://mail.google.com/mail/u/?authuser=${encodeURIComponent(account.value ?? '')}#settings/filters`;
   const total = job?.items.length ?? 0;
   const finished = job?.items.filter((i) => i.status === 'done' || i.status === 'failed').length ?? 0;
   const sorted = job?.items.reduce((n, i) => n + (i.count ?? 0), 0) ?? 0;
 
   let body: ComponentChildren;
-  if (!fresh && !running) {
+  if (!fresh && !running && !ran) {
     body =
       Date.now() - asked < ASK_MS ? (
         <p class="empty">Reading your filters from Gmail…</p>
@@ -299,7 +366,7 @@ function SortMail() {
   } else {
     body = (
       <>
-        <ul class="fl">
+        <ul class={running ? 'fl runs' : 'fl'}>
           {filters.map((f) => {
             const st = status.get(f.id);
             return (
@@ -310,20 +377,8 @@ function SortMail() {
                   {f.deletes && <span class="note">Moves every match to Trash. Off unless you turn it on.</span>}
                   {st?.note && <span class="note">{st.note}</span>}
                 </span>
-                {running || ran ? (
-                  <span class={`st ${st?.status === 'done' ? 'ok' : ''} ${st?.status === 'failed' ? 'bad' : ''}`}>
-                    {!st ? 'Off' : st.status === 'waiting' ? 'Waiting' : st.status === 'failed' ? 'Not run' : st.status === 'running' ? (
-                      <>
-                        <span class="spin" aria-hidden="true" />
-                        Sorting
-                      </>
-                    ) : st.count != null ? (
-                      `${st.count.toLocaleString()} sorted`
-                    ) : (
-                      'Done'
-                    )}
-                  </span>
-                ) : (
+                {(running || st?.status === 'done' || st?.status === 'failed') && <How st={st} />}
+                {!running && (
                   <input
                     type="checkbox"
                     role="switch"
@@ -380,36 +435,82 @@ function SortMail() {
   );
 }
 
-function OrderedList({ items, onChange, sortable = true }: { items: readonly string[]; onChange: (v: string[]) => void; sortable?: boolean }) {
-  const [drag, setDrag] = useState<number | null>(null);
+/**
+ * The focus stays in a list whose rows move or go: on the row that was
+ * moved, or on the one that is in the place of the one removed; there on the
+ * same button, or where that is off now on the one nearest to it.
+ */
+function useFocusIn() {
+  const list = useRef<HTMLUListElement>(null);
+  const due = useRef<{ row: number; at: number } | null>(null);
+  const buttons = (li?: Element | null) => [...(li?.querySelectorAll('button') ?? [])];
+  useLayoutEffect(() => {
+    if (!due.current) return;
+    const { row, at } = due.current;
+    due.current = null;
+    const rows = list.current?.children;
+    const li = rows?.[Math.min(row, rows.length - 1)];
+    const all = buttons(li);
+    const far = (b: HTMLButtonElement) => Math.abs(all.indexOf(b) - at);
+    // (The only section of Home has no button that is on: its search.)
+    (all.filter((b) => !b.disabled).sort((a, b) => far(a) - far(b))[0] ?? li?.querySelector<HTMLInputElement>('.q'))?.focus();
+  });
+  /** The row whose button was pressed is about to be, or to make room for, the one at `row`. */
+  const goesTo = (row: number) => {
+    const here = document.activeElement;
+    const at = buttons(here?.closest('li')).findIndex((b) => b === here);
+    if (at >= 0) due.current = { row, at };
+  };
+  return { list, goesTo };
+}
+
+/** `items` with the one at `from` moved to `to`. */
+function moved<T>(items: readonly T[], from: number, to: number): T[] {
+  const next = [...items];
+  next.splice(to, 0, ...next.splice(from, 1));
+  return next;
+}
+
+/** Labels, each to be taken out again. With `onOrder` they can be moved. */
+function OrderedList({ items, onOrder, onRemove }: { items: readonly string[]; onOrder?: (v: string[]) => void; onRemove: (l: string) => void }) {
+  const sortable = !!onOrder;
+  const { list, goesTo } = useFocusIn();
+  /** What is being dragged, and the order the rows stand in meanwhile. It is kept once, on letting go: the browser refuses more than 120 writes a minute. */
+  const [drag, setDrag] = useState<{ label: string; order: string[] } | null>(null);
+  const dragging = drag !== null;
+  useEffect(() => {
+    if (!dragging) return;
+    // Let go of anywhere on the page, the row stays where it is. Only Escape calls the drag off.
+    // (The row that has just come under the mouse has only been entered.)
+    const takes = (e: DragEvent) => e.preventDefault();
+    const words = ['dragenter', 'dragover'] as const;
+    for (const w of words) document.addEventListener(w, takes);
+    return () => words.forEach((w) => document.removeEventListener(w, takes));
+  }, [dragging]);
   if (!items.length) return null;
   const move = (from: number, to: number) => {
-    if (from === to || to < 0 || to >= items.length) return;
-    const next = [...items];
-    const [x] = next.splice(from, 1);
-    next.splice(to, 0, x!);
-    onChange(next);
+    if (to < 0 || to >= items.length) return;
+    goesTo(to);
+    onOrder?.(moved(items, from, to));
   };
   return (
-    <ul class="items">
-      {items.map((l, i) => (
+    <ul class="items" ref={list}>
+      {(drag?.order ?? items).map((l, i) => (
         <li
           key={l}
-          class={drag === i ? 'dragging' : ''}
+          class={drag?.label === l ? 'dragging' : ''}
           draggable={sortable}
           onDragStart={(e) => {
-            setDrag(i);
+            setDrag({ label: l, order: [...items] });
             e.dataTransfer?.setData('text/plain', l);
           }}
-          onDragOver={(e) => {
-            if (drag === null) return;
-            e.preventDefault();
-            if (drag !== i) {
-              move(drag, i);
-              setDrag(i);
-            }
+          onDragOver={() => {
+            if (drag && drag.label !== l) setDrag({ ...drag, order: moved(drag.order, drag.order.indexOf(drag.label), i) });
           }}
-          onDragEnd={() => setDrag(null)}
+          onDragEnd={(e) => {
+            if (drag && e.dataTransfer?.dropEffect !== 'none' && drag.order.join('\n') !== items.join('\n')) onOrder?.(drag.order);
+            setDrag(null);
+          }}
           onKeyDown={(e) => {
             if (!sortable || !e.altKey) return;
             if (e.key === 'ArrowUp') move(i, i - 1);
@@ -436,7 +537,7 @@ function OrderedList({ items, onChange, sortable = true }: { items: readonly str
               </button>
             </>
           )}
-          <button class="ic" aria-label={`Remove ${leaf(l)}`} onClick={() => onChange(items.filter((x) => x !== l))}>
+          <button class="ic" aria-label={`Remove ${leaf(l)}`} onClick={() => (goesTo(i), onRemove(l))}>
             <svg viewBox="0 0 24 24" width="18" height="18"><path d="M7 7l10 10M17 7 7 17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" /></svg>
           </button>
         </li>
@@ -447,6 +548,7 @@ function OrderedList({ items, onChange, sortable = true }: { items: readonly str
 
 function AddLabel({ exclude, known, verb, onAdd }: { exclude: string[]; known: string[]; verb: string; onAdd: (l: string) => void }) {
   const opts = known.filter((l) => !exclude.includes(l));
+  if (!known.length) return <p class="note">No labels to {verb.toLowerCase()} yet. They show up here once Tidings has seen them in Gmail.</p>;
   if (!opts.length) return null;
   return (
     <div class="add">
@@ -473,20 +575,25 @@ function AddLabel({ exclude, known, verb, onAdd }: { exclude: string[]; known: s
 
 /* ---------- Home ---------- */
 
+/** A text that is kept on leaving it, or with Enter. What is being typed stays, whatever is changed elsewhere meanwhile. */
+function Text({ value, onKeep, ...rest }: { value: string; onKeep: (v: string) => void; class: string; 'aria-label': string; placeholder?: string; spellcheck?: boolean }) {
+  const [typed, setTyped] = useState<string | null>(null);
+  const now = (e: Event) => (e.currentTarget as HTMLInputElement).value;
+  return <input {...rest} value={typed ?? value} onInput={(e) => setTyped(now(e))} onChange={(e) => onKeep(now(e))} onBlur={() => setTyped(null)} />;
+}
+
 function Home() {
   const home = settings.value.home;
+  const { list, goesTo } = useFocusIn();
   const set = (h: HomeSection[]) => setSettings({ home: h });
   const edit = (i: number, patch: Partial<HomeSection>) => set(home.map((x, j) => (j === i ? { ...x, ...patch } : x)));
   const move = (i: number, d: number) => {
-    const j = i + d;
-    if (j < 0 || j >= home.length) return;
-    const next = [...home];
-    [next[i], next[j]] = [next[j]!, next[i]!];
-    set(next);
+    goesTo(i + d);
+    set(moved(home, i, i + d));
   };
   return (
     <section>
-      <Head title="Home" sub="Your to-do list at the top of the panel: one Gmail search per section. Mail stays in Home after you archive it, until it no longer matches." />
+      <Head title="Home" sub="Your to-do list at the top of the panel: one Gmail search per section. Mail stays in Home until it no longer matches." />
       <Switch
         label="Show sections as separate cards"
         note="Each section gets its own card, like Multiple Inboxes. Sections are sorted by what a row shows: label:, is:starred, is:important, is:unread, in:inbox. Mail a section's search can't be told apart by goes under Other."
@@ -497,18 +604,18 @@ function Home() {
         <span>Name</span>
         <span>Gmail search</span>
       </div>
-      <ul class="items home">
+      <ul class="items home" ref={list}>
         {home.map((h, i) => (
           <li key={h.id}>
-            <input class="field name" value={h.name} aria-label="Section name" onChange={(e) => edit(i, { name: (e.currentTarget as HTMLInputElement).value })} />
-            <input class="field q" value={h.query} aria-label="Gmail search" spellcheck={false} placeholder="is:starred" onChange={(e) => edit(i, { query: (e.currentTarget as HTMLInputElement).value })} />
+            <Text class="field name" value={h.name} aria-label="Section name" onKeep={(name) => edit(i, { name })} />
+            <Text class="field q" value={h.query} aria-label="Gmail search" placeholder="is:starred" spellcheck={false} onKeep={(query) => edit(i, { query })} />
             <button class="ic" aria-label={`Move ${h.name} up`} disabled={i === 0} onClick={() => move(i, -1)}>
               <svg viewBox="0 0 24 24" width="18" height="18"><path d="m7 14 5-5 5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>
             </button>
             <button class="ic" aria-label={`Move ${h.name} down`} disabled={i === home.length - 1} onClick={() => move(i, 1)}>
               <svg viewBox="0 0 24 24" width="18" height="18"><path d="m7 10 5 5 5-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>
             </button>
-            <button class="ic" aria-label={`Remove ${h.name}`} disabled={home.length === 1} onClick={() => set(home.filter((_, j) => j !== i))}>
+            <button class="ic" aria-label={`Remove ${h.name}`} disabled={home.length === 1} onClick={() => (goesTo(i), set(home.filter((_, j) => j !== i)))}>
               <svg viewBox="0 0 24 24" width="18" height="18"><path d="M7 7l10 10M17 7 7 17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" /></svg>
             </button>
           </li>
@@ -535,7 +642,7 @@ function Keys() {
     <section>
       <Head title="Keys" sub="Shortcuts the extension adds to Gmail. Turn one off if it clashes with something you use." />
       <ul class="keys">
-        {KEYS.map((k) => (
+        {OURS.map((k) => (
           <li key={k.what}>
             <span class="kk">
               {k.keys.map((c) => (
@@ -546,16 +653,16 @@ function Keys() {
               <span class="lbl">{k.what}</span>
               {k.note && <span class="note">{k.note}</span>}
             </span>
-            {k.id ? (
+            {k.off ? (
               <input
                 type="checkbox"
                 role="switch"
                 class="switch"
                 aria-label={`${k.what} on`}
-                checked={!off.includes(k.id)}
+                checked={!off.includes(k.off)}
                 onChange={(e) => {
                   const on = (e.currentTarget as HTMLInputElement).checked;
-                  setPrefs({ keysOff: on ? off.filter((x) => x !== k.id) : [...off, k.id!] });
+                  setPrefs({ keysOff: on ? off.filter((x) => x !== k.off) : [...off, k.off!] });
                 }}
               />
             ) : (
@@ -577,13 +684,16 @@ function Log() {
   const p = prefs.value;
   const [q, setQ] = useState('');
   const [days, setDays] = useState(0);
-  const [lab, setLab] = useState('');
+  const [picked, setLab] = useState('');
   const [copied, setCopied] = useState(false);
   const [sure, setSure] = useState(false);
   const labels = useMemo(() => [...new Set(all.flatMap((e) => [...e.before, ...e.after]))].sort((a, b) => a.localeCompare(b)), [all]);
+  // (Once the label is gone from the log, any is meant again.)
+  const lab = labels.includes(picked) ? picked : '';
   const shown = useMemo(() => {
     const ql = q.trim().toLowerCase();
-    const since = days ? Date.now() - days * DAY : 0;
+    // (Today is since midnight; the others are so many times 24 hours.)
+    const since = days === 1 ? new Date().setHours(0, 0, 0, 0) : days ? Date.now() - days * DAY : 0;
     return all.filter(
       (e) =>
         (!since || Date.parse(e.at) >= since) &&
@@ -761,13 +871,13 @@ function Data() {
   const stamp = new Date().toISOString().slice(0, 10);
   return (
     <section>
-      <Head title="Backup" sub="Settings sync to your other browsers by themselves. A file is for keeping a copy, or setting up someone else." />
+      <Head title="Backup" sub="With Chrome sync on, settings sync to your other browsers. A file is for keeping a copy, or setting up someone else." />
       <div class="row">
         <span class="grow">
           <span class="lbl">Export settings</span>
           <span class="note">Bundles, Home, keys and the options on this page</span>
         </span>
-        <button class="btn tonal" onClick={() => download(`gmail-bundles-settings-${stamp}.json`, exportSettings(), 'application/json')}>
+        <button class="btn tonal" onClick={() => download(`tidings-settings-${stamp}.json`, exportSettings(), 'application/json')}>
           Export
         </button>
       </div>
@@ -786,7 +896,7 @@ function Data() {
             const input = e.currentTarget as HTMLInputElement;
             const f = input.files?.[0];
             if (!f) return;
-            const err = importSettings(await f.text());
+            const err = await importSettings(await f.text());
             setMsg(err ?? `Imported ${f.name}`);
             // The same file can be picked again: the browser says nothing of a file that is picked already.
             input.value = '';
@@ -799,7 +909,7 @@ function Data() {
       <div class="row">
         <span class="grow">
           <span class="lbl">Reset to defaults</span>
-          <span class="note">The label log is kept</span>
+          <span class="note">The label log and the panel's width are kept</span>
         </span>
         <button
           class={`btn text ${sure ? 'danger' : ''}`}

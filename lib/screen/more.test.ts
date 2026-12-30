@@ -1,9 +1,9 @@
 /** The menu at the foot of the panel and the sheet of keys: what is open, where the keys are, what an entry does, what the sheet says. */
 import { describe, expect, it } from 'vitest';
-import { KEYS as CATALOG } from '../options/keys';
 import { entryOf, type KeyMode } from './keyTable';
 import { ONOFF_KEY } from '../app/onOff';
-import { MorePlace, SHEET, type MoreSource } from './more';
+import { MorePlace, type MoreSource } from './more';
+import { OURS } from './ours';
 
 function made(more: Partial<MoreSource> = {}): { place: MorePlace; did: string[]; says(): string } {
   const did: string[] = [];
@@ -82,11 +82,8 @@ describe('the sheet of keys', () => {
     expect(all.filter((what) => !off.includes(what))).toEqual(['Collapse panel', 'Pin']);
   });
 
-  it('says what the options page says of the keys, in its order, and only of keys that work here', () => {
-    const words = CATALOG.map((k) => `${k.id ?? ''} ${k.keys.join(' ')} ${k.what}`);
-    const mine = SHEET.map((r) => `${r.off ?? ''} ${r.keys.join(' ')} ${r.what}`);
-    // Row by row the same card.
-    expect(mine).toEqual(words);
+  it('says every key there is, and only keys that work here', () => {
+    expect(made().place.state(false).rows).toEqual(OURS.map(({ keys, what }) => ({ keys, what })));
     const NAMES: Record<string, string> = { '←': 'ArrowLeft', '→': 'ArrowRight', '↑': 'ArrowUp', '↓': 'ArrowDown', Space: ' ' };
     const works = (name: string, off?: string): boolean => {
       const key = name.replace('⇧', '');
@@ -97,9 +94,6 @@ describe('the sheet of keys', () => {
         return !!e && e.off === off;
       });
     };
-    for (const r of SHEET) for (const k of r.keys) expect(works(k, r.off), `${k}: ${r.what}`).toBe(true);
-    // Whatever else can be turned off and works here is on it.
-    const known = new Set(SHEET.map((r) => r.off));
-    for (const k of CATALOG) if (k.id && k.keys.every((name) => works(name, k.id))) expect(known.has(k.id), k.what).toBe(true);
+    for (const r of OURS) for (const k of r.keys) expect(works(k, r.off), `${k}: ${r.what}`).toBe(true);
   });
 });

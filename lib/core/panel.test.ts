@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { rng } from '../sim/sched';
 import { mail } from '../sim/world';
 import { inView } from './bundles';
-import { bundlesOf, DEFAULT_PANEL, homeEntry, inboxEntry, keepOrder, orderOf, type BundleInfo, type PanelSettings } from './panel';
+import { bundlesOf, DEFAULT_PANEL, homeEntry, inboxEntry, keepOrder, orderOf, pinnedAs, pinnedBundles, type BundleInfo, type PanelSettings } from './panel';
 import { labelView, NO_LABEL, type Facts } from './types';
 
 /**
@@ -162,5 +162,19 @@ describe('the order the panel keeps', () => {
     const live = [b('P1', { pinned: true }), b('P2', { pinned: true }), b('B'), b('A'), none];
     expect(keys(keepOrder([labelView('A'), labelView('B'), labelView('P2'), NO_LABEL], live))).toEqual(['P1', 'P2', 'A', 'B', 'No label']);
     expect(keys(keepOrder([labelView('A')], [b('P1', { pinned: true }), none]))).toEqual(['P1', 'No label']);
+  });
+});
+
+describe('the pinned bundles, as the settings page lists and moves them', () => {
+  const pinned = ['Work', 'Clients/Acme', 'News', 'Clients/Beta'];
+
+  it('are the labels themselves, and with a bundle per top label those, each once', () => {
+    expect(pinnedBundles({ pinned, nested: 'leaf' })).toEqual(pinned);
+    expect(pinnedBundles({ pinned, nested: 'parent' })).toEqual(['Work', 'Clients', 'News']);
+  });
+
+  it('move with every label that is pinned under them', () => {
+    expect(pinnedAs({ pinned, nested: 'leaf' }, ['News', 'Work', 'Clients/Beta', 'Clients/Acme'])).toEqual(['News', 'Work', 'Clients/Beta', 'Clients/Acme']);
+    expect(pinnedAs({ pinned, nested: 'parent' }, ['News', 'Clients', 'Work'])).toEqual(['News', 'Clients/Acme', 'Clients/Beta', 'Work']);
   });
 });

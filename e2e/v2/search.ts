@@ -35,7 +35,7 @@ declare global {
 const kept = {
   read: (key: string, fn: (value: unknown) => void) => void setTimeout(() => fn(key === PREFS_KEY ? DEFAULT_PREFS : null), 1),
   watch: () => () => {},
-  write: (_key: string, _value: unknown, done: () => void) => void setTimeout(done, 1),
+  write: (_key: string, _value: unknown, done: (kept: boolean) => void) => void setTimeout(() => done(true), 1),
 };
 
 const begin = (): void => {

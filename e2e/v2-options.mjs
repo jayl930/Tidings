@@ -111,7 +111,7 @@ await own('#tidings-panel').locator('.foot .dots').click();
 const [options] = await Promise.all([b.ctx.waitForEvent('page'), own('#tidings-panel').locator('.menu .mi', { hasText: 'Settings' }).click()]);
 await options.waitForLoadState();
 await options.waitForSelector('.card section');
-check("Settings in the panel's menu opens the options page on this account", [new URL(options.url()).pathname, await options.evaluate(async () => (await chrome.storage.local.get('optionsAccount')).optionsAccount)], ['/options.html', ACCOUNT]);
+check("Settings in the panel's menu opens the options page on this account, and it says so", [new URL(options.url()).pathname, await options.evaluate(async () => (await chrome.storage.local.get('optionsAccount')).optionsAccount), await options.locator('.who').textContent()], ['/options.html', ACCOUNT, ACCOUNT]);
 
 {
   const pages = b.ctx.pages().length;
@@ -212,7 +212,7 @@ await isBack();
 check('the tab is where it was', await stands(), wanted);
 await options.click('.btn.filled');
 await until(options, () => /^Done\./.test(document.querySelector('.bar .note')?.textContent ?? ''), null, 30000);
-check('they ran, and what they did is told', [await options.$$eval('.fl .st', (s) => s.map((x) => x.textContent)), await options.textContent('.bar .note'), await page.evaluate(() => window.gmail.settings.saved)], [['1,284 sorted', '342 sorted', 'Off'], 'Done. 1,626 conversations sorted.', [[0, true], [1, true]]]);
+check('they ran, and what they did is told beside their switches, which are off now', [await options.$$eval('.fl li', (ls) => ls.map((l) => [l.querySelector('.st')?.textContent ?? '', l.querySelector('.switch').checked])), await options.isDisabled('.btn.filled'), await options.textContent('.bar .note'), await page.evaluate(() => window.gmail.settings.saved)], [[['1,284 sorted', false], ['342 sorted', false], ['', false]], true, 'Done. 1,626 conversations sorted.', [[0, true], [1, true]]]);
 await isBack();
 check('the tab is where it was, again', await stands(), wanted);
 await page.bringToFront();
