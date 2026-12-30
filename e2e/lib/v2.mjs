@@ -81,6 +81,8 @@ span.bAq { display: block; margin: 10px 24px 10px 0; }
 span.bAo { font-size: 0; margin-left: -16px; }
 span.bAo span.a8k { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; height: 36px; padding: 0 8px; margin-left: 8px; border-radius: 4px; color: rgb(138, 180, 248); font-size: 14px; font-weight: 500; cursor: pointer; }
 div.bBe { position: absolute; top: 16px; right: 16px; display: flex; width: 20px; height: 20px; cursor: pointer; outline: none; }
+/* (What Gmail gives the focus to of an open email has no outline, however it came to it: live 2026-12-30.) */
+div.nH[tabindex="-1"] { outline: none; }
 div.bBe::before { content: ""; position: absolute; top: -10px; left: -10px; width: 40px; height: 40px; border-radius: 50%; }
 div.bBe:hover::before { background: rgba(255, 255, 255, 0.08); }
 div.bBe:focus::before { background: rgba(255, 255, 255, 0.1); box-shadow: inset 0 0 0 1px #fff; }

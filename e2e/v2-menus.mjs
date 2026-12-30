@@ -257,7 +257,8 @@ for (const shuts of ['seen', 'class', 'visibility', 'size', 'clear', 'gone']) {
 
 // ---- the page never moves ----
 
-await open({ menusAt: page.viewportSize().width - 200, seed: 3 }, barLook() + BUTTONS);
+// (So near the edge that every menu goes over it, however narrow the letters of the machine are.)
+await open({ menusAt: page.viewportSize().width - 40, seed: 3 }, barLook() + BUTTONS);
 await page.evaluate(() => void (window.gmail.moves = true));
 await page.waitForTimeout(1500);
 // (The browser scrolls within the call that gives the focus, and may have taken it back by the next frame.)

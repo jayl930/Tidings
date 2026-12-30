@@ -3099,6 +3099,7 @@ export class FakePage implements Truth {
         return CATEGORIES.has(label) ? (old ? were.category : this.category.get(id)) === label : ((old ? were.labels : this.box.get(id)?.labels)?.includes(label) ?? false);
       },
       change: (label, on, ids) => void this.does({ type: 'label', label, on }, ids, ids.length > 1),
+      byHand: () => this.users,
       wrong: (what) => void this.outOfSight.push(what),
       restyled: (el, was) => this.tell(el, 'style', was),
       move: (to) => this.lone(`Conversation moved to ${quoted(to)}.`, this.mailUp(), CATEGORIES.has(to) ? { type: 'label', label: to, on: true } : { type: to === 'Trash' ? 'trash' : 'archive' }),
