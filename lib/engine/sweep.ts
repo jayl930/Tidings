@@ -30,9 +30,8 @@ import { INBOX, type ThreadId } from '../core/types';
 import type { Answers } from './answers';
 import type { Away, Trip } from './away';
 import { isList, pagerOf, readRows, systemNames, type Pager, type Row } from './dom';
-import { DOUBT_MS, facts, ids, type Parts, type Steady } from './inbox';
+import { DOUBT_MS, facts, ids, MAX_PAGES, MOST_READ, type Parts, type Steady } from './inbox';
 import type { Loop } from './loop';
-import { MAX_PAGES, MOST_READ } from './scan';
 import { searchHash, SEARCH_MS } from './search';
 
 /** The search that has all mail of the inbox. */

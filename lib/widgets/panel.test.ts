@@ -421,7 +421,7 @@ describe('the note that the counts are of a part of the inbox', () => {
     panel.render(state(ALL, { short: { seen: 99, total: null } }));
     expect(note(host)!.textContent).toBe('Counting 99 of many inbox emails.');
     panel.render(state(ALL, { short: { seen: 500, total: 5000, most: true } }));
-    expect(note(host)!.textContent).toBe('Showing the newest 500 of 5000 inbox emails. Open a bundle for its older ones.');
+    expect(note(host)!.textContent).toBe('Showing 500 of 5000 inbox emails. Open a bundle for its older ones.');
     panel.render(state(ALL));
     expect(note(host)).toBeNull();
   });

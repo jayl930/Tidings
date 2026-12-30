@@ -35,7 +35,7 @@ export class Coverage {
     if (!state) return this.box.remove();
     const { seen, most } = state;
     const part = `${seen} of ${state.total ?? 'many'} inbox emails.`;
-    const says = most ? `Showing the newest ${part} Open a bundle for its older ones.` : `Counting ${part}${most === undefined ? '' : ' Refresh to count all.'}`;
+    const says = most ? `Showing ${part} Open a bundle for its older ones.` : `Counting ${part}${most === undefined ? '' : ' Refresh to count all.'}`;
     if (this.box.textContent !== says) this.box.textContent = says;
     if (!this.box.isConnected) this.list.after(this.box);
   }

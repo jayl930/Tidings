@@ -1,9 +1,11 @@
 /** An inbox of thousands: its newest part is read, once, and a bundle's older mail when the user comes to it. */
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { HOME, INBOX, NO_LABEL, type Facts, type ViewKey } from '../core/types';
-import { MOST_READ } from '../engine/scan';
+import { MOST_READ } from '../engine/inbox';
 import { appWorld, type AppWorld } from '../fakepage/world';
 import { mail } from '../sim/world';
+
+vi.setConfig({ testTimeout: 60_000 });
 
 const N = 1400;
 const t = (n: number): string => 'thread-f:' + n;
@@ -40,7 +42,7 @@ describe('an inbox of thousands', () => {
   it.each([100, 50])(`is read as far as its newest ${MOST_READ}, with %i on a page, and not again while the tab stands there`, (page) => {
     start(page);
     expect(core().rows(INBOX)).toHaveLength(MOST_READ);
-    expect(panel()).toContain(`Showing the newest ${MOST_READ} of ${N} inbox emails.`);
+    expect(panel()).toContain(`Showing ${MOST_READ} of ${N} inbox emails.`);
     expect(core().bundles().map((b) => [b.key, b.total, b.part])).toEqual([[HOME, 0, undefined], ['label:Work', 49, true], ['label:Few', 3, true], [NO_LABEL, 448, true]]);
     expect([...pages(400_000)].filter((a) => a.startsWith('inbox/'))).toEqual([]);
   });

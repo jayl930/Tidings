@@ -43,6 +43,16 @@ import { countOver, pagerOf, readRows, systemNames, wordsOf, type Row } from './
 import type { Loop } from './loop';
 import { asOne, partedIn, type Parted } from './parted';
 
+/**
+ * A longer inbox is not gone through to its end: its newest conversations are
+ * read, up to the page that has this one, and a bundle's older ones when the
+ * user comes to it (lib/core/older.ts). Read to its end one of 5,000 takes
+ * minutes, each time.
+ */
+export const MOST_READ = 500;
+/** Nor for more pages than this, where Gmail has few on each. */
+export const MAX_PAGES = 20;
+
 /** Gmail's count and its rows move a moment apart: a difference between them counts once it has stood this long. */
 export const DOUBT_MS = 1_000;
 /** How long Gmail's count has to stand before a page that looks like the whole inbox is taken for it, where rows left that page with no telling why: the count moves a moment apart from the rows. Less than DOUBT_MS. */

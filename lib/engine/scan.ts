@@ -57,7 +57,7 @@ import { INBOX, type ThreadId } from '../core/types';
 import type { Ticks } from './act/ticks';
 import type { Answers } from './answers';
 import { cleanHash, pageHash, pagerOf, type Row, type Where } from './dom';
-import { diff, facts, ids, type Home, type Pages, type Parts } from './inbox';
+import { diff, facts, ids, MAX_PAGES, MOST_READ, type Home, type Pages, type Parts } from './inbox';
 import { BACK_MS, START_MS, type Reader, type Turn, type Upkeep } from './loop';
 import { saysMore } from './parted';
 import { refresh, type Fresh } from './refresh';
@@ -68,15 +68,6 @@ import { isLoading } from './unheard';
 export const PAGE_MS = 8_000;
 /** And so often as long again, while it says that it is loading. */
 export const MORE = 3;
-/**
- * A longer inbox is not gone through to its end: its newest conversations are
- * read, up to the page that has this one, and a bundle's older ones when the
- * user comes to it (lib/core/older.ts). Read to its end one of 5,000 takes
- * minutes, each time.
- */
-export const MOST_READ = 500;
-/** Nor for more pages than this, where Gmail has few on each. */
-export const MAX_PAGES = 20;
 /** A read that could not tell the whole inbox is made again by itself after this long, and after twice as long each further time. */
 export const RETRY_MS = 5_000;
 /** But never longer than this. */

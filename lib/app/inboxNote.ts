@@ -19,7 +19,7 @@
 import type { Core } from '../core/core';
 import { INBOX } from '../core/types';
 import type { Env } from '../engine/env';
-import { MOST_READ } from '../engine/scan';
+import { MOST_READ } from '../engine/inbox';
 import type { Noted } from '../core/lastInbox';
 import { fields, type Kept } from './item';
 
