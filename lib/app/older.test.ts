@@ -2,8 +2,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { HOME, INBOX, NO_LABEL, type Facts, type ViewKey } from '../core/types';
 import { MOST_READ } from '../engine/inbox';
-import { appWorld, type AppWorld } from '../fakepage/world';
+import { ACCOUNT, appWorld, type AppWorld } from '../fakepage/world';
 import { mail } from '../sim/world';
+import { noteKey } from './inboxNote';
 
 vi.setConfig({ testTimeout: 60_000 });
 
@@ -46,6 +47,19 @@ describe('an inbox of thousands', () => {
     expect(panel()).toMatch(/Work49\+.*Few3\+/);
     expect(core().bundles().map((b) => [b.key, b.total, b.part])).toEqual([[HOME, 0, undefined], ['label:Work', 49, true], ['label:Few', 3, true], [NO_LABEL, 448, true]]);
     expect([...pages(400_000)].filter((a) => a.startsWith('inbox/'))).toEqual([]);
+  });
+
+  it("is noted for the settings page though it was not read to its end, with all of Gmail's labels once the picker was open", () => {
+    start();
+    const note = (): { rows: unknown[]; labels?: string[] } | null => w.kept.get(noteKey(ACCOUNT)) as { rows: unknown[]; labels?: string[] } | null;
+    until(() => note() !== null, 5_000);
+    expect([note()!.rows.length, note()!.labels]).toEqual([MOST_READ, undefined]);
+    for (const key of ['l', 'Escape']) {
+      w.gmail.doc.body.dispatchEvent(new (w.gmail.doc.defaultView!.KeyboardEvent)('keydown', { key, bubbles: true, cancelable: true }) as unknown as Event);
+      w.sched.advance(2_000);
+    }
+    until(() => !!note()!.labels, 5_000);
+    expect([note()!.rows.length, note()!.labels]).toEqual([MOST_READ, ['Few', 'Old', 'Work']]);
   });
 
   it('new mail on the first page comes in all the same', () => {
