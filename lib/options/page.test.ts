@@ -7,6 +7,8 @@ const kept = await vi.hoisted(async () => (await import('../fakepage/extensionSt
 vi.mock('wxt/utils/storage', () => ({ storage: kept.storage }));
 vi.stubGlobal('browser', kept.areas);
 vi.stubGlobal('scrollTo', () => {});
+// (Preact takes an event for the browser's own where the element knows it; happy-dom's know none of a drag.)
+for (const e of ['ondragstart', 'ondragover', 'ondragend']) Object.defineProperty(HTMLElement.prototype, e, { value: null, configurable: true });
 
 const ME = 'me@example.com';
 const settingsOf = (a: string) => `sync:settings:${a}`;
@@ -135,4 +137,37 @@ it('with a bundle per top label Pinned is what the panel has: a row for each, ad
   $('[aria-label="Remove Clients"]')!.click();
   await rest();
   expect([said('.items .grow'), mine()!.pinned]).toEqual([['Work', 'News'], ['Work', 'News']]);
+});
+
+/** What the browser says of a drag. `end`: how it ended ("none": Escape). */
+const dragged = (type: string, li: HTMLElement, end = 'move') => {
+  const e = Object.assign(new Event(type, { bubbles: true, cancelable: true }), { dataTransfer: { dropEffect: end, setData: () => {} } });
+  li.dispatchEvent(e);
+  return e;
+};
+
+it('keeps the order of a drag once, on letting go, and leaves it as it was where the drag was called off', async () => {
+  const pinned = ['A', 'B', 'C', 'D'];
+  kept.values.set(settingsOf(ME), { pinned });
+  await press(ME);
+  await open('bundles');
+  const li = (l: string) => $$('.items li').find((x) => x.querySelector('.grow')!.textContent === l)!;
+  const shown = () => said('.items .grow').join('');
+  const drag = async (end?: string) => {
+    dragged('dragstart', li('A'));
+    await rest();
+    for (const over of ['B', 'C', 'D', 'C']) {
+      dragged('dragover', li(over));
+      await rest();
+    }
+    // (Anywhere on the page it can be let go of.)
+    expect([shown(), mine()!.pinned, dragged('dragover', document.body).defaultPrevented, dragged('dragenter', li('A')).defaultPrevented]).toEqual(['BACD', pinned, true, true]);
+    dragged('dragend', li('A'), end);
+    await rest();
+  };
+  const writes = () => kept.writes.filter((k) => k === settingsOf(ME)).length;
+  await drag('none');
+  expect([shown(), writes(), dragged('dragover', document.body).defaultPrevented]).toEqual(['ABCD', 0, false]);
+  await drag();
+  expect([shown(), mine()!.pinned, writes()]).toEqual(['BACD', ['B', 'A', 'C', 'D'], 1]);
 });

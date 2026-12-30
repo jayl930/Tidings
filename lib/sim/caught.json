@@ -3162,6 +3162,9 @@
     "an open settings page does not gain the labels that are new in the note": "lib/options/page.test.ts 3 ker has read of Gmail's, and gains new ones while it is open",
     "the settings page offers only labels that are in the inbox": "lib/options/page.test.ts 2 ker has read of Gmail's, and gains new ones while it is open",
     "with a bundle per top label the settings page lists pinned labels the panel does not have": "lib/options/page.test.ts 6 h, added, moved and removed with all that is pinned under it",
-    "the settings page cannot take a pinned bundle out that a label under it pins": "lib/options/page.test.ts 6 h, added, moved and removed with all that is pinned under it"
+    "the settings page cannot take a pinned bundle out that a label under it pins": "lib/options/page.test.ts 6 h, added, moved and removed with all that is pinned under it",
+    "a pinned bundle that is dragged is written down with every row it passes": "lib/options/page.test.ts 3 ng go, and leaves it as it was where the drag was called off",
+    "a drag that was called off with Escape leaves its order": "lib/options/page.test.ts 3 ng go, and leaves it as it was where the drag was called off",
+    "a row let go of the moment it has moved under the mouse goes back": "lib/options/page.test.ts 3 ng go, and leaves it as it was where the drag was called off"
   }
 }

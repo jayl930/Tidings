@@ -381,38 +381,50 @@ function SortMail() {
   );
 }
 
+/** `items` with the one at `from` moved to `to`. */
+function moved<T>(items: readonly T[], from: number, to: number): T[] {
+  const next = [...items];
+  next.splice(to, 0, ...next.splice(from, 1));
+  return next;
+}
+
 /** Labels, each to be taken out again. With `onOrder` they can be moved. */
 function OrderedList({ items, onOrder, onRemove }: { items: readonly string[]; onOrder?: (v: string[]) => void; onRemove: (l: string) => void }) {
   const sortable = !!onOrder;
-  const [drag, setDrag] = useState<number | null>(null);
+  /** What is being dragged, and the order the rows stand in meanwhile. It is kept once, on letting go: the browser refuses more than 120 writes a minute. */
+  const [drag, setDrag] = useState<{ label: string; order: string[] } | null>(null);
+  const dragging = drag !== null;
+  useEffect(() => {
+    if (!dragging) return;
+    // Let go of anywhere on the page, the row stays where it is. Only Escape calls the drag off.
+    // (The row that has just come under the mouse has only been entered.)
+    const takes = (e: DragEvent) => e.preventDefault();
+    const words = ['dragenter', 'dragover'] as const;
+    for (const w of words) document.addEventListener(w, takes);
+    return () => words.forEach((w) => document.removeEventListener(w, takes));
+  }, [dragging]);
   if (!items.length) return null;
   const move = (from: number, to: number) => {
-    if (from === to || to < 0 || to >= items.length) return;
-    const next = [...items];
-    const [x] = next.splice(from, 1);
-    next.splice(to, 0, x!);
-    onOrder?.(next);
+    if (to >= 0 && to < items.length) onOrder?.(moved(items, from, to));
   };
   return (
     <ul class="items">
-      {items.map((l, i) => (
+      {(drag?.order ?? items).map((l, i) => (
         <li
           key={l}
-          class={drag === i ? 'dragging' : ''}
+          class={drag?.label === l ? 'dragging' : ''}
           draggable={sortable}
           onDragStart={(e) => {
-            setDrag(i);
+            setDrag({ label: l, order: [...items] });
             e.dataTransfer?.setData('text/plain', l);
           }}
-          onDragOver={(e) => {
-            if (drag === null) return;
-            e.preventDefault();
-            if (drag !== i) {
-              move(drag, i);
-              setDrag(i);
-            }
+          onDragOver={() => {
+            if (drag && drag.label !== l) setDrag({ ...drag, order: moved(drag.order, drag.order.indexOf(drag.label), i) });
           }}
-          onDragEnd={() => setDrag(null)}
+          onDragEnd={(e) => {
+            if (drag && e.dataTransfer?.dropEffect !== 'none' && drag.order.join('\n') !== items.join('\n')) onOrder?.(drag.order);
+            setDrag(null);
+          }}
           onKeyDown={(e) => {
             if (!sortable || !e.altKey) return;
             if (e.key === 'ArrowUp') move(i, i - 1);
@@ -481,11 +493,7 @@ function Home() {
   const set = (h: HomeSection[]) => setSettings({ home: h });
   const edit = (i: number, patch: Partial<HomeSection>) => set(home.map((x, j) => (j === i ? { ...x, ...patch } : x)));
   const move = (i: number, d: number) => {
-    const j = i + d;
-    if (j < 0 || j >= home.length) return;
-    const next = [...home];
-    [next[i], next[j]] = [next[j]!, next[i]!];
-    set(next);
+    set(moved(home, i, i + d));
   };
   return (
     <section>
