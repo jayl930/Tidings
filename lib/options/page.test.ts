@@ -267,3 +267,22 @@ it("what is being typed on Home stays when a setting is changed elsewhere, and i
   await rest();
   expect([name.value, mine()]).toEqual(['To day', { home: [{ id: 'a', name: 'To day', query: 'label:x' }], pinned: ['Work'] }]);
 });
+
+const change = (at: number, subject: string, label: string) => ({ at: new Date(at).toISOString(), thread: subject, link: '', subject, from: 'Ann', before: [], after: [label], added: [label], removed: [] });
+const rows = () => said('tbody td:nth-child(3)');
+
+it('"Today" in the log is since midnight, and the 7 days are times 24 hours', async () => {
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 4, 20, 9) });
+  const [day, hour] = [86_400_000, 3_600_000];
+  const midnight = new Date(2026, 4, 20).getTime();
+  await kept.storage.setItem(`local:labellog:${ME}`, [change(midnight, 'early', 'A'), change(midnight - hour, 'last night', 'A'), change(Date.now() - 7 * day + hour, 'a week', 'A'), change(Date.now() - 7 * day - hour, 'more', 'A')]);
+  await press(ME);
+  await open('log');
+  const time = $<HTMLSelectElement>('[aria-label="Time"]')!;
+  give(time, '1', 'change');
+  await rest();
+  expect(rows()).toEqual(['early']);
+  give(time, '7', 'change');
+  await rest();
+  expect(rows()).toEqual(['early', 'last night', 'a week']);
+});

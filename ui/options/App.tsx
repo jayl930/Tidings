@@ -670,7 +670,8 @@ function Log() {
   const labels = useMemo(() => [...new Set(all.flatMap((e) => [...e.before, ...e.after]))].sort((a, b) => a.localeCompare(b)), [all]);
   const shown = useMemo(() => {
     const ql = q.trim().toLowerCase();
-    const since = days ? Date.now() - days * DAY : 0;
+    // (Today is since midnight; the others are so many times 24 hours.)
+    const since = days === 1 ? new Date().setHours(0, 0, 0, 0) : days ? Date.now() - days * DAY : 0;
     return all.filter(
       (e) =>
         (!since || Date.parse(e.at) >= since) &&
