@@ -425,7 +425,6 @@ describe('the user does something else meanwhile', () => {
       expect(['', 'archive 10'], `${ms}ms`).toContain(before);
       expect(w.engine.showing()).toBe(id);
       w.core.close();
-      w.gmail.box.set(id, { ...w.gmail.box.get(id)!, unread: mails.find((f) => f.id === id)!.unread });
       w.sched.drain();
       expect([did(w), inbox(w), w.core.failures(), w.gmail.ticks()], `${ms}ms`).toEqual(['archive 10', of(mails, 'News'), [], []]);
     }

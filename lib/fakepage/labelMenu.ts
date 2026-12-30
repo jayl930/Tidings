@@ -18,8 +18,8 @@
  *   it), a line, then Apply (hidden until it is needed), Create new (act 14)
  *   and Manage labels (act 78).
  * - Where on a label the mouse goes down and up decides, for one conversation
- *   as for several (2026-12-30): on its name it is done at once and the menu
- *   closes; on its box (.J-LC-Jo) the box is ticked, the menu stays, and Apply
+ *   as for several (2026-12-30): on its name, or on the item beside name and
+ *   box, which is half of it, it is done at once and the menu closes; on its box (.J-LC-Jo) the box is ticked, the menu stays, and Apply
  *   does it. Closed without that, nothing was done.
  * - A press our engine makes is on the whole item: with one conversation that
  *   is done at once, with several it waits for Apply.
@@ -88,6 +88,8 @@ export interface MenuPage {
   has(id: ThreadId, label: string, before: boolean): boolean;
   /** Gmail makes the change. */
   change(label: string, on: boolean, ids: readonly ThreadId[]): void;
+  /** It is the user's own hand that presses right now, and not our engine. */
+  byHand(): boolean;
   /** Something nobody asked for was pressed or typed. */
   wrong(what: string): void;
   /** An item of Move to was picked: the mail goes there. */
@@ -264,7 +266,7 @@ export class LabelMenu {
       // The mouse is where it was as the menu opened: it only went up again after that press.
       if (!this.open || (e.clientX === this.spot?.x && e.clientY === this.spot.y)) return;
       const at = e.target as Element;
-      if (it.classList.contains('J-LC')) this.pressed(it.getAttribute('title')!, at === it ? this.targets().length > 1 : !!at.closest('.J-LC-Jo'));
+      if (it.classList.contains('J-LC')) this.pressed(it.getAttribute('title')!, at === it ? !page.byHand() && this.targets().length > 1 : !!at.closest('.J-LC-Jo'));
       else this.applied();
     });
     return el;

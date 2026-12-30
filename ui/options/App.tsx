@@ -209,7 +209,7 @@ function General() {
       <h3>Split view</h3>
       <Switch label="Collapse the panel while an email is open" note="Gives the email more room. \ brings the panel back." on={p.autoCollapse} onChange={(v) => setPrefs({ autoCollapse: v })} />
       <Switch label="Hide the reading pane until an email is open" on={p.hideEmptyPane} onChange={(v) => setPrefs({ hideEmptyPane: v })} />
-      <Switch label="Mark read as soon as an email opens" note="Gmail waits about 3 seconds, and forgets if you move on sooner." on={p.markReadOnOpen} onChange={(v) => setPrefs({ markReadOnOpen: v })} />
+      <Switch label="Mark read as soon as an email opens" note="It stays read, also if you move on at once. Off: Gmail decides, by its own setting." on={p.markReadOnOpen} onChange={(v) => setPrefs({ markReadOnOpen: v })} />
       <h3>Panel</h3>
       <div class="row">
         <span class="grow">

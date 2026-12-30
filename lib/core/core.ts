@@ -1045,7 +1045,8 @@ export class Core {
    * from now on, else as soon as Gmail's list says it.
    */
   isUp(id: ThreadId): void {
-    this.mail.byGmail(id, READ, !this.readsAtOnce());
+    const last = this.lastMessage(id);
+    this.mail.byGmail(id, READ, this.readsAtOnce() ? () => this.lastMessage(id) === last : 'perhaps');
   }
 
   /**
@@ -1058,7 +1059,7 @@ export class Core {
   cameUp(id: ThreadId): void {
     if (this.unseen && this.readsAtOnce() && this.facts(id)?.unread) {
       this.unseen.add(id);
-      return this.mail.byGmail(id, READ, true);
+      return this.mail.byGmail(id, READ, 'perhaps');
     }
     this.unseen?.delete(id);
     this.commands.reads(id);

@@ -108,7 +108,7 @@ describe('an inbox that Gmail splits', () => {
   });
 
   // (Gmail draws nothing anew for such an email, and with its keys off nothing else tells.)
-  it.each(['tabs', 'important'] as const)('an email that Gmail leaves unread shows unread again once its list was loaded afresh, and everything has its place: %s', (divided) => {
+  it.each(['tabs', 'important'] as const)('an email that Gmail leaves unread is read there too once its list was loaded afresh, and everything has its place: %s', (divided) => {
     const w = pageWorld(box(6).map((f, i) => ({ ...f, unread: true, important: i % 2 === 1 })), { divided, categories: { [t(5)]: 'Social' }, quirks: { staysUnread: 1 } });
     done.push(() => w.dispose());
     w.runner.refresh();
@@ -125,7 +125,7 @@ describe('an inbox that Gmail splits', () => {
     // (Told to do so at most a minute later, as in an inbox that is one list.)
     w.engine.freshen();
     w.sched.drain();
-    expect([w.gmail.box.get(t(4))?.unread, w.core.facts(t(4))?.unread]).toEqual([true, true]);
+    expect([w.gmail.box.get(t(4))?.unread, w.core.facts(t(4))?.unread]).toEqual([false, false]);
     expect(w.core.rows(INBOX)).toEqual(order);
   });
 

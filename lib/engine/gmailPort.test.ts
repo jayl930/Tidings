@@ -1120,7 +1120,7 @@ describe('an email', () => {
     b.end();
   });
 
-  it('that Gmail leaves unread shows unread again once the list is back', () => {
+  it('that Gmail leaves unread is read in Gmail too once the list is back: it is told, once', () => {
     const w = full(box(3), { quirks: { staysUnread: 1 } });
     w.core.open(t(2));
     w.sched.drain();
@@ -1128,8 +1128,8 @@ describe('an email', () => {
     expect(w.core.facts(t(2))?.unread).toBe(false);
     w.core.close();
     w.sched.drain();
-    expect(w.gmail.box.get(t(2))?.unread).toBe(true);
-    expect(w.core.facts(t(2))?.unread).toBe(true);
+    expect([w.gmail.box.get(t(2))?.unread, w.core.facts(t(2))?.unread]).toEqual([false, false]);
+    expect(w.calls.filter((c) => c.type === 'read').length).toBe(1);
     w.dispose();
   });
 

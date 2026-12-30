@@ -716,6 +716,7 @@ describe('reading', () => {
       for (let seed = 1; seed <= 10; seed++) {
         // Gmail left the email unread: to mark it as read there is a button on its row only.
         const w = started(five(), { seed, habits: { staysUnread: 1 } });
+        w.core.readsAtOnce = () => false;
         w.core.open('t1');
         w.sched.drain();
         w.core.close();
@@ -1076,7 +1077,7 @@ describe('reading', () => {
     expect(w.runner.idle()).toBe(true);
   });
 
-  it('an email Gmail left unread after all is unread again once the inbox was read', () => {
+  it('an email Gmail left unread after all is made read there, once the inbox was read', () => {
     const w = started(five(), { habits: { staysUnread: 1 } });
     w.core.open('t2');
     w.sched.drain();
@@ -1084,7 +1085,8 @@ describe('reading', () => {
     w.core.close();
     w.runner.refresh();
     w.sched.drain();
-    expect(w.core.facts('t2')!.unread).toBe(true);
+    expect([w.core.facts('t2')!.unread, w.gmail.box.get('t2')!.unread]).toEqual([false, false]);
+    expect(w.gmail.did).toMatchObject([{ op: { type: 'read', on: true }, ids: ['t2'] }]);
   });
 });
 

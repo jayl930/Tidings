@@ -44,7 +44,9 @@ export class Course {
     this.door = Object.assign(Object.create(wheel) as Wheel, {
       go: (by: 'us' | 'user', hash: string, push?: boolean, theirs?: boolean) => {
         // (Where the user has us take it is found at the next look, like any other way of theirs.)
-        if (by === 'user') return wheel.go(hash, push, theirs);
+        // (Gmail may stand on a step it added on top of ours as it left an email by itself, deleted say. Theirs is
+        // written over that one, or the browser's Back led to where they have never been.)
+        if (by === 'user') return wheel.go(hash, push && !(this.by !== 'user' && wheel.by() !== 'user' && wheel.atop()), theirs);
         this.sent(cleanHash(hash));
         wheel.go(hash, push, theirs);
         this.note();

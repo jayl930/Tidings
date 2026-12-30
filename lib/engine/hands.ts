@@ -258,8 +258,8 @@ export class ByHand {
 
   /**
    * Something pressed in Gmail's label menu, whichever button or row it came up
-   * for, and for however many emails (live 2026-12-30). The name of a label, or
-   * Enter on it, does it at once. Its box does nothing before Apply (the item
+   * for, and for however many emails (live 2026-12-30). The name of a label, the
+   * item beside name and box, or Enter on it, does it at once. Its box does nothing before Apply (the item
    * with no number), and by then the labels that were pressed are known, and
    * what became of each: on or off for all of them, or as it was. (Which of the
    * emails that changes the core knows: core/byHand.ts.) Of several labels it is
