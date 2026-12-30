@@ -123,7 +123,8 @@ function motion(frames, by) {
   return { count: last - first + 1, longest, from: v[0], to: v.at(-1), ms: frames[Math.min(last, frames.length - 1)].t - frames[first].t, steps: v.slice(first - 1, last + 1) };
 }
 /** In enough frames, and none of them held up. */
-const isSmooth = (m, least) => m.count >= least && m.longest <= 60;
+const LATE_MS = 60;
+const isSmooth = (m, least) => m.count >= least && m.longest <= LATE_MS;
 /**
  * Filmed three times, and the middle one counts: a frame can come late because the machine had something else to do, and that
  * is one film of three. What our code holds up is late in the others too.
@@ -193,10 +194,14 @@ await page.waitForTimeout(500);
 if (process.env.MOVES) console.log(offs[0].moves, ons[0].moves);
 smooth('off', offs.map(going), GOING);
 smooth('on', ons.map(coming), COMING);
+/** Where the panel goes or comes, frame `i`, nothing is more than 2px from where it was a frame ago. (Behind a frame that came late, or one frame further, it has gone on for as long: that film does not tell, and only one of the three may be so.) */
+const jumps = ({ frames }, i) => ([i, i - 1].some((k) => frames[k].t - frames[k - 1]?.t > LATE_MS) ? 'late' : Math.abs(frames[i].left - frames[i - 1].left) > 2 ? 'jumps' : 'stands');
+const still = (what, films) => check(what, !films.includes('jumps') && films.filter((f) => f === 'stands').length >= 2 ? 'so' : films, 'so');
+still('off: nothing jumps where the panel goes', offs.map((off) => jumps(off, edgeOf(off))));
+still('on: nothing jumps where it comes', ons.map((on) => jumps(on, on.frames.findIndex((f) => f.panel !== null))));
 for (const off of offs) {
   check('off: the browser is asked for the approved motion', unlike('the motion off', off.moves), []);
-  const edge = edgeOf(off);
-  check(`off: nothing jumps where the panel goes`, edge > 0 && Math.abs(off.frames[edge].left - off.frames[edge - 1].left) <= 2, true);
+  check('off: the panel goes', edgeOf(off) > 0, true);
   const out = motion(off.frames, 'left');
   check(`off: from beside the panel to where Gmail has it`, [out.from, out.to], [332, 84]);
   check('off: our list stays until the panel is gone, and Gmail\'s own is there in the next frame: none is empty', [...new Set(off.frames.map((f) => (f.stage === null ? (f.gmails ? "Gmail's" : 'nothing') : f.stage)))], ['list', "Gmail's"]);
@@ -206,7 +211,6 @@ for (const on of ons) {
   const come = coming(on);
   const there = on.frames.findIndex((f) => f.panel !== null);
   check(`on: the panel is at its full width from its first frame`, [...new Set(on.frames.slice(there).map((f) => f.panel))], [264]);
-  check(`on: nothing jumps where it comes`, Math.abs(on.frames[there].left - on.frames[there - 1].left) <= 2, true);
   check(`on: from where Gmail has it to beside the panel`, [come.from, come.to], [84, 332]);
   check('on: Gmail\'s list stays until ours stands there', [...new Set(on.frames.map((f) => (/^list/.test(f.stage ?? '') ? 'ours' : f.gmails ? "Gmail's" : 'nothing')))], ["Gmail's", 'ours']);
 }
