@@ -33,6 +33,7 @@
  * waits instead, until the email is left or is folded as it was.
  */
 import type { ThreadId } from '../core/types';
+import { firstOutside } from './dom';
 
 const HEAD = 'div[role="main"] h2.hP';
 const MESSAGE = '[data-legacy-message-id]';
@@ -91,7 +92,7 @@ export class Unfolded {
 
   /** The head of the email that is up. Another one than before: nothing is known of how it was opened. */
   private current(): Element | null {
-    const head = this.doc.querySelector(HEAD);
+    const head = firstOutside(this.doc, HEAD);
     if (!head || head.getAttribute('data-thread-perm-id') !== this.up()) return null;
     if (head !== this.head) {
       this.forget();

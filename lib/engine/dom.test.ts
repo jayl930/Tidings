@@ -5,7 +5,7 @@
  */
 import { Window } from 'happy-dom';
 import { describe, expect, it } from 'vitest';
-import { accountOf, accountSlot, cleanHash, cursorRow, headOf, headStars, isList, isOn, isTicked, listButton, loadingNotice, mainView, moveMenu, pageHash, pageOf, pagerOf, readerButton, readFound, readRow, readRows, refreshButton, rowButton, rowEls, showsLoading, starOf, subjectIn, systemNames, tickBox, where, wordsOf } from './dom';
+import { accountOf, accountSlot, cleanHash, cursorRow, firstOutside, headOf, headStars, isList, isOn, isTicked, listButton, loadingNotice, mainView, menusOf, moveMenu, notice, OUR_LIST, OUR_NOTICE, outside, pageHash, pageOf, pagerOf, readerButton, readFound, readRow, readRows, refreshButton, rowButton, rowEls, showsLoading, starOf, subjectIn, systemNames, tickBox, where, wordsOf } from './dom';
 
 function page(body: string): Document {
   const win = new Window({ url: 'https://mail.google.com/mail/u/0/' });
@@ -420,6 +420,57 @@ describe('the rows of a search', () => {
     const [r] = readRows(mainView(doc)!, systemNames(doc));
     expect(r!.facts.inbox).toBe(true);
     expect('trash' in r!.facts).toBe(false);
+  });
+});
+
+describe('what is asked of the whole page', () => {
+  /** Gmail's row with our list in it, between its menu and its column: a copy of a row, and `ours`. Right under body as well: two menus, a question, Gmail's notice and our copy of it. */
+  const withOurs = (ours = '', views = list(row({ id: 'thread-f:2' }))) =>
+    page(`<div class="nH"><div class="nH aqk">${SIDEBAR}<div id="${OUR_LIST}"><div class="ae4 UI"><table class="F cf zt"><tbody>${row()}</tbody></table>${ours}</div></div><div class="nH bkK"><div class="aeF"><div class="nH">${views}</div></div></div></div></div>
+      <div class="J-M" role="menu" style="display: none;"><div class="J-N" role="menuitem"></div></div><div class="Kj-JD" role="alertdialog"></div><div class="J-M aX2" role="menu"></div>
+      <div class="tVu25"><div class="b8 UC bAp" ${OUR_NOTICE}="">ours</div><div class="b8 UC bAp" role="alert">Conversation archived.</div></div>`);
+  // (Each names what stands in one piece of the page: happy-dom asks an element only about what is in it, where a browser looks above it too.)
+  const ASKED = ['div', 'tr.zA', '[role]', 'div[role="main"], [role="menu"], [role="alertdialog"]', 'body > div', 'html, body, div.nH', 'div.bkK div', 'div[role="main"] td', 'td + td', 'i'];
+  /** The places of elements in their page, for a list of them is told by those. */
+  const places = (doc: Document): ((els: Iterable<Element>) => (number | undefined)[]) => {
+    const at = new Map([...doc.querySelectorAll('*')].map((el, i) => [el, i]));
+    return (els) => [...els].map((el) => at.get(el));
+  };
+
+  it("is everything that fits, in the page's order, but for what is in our own list", () => {
+    const doc = withOurs();
+    const at = places(doc);
+    for (const what of ASKED) expect(at(outside(doc, what)), what).toEqual(at([...doc.querySelectorAll(what)].filter((el) => !el.closest('#' + OUR_LIST))));
+    expect([doc.querySelectorAll('tr.zA').length, outside(doc, 'tr.zA').length, outside(doc, 'i').length]).toEqual([2, 1, 0]);
+  });
+
+  it('is the whole page where our list is not in it', () => {
+    const doc = gmail(list(row()));
+    const at = places(doc);
+    for (const what of ASKED) expect(at(outside(doc, what)), what).toEqual(at(doc.querySelectorAll(what)));
+  });
+
+  it('has a first, the same one', () => {
+    for (const doc of [withOurs(), gmail(list(row()))]) for (const what of ASKED) expect(firstOutside(doc, what) === (outside(doc, what)[0] ?? null), what).toBe(true);
+  });
+
+  it("finds Gmail's view, its notice and its menus as without our list", () => {
+    const doc = withOurs();
+    expect(mainView(doc) === doc.querySelector('div.bGI')).toBe(true);
+    expect(notice(doc)?.textContent).toBe('Conversation archived.');
+    expect(menusOf(doc).map((m) => m.className)).toEqual(['J-M', 'J-M aX2']);
+  });
+
+  it('takes nothing that stands in our list for something of Gmail\'s', () => {
+    const doc = withOurs('<div role="main"></div><div class="b8 UC bAp">a row says so</div><div role="dialog"></div>', reader());
+    expect(mainView(doc)?.querySelector('h2.hP')?.textContent).toBe('Quarterly numbers');
+    expect(notice(doc)?.textContent).toBe('Conversation archived.');
+    expect(outside(doc, '[role="dialog"], [role="alertdialog"]').map((el) => el.className)).toEqual(['Kj-JD']);
+  });
+
+  it('has for menus those right under body alone, as they stand there', () => {
+    const doc = page('<div class="G-atb"><div class="J-M" role="menu" id="in"></div></div><ul role="menu" id="list"></ul><div role="menu" id="a"></div><div id="none"></div><div role="menu" id="b" style="display: none;"></div>');
+    expect(menusOf(doc).map((m) => m.id)).toEqual(['a', 'b']);
   });
 });
 

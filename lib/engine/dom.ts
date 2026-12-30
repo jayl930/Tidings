@@ -93,8 +93,66 @@ export function accountSlot(path: string): string {
   return 'u' + (/\/mail\/u\/(\d+)/.exec(path)?.[1] ?? '0');
 }
 
+/**
+ * The id of our own list in Gmail's page (column.ts puts it there). What is
+ * asked of the page at every key passes it over (`outside`), so nothing in it
+ * may ever be a view, a window, a menu, a list of choices or a notice, Gmail's
+ * or ours: ours stand right under body. (The rules of random use hold that:
+ * lib/fakepage/screenRules.ts.)
+ */
+export const OUR_LIST = 'tidings-list';
+
+interface Piece {
+  el: Element;
+  /** An element our list stands in: asked by itself, without what is in it. */
+  alone: boolean;
+}
+
+/**
+ * The page without our own list, piece by piece, in the page's order. Our list
+ * holds a copy of a row for every conversation on screen and nothing of
+ * Gmail's, and whatever was asked of the whole page went through all of it,
+ * twelve times at every key: a fifth to a half of the page in real Gmail (live
+ * 2026-12-30), nine tenths with 500 rows on screen (stand-in page).
+ */
+function* pieces(doc: Document): Generator<Piece> {
+  const ours = doc.getElementById(OUR_LIST);
+  if (!ours) {
+    yield { el: doc.documentElement, alone: false };
+    return;
+  }
+  const path: Element[] = [];
+  for (let at: Element | null = ours; at; at = at.parentElement) path.unshift(at);
+  // Down to our list: what it stands in, and what stands before it there.
+  for (let i = 0; i + 1 < path.length; i++) {
+    yield { el: path[i]!, alone: true };
+    for (let el = path[i]!.firstElementChild; el && el !== path[i + 1]; el = el.nextElementSibling) yield { el, alone: false };
+  }
+  // And up again: what stands behind it.
+  for (let i = path.length - 1; i > 0; i--) for (let el = path[i]!.nextElementSibling; el; el = el.nextElementSibling) yield { el, alone: false };
+}
+
+/** Everything on the page that is `what`, in the page's order, but for what is in our own list. For what is asked at every key and at every look. */
+export function outside<E extends HTMLElement = HTMLElement>(doc: Document, what: string): E[] {
+  const found: E[] = [];
+  for (const { el, alone } of pieces(doc)) {
+    if (el.matches(what)) found.push(el as E);
+    if (!alone) found.push(...el.querySelectorAll<E>(what));
+  }
+  return found;
+}
+
+/** The first of them. */
+export function firstOutside<E extends HTMLElement = HTMLElement>(doc: Document, what: string): E | null {
+  for (const { el, alone } of pieces(doc)) {
+    const found = el.matches(what) ? (el as E) : alone ? null : el.querySelector<E>(what);
+    if (found) return found;
+  }
+  return null;
+}
+
 /** The view Gmail has on show. */
-export const mainView = (doc: Document): HTMLElement | null => doc.querySelector<HTMLElement>('div[role="main"]');
+export const mainView = (doc: Document): HTMLElement | null => firstOutside(doc, 'div[role="main"]');
 
 /** The view is a list of conversations. */
 export const isList = (view: HTMLElement): boolean => view.classList.contains('bGI') || !!view.querySelector('table.F.zt');
@@ -501,8 +559,8 @@ export function gmailsButton(view: HTMLElement, act: OwnAct): HTMLElement | null
   return found.length === 1 ? found[0]! : null;
 }
 
-/** Gmail's menus right under body, of whatever kind, open or not: once made they stay there (came.ts tells which of them is open). */
-export const menusOf = (doc: Document): HTMLElement[] => [...doc.querySelectorAll<HTMLElement>('body > div[role="menu"]')];
+/** Gmail's menus right under body, of whatever kind, open or not: once made they stay there (came.ts tells which of them is open). (Looked for among the few things there, as `boxed` does.) */
+export const menusOf = (doc: Document): HTMLElement[] => [...(doc.body?.children ?? [])].filter((m): m is HTMLElement => m.matches('div[role="menu"]'));
 
 /** Mute, in the menu under More: known by its icon (live 2026-12-18). */
 export function muteItem(menu: HTMLElement): HTMLElement | null {
@@ -527,7 +585,7 @@ export const OUR_NOTICE = 'data-tidings-notice';
  * body > div.tVu25, outside Gmail's column). While it is on show it has class bAp.
  * Never our own copy of it.
  */
-export const notice = (doc: Document): HTMLElement | null => doc.querySelector<HTMLElement>(`div.b8.UC.bAp:not([${OUR_NOTICE}])`);
+export const notice = (doc: Document): HTMLElement | null => firstOutside(doc, `div.b8.UC.bAp:not([${OUR_NOTICE}])`);
 
 /**
  * Gmail's Undo, as its notice offers it for the last thing Gmail was told:
