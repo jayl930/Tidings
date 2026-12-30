@@ -15,7 +15,7 @@ import { pageWorld } from '../fakepage/world';
 import { rng, Sched } from '../sim/sched';
 import { mail } from '../sim/world';
 import { rowEls } from './dom';
-import { ALL_HASH, DOUBT_MS, GmailPort, MAX_RETRIES, MAX_SWEPT, RETRY_MS, SEARCH_MS } from './gmailPort';
+import { ALL_HASH, DOUBT_MS, GmailPort, MAX_RETRIES, MAX_PAGES, RETRY_MS, SEARCH_MS } from './gmailPort';
 
 const t = (n: number): ThreadId => 'thread-f:' + n;
 const box = (n: number): Facts[] => Array.from({ length: n }, (_, i) => mail(t(n - i)));
@@ -200,13 +200,13 @@ describe('an inbox that Gmail splits', () => {
     expect(nums(s.engine['inbox'].facts([...s.engine['inbox']['all']!]))).toBe('9 8 7 6 4 3 2 1');
   });
 
-  it(`is gone through for ${MAX_SWEPT} pages and no further: told as not read in full, and not tried again`, () => {
-    const s = scene(box(MAX_SWEPT + 5), { social: [2], page: 1 });
+  it(`is gone through for ${MAX_PAGES} pages and no further: told as not read in full, and not tried again`, () => {
+    const s = scene(box(MAX_PAGES + 5), { social: [2], page: 1 });
     s.read();
     s.sched.advance(120_000);
     const said = s.more();
-    expect(said.filter((x) => x.startsWith('answer'))).toEqual(['answer: ' + nums(box(MAX_SWEPT + 5).slice(0, MAX_SWEPT))]);
-    expect(s.said.findLast((ev) => ev.type === 'rows' && ev.asked)).toMatchObject({ short: { total: MAX_SWEPT + 5, size: 1 } });
+    expect(said.filter((x) => x.startsWith('answer'))).toEqual(['answer: ' + nums(box(MAX_PAGES + 5).slice(0, MAX_PAGES))]);
+    expect(s.said.findLast((ev) => ev.type === 'rows' && ev.asked)).toMatchObject({ short: { total: MAX_PAGES + 5, size: 1, most: true } });
     expect(said).not.toContain('stale');
   });
 

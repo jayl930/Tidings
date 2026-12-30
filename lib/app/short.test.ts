@@ -17,7 +17,7 @@ function key(w: AppWorld, k: string): void {
   const { doc } = w.gmail;
   for (const type of ['keydown', 'keyup']) doc.body.dispatchEvent(new (doc.defaultView!.KeyboardEvent)(type, { key: k, code: k, bubbles: true, cancelable: true }) as unknown as Event);
 }
-const note = (w: AppWorld): string | null => w.gmail.doc.getElementById('tidings-panel')!.shadowRoot!.querySelector('.coverage span')?.textContent ?? null;
+const note = (w: AppWorld): string | null => w.gmail.doc.getElementById('tidings-panel')!.shadowRoot!.querySelector('.coverage')?.textContent ?? null;
 
 describe('an inbox that is not read to its end', () => {
   it('is said to be counted in part once the read is over, by what is known of it, and not while the user has it read again', () => {
@@ -26,10 +26,10 @@ describe('an inbox that is not read to its end', () => {
     // (Nobody has noted this inbox: soFar.test.ts.)
     expect(note(w)).toBe('Counting 6 of 45 inbox emails.');
     until(w, () => !w.app.core.resorting);
-    expect(note(w)).toBe('Counting 40 of 45 inbox emails. Refresh to count all.');
+    expect(note(w)).toBe('Showing the newest 40 of 45 inbox emails. Open a bundle for its older ones.');
     w.app.core.show(INBOX);
     w.app.core.actOn([t(500)], { type: 'archive' });
-    expect(note(w)).toBe('Counting 39 of 44 inbox emails. Refresh to count all.');
+    expect(note(w)).toBe('Showing the newest 39 of 44 inbox emails. Open a bundle for its older ones.');
     until(w, () => w.app.runner.idle());
     // (r, with the keys in the panel, as the button Refresh.)
     key(w, 'ArrowLeft');
@@ -38,7 +38,7 @@ describe('an inbox that is not read to its end', () => {
     expect(note(w)).toBeNull();
     until(w, () => note(w) !== null);
     // (The row that went made room for one more of the inbox.)
-    expect(note(w)).toBe('Counting 40 of 44 inbox emails. Refresh to count all.');
+    expect(note(w)).toBe('Showing the newest 40 of 44 inbox emails. Open a bundle for its older ones.');
     w.dispose();
   });
 

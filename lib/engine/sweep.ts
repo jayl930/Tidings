@@ -32,12 +32,11 @@ import type { Away, Trip } from './away';
 import { isList, pagerOf, readRows, systemNames, type Pager, type Row } from './dom';
 import { DOUBT_MS, facts, ids, type Parts, type Steady } from './inbox';
 import type { Loop } from './loop';
+import { MAX_PAGES, MOST_READ } from './scan';
 import { searchHash, SEARCH_MS } from './search';
 
 /** The search that has all mail of the inbox. */
 export const ALL_HASH = searchHash('in:inbox');
-/** A longer inbox is not gone through to its end: it counts as not read in full. */
-export const MAX_SWEPT = 20;
 /** How often the pages are gone through, before it is left at that. */
 const MAX_ROUNDS = 3;
 
@@ -124,7 +123,7 @@ export class Sweeps {
     const total = Math.max(pager?.total ?? 0, s.first.total ?? 0);
     if (rows.length && rows.length >= s.first.ids.length && (!total || s.to < total)) {
       if (s.only) return 'part';
-      if (s.n >= MAX_SWEPT) return 'capped';
+      if (s.n >= MAX_PAGES || s.to >= MOST_READ) return 'capped';
       return this.toPage(s, s.n + 1);
     }
     if (s.n === 1) return this.whole(s, pager?.total ?? 0);

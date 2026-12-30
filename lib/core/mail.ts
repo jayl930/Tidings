@@ -106,6 +106,8 @@ export class Mail {
   private missed: ThreadId[] = [];
   /** Those a page of the inbox has shown. (The others were found by a search, or are known by a look at themselves.) */
   private paged = new Set<ThreadId>();
+  /** A page of the inbox has shown it, not only a search. */
+  isPaged = (id: ThreadId): boolean => this.paged.has(id);
   /** When a list of the inbox last had a conversation above others that it was not above before. */
   private rose = new Map<ThreadId, number>();
   private clock = 0;

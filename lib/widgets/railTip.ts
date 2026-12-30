@@ -7,7 +7,7 @@
  * It stands in the page and not in the panel, which clips whatever is
  * wider than the rail, and it lies over our list and over Gmail's.
  */
-import type { BundleInfo } from '../core/panel';
+import { sumOf, type BundleInfo } from '../core/panel';
 
 /** The attribute our element is known by on the page. */
 export const TIP = 'data-tidings-tip';
@@ -23,7 +23,7 @@ const LOOK = [
 /** What it says: the whole name, and how much is in the bundle. */
 export function tipText(b: BundleInfo): string {
   const name = b.parent ? `${b.parent}/${b.name}` : b.name;
-  return b.kind === 'home' && !b.total ? name : `${name} · ${b.total}`;
+  return b.kind === 'home' && !b.total ? name : `${name} · ${sumOf(b)}`;
 }
 
 export class RailTip {

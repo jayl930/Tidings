@@ -14,7 +14,7 @@
  * there was the last time, in the place of its row. The first frame of a
  * tab is drawn with the same parts (early.ts).
  */
-import type { BundleInfo } from '../core/panel';
+import { sumOf, type BundleInfo } from '../core/panel';
 import { INBOX, type ViewKey } from '../core/types';
 import { Coverage, COVERAGE_CSS, type CoverageState } from './coverage';
 import { arrange, el, HOUSE, icon, line, pin, plainChip, rootOf, setTheme } from './el';
@@ -28,7 +28,7 @@ export interface PanelState {
   /** The panel's entries, first to last. */
   bundles: readonly BundleInfo[];
   /** How much is in the whole inbox, for the words at the foot: it has no entry of its own. */
-  inbox: { total: number; unread: number };
+  inbox: { total: number; unread: number; part?: boolean };
   /** The key of the bundle on screen. One the panel does not list (the whole inbox), or null (a view of Gmail's own is on show): no entry is marked. */
   on: ViewKey | null;
   /** The keys are with the panel: the bundle on screen carries their mark. */
@@ -203,7 +203,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 ${COVERAGE_CSS}${KEYS_CSS}${MORE_CSS}`;
 
 /** What a row is drawn from, as one word: the row is drawn again only when it is another one. */
-const says = (b: BundleInfo, on: boolean, cur: boolean, rail: boolean): string => JSON.stringify([rail, on, cur, b.kind, b.name, b.parent ?? '', b.total, b.unread, b.color, b.done, b.pinned]);
+const says = (b: BundleInfo, on: boolean, cur: boolean, rail: boolean): string => JSON.stringify([rail, on, cur, b.kind, b.name, b.parent ?? '', b.total, b.unread, b.color, b.done, b.pinned, b.part]);
 
 /** The pencil on the Compose button, as on Gmail's own (Material Symbols "edit", Apache 2.0). */
 const PENCIL = 'M200-200h57l391-391-57-57-391 391v57Zm-80 80v-170l528-527q12-11 26.5-17t30.5-6q16 0 31 6t26 18l55 56q12 11 17.5 26t5.5 30q0 16-5.5 30.5T817-647L290-120H120Zm640-584-56-56 56 56Zm-141 85-28-29 57 57-29-28Z';
@@ -212,11 +212,11 @@ const PENCIL = 'M200-200h57l391-391-57-57-391 391v57Zm-80 80v-170l528-527q12-11 
 const FOLD = 'M12 5l-5 5 5 5';
 const UNFOLD = 'M8 5l5 5-5 5';
 
-/** How much is in a bundle, as its row says it: nothing for Home with nothing on it, a tick for a bundle with nothing left. */
-export const countOf = (b: BundleInfo): string => (b.kind === 'home' && !b.total ? '' : b.done ? '✓' : String(b.total));
+/** How much is in a bundle, as its row says it: nothing for Home with nothing on it, nor where only older mail can be in it, a tick for a bundle with nothing left. */
+export const countOf = (b: BundleInfo): string => ((b.kind === 'home' || b.part) && !b.total ? '' : b.done ? '✓' : sumOf(b));
 
 /** A bundle's whole name with what is in it, for the tooltip. */
-export const tipOf = (b: BundleInfo): string => `${b.parent ? `${b.parent}/${b.name}` : b.name}${b.total ? `: ${b.total}${b.unread ? `, ${b.unread} unread` : ''}` : ''}`;
+export const tipOf = (b: BundleInfo): string => `${b.parent ? `${b.parent}/${b.name}` : b.name}${b.total ? `: ${sumOf(b)}${b.unread ? `, ${b.unread} unread` : ''}` : ''}`;
 
 /** The row of a bundle as it stands in the panel. `on`: the bundle is on screen. `cur`: the keys are on it. */
 export function drawBundle(row: HTMLElement, b: BundleInfo, on: boolean, cur: boolean, rail: boolean): void {
@@ -479,12 +479,13 @@ export class Panel {
           r.classList.toggle('cur', i + 1 === s.ahead && s.focused);
         });
     }
-    const left = !!grey || bundles.some((b) => b.kind !== 'home' && !b.done);
+    const left = !!grey || !!s.inbox.part || bundles.some((b) => b.kind !== 'home' && !b.done);
     const say = s.rail || left ? null : s.read ? 'zero' : s.inbox.total ? null : 'unread';
     if (say !== (this.words?.says ?? null)) this.words = say && { el: say === 'zero' ? zero(doc) : unread(doc, () => this.asks.pick(INBOX)), says: say };
     arrange(this.list, [...this.moves.leaving, ...wanted, ...(this.words ? [this.words.el] : [])]);
     if (was) this.moves.run(was, s.rail);
-    const { total, unread: fresh } = s.inbox;
+    const { unread: fresh } = s.inbox;
+    const total = sumOf(s.inbox);
     const sum = grey ? '' : fresh ? `${fresh} unread in ${total}` : `${total} in inbox`;
     if (this.sum.textContent !== sum) this.sum.textContent = sum;
     this.more.render(s.more);
