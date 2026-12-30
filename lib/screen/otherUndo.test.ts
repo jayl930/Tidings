@@ -65,6 +65,11 @@ const MAIL: [string, (w: AppWorld) => void][] = [
   ['Move to', (w) => (mouse(w, readersButton(w.gmail, 'Move to')), w.sched.advance(300), mouse(w, menuItem(w.gmail, 'A')))],
 ];
 
+function enter(w: AppWorld, at: Element, held: { ctrlKey?: true; metaKey?: true } = {}): void {
+  const win = doc(w).defaultView!;
+  w.gmail.byUser(() => at.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'Enter', ...held, bubbles: true, cancelable: true }) as unknown as Event));
+}
+
 /** The user throws away the draft that is there under the fifth, with this. */
 const DISCARDS: [string, (w: AppWorld) => void][] = [
   ['its button', (w) => mouse(w, doc(w).querySelector('.M9 .oh.J-Z-I'))],
@@ -182,6 +187,29 @@ describe.each([false, true])('beside our list: %s', (split) => {
     z(w, '');
     told(w);
     expect([out(w), ours(w), words(w)]).toEqual(['', '', '']);
+  });
+
+  it.each<[string, (w: AppWorld) => void]>([
+    ['its button', (w) => mouse(w, doc(w).querySelector('.M9 .aoO'))],
+    ['Ctrl Enter', (w) => enter(w, w.gmail.replies.editor!, { ctrlKey: true })],
+    ['Command Enter', (w) => enter(w, w.gmail.replies.editor!, { metaKey: true })],
+    ['Enter on its button', (w) => enter(w, doc(w).querySelector('.M9 .aoO')!)],
+  ])('a message is sent by %s, and z is pressed before Gmail says so: z is for the message, and the next z brings the mail back', (_how, sends) => {
+    for (const [sendMs, ms] of [[100, 50], [1500, 0], [1500, 300], [1500, 1200], [3500, 3000]] as const) {
+      const w = up(split, [1]);
+      w.gmail.replies.sendMs = sendMs;
+      replied(w);
+      sends(w);
+      (doc(w).activeElement as HTMLElement).blur();
+      w.sched.advance(ms);
+      expect([w.gmail.replies.sent.length, undoUp(w)], `${ms} of ${sendMs}`).toEqual([1, false]);
+      z(w, '1');
+      w.sched.advance(2000);
+      expect([w.gmail.replies.sent.length, drafts(w), words(w)], `${ms} of ${sendMs}`).toEqual([0, 'the draft is there', '']);
+      z(w, '');
+      told(w);
+      expect([out(w), ours(w), words(w)], `${ms} of ${sendMs}`).toEqual(['', '', '']);
+    }
   });
 
   describe.each([[[1]], [[2, 1]]])('after %j were archived', (before) => {
