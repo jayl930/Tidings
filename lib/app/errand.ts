@@ -18,7 +18,7 @@ export const ERRAND_NOTE = 'tidings-errand';
 
 type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 
-/** The page goes. `at`: where Gmail is for us alone. Null: it is where the user has it. */
+/** The page goes. `at`: where Gmail is, or was last, for us alone. Null: it is where the user has it. */
 export function noteErrand(store: () => Store, at: string | null): void {
   try {
     if (at === null) store().removeItem(ERRAND_NOTE);

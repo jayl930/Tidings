@@ -106,6 +106,8 @@ describe('Gmail sent behind our list', () => {
     s.away.back(trip);
     expect(trip).toMatchObject({ view: null, over: true });
     expect([s.gmail.address, s.engine.errand]).toEqual(['inbox', null]);
+    // (The browser may have begun to load the tab at that address before Gmail was back. Not once the user is there.)
+    expect(s.engine.reloads).toBe('all/' + longId(t(3)));
     s.until(s.isHome, still);
     s.sched.drain();
     expect(s.said).toEqual([]);
@@ -329,6 +331,9 @@ describe('Gmail sent behind our list', () => {
     s.gmail.visit('sent');
     expect(s.engine.errand).toBe(null);
     s.until(() => trip.over);
+    s.gmail.visit('all/' + longId(t(3)));
+    expect([s.engine.errand, s.engine.reloads]).toEqual([null, null]);
+    s.gmail.visit('sent');
     expect([trip.view, s.away.on]).toEqual([null, false]);
     // What we had opened is still on show: our screen stands in front of it until the user's view is in.
     s.until(() => emailIn(s.view()!) === null, () => {

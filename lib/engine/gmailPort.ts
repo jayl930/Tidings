@@ -545,6 +545,11 @@ export class GmailPort implements Port {
     return this.behind.errand;
   }
 
+  /** The address of ours that this tab may be loaded again at (away.ts). */
+  get reloads(): string | null {
+    return this.behind.reloads;
+  }
+
   /**
    * The email Gmail's reader has on show, as the page stands at this very
    * moment (not as it was last told: while Gmail is on its way somewhere,

@@ -179,6 +179,8 @@ export class Away {
   private toAll = -Infinity;
   /** The addresses of the lists Gmail was sent to for us. */
   private lists = new Set<string>();
+  /** Where it was sent last for us. */
+  private sent: string | null = null;
   /** Those it was sent on from before they were in. */
   private owed: Owed;
   /** Gmail's search box: Gmail writes over what is in it on every such way. */
@@ -240,6 +242,7 @@ export class Away {
       way.lent = env.steps.at();
       env.steps.hold(false);
     }
+    this.sent = to;
     env.go('us', to, !this.isOurStep());
     return way;
   }
@@ -308,6 +311,7 @@ export class Away {
     way.to = to;
     this.known(to);
     this.limit(way, ms);
+    this.sent = to;
     this.loop.env.go('us', to);
   }
 
@@ -433,6 +437,16 @@ export class Away {
   /** The address Gmail is at for us alone. Null: it is at one of the user's. */
   get errand(): string | null {
     return this.way && isOurs(this.way, this.at) && !this.isTheirs() ? this.at : null;
+  }
+
+  /**
+   * The address of ours that the tab may be loaded again at: where Gmail is
+   * for us, or else where it last was, unless the user has gone there. The
+   * browser loads the address of the key, and until the new page comes the old
+   * one goes on: Gmail can be back by then.
+   */
+  get reloads(): string | null {
+    return this.errand ?? (this.sent === this.at ? null : this.sent);
   }
 
   /** Gmail was sent to an email for us, and is there, or on its way there or back. */

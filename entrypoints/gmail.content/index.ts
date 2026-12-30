@@ -33,7 +33,7 @@ export default defineContentScript({
     forgetEarlier(mine, () => localStorage);
     const tab = startSwitched(env, { ...browserOutside(window, options), rules: applyLabelRules }, mine, notesIn(() => localStorage, () => sessionStorage));
     ctx.onInvalidated(() => tab.stop());
-    ctx.addEventListener(window, 'pagehide', () => noteErrand(() => sessionStorage, tab.app?.engine.errand ?? null));
+    ctx.addEventListener(window, 'pagehide', () => noteErrand(() => sessionStorage, tab.app?.engine.reloads ?? null));
     // Sort existing mail runs here when the options page asks, bundles on or off.
     ctx.onInvalidated(startSorting(env, () => tab.app, installSortRunner));
   },
