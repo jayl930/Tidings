@@ -29,7 +29,12 @@
  *   focus: over the middle of the page, or marked as one that has to be
  *   answered first. The card with a sender's details that comes up under the
  *   mouse, and a message being written at the corner, stand in nobody's way.
+ * - None of it is ever in our own list, which with many rows is most of the
+ *   page: what is asked of the page for a popup or a window passes that over
+ *   (`outside`, dom.ts). (The viewer is asked of the whole page: by its class
+ *   that takes next to no time, less than going around our list.)
  */
+import { outside } from './dom';
 import type { Env } from './env';
 
 const TYPED_IN = [
@@ -57,7 +62,7 @@ export const viewerUp = (env: Env): boolean => /[?&]projector=1/.test(env.hash()
 const MESSAGE = '.M9, [contenteditable="true"]';
 /** Something of Gmail's is open over the page that Escape closes. */
 export const popupUp = (doc: Document): boolean =>
-  anyShown(doc, '[role="menu"], [role="alertdialog"], [role="listbox"], div[role="main"] .ajA') || [...doc.querySelectorAll<HTMLElement>('[role="dialog"]')].some((el) => shown(el) && !el.querySelector(MESSAGE));
+  outside(doc, '[role="menu"], [role="alertdialog"], [role="listbox"], div[role="main"] .ajA').some(shown) || outside(doc, '[role="dialog"]').some((el) => shown(el) && !el.querySelector(MESSAGE));
 
 /** Gmail's help of keyboard shortcuts (div.wa, which has no role), and whatever says of itself that it is to be answered first. */
 const FIRST = '[aria-modal="true"], [role="alertdialog"], div.wa';
@@ -70,4 +75,4 @@ function central(el: HTMLElement): boolean {
 }
 /** A window of Gmail's stands over the page: its help, a question, a dialog. (One with a page of its own in it, a frame, has the keys already where they are for it.) */
 export const windowUp = (doc: Document): boolean =>
-  [...doc.querySelectorAll<HTMLElement>(`${FIRST}, [role="dialog"]`)].some((el) => shown(el) && !el.querySelector(MESSAGE) && (el.matches(FIRST) || (!el.querySelector('iframe') && central(el))));
+  outside(doc, `${FIRST}, [role="dialog"]`).some((el) => shown(el) && !el.querySelector(MESSAGE) && (el.matches(FIRST) || (!el.querySelector('iframe') && central(el))));

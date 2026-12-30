@@ -46,6 +46,9 @@
  *   what Gmail did not do of what was asked of it by a button of ours. It
  *   never shows when nothing was given up, stands right after Gmail's own
  *   and is never read as Gmail's (noticeRules).
+ * - Nothing in our list is a view, a window, a menu, a list of choices or a
+ *   notice: what the page is asked for those at every key passes our list
+ *   over (`outside`, lib/engine/dom.ts), and would not see it.
  */
 import { CATEGORIES } from '../core/ops';
 import { allOf, bundleOf, HOME, INBOX, type Facts, type ThreadId } from '../core/types';
@@ -178,6 +181,8 @@ const noticesOn = keptBy((doc) => {
 }, `.b8, [${OUR_NOTICE}]`);
 /** Our rows are the narrow ones, that stand beside something. */
 const narrowOn = keptBy((doc) => !!doc.getElementById(HOST_ID)?.querySelector('.ae4.Zs'));
+/** What stands in our list and may not: something the page is asked for with our list passed over. */
+const strayOn = keptBy((doc) => doc.getElementById(HOST_ID)?.querySelector('div[role="main"], [role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], [aria-modal="true"], div.wa, div.b8.UC') ?? null, `#${HOST_ID}`);
 
 /** Our notice, at every single moment. */
 function noticeRules(w: PageWorld, fail: (text: string) => never): void {
@@ -253,6 +258,8 @@ export function screenSight(w: PageWorld): void {
     throw new Error(`the screen (${stage}): ${text}`);
   };
   noticeRules(w, fail);
+  const stray = strayOn(gmail.doc);
+  if (stray) fail(`our list has a ${stray.getAttribute('role') ?? stray.className} in it, where nothing that is asked of the page finds it`);
   if (stage === null) fail('nothing says what is on show');
   if (stage === 'boot' && engine.homeView()) fail("Gmail's inbox is there and nothing of ours is on show");
   const reads = stage === 'read' || stage === 'read-split';

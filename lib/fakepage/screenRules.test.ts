@@ -67,6 +67,34 @@ describe("the chip that says which of Gmail's tabs mail is in", () => {
   });
 });
 
+describe('our list', () => {
+  it("may hold no view, window, menu, list of choices or notice: what the page is asked for those passes it over", () => {
+    w = pageStarted([mail(t(3), ['A']), mail(t(2), ['A'])], { screen: true });
+    w.core.show(INBOX);
+    w.sched.advance(1000);
+    const list = w.gmail.doc.getElementById(HOST_ID)!;
+    expect(() => screenSight(w)).not.toThrow();
+    for (const [name, value, said] of [
+      ['role', 'main', 'main'],
+      ['role', 'dialog', 'dialog'],
+      ['role', 'alertdialog', 'alertdialog'],
+      ['role', 'menu', 'menu'],
+      ['role', 'listbox', 'listbox'],
+      ['aria-modal', 'true', 'x'],
+      ['class', 'wa', 'wa'],
+      ['class', 'b8 UC', 'b8 UC'],
+    ] as const) {
+      const stray = w.gmail.doc.createElement('div');
+      stray.className = 'x';
+      stray.setAttribute(name, value);
+      list.querySelector('tbody')!.lastElementChild!.append(stray);
+      expect(() => screenSight(w)).toThrow(`our list has a ${said} in it, where nothing that is asked of the page finds it`);
+      stray.remove();
+      expect(() => screenSight(w)).not.toThrow();
+    }
+  });
+});
+
 describe('the rows of our list', () => {
   it('are all of the bundle but for an email of a further page the user went to by its address: that one gets its row with its page', () => {
     w = pageWorld([5, 4, 3, 2, 1].map((n) => mail(t(n))), { screen: true, split: true, page: 2 });

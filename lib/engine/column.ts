@@ -63,7 +63,7 @@
  * the approved look has them) with ours in it (bar.ts), and the rows.
  */
 
-import { mainView } from './dom';
+import { mainView, OUR_LIST } from './dom';
 
 /** The attribute on the page's root element that says what is on show. */
 export const STAGE = 'data-tidings-stage';
@@ -100,9 +100,9 @@ export const GLIDE = 'data-tidings-glide';
 /** How long it glides, ms. */
 export const GLIDE_MS = 160;
 
-/** The ids of our own elements in Gmail's row. */
+/** The ids of our own elements in Gmail's row. (The list's is said in dom.ts, with what may never stand in it.) */
 export const PANEL_ID = 'tidings-panel';
-export const HOST_ID = 'tidings-list';
+export const HOST_ID = OUR_LIST;
 export const DIVIDE_ID = 'tidings-divide';
 export const PANE_ID = 'tidings-pane';
 const STYLE_ID = 'tidings-stage';
