@@ -5,16 +5,16 @@
  "approved": {
   "the icon, at rest": {
    "name": "View all",
-   "box": [844,10,36,36,12,862,2,-36],
-   "drawing": [[852,18,20,20,20,862,0,0],"=0"],
+   "box": [844,12,36,36,12,862,2,-36],
+   "drawing": [[852,20,20,20,20,862,0,0],"=0"],
    "look": {"color":"rgb(68, 71, 70)","background-color":"rgba(0, 0, 0, 0)","border-radius":"50%","cursor":"pointer"},
    "words": null,
    "says": "2 new"
   },
   "the icon, with the mouse on it": {
    "name": "View all",
-   "box": [844,10,36,36,12,862,2,-36],
-   "drawing": [[852,18,20,20,20,862,0,0],"=0"],
+   "box": [844,12,36,36,12,862,2,-36],
+   "drawing": [[852,20,20,20,20,862,0,0],"=0"],
    "look": {"color":"rgb(68, 71, 70)","background-color":"rgb(241, 243, 244)","border-radius":"50%","cursor":"pointer"},
    "words": {
     "content": "\"View all (v)\"",
@@ -33,8 +33,8 @@
   },
   "the icon, lit, with the mouse on it": {
    "name": "Inbox only",
-   "box": [844,10,36,36,12,862,0,0],
-   "drawing": [[852,18,20,20,20,862,0,0],"=0"],
+   "box": [844,12,36,36,12,862,0,0],
+   "drawing": [[852,20,20,20,20,862,0,0],"=0"],
    "look": {"color":"rgb(11, 87, 208)","background-color":"rgb(232, 240, 254)","border-radius":"50%","cursor":"pointer"},
    "words": {
     "content": "\"Back to inbox mail (v)\"",
@@ -53,8 +53,8 @@
   },
   "the icon, lit": {
    "name": "Inbox only",
-   "box": [844,10,36,36,12,862,0,0],
-   "drawing": [[852,18,20,20,20,862,0,0],"=0"],
+   "box": [844,12,36,36,12,862,0,0],
+   "drawing": [[852,20,20,20,20,862,0,0],"=0"],
    "look": {"color":"rgb(11, 87, 208)","background-color":"rgb(232, 240, 254)","border-radius":"50%","cursor":"pointer"},
    "words": null,
    "says": "All mail"
