@@ -291,7 +291,7 @@ export class Toolbar {
     this.asked = this.shut = null;
     this.close();
     if (this.does.unseen()) return;
-    if (!this.ticked().includes(id)) this.core.pickOnly([id]);
+    if (!this.ticked().includes(id)) this.core.pickForMenu(id);
     const ids = this.ticked();
     if (ids.includes(id)) this.does.own().rowMenu(id, ids, at);
   }

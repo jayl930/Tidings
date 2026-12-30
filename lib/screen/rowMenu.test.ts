@@ -118,6 +118,49 @@ describe('a right click on a row', () => {
     }
   });
 
+  it('its tick is there for the menu: z does not bring it back, and j and e after that are about the row under the cursor', () => {
+    for (const way of [['Archive'], ['Label as', 'B'], ['Move to', 'B']]) {
+      const w = up([...box(4), mail(t(9), ['B'])]);
+      right(w, rowOf(w, 3));
+      seen(w);
+      for (const item of way) {
+        click(w, menuItem(w.gmail, item) ?? doc(w).querySelector(`body > [role="menu"] [title="${item}"]`));
+        w.sched.advance(500);
+      }
+      w.sched.advance(4000);
+      key(w, 'z');
+      w.sched.advance(8000);
+      expect([shown(w), ticked(w), num(w.app.core.view.cursor)], way[0]).toEqual(['4 3 2 1 9', '', '3']);
+      key(w, 'j');
+      key(w, 'e');
+      w.sched.advance(8000);
+      expect([gone(w), w.app.core.commands.failures.length], way[0]).toEqual(['2', 0]);
+      w.dispose();
+    }
+  });
+
+  it('the ticks the user made come back with z, where the row was one of them, and where they went on ticking after the menu was closed', () => {
+    for (const first of ['tick', 'menu'] as const) {
+      const w = up(box(4));
+      if (first === 'tick') w.app.core.pickOnly([t(4), t(2)]);
+      right(w, rowOf(w, 4));
+      seen(w);
+      if (first === 'tick') click(w, menuItem(w.gmail, 'Archive'));
+      else {
+        key(w, 'Escape');
+        w.sched.advance(1000);
+        w.app.core.pick(t(2));
+        key(w, 'e');
+      }
+      w.sched.advance(4000);
+      expect([gone(w), ticked(w)], first).toEqual(['4 2', '']);
+      key(w, 'z');
+      w.sched.advance(8000);
+      expect([gone(w), ticked(w)], first).toEqual(['', '4 2']);
+      w.dispose();
+    }
+  });
+
   it('Mute, Move to and a time under Snooze: Gmail does it to that row, it leaves our list, and z brings it back', () => {
     for (const way of [['Mute'], ['Move to', 'B'], ['Snooze', 'Tomorrow']]) {
       const w = up([...box(3), mail(t(9), ['B'])]);

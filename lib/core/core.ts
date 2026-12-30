@@ -785,6 +785,12 @@ export class Core {
     });
   }
 
+  /** The same for one row that was right-clicked: its tick is there for the menu, and z does not bring it back. */
+  pickForMenu(id: ThreadId): void {
+    this.pickOnly([id]);
+    this.ticks.lend();
+  }
+
   /**
    * Read a row's email: the cursor's when none is named. The ticks go, as
    * they do in Gmail when a click on a row opens its email (live
