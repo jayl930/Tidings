@@ -191,8 +191,10 @@ export const setGlide = (doc: Document, on: boolean): void => void doc.documentE
 export const panelOf = (doc: Document): PanelMode | null => doc.documentElement.getAttribute(PANEL) as PanelMode | null;
 
 /** What Gmail has on show is ours, or it is the user's (again). */
-export const setLoads = (doc: Document, on: boolean): void => void doc.documentElement.toggleAttribute(OURS_LOADS, on);
 export const setBehind = (doc: Document, on: boolean): void => void doc.documentElement.toggleAttribute(BEHIND, on);
+
+/** What Gmail loads is for us, behind what is on show, or the user waits for it. */
+export const setLoads = (doc: Document, on: boolean): void => void doc.documentElement.toggleAttribute(OURS_LOADS, on);
 
 /** Gmail is in a dark theme, or in a light one: what we draw on its page takes its colours for it. */
 export function setDark(doc: Document, dark: boolean): void {

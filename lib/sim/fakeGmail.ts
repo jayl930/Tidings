@@ -343,6 +343,8 @@ export class FakeGmail implements Port, Truth {
     this.retry++;
     // The inbox is gone through page by page.
     const further = this.pages() - 1;
+    // (Its first page by itself, where there are more.)
+    const only = page === 1 && further > 0;
     const from = this.sched.now;
     const first = this.between(300, 1300);
     const each = further > 0 ? this.between(100, 900) : 0;
@@ -351,9 +353,9 @@ export class FakeGmail implements Port, Truth {
       this.redo = false;
       if (this.cuts < MAX_CUTS && this.chance(this.habits.cutRead)) return this.cut(stamp);
       this.cuts = 0;
-      this.load(stamp);
+      this.load(stamp, only ? 1 : undefined);
     };
-    this.reading(first + further * each, whole, () => {
+    this.reading(only ? first : first + further * each, whole, () => {
       const since = this.sched.now - from - first;
       if (since >= 0) return this.load(stamp, 1 + (each ? Math.floor(since / each) : 0));
       // Its first page is not in yet. Gmail may be back on its list by now, or not.

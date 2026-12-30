@@ -302,7 +302,7 @@ export function pageWorld(mails: readonly Facts[], o: PageWorldOptions = {}): Pa
     engine.owes = () => core.owes();
     core.watch(() => engine.ahead.look(onScreen(core)));
   }
-  if (o.screen) w.screen = startScreen(gmail.env, core, engine, { refresh: () => runner.refresh(), seeks: () => runner.seeks, options: () => {}, ...(o.knowsKeys ? { shortcuts } : {}) }, { prefs: () => w.prefs, prefsKnown: () => true, settingsKnown: () => true, setPrefs, setSettings });
+  if (o.screen) w.screen = startScreen(gmail.env, core, engine, { refresh: () => runner.refresh(true), brings: () => runner.brings, options: () => {}, ...(o.knowsKeys ? { shortcuts } : {}) }, { prefs: () => w.prefs, prefsKnown: () => true, settingsKnown: () => true, setPrefs, setSettings });
   return w;
 }
 

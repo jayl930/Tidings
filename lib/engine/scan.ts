@@ -108,6 +108,8 @@ export interface Scan {
   rounds: number;
   /** Where this read last sent Gmail. Anywhere else, someone else sent it. */
   expect: string | null;
+  /** No more than the first page is asked for. */
+  only: boolean;
   /** Something else is waited for: it ends as soon as it can. */
   hurried: boolean;
   /** An inbox in parts, on its way through the search that has all of it. */
@@ -136,9 +138,9 @@ export class Scans {
   ) {}
 
   /** A read is asked for: its rows are as of `stamp`. */
-  begin(stamp: number): Scan {
+  begin(stamp: number, only = false): Scan {
     this.stop();
-    return { type: 'read', stamp, phase: 'home', fresh: null, n: 1, longer: 0, to: 0, first: [], old: false, total: null, more: [], holes: false, capped: false, rounds: 0, expect: null, hurried: false, sweep: null };
+    return { type: 'read', stamp, phase: 'home', fresh: null, n: 1, longer: 0, to: 0, first: [], old: false, total: null, more: [], holes: false, capped: false, rounds: 0, expect: null, only, hurried: false, sweep: null };
   }
 
   /** None is made again by itself any more. */
@@ -278,6 +280,8 @@ export class Scans {
   private young(job: Scan, view: HTMLElement): boolean {
     const { home, homeAt } = this.inbox;
     const p = pagerOf(view);
+    // (That page is not fresh.)
+    if (job.only) return false;
     const goes = this.rowless() || (!this.inbox.isKnown() && !!this.answers.offered()) || (this.sought() && this.loop.env.now() - homeAt <= YOUNG_MS);
     if (!goes || home?.view !== view || home.stamp !== 0 || p?.total == null || p.from !== 1 || p.to >= p.total) return false;
     job.old = true;
@@ -290,7 +294,7 @@ export class Scans {
     if (this.sweeps.isKept()) return this.loop.late() ? this.cut(job, true) : undefined;
     this.loop.unlimit();
     job.phase = 'sweep';
-    job.sweep = this.sweeps.begin(job, job.stamp);
+    job.sweep = this.sweeps.begin(job, job.stamp, job.only);
   }
 
   private onSweep(job: Scan, sweep: Sweep): void {
@@ -326,7 +330,7 @@ export class Scans {
   /** The first page, fresh. */
   private first(job: Scan, view: HTMLElement, home: Readonly<Home>): void {
     const p = pagerOf(view);
-    if (p?.total == null || p.to >= p.total) return this.finish(job, ids(home.rows), !job.holes && home.whole);
+    if (p?.total == null || p.to >= p.total || job.only) return this.finish(job, ids(home.rows), !job.holes && home.whole);
     // More pages follow: this one goes to the screen already.
     this.loop.say({ type: 'rows', list: INBOX, stamp: job.stamp, rows: facts(home.rows), complete: false, asked: false });
     this.round(job, home.rows, p.total, p.to);
@@ -411,6 +415,8 @@ export class Scans {
   }
 
   private finish(job: Scan, all: ThreadId[], complete: boolean): void {
+    // (The rest is asked for in its own time.)
+    if (job.only && !complete) return this.answer(job, all, false);
     this.inbox.known(complete ? all : null, this.loop.shown());
     // Whatever was to be caught up with, this read did.
     this.loop.caughtUp();

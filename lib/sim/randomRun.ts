@@ -303,6 +303,8 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
   const { core, gmail, sched, runner } = w;
   /** The user has touched nothing for so long that Gmail may leave the email that is up for a moment (lib/engine/quiet.ts). */
   let quiet = false;
+  /** Refresh was the last thing they pressed: Gmail may leave it for that at once. */
+  let refreshed = false;
   /** What was looked at while it did. */
   const tripLooks = new TripLooks();
   const { lookFor } = runner;
@@ -505,11 +507,11 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
     const reading = up !== null && gmail.opened === up;
     if (runner.away) {
       trips.times++;
-      expect(quiet, 'Gmail leaves an email only while the user touches nothing').toBe(true);
+      expect(quiet || refreshed, 'Gmail leaves an email only while the user touches nothing, or for the Refresh they pressed').toBe(true);
       if (call.type === 'close') return expect(tripLooks.toList(core.commands), 'and goes to its list alone only for what it never answered').toBeNull();
-      expect(call.type === 'act' || call.type === 'undo' || (call.type === 'read' && call.list.startsWith(BY_ID)), 'and only to be told what waits, or to look at one conversation').toBe(true);
+      expect(call.type === 'act' || call.type === 'undo' || (call.type === 'read' && (call.list.startsWith(BY_ID) || (call.list === INBOX && runner.brings))), 'and only to be told what waits, to look at one conversation, or for the Refresh they wait for').toBe(true);
       if (call.type === 'act') expect(call.ids, 'the email that is up is never one of those').not.toContain(up);
-      if (call.type === 'read') expect(tripLooks.begins(core.commands, call.list.slice(BY_ID.length)), 'and looked at is only what has to be').toBeNull();
+      if (call.type === 'read' && call.list !== INBOX) expect(tripLooks.begins(core.commands, call.list.slice(BY_ID.length)), 'and looked at is only what has to be').toBeNull();
     }
     if (call.type === 'act') {
       const c = core.commands.get(call.cmd);
@@ -1077,7 +1079,7 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
       expect(core.view.picked, 'a click that opens an email takes the ticks off, and no other does').toEqual(core.view.open === null ? were : []);
       return;
     }
-    if (k < 94) return say('refresh'), runner.refresh();
+    if (k < 94) return say('refresh'), (refreshed = true), runner.refresh(true);
     if (k < 100) return outside();
   }
 
@@ -1169,7 +1171,8 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
       });
     });
     sched.advance(ms);
-    if (quiet) runner.quiet((quiet = false));
+    refreshed = false;
+    if (quiet || runner.away) runner.quiet((quiet = false));
     stop();
     const came = own.ends();
     // On Home a row stays whatever becomes of it, unless it is deleted, or the user asked for a refresh or set other
