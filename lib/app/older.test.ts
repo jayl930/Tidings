@@ -43,6 +43,7 @@ describe('an inbox of thousands', () => {
     start(page);
     expect(core().rows(INBOX)).toHaveLength(MOST_READ);
     expect(panel()).toContain(`Showing ${MOST_READ} of ${N} inbox emails.`);
+    expect(panel()).toMatch(/Work49\+.*Few3\+/);
     expect(core().bundles().map((b) => [b.key, b.total, b.part])).toEqual([[HOME, 0, undefined], ['label:Work', 49, true], ['label:Few', 3, true], [NO_LABEL, 448, true]]);
     expect([...pages(400_000)].filter((a) => a.startsWith('inbox/'))).toEqual([]);
   });
@@ -75,9 +76,21 @@ describe('an inbox of thousands', () => {
 
   it('"No label" goes on where the newest part ends, and not over what is there already', () => {
     start();
-    show(NO_LABEL);
-    // (Its first page with something new is the fifth.)
+    core().show(NO_LABEL);
+    expect([...pages(20_000)].find((a) => a.startsWith('search/'))).toMatch(/\/p5$/);
     expect(core().rows()).toEqual(MAILS.filter((f) => !f.labels.length).slice(0, 500).map((f) => f.id));
+  });
+
+  it('all of the older ones are still there to be drawn once another bundle was searched for', () => {
+    start();
+    show(NO_LABEL);
+    for (const n of [600, 700, 800]) {
+      core().down(core().rows().length - 1);
+      until(() => core().rows().length >= n);
+    }
+    const all = [...core().rows()];
+    show('label:Work');
+    expect(all.filter((id) => !w.app.engine.row(id))).toEqual([]);
   });
 
   it('an older one is drawn, and is archived as any other', () => {
