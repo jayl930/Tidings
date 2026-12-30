@@ -1,7 +1,7 @@
 /**
  * When the inbox is brought up to date (app.ts): every two minutes, when the
  * unread number in the title moves, and when the user is back at the tab. But
- * never under their hands: Gmail is busy for a second or two with it, and a
+ * not under their hands: Gmail is busy for a second or two with it, and a
  * key is late meanwhile (live 2026-12-30).
  */
 import { afterEach, describe, expect, it } from 'vitest';
@@ -66,15 +66,15 @@ describe('the inbox is brought up to date', () => {
     expect(s.rounds()).toBe(1);
   });
 
-  it('nor under the first keys in a tab that is turned to', () => {
+  it('at once in a tab that is turned to again, where Gmail is at its inbox already, and not again under the keys', () => {
     const s = start();
     s.w.sight(false);
     s.w.sched.advance(FRESHEN_GAP_MS);
     const before = s.rounds();
     s.w.sight(true);
-    s.moves(5_000);
-    expect(s.rounds()).toBe(before);
-    s.w.sched.advance(QUIET_MS);
+    s.w.sched.advance(100);
+    expect(s.rounds()).toBe(before + 1);
+    s.moves(FRESHEN_GAP_MS * 2);
     expect(s.rounds()).toBe(before + 1);
   });
 

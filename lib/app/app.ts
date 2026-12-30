@@ -882,7 +882,8 @@ export function startApp(env: Wheel, outside: Outside, kept: Kept, byHand = fals
   };
 
   // The title is not in the page yet when Gmail starts (seen live, 2026-12-24): its place is watched, not the title itself.
-  const stops = [env.watch(doc.head ?? doc.documentElement, retitled), () => title.stop()];
+  // (Before the others hear that the tab is on show again: until then nobody's hands are in it, and the inbox is brought up to date at once. Gmail is at it, and goes on to the list the user looks at right after that.)
+  const stops = [outside.onWake(() => (engine.anew(), quiet.back(), woken())), env.watch(doc.head ?? doc.documentElement, retitled), () => title.stop()];
   const rest = new LongRest(env.after, () => runner.rested());
   const quiet = new Quiet(env, { up: () => core.view.open, beside: () => stageOf(doc) === 'read-split' }, (is, ends) => {
     runner.quiet(is, ends);
@@ -897,8 +898,6 @@ export function startApp(env: Wheel, outside: Outside, kept: Kept, byHand = fals
     return true;
   };
   stops.push(outside.onSight((seen) => (runner.seen(seen), quiet.sight(seen))), () => quiet.stop(), () => rest.stop());
-  // (After that: who comes back to the tab is about to press something.)
-  stops.push(outside.onWake(() => (engine.anew(), quiet.back(), woken())));
   // (How our list stands is noted as the page goes: it can be scrolled with nothing else changed.)
   stops.push(outside.onSight((seen) => void (seen || noteView(screen?.down() ?? null))));
   stops.push(core.watch(() => owed.look()));
