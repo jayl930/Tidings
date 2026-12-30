@@ -528,6 +528,7 @@ function OrderedList({ items, onOrder, onRemove }: { items: readonly string[]; o
 
 function AddLabel({ exclude, known, verb, onAdd }: { exclude: string[]; known: string[]; verb: string; onAdd: (l: string) => void }) {
   const opts = known.filter((l) => !exclude.includes(l));
+  if (!known.length) return <p class="note">No labels to {verb.toLowerCase()} yet. They show up here once Tidings has seen them in Gmail.</p>;
   if (!opts.length) return null;
   return (
     <div class="add">

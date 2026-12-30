@@ -3182,6 +3182,7 @@
     "a settings file with a damaged field is taken in with the default in its place": "lib/options/store.test.ts 6 he default, and with anything in it damaged nothing is taken",
     "Import folds the panel, or unfolds it": "lib/options/store.test.ts 5 he default, and with anything in it damaged nothing is taken",
     "an exported settings file has the old name of the extension": "lib/options/page.test.ts 4 file of an export has the name of the extension and the day",
-    "the lists of keys leave out z": "lib/screen/screen.test.ts 17 he keys that are not turned off; from the list it is Gmail's"
+    "the lists of keys leave out z": "lib/screen/screen.test.ts 17 he keys that are not turned off; from the list it is Gmail's",
+    "where no label is known the settings page has an empty space under Pinned and Hidden": "lib/options/page.test.ts 4 or hide where none is known, and nothing where all are taken"
   }
 }

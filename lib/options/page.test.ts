@@ -312,3 +312,15 @@ it('the file of an export has the name of the extension and the day', async () =
   click.mockRestore();
   expect(names).toEqual([`tidings-settings-${new Date().toISOString().slice(0, 10)}.json`]);
 });
+
+it('says why there is no label to pin or hide where none is known, and nothing where all are taken', async () => {
+  await press(ME);
+  await open('bundles');
+  const why = () => said('section > .note').filter((x) => x.startsWith('No labels'));
+  expect(why()).toEqual(['pin', 'hide'].map((x) => `No labels to ${x} yet. They show up here once Tidings has seen them in Gmail.`));
+  await kept.storage.setItem(noteOf(ME), { at: 1, rows: [row('1', ['Work'])] });
+  await rest();
+  expect([why(), offered('Pin')]).toEqual([[], ['Work']]);
+  await choose('Pin', 'Work');
+  expect([why(), $$('select').length]).toEqual([[], 0]);
+});
