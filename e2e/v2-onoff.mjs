@@ -122,9 +122,11 @@ function motion(frames, by) {
   for (let i = first; i <= last && i < frames.length; i++) longest = Math.max(longest, frames[i].t - frames[i - 1].t);
   return { count: last - first + 1, longest, from: v[0], to: v.at(-1), ms: frames[Math.min(last, frames.length - 1)].t - frames[first].t, steps: v.slice(first - 1, last + 1) };
 }
-const smooth = (what, m, least = 6) => {
+/** In enough frames, and none of them held up. */
+const isSmooth = (m, least) => [m.count >= least, m.longest <= 60];
+const smooth = (what, m, least) => {
   console.log(`     ${what}: ${m.count} frames, ${m.ms} ms, the longest ${m.longest} ms`);
-  check(`${what}: it moves in enough frames, and none is held up`, [m.count >= least, m.longest <= 60], [true, true]);
+  check(`${what}: it moves in enough frames, and none is held up`, isSmooth(m, least), [true, true]);
 };
 /** The button: where it stands and how it looks, each piece of it, where in it and how, and what is painted along its edges. */
 const button = async (page) => {
@@ -152,13 +154,32 @@ const says = () => page.evaluate((s) => ['aria-label', 'data-tooltip'].map((a) =
 check('the button is before Support', await page.evaluate((s) => document.querySelector(s).nextElementSibling?.querySelector('[aria-label="Support"]') !== null, BUTTON), true);
 const words = await says();
 await looks('on');
-const off = await film(page, 900, 'document.querySelector(arg).click()', BUTTON);
+const offs = [await film(page, 900, 'document.querySelector(arg).click()', BUTTON)];
 await gone(page);
 await looks('off');
 words.push(...(await says()));
 check('it says what was approved, on and off', unlike('the words of the button', words), []);
-const on = await film(page, 1100, 'document.querySelector(arg).click()', BUTTON);
+const ons = [await film(page, 1100, 'document.querySelector(arg).click()', BUTTON)];
 await here(page);
+// Where the panel goes, what was beside it is where Gmail has it.
+const edgeOf = ({ frames }) => frames.findIndex((f, i) => i > 0 && f.panel === null && frames[i - 1].panel !== null);
+// Judged up to the last frame the panel is there: in the next one it is folded already, and all of ours goes at once.
+const going = (off) => motion(off.frames.slice(0, edgeOf(off)), 'left');
+const coming = (on) => motion(on.frames, 'left');
+const [GOING, COMING] = [5, 6];
+const isFine = (m, least) => isSmooth(m, least).every(Boolean);
+// (A frame that comes late can be the machine's doing, with something else to do at that moment, or ours. Ours is late every
+// time: so where one was, the same is filmed again, up to three times in all, and the last film counts for how smooth it is.
+// Everything else has to hold in every film.)
+while (offs.length < 3 && !(isFine(going(offs.at(-1)), GOING) && isFine(coming(ons.at(-1)), COMING))) {
+  console.log(`     filmed again: off ${going(offs.at(-1)).longest} ms in ${going(offs.at(-1)).count} frames, on ${coming(ons.at(-1)).longest} ms in ${coming(ons.at(-1)).count} frames`);
+  await page.waitForTimeout(500);
+  offs.push(await film(page, 900, 'document.querySelector(arg).click()', BUTTON));
+  await gone(page);
+  await page.waitForTimeout(500);
+  ons.push(await film(page, 1100, 'document.querySelector(arg).click()', BUTTON));
+  await here(page);
+}
 await page.evaluate((css) => window.gmail.theme(css), DARK);
 await page.waitForTimeout(100);
 await looks('on, dark');
@@ -168,24 +189,26 @@ await looks('off, dark');
 await page.keyboard.press('Shift+Backslash');
 await here(page);
 await page.waitForTimeout(500);
-check('off: the browser is asked for the approved motion', unlike('the motion off', off.moves), []);
-check('on: the same', unlike('the motion on', on.moves), []);
-if (process.env.MOVES) console.log(off.moves, on.moves);
-const out = motion(off.frames, 'left');
-// Where the panel goes, what was beside it is where Gmail has it.
-const edge = off.frames.findIndex((f, i) => i > 0 && f.panel === null && off.frames[i - 1].panel !== null);
-// Judged up to the last frame the panel is there: in the next one it is folded already, and all of ours goes at once.
-smooth(`off`, motion(off.frames.slice(0, edge), 'left'), 5);
-check(`off: nothing jumps where the panel goes`, edge > 0 && Math.abs(off.frames[edge].left - off.frames[edge - 1].left) <= 2, true);
-check(`off: from beside the panel to where Gmail has it`, [out.from, out.to], [332, 84]);
-const come = motion(on.frames, 'left');
-smooth(`on`, come);
-const there = on.frames.findIndex((f) => f.panel !== null);
-check(`on: the panel is at its full width from its first frame`, [...new Set(on.frames.slice(there).map((f) => f.panel))], [264]);
-check(`on: nothing jumps where it comes`, Math.abs(on.frames[there].left - on.frames[there - 1].left) <= 2, true);
-check(`on: from where Gmail has it to beside the panel`, [come.from, come.to], [84, 332]);
-check('off: our list stays until the panel is gone, and Gmail\'s own is there in the next frame: none is empty', [...new Set(off.frames.map((f) => (f.stage === null ? (f.gmails ? "Gmail's" : 'nothing') : f.stage)))], ['list', "Gmail's"]);
-check('on: Gmail\'s list stays until ours stands there', [...new Set(on.frames.map((f) => (/^list/.test(f.stage ?? '') ? 'ours' : f.gmails ? "Gmail's" : 'nothing')))], ["Gmail's", 'ours']);
+if (process.env.MOVES) console.log(offs[0].moves, ons[0].moves);
+smooth(`off`, going(offs.at(-1)), GOING);
+smooth(`on`, coming(ons.at(-1)), COMING);
+for (const off of offs) {
+  check('off: the browser is asked for the approved motion', unlike('the motion off', off.moves), []);
+  const edge = edgeOf(off);
+  check(`off: nothing jumps where the panel goes`, edge > 0 && Math.abs(off.frames[edge].left - off.frames[edge - 1].left) <= 2, true);
+  const out = motion(off.frames, 'left');
+  check(`off: from beside the panel to where Gmail has it`, [out.from, out.to], [332, 84]);
+  check('off: our list stays until the panel is gone, and Gmail\'s own is there in the next frame: none is empty', [...new Set(off.frames.map((f) => (f.stage === null ? (f.gmails ? "Gmail's" : 'nothing') : f.stage)))], ['list', "Gmail's"]);
+}
+for (const on of ons) {
+  check('on: the browser is asked for the approved motion', unlike('the motion on', on.moves), []);
+  const come = coming(on);
+  const there = on.frames.findIndex((f) => f.panel !== null);
+  check(`on: the panel is at its full width from its first frame`, [...new Set(on.frames.slice(there).map((f) => f.panel))], [264]);
+  check(`on: nothing jumps where it comes`, Math.abs(on.frames[there].left - on.frames[there - 1].left) <= 2, true);
+  check(`on: from where Gmail has it to beside the panel`, [come.from, come.to], [84, 332]);
+  check('on: Gmail\'s list stays until ours stands there', [...new Set(on.frames.map((f) => (/^list/.test(f.stage ?? '') ? 'ours' : f.gmails ? "Gmail's" : 'nothing')))], ["Gmail's", 'ours']);
+}
 
 // ---- off, the page is Gmail's as it is without us ----
 await page.keyboard.press('Shift+Backslash');

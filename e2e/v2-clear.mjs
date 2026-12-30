@@ -236,11 +236,21 @@ const one = async () => {
 await turn('e on the last row in the list', one, () => press('e'), [9], NONE, 0);
 check('e on the last row: the next bundle is on screen with its first row under the cursor', [await on(), (await sight(page)).cursor], [at('No label', ''), [idOf(8)]]);
 await one();
-await press('e');
-for (let i = 0; i < 5; i++) {
-  await wait(40);
-  await press('e');
-}
+// (Pressed in the page, in every frame in which the first of the next bundle's rows is still coming in: pressed from here every 40 ms
+// the last of them came when the rows had long been seen, on a busy machine.)
+const pressedOn = await page.evaluate(async () => {
+  const e = () => document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'e', code: 'KeyE', keyCode: 69, bubbles: true, cancelable: true }));
+  const comes = () => { const r = document.querySelector('#tidings-list [data-tidings-row]'); return !!r && Number(getComputedStyle(r).opacity) < 0.9; };
+  e();
+  let times = 0;
+  for (;;) {
+    await new Promise(requestAnimationFrame);
+    if (!comes()) return times;
+    e();
+    times++;
+  }
+});
+check('(e was pressed while the next rows came in)', pressedOn > 0, true);
 await made(3);
 check('e again and again right after it changes no mail nobody has seen', [await on(), await did()], [at('No label', ''), ['archive 11', 'archive 10', 'archive 9']]);
 await press('e');

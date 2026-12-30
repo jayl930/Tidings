@@ -103,14 +103,21 @@ async function stands() {
   return Promise.race([look.then(JSON.stringify, (e) => String(e).split('\n')[0]), late]);
 }
 
-// A script that comes to a halt says all that too. (Node hands every error nobody caught to this.)
-process.on('uncaughtException', async (e) => {
+/** The last check that was made, for a script that hangs behind it (check, in v2.mjs). */
+let made = null;
+export const after = (what) => void (made = what);
+
+const halted = async (why) => {
   try {
-    console.log(`FAIL ${script} came to a halt: ${e?.stack ?? e}`);
+    console.log(`FAIL ${script} came to a halt${why}`);
     console.log(`     the tab: ${await stands()}`);
     show('came to a halt');
     await Promise.race([taken(), new Promise((then) => setTimeout(then, 12_000))]);
   } finally {
     process.exit(1);
   }
-});
+};
+// A script that comes to a halt says all that too. (Node hands every error nobody caught to this.)
+process.on('uncaughtException', (e) => halted(`: ${e?.stack ?? e}`));
+// And one that hangs, when run-all.mjs has waited long enough for it. (Not by SIGTERM: Playwright closes the browser at that.)
+process.once('SIGUSR2', () => halted(`, and hangs ${made === null ? 'before its first check' : `after the check "${made}"`}`));

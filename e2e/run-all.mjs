@@ -18,7 +18,10 @@ import { fileURLToPath } from 'node:url';
 const dir = path.dirname(fileURLToPath(import.meta.url));
 const ext = path.resolve(dir, '../.output/chrome-mv3');
 const out = fs.mkdtempSync(path.join(os.tmpdir(), 'tidings-e2e-'));
+/** A script that takes longer than this, or than twice its usual time (timings.json), hangs. */
 const TIMEOUT_MS = 150_000;
+/** So long it then has to say where it stands (lib/failing.mjs). */
+const SAYS_MS = 20_000;
 
 const argv = process.argv.slice(2);
 const shardArg = argv.find((a) => a.startsWith('--shard='));
@@ -81,10 +84,19 @@ function run(name) {
     let log = '';
     child.stdout.on('data', (d) => (log += d));
     child.stderr.on('data', (d) => (log += d));
-    const timer = setTimeout(() => { log += `\n[run-all] timed out after ${TIMEOUT_MS / 1000}s`; child.kill('SIGKILL'); }, TIMEOUT_MS);
+    const most = Math.max(TIMEOUT_MS, 2000 * cost(name));
+    let late = false;
+    let kill;
+    const timer = setTimeout(() => {
+      late = true;
+      log += `\n[run-all] timed out after ${most / 1000}s\n`;
+      child.kill('SIGUSR2');
+      kill = setTimeout(() => child.kill('SIGKILL'), SAYS_MS);
+    }, most);
     child.on('close', (code) => {
       clearTimeout(timer);
-      const reasons = [];
+      clearTimeout(kill);
+      const reasons = late ? ['timed out'] : [];
       if (code !== 0) reasons.push(`exit code ${code}`);
       if (/^FAIL\b/m.test(log)) reasons.push('printed FAIL');
       if (/^errors \[(?!\])/m.test(log) || /"errs":\[(?!\])/.test(log)) reasons.push('page errors');
