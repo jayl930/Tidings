@@ -3157,6 +3157,7 @@
     "the options page shows, and changes, another account than the one its panel named, where nothing of that one was kept yet": "lib/options/page.test.ts 4 othing of it was ever kept, names it, and writes to no other",
     "the options page stays on its account when Settings is pressed in the panel of another": "lib/options/page.test.ts 4 er, and is about the one before until its settings were read",
     "of two accounts asked for on the options page the one that is read last is shown": "lib/options/page.test.ts 2 er, and is about the one before until its settings were read",
+    "the labels the picker read of Gmail's are not noted for the settings page": "lib/app/inboxNote.test.ts 4 picker has read it, all but the categories, and written once",
     "Gmail's labels are gone from the note once the inbox is another": "lib/app/inboxNote.test.ts 7 xt tab, and so does a newer one that another tab has written",
     "a tab writes the labels it once read over a newer list from another": "lib/app/inboxNote.test.ts 4 xt tab, and so does a newer one that another tab has written",
     "an open settings page does not gain the labels that are new in the note": "lib/options/page.test.ts 3 ker has read of Gmail's, and gains new ones while it is open",
@@ -3171,6 +3172,9 @@
     "the focus goes to a button that has just been turned off": "lib/options/page.test.ts 2 e that one is off, and on what is left after one was removed",
     "on Home a section that is moved leaves the focus behind": "lib/options/page.test.ts 2 e that one is off, and on what is left after one was removed",
     "the arrows do not choose among radio buttons": "lib/options/page.test.ts 3 ose one from Tab finds the chosen one, and the arrows choose",
-    "Tab stops at every radio button": "lib/options/page.test.ts 3 ose one from Tab finds the chosen one, and the arrows choose"
+    "Tab stops at every radio button": "lib/options/page.test.ts 3 ose one from Tab finds the chosen one, and the arrows choose",
+    "a held arrow key on the width in Settings is written down with every step": "lib/options/page.test.ts 3 once for an arrow key held on it, however many steps it goes",
+    "the width set with a key is not kept when the slider is left before the key is up": "lib/options/page.test.ts 3 once for an arrow key held on it, however many steps it goes",
+    "a half-typed name on Home is gone once a setting changes elsewhere": "lib/options/page.test.ts 3 en a setting is changed elsewhere, and is kept on leaving it"
   }
 }

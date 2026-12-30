@@ -196,6 +196,12 @@ const leaf = (l: string) => l.split('/').pop() ?? l;
 
 function General() {
   const p = prefs.value;
+  /** A key is down on the width. It is kept once, on letting go, as with the mouse: each step of a held arrow says that it was changed, and the browser refuses more than 120 writes a minute. */
+  const keyed = useRef(false);
+  const keep = () => {
+    keyed.current = false;
+    setPrefs({ width: prefs.peek().width });
+  };
   return (
     <section>
       <Head title="General" />
@@ -210,7 +216,20 @@ function General() {
           <span class="lbl">Width</span>
           <span class="note">Same as dragging the panel's edge</span>
         </span>
-        <input type="range" class="range" min={208} max={440} step={4} value={p.width} onInput={(e) => (prefs.value = { ...p, width: +(e.currentTarget as HTMLInputElement).value })} onChange={(e) => setPrefs({ width: +(e.currentTarget as HTMLInputElement).value })} aria-label="Panel width" />
+        <input
+          type="range"
+          class="range"
+          min={208}
+          max={440}
+          step={4}
+          value={p.width}
+          onInput={(e) => (prefs.value = { ...p, width: +(e.currentTarget as HTMLInputElement).value })}
+          onKeyDown={() => (keyed.current = true)}
+          onChange={() => !keyed.current && keep()}
+          onKeyUp={keep}
+          onBlur={() => keyed.current && keep()}
+          aria-label="Panel width"
+        />
         <span class="val">{p.width} px</span>
       </div>
     </section>
@@ -536,6 +555,13 @@ function AddLabel({ exclude, known, verb, onAdd }: { exclude: string[]; known: s
 
 /* ---------- Home ---------- */
 
+/** A text that is kept on leaving it, or with Enter. What is being typed stays, whatever is changed elsewhere meanwhile. */
+function Text({ value, onKeep, ...rest }: { value: string; onKeep: (v: string) => void; class: string; 'aria-label': string; placeholder?: string; spellcheck?: boolean }) {
+  const [typed, setTyped] = useState<string | null>(null);
+  const now = (e: Event) => (e.currentTarget as HTMLInputElement).value;
+  return <input {...rest} value={typed ?? value} onInput={(e) => setTyped(now(e))} onChange={(e) => onKeep(now(e))} onBlur={() => setTyped(null)} />;
+}
+
 function Home() {
   const home = settings.value.home;
   const { list, goesTo } = useFocusIn();
@@ -561,8 +587,8 @@ function Home() {
       <ul class="items home" ref={list}>
         {home.map((h, i) => (
           <li key={h.id}>
-            <input class="field name" value={h.name} aria-label="Section name" onChange={(e) => edit(i, { name: (e.currentTarget as HTMLInputElement).value })} />
-            <input class="field q" value={h.query} aria-label="Gmail search" spellcheck={false} placeholder="is:starred" onChange={(e) => edit(i, { query: (e.currentTarget as HTMLInputElement).value })} />
+            <Text class="field name" value={h.name} aria-label="Section name" onKeep={(name) => edit(i, { name })} />
+            <Text class="field q" value={h.query} aria-label="Gmail search" placeholder="is:starred" spellcheck={false} onKeep={(query) => edit(i, { query })} />
             <button class="ic" aria-label={`Move ${h.name} up`} disabled={i === 0} onClick={() => move(i, -1)}>
               <svg viewBox="0 0 24 24" width="18" height="18"><path d="m7 14 5-5 5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>
             </button>

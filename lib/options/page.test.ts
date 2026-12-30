@@ -220,3 +220,50 @@ it('of the buttons to choose one from Tab finds the chosen one, and the arrows c
   await key('ArrowLeft', { altKey: true });
   expect(focus()).toBe('No mail left');
 });
+
+const writes = (k: string) => kept.writes.filter((x) => x === k).length;
+/** What a control's value is made of, and what is said of it. */
+const give = (el: HTMLInputElement | HTMLSelectElement, value: string, ...said: string[]) => {
+  el.value = value;
+  for (const type of said) el.dispatchEvent(new Event(type, { bubbles: true }));
+};
+
+it('the width is kept once for an arrow key held on it, however many steps it goes', async () => {
+  await press(ME);
+  await open();
+  const w = $<HTMLInputElement>('.range')!;
+  w.focus();
+  for (let px = 268; px <= 440; px += 4) {
+    w.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+    give(w, String(px), 'input', 'change');
+  }
+  await rest();
+  expect([said('.val'), writes('sync:prefs')]).toEqual([['440 px'], 0]);
+  w.dispatchEvent(new KeyboardEvent('keyup', { key: 'ArrowRight', bubbles: true }));
+  await rest();
+  expect([kept.values.get('sync:prefs'), writes('sync:prefs')]).toEqual([{ width: 440 }, 1]);
+  // Gone from with the key down, and with the mouse.
+  w.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }));
+  give(w, '436', 'input', 'change', 'blur');
+  await rest();
+  expect(kept.values.get('sync:prefs')).toEqual({ width: 436 });
+  give(w, '300', 'input', 'change');
+  await rest();
+  expect([kept.values.get('sync:prefs'), writes('sync:prefs')]).toEqual([{ width: 300 }, 3]);
+});
+
+it("what is being typed on Home stays when a setting is changed elsewhere, and is kept on leaving it", async () => {
+  const home = [{ id: 'a', name: 'To do', query: 'is:starred' }];
+  kept.values.set(settingsOf(ME), { home });
+  await press(ME);
+  await open('home');
+  const [name, q] = $$<HTMLInputElement>('.items.home input') as [HTMLInputElement, HTMLInputElement];
+  name.focus();
+  give(name, 'To d', 'input');
+  await kept.storage.setItem(settingsOf(ME), { home: [{ ...home[0], query: 'label:x' }], pinned: ['Work'] });
+  await rest();
+  expect([name.value, q.value]).toEqual(['To d', 'label:x']);
+  give(name, 'To day', 'input', 'change', 'blur');
+  await rest();
+  expect([name.value, mine()]).toEqual(['To day', { home: [{ id: 'a', name: 'To day', query: 'label:x' }], pinned: ['Work'] }]);
+});
