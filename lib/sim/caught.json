@@ -3176,6 +3176,7 @@
     "a held arrow key on the width in Settings is written down with every step": "lib/options/page.test.ts 3 once for an arrow key held on it, however many steps it goes",
     "the width set with a key is not kept when the slider is left before the key is up": "lib/options/page.test.ts 3 once for an arrow key held on it, however many steps it goes",
     "a half-typed name on Home is gone once a setting changes elsewhere": "lib/options/page.test.ts 3 en a setting is changed elsewhere, and is kept on leaving it",
-    "\"Today\" in the label log has the evening before in it": "lib/options/page.test.ts 4 the log is since midnight, and the 7 days are times 24 hours"
+    "\"Today\" in the label log has the evening before in it": "lib/options/page.test.ts 4 the log is since midnight, and the 7 days are times 24 hours",
+    "the label log stays filtered by a label that is not in it any more": "lib/options/page.test.ts 4 he log is no longer filtered by a label that is gone from it"
   }
 }

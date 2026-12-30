@@ -286,3 +286,17 @@ it('"Today" in the log is since midnight, and the 7 days are times 24 hours', as
   await rest();
   expect(rows()).toEqual(['early', 'last night', 'a week']);
 });
+
+it('the log is no longer filtered by a label that is gone from it', async () => {
+  const log = (label: string) => kept.storage.setItem(`local:labellog:${ME}`, [change(1, label, label), change(1, 'Other', 'Other')]);
+  await log('Work');
+  await press(ME);
+  await open('log');
+  const label = $<HTMLSelectElement>('[aria-label="Label"]')!;
+  give(label, 'Work', 'change');
+  await rest();
+  expect(rows()).toEqual(['Work']);
+  await log('News');
+  await rest();
+  expect([label.value, rows()]).toEqual(['', ['News', 'Other']]);
+});

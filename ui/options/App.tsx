@@ -664,10 +664,12 @@ function Log() {
   const p = prefs.value;
   const [q, setQ] = useState('');
   const [days, setDays] = useState(0);
-  const [lab, setLab] = useState('');
+  const [picked, setLab] = useState('');
   const [copied, setCopied] = useState(false);
   const [sure, setSure] = useState(false);
   const labels = useMemo(() => [...new Set(all.flatMap((e) => [...e.before, ...e.after]))].sort((a, b) => a.localeCompare(b)), [all]);
+  // (Once the label is gone from the log, any is meant again.)
+  const lab = labels.includes(picked) ? picked : '';
   const shown = useMemo(() => {
     const ql = q.trim().toLowerCase();
     // (Today is since midnight; the others are so many times 24 hours.)
