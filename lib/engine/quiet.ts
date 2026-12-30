@@ -9,6 +9,12 @@
  * subject), and what waits is with Gmail long before they have read an email
  * and close the tab. In a tab nobody looks at it is quiet at once.
  *
+ * What ends a trip is a key, a click, the wheel, or the mouse moving over the
+ * email: there it may be about to click what is only a picture. Moving anywhere
+ * else ends nothing, nor does letting go of a key or a button: the press that
+ * asked for a refresh would end the trip made for it. It is not quiet then all
+ * the same, and no other trip begins.
+ *
  * After a click in the email it is 3s. Whoever clicks there clicks again:
  * the next link, the next message, a word to be marked. They read a line or two in
  * between, and a click on the picture that stands for the email during a trip
@@ -50,6 +56,7 @@ export const CLICKED_MS = 3000;
 const HANDS = ['keydown', 'keyup', 'mousemove', 'mousedown', 'mouseup', 'click', 'wheel', 'touchstart', 'input'] as const;
 /** Something can come of it in the email. */
 const PRESSES = /^(keydown|mousedown|click|touchstart)$/;
+const LETS_GO = /^(keyup|mouseup)$/;
 const WRITTEN_IN = 'input, textarea, select, [contenteditable="true"]';
 
 export class Quiet {
@@ -70,11 +77,11 @@ export class Quiet {
   private heeds: (() => void)[] = [];
   private unfolded: Unfolded;
 
-  /** `up`: the email that is up. `beside`: it stands beside our list. `tell`: it is quiet from now on, or is not any more. */
+  /** `up`: the email that is up. `beside`: it stands beside our list. `tell`: it is quiet from now on, or is not any more, and whether that ends a trip. */
   constructor(
     private env: Env,
     private at: { up(): ThreadId | null; beside(): boolean },
-    private tell: (on: boolean) => void,
+    private tell: (on: boolean, ends: boolean) => void,
   ) {
     this.unfolded = new Unfolded(env.doc, () => at.up());
   }
@@ -111,12 +118,14 @@ export class Quiet {
       // (It may have come up outside of the window.)
       if (!(e as MouseEvent).buttons) this.held = false;
     }
-    const inEmail = e.type === 'mousedown' && !!(e.target as Element | null)?.closest?.(CARD);
+    // (Its picture is a card as well.)
+    const over = !!(e.target as Element | null)?.closest?.(CARD);
+    const inEmail = over && e.type === 'mousedown';
     if (inEmail || e.type === 'mouseup') this.held = inEmail;
     // (Before Gmail hears of it.)
     if (PRESSES.test(e.type)) this.unfolded.note();
     if (inEmail) this.clicked = this.env.now();
-    this.touched();
+    this.touched(e.type === 'mousemove' ? over : !LETS_GO.test(e.type));
   };
 
   /** When it is quiet, as things stand. */
@@ -124,9 +133,9 @@ export class Quiet {
     return Math.max(this.last + QUIET_MS, this.clicked + CLICKED_MS);
   }
 
-  private touched(): void {
+  private touched(ends = true): void {
     this.last = this.env.now();
-    this.say(false);
+    this.say(false, ends);
     if (this.seen) this.wait(QUIET_MS);
   }
 
@@ -139,11 +148,11 @@ export class Quiet {
     });
   }
 
-  private say(on: boolean): void {
-    if (on === this.on) return;
+  private say(on: boolean, ends = false): void {
+    if (on === this.on && !ends) return;
     this.on = on;
     if (!on) this.deaf();
-    this.tell(on);
+    this.tell(on, ends);
   }
 
   /** The email that is up is not to be left, also not for a moment. */
@@ -190,7 +199,7 @@ export class Quiet {
     if (!this.refused || !this.on || this.busy) return;
     this.deaf();
     // (Not from inside of that.)
-    this.env.after(0, () => this.on && this.tell(true));
+    this.env.after(0, () => this.on && this.tell(true, false));
   }
 
   stop(): void {

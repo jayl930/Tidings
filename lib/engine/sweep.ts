@@ -61,6 +61,8 @@ export function sweptPage(trip: Trip, to: number, inbox: Steady): Swept | null {
 export interface Sweep {
   readonly trip: Trip;
   readonly stamp: number;
+  /** No more than the first page is asked for. */
+  readonly only: boolean;
   /** The page that is waited for (from 1). */
   n: number;
   /** The first page is waited for once more: is it as it was? Since when it is there and Gmail counts otherwise. */
@@ -94,8 +96,8 @@ export class Sweeps {
   }
 
   /** Gmail is sent there from its list. Its rows are as of `stamp`. */
-  begin(whose: object, stamp: number): Sweep {
-    return { trip: this.behind.go(ALL_HASH, whose, { ms: SEARCH_MS }), stamp, n: 1, checking: false, since: null, to: 0, first: null, rows: new Map(), before: null, rounds: 1 };
+  begin(whose: object, stamp: number, only = false): Sweep {
+    return { trip: this.behind.go(ALL_HASH, whose, { ms: SEARCH_MS }), stamp, only, n: 1, checking: false, since: null, to: 0, first: null, rows: new Map(), before: null, rounds: 1 };
   }
 
   /** Gmail can come back. */
@@ -121,6 +123,7 @@ export class Sweeps {
     // the larger of the two it gave, for one may be an old one. Where there is none, the next page does.
     const total = Math.max(pager?.total ?? 0, s.first.total ?? 0);
     if (rows.length && rows.length >= s.first.ids.length && (!total || s.to < total)) {
+      if (s.only) return 'part';
       if (s.n >= MAX_SWEPT) return 'capped';
       return this.toPage(s, s.n + 1);
     }

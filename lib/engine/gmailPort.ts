@@ -819,7 +819,7 @@ export class GmailPort implements Port {
       return this.limit(START_MS);
     }
     const [id, ...more] = list.startsWith(BY_ID) ? list.slice(BY_ID.length).split(',') : [];
-    if (list === INBOX) this.take(this.scans.begin(stamp));
+    if (list === INBOX) this.take(this.scans.begin(stamp, page === 1));
     else if (id && !more.length) this.take({ type: 'look', id, list, stamp, sent: false, trip: null, hurried: false });
     else return this.take({ type: 'answer', ev: { type: 'rows', list, stamp, rows: [], complete: false, asked: true } });
     this.limit(START_MS);

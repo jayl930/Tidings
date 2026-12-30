@@ -134,10 +134,10 @@ export const PLAIN_SETUP: Setup = { prefs: () => DEFAULT_PREFS, prefsKnown: () =
 
 /** What the user asks for on the screen that is not the screen's own to do. */
 export interface Asks {
-  /** The inbox is read afresh, and Gmail is asked what is on Home. */
+  /** The user asks for a refresh: the inbox is read afresh, and Gmail is asked what is on Home. */
   refresh(): void;
-  /** Its word on that is still to come. */
-  seeks(): boolean;
+  /** What that can bring now is still to come. */
+  brings(): boolean;
   /** Our options page opens. */
   options(): void;
   /** Runs whenever the screen was made to show how things stand. */
@@ -304,11 +304,11 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
     turnOn: () => engine.leaveFor(() => asks.shortcuts?.turnOn()),
   }, more, notes.home, bar);
   around.grey = notes.look.read()?.bundles ?? null;
-  /** The user asked for a refresh, and not all of it is in yet: the inbox, and what is on Home. */
+  /** The user asked for a refresh, and what it can bring is not in yet. (Once it is, nobody waits for what is still read behind that.) */
   let reading = false;
   const refresh = (): void => {
-    reading = true;
     core.resort();
+    reading = true;
     asks.refresh();
     redraw();
   };
@@ -437,7 +437,7 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
     // (What our list has is not said around it before its rows are seen.)
     if (fresh || (!stage.waiting && (stale || seen || look !== drawn))) {
       drawn = look;
-      if (!core.resorting && !asks.seeks()) reading = false;
+      if (!asks.brings()) reading = false;
       around.render(mode ?? 'native', stage.rail, stage.dark, reading, stage.empty);
     }
     const from = `${mode}|${engine.turn}`;
@@ -873,11 +873,11 @@ export function startApp(env: Wheel, outside: Outside, kept: Kept, byHand = fals
   // The title is not in the page yet when Gmail starts (seen live, 2026-12-24): its place is watched, not the title itself.
   const stops = [outside.onWake(() => (engine.anew(), woken())), env.watch(doc.head ?? doc.documentElement, retitled), () => title.stop()];
   const rest = new LongRest(env.after, () => runner.rested());
-  const quiet = new Quiet(env, { up: () => core.view.open, beside: () => stageOf(doc) === 'read-split' }, (is) => (runner.quiet(is), rest.quiet(is)));
-  runner.leaves = () => {
+  const quiet = new Quiet(env, { up: () => core.view.open, beside: () => stageOf(doc) === 'read-split' }, (is, ends) => (runner.quiet(is, ends), rest.quiet(is)));
+  runner.leaves = (asked) => {
     if (!screen || quiet.refuses()) return false;
-    // (Nobody is kept from an email in a tab that is out of sight.)
-    if (!runner.hidden && screen.fresh) return false;
+    // (Nobody is kept from an email in a tab that is out of sight, nor by what they asked for.)
+    if (!runner.hidden && !asked && screen.fresh) return false;
     screen.stay(() => runner.away);
     return true;
   };
@@ -899,9 +899,9 @@ export function startApp(env: Wheel, outside: Outside, kept: Kept, byHand = fals
     at = core.view.key;
     if (at !== HOME) engine.wants();
   }));
-  const refresh = (): void => {
+  const refresh = (asked = false): void => {
     engine.anew();
-    runner.refresh();
+    runner.refresh(asked);
     home.ask();
   };
   const shortcuts = new Shortcuts(engine.env, () => engine.resting(), () => screen?.update());
@@ -927,7 +927,7 @@ export function startApp(env: Wheel, outside: Outside, kept: Kept, byHand = fals
     engine.start(!byHand);
     // (Before the keys of the screen, which let none of theirs go on: a trip is over before the key does its work.)
     quiet.start();
-    screen = startScreen(env, core, engine, { refresh, seeks: () => runner.seeks, options: () => outside.options(account), laidOut: () => quiet.look(), rested: () => runner.wake(), shortcuts }, stored, byHand, notes);
+    screen = startScreen(env, core, engine, { refresh: () => refresh(true), brings: () => runner.brings, options: () => outside.options(account), laidOut: () => quiet.look(), rested: () => runner.wake(), shortcuts }, stored, byHand, notes);
     if (last?.cursor && last.down !== undefined) screen.stoodAt(last.cursor, last.down);
     who();
     refresh();

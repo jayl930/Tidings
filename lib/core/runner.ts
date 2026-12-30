@@ -84,12 +84,21 @@
  * and shows the email again. The screen keeps a picture of it meanwhile
  * (`leaves`). For Gmail no email is wanted while that goes on (`up`); to the
  * core it is being read all along. Nothing is read or looked for on the
- * way, but what an earlier tab left to be done. A change to the email that
- * is up itself has no part in it. As soon as the user touches anything the
- * trip is over: the email is asked for like any other, and what Gmail was
- * not told yet stands back for it. Where they go on to another one, a
+ * way, but what an earlier tab left to be done, and a refresh (below). A
+ * change to the email that is up itself has no part in it. As soon as the
+ * user does anything about the email (lib/engine/quiet.ts) the trip is over:
+ * it is asked for like any other, and what Gmail was not told yet stands
+ * back for it. Where they go on to another one, a
  * change on its way does not get the moment any other gets to be told all
  * the same (`hurry`): Gmail is not on its way to anything they want.
+ *
+ * A refresh the user asked for (`asked`) is what they wait for, so with an email
+ * up a trip sets out for it with the press itself, and for the first page of the
+ * inbox alone: new mail is there. What else a refresh reads (the further pages,
+ * the search for Home) goes once the email is closed, as any read nobody waits
+ * for. Ended before that page was in, the trip is made again in the next quiet
+ * moment. All of it on the way would have the email under a picture for 4s and
+ * more, and the first page is in after about 1.5s.
  *
  * A change Gmail never answered. What Gmail made of it only a look can tell,
  * and that was made once the email was closed. All that while whatever the
@@ -187,8 +196,10 @@ export class Runner {
   private verify = false;
   /** The inbox is to be read again when Gmail is free. */
   private fresh = false;
+  /** The user asked for that, and its first page is not in yet. */
+  private asked = false;
   /** The read that is with Gmail: which email was wanted in its reader as it was asked for, whether it was hurried since, whether it is a look at the very email being read, and which page of "View all" it is, or which bundle's own search, where it is one, and whether it is a read of the inbox. */
-  private reading: { wanted: ThreadId | null; hurried: boolean; here: boolean; inbox?: boolean; home?: boolean; all?: Asking; first?: Wish; check?: Check } | null = null;
+  private reading: { wanted: ThreadId | null; hurried: boolean; here: boolean; inbox?: boolean; only?: boolean; home?: boolean; all?: Asking; first?: Wish; check?: Check } | null = null;
   /** Gmail is to be asked what is on Home, once it is free. */
   private seek = false;
   /** A search that is to be made once there is nothing else at all. */
@@ -247,8 +258,8 @@ export class Runner {
   private long = false;
   /** The email Gmail has left for a moment, to be told what waits, and shows again after that. */
   private trip: ThreadId | null = null;
-  /** Gmail is about to leave the email that is up for a trip, and still has it. False: it is not to. Whoever draws sets this. */
-  leaves: () => boolean = () => true;
+  /** Gmail is about to leave the email that is up for a trip, and still has it. `asked`: for what the user waits for. False: it is not to. Whoever draws sets this. */
+  leaves: (asked: boolean) => boolean = () => true;
   private pumping = false;
   private again = false;
 
@@ -260,10 +271,19 @@ export class Runner {
     core.beforeUndo = () => port.beforeUndo?.();
   }
 
-  /** Read the whole inbox again (at the start, on Refresh, when Gmail's unread count moved, back on the tab). */
-  refresh(): void {
+  /** Read the whole inbox again (at the start, when Gmail's unread count moved, back on the tab). `asked`: the user pressed Refresh, and that press is as good a moment for a trip as a quiet one. */
+  refresh(asked = false): void {
     this.fresh = true;
+    if (!asked) return this.pump();
+    const { calm } = this;
+    [this.asked, this.calm] = [true, true];
     this.pump();
+    this.calm = calm;
+  }
+
+  /** What the user's Refresh can bring as things stand is still to come: with an email up the first page of the inbox, else all of it, and what Gmail is to say of Home. */
+  get brings(): boolean {
+    return this.asked || ((this.core.view.open ?? this.core.view.guest) === null && (this.core.resorting || this.seek || !!this.reading?.home));
   }
 
   /**
@@ -328,11 +348,12 @@ export class Runner {
     this.pump();
   }
 
-  /** The user touches nothing, or (false) they just did: see "A trip" at the top of this file. */
-  quiet(on: boolean): void {
+  /** The user touches nothing, or (false) they just did: see "A trip" at the top of this file. `ends`: and a trip is over with it. */
+  quiet(on: boolean, ends = !on): void {
+    if (!on && !this.calm && !(ends && this.away)) return;
     this.calm = on;
     this.long &&= on;
-    if (!on) this.trip = null;
+    if (ends) this.trip = null;
     this.pump();
   }
 
@@ -362,11 +383,6 @@ export class Runner {
     return !this.busy && !this.core.commands.awaits((c, ids) => this.near(c, ids, false), (c) => this.slow.has(c.id));
   }
 
-  /** What Gmail is to say of Home is still to come: it is asked, or is yet to be. */
-  get seeks(): boolean {
-    return this.seek || !!this.reading?.home;
-  }
-
   /** Nothing is with Gmail and nothing waits to go. (But for mail nobody has seen, which waits for the email that is up to be left.) */
   idle(): boolean {
     const { commands } = this.core;
@@ -386,7 +402,11 @@ export class Runner {
     if (ev.type === 'news') return this.core.news(ev.list, ev.rows);
     if (ev.type === 'rows') {
       if (ev.apart) return this.core.each(ev.list, ev.stamp, ev.rows);
-      if (!ev.asked) return this.core.loaded(ev.list, ev.stamp, ev.rows, ev.complete, false, undefined, undefined, ev.of);
+      if (!ev.asked) {
+        // (The first page of the inbox, with others to come.)
+        if (ev.list === INBOX) this.asked = false;
+        return this.core.loaded(ev.list, ev.stamp, ev.rows, ev.complete, false, undefined, undefined, ev.of);
+      }
       if (this.reading?.check) return this.checked(this.reading.check, ev, this.reading.hurried);
       const at = this.looking;
       this.looking = null;
@@ -394,13 +414,16 @@ export class Runner {
       // Gmail is free, and that is after the email. (What it has seen all the same is not lost.)
       const some = ev.rows.length > 0;
       const cut = !!this.reading?.hurried && !(isSearch(ev.list) ? some || ev.complete : at === null ? ev.complete : some);
+      // Not cut short, and not all of the inbox either: no more than its first page was asked for.
+      const part = !cut && !!this.reading?.only && !ev.complete;
+      if (part) this.asked = false;
       const here = !!this.reading?.here;
       const all = this.reading?.all;
       const first = this.reading?.first;
       this.reading = null;
       if (cut && this.settling !== null) this.settled.delete(this.settling);
       this.settling = null;
-      if (cut) {
+      if (cut || part) {
         if (all) this.core.allGoes(all, true);
         // (That for a bundle is due as it was, as long as that is on screen.)
         else if (isSearch(ev.list)) this.seek ||= !first;
@@ -422,6 +445,7 @@ export class Runner {
         return this.pump();
       }
       if (ev.list === INBOX) {
+        this.asked = false;
         // What the inbox cannot show (the labels of mail that is no longer in it) is looked at next, one conversation at a time.
         this.look = [...new Set([...cs.unproven(), ...this.others.keys()])];
         this.looked.clear();
@@ -662,14 +686,15 @@ export class Runner {
     const due = this.core.commands.next((c, ids) => (this.keptBack(c) || (c.unseen && !alone) ? null : ids.includes(up) ? [] : ids));
     // (One for a change Gmail never answered can wait until this email has been told what is for it: that takes a moment, and would be left behind.)
     const waits = () => this.core.commands.awaits((c) => !this.keeps(c), (c) => this.slow.has(c.id));
-    if ((!due && !this.left().length && (waits() || !this.unsettled(up))) || !this.leaves()) return;
+    if ((!due && !this.asked && !this.left().length && (waits() || !this.unsettled(up))) || !this.leaves(this.asked)) return;
     this.trip = up;
     this.again = true;
   }
 
-  /** On a trip, with nothing to be told this moment: it is over, but for what waits for Gmail's word on the change before, and for a look an earlier tab left to be made. */
+  /** On a trip, with nothing to be told this moment: it is over, but for what waits for Gmail's word on the change before, for a refresh the user asked for, and for a look an earlier tab left to be made. */
   private goOn(): void {
     if (this.core.commands.awaits((c) => !this.keeps(c), (c) => this.slow.has(c.id))) return;
+    if (this.asked) return this.read(INBOX, false, true);
     const [id] = this.left();
     if (id !== undefined) {
       this.look = this.look.filter((x) => x !== id);
@@ -914,11 +939,12 @@ export class Runner {
     this.read(byId([id]), here);
   }
 
-  private read(list: ListKey, here = false): void {
+  /** `only`: of the inbox no more than its first page. */
+  private read(list: ListKey, here = false, only = false): void {
     this.busy = true;
-    this.reading = { wanted: this.up, hurried: false, here, inbox: list === INBOX, home: isSearch(list) };
+    this.reading = { wanted: this.up, hurried: false, here, inbox: list === INBOX, only, home: isSearch(list) };
     if (list === INBOX) this.verify = this.fresh = false;
-    this.port.read(list, this.core.mail.tick());
+    this.port.read(list, this.core.mail.tick(), only ? 1 : undefined);
   }
 
   /** What the bundle on screen has in the inbox. */

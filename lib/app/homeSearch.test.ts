@@ -215,7 +215,7 @@ describe('a refresh the user asked for', () => {
   const signs = (w: AppWorld): { many: number; left: boolean } => {
     const seen = new Set<Element | null>([sign(w)]);
     until(w, () => (seen.add(sign(w)), !sign(w)));
-    const left = w.app.core.resorting || w.app.runner.seeks;
+    const left = w.app.runner.brings;
     for (let i = 0; i < 1000; i++) w.sched.advance(10), seen.add(sign(w));
     return { many: seen.size - 1, left };
   };
@@ -227,7 +227,7 @@ describe('a refresh the user asked for', () => {
     press(w);
     expect(sign(w)).not.toBeNull();
     until(w, () => !w.app.core.resorting);
-    expect([sign(w) !== null, w.app.runner.seeks]).toEqual([true, true]);
+    expect([sign(w) !== null, w.app.runner.brings]).toEqual([true, true]);
     expect(signs(w)).toEqual({ many: 1, left: false });
     expect(asked.length).toBe(before + 1);
     w.dispose();

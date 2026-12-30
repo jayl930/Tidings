@@ -4,6 +4,8 @@
 // before the last (the owner, 2026-12-30: it looks like a fault). What is drawn in each frame is looked at:
 // - Gmail's notice in none, while it loads behind our list, whoever asked for it.
 // - Our round sign is one element, there from the press until Gmail has said what is on Home, and then gone.
+// - With an email up the first page is had behind it (the head of lib/core/runner.ts): its text is drawn in each frame, in
+//   one place, and the sign is gone once the new mail is in.
 // - An email that was asked for and is not there yet still has Gmail's notice, and one that is up has not.
 // node e2e/v2-refresh.mjs <extension dir>. With SHOW=1 it prints what was drawn when.
 import { begun, check, clickBundle, ELSEWHERE, fakeGmail, GMAIL, launch, mail, report, stageIs, until } from './lib/v2.mjs';
@@ -108,7 +110,42 @@ await film();
 await page.evaluate(() => window.gmail.busy(600));
 await over();
 check('with the email up it is not', (await cut('beside an email')).yellow, 0);
-// (While an email is read Gmail loads nothing else: what Refresh asked for goes as it is closed.)
+/** From now on, for each frame: where the text of the email (or of its picture) is drawn, how strongly, whether Gmail has its reader on show, whether our sign is there, and our first row. */
+const watch = () =>
+  page.evaluate(() => {
+    window.__frames = [];
+    const t0 = performance.now();
+    const tick = () => {
+      const texts = [...document.querySelectorAll('div.nH.bkK div.a3s')].filter((el) => el.checkVisibility({ checkVisibilityCSS: true }) && el.getBoundingClientRect().height > 0);
+      const shown = texts.map((el) => {
+        let strong = 1;
+        for (let up = el; up; up = up.parentElement) strong *= Number(getComputedStyle(up).opacity);
+        const { left, top, width } = el.getBoundingClientRect();
+        return [Math.round(left * 10) / 10, Math.round(top * 10) / 10, Math.round(width * 10) / 10, strong, el.textContent.trim().slice(0, 40)].join('|');
+      });
+      const sign = [...document.querySelectorAll('#tidings-list .tidings-band > *')].some((e) => e.shadowRoot?.querySelector('.spin'));
+      window.__frames.push({ t: Math.round(performance.now() - t0), shown: [...new Set(shown)], picture: !!document.getElementById('tidings-email-still'), sign, first: document.querySelector('#tidings-list [data-tidings-row]')?.getAttribute('data-tidings-row') });
+      if (performance.now() - t0 < 6000) requestAnimationFrame(tick);
+      else window.__watched = true;
+    };
+    window.__watched = false;
+    tick();
+  });
+await watch();
+const was = await page.evaluate(() => window.__frames[0].first);
+await page.evaluate((m) => window.gmail.arrive(m), mail(300, { labels: ['Work'] }));
+await click();
+// (The hand goes on over the list. Over the email it would end the trip.)
+await page.mouse.move(450, 400, { steps: 4 });
+await until(page, () => window.__watched);
+const frames = await page.evaluate(() => window.__frames);
+const came = frames.find((f) => f.first !== was)?.t;
+const gone = frames.findLast((f) => f.sign)?.t;
+if (process.env.SHOW) console.log(JSON.stringify({ came, gone, picture: [frames.find((f) => f.picture)?.t, frames.findLast((f) => f.picture)?.t], shown: [...new Set(frames.map((f) => f.shown.join(' & ')))] }));
+check('Refresh with an email up: its text is drawn in every frame, in one place and at full strength', [...new Set(frames.map((f) => f.shown.join(' & ')))].length, 1);
+check('Gmail was away from it once, behind a picture', frames.filter((f, i) => f.picture && !frames[i - 1]?.picture).length, 1);
+check('the new mail is in our list, and the sign is gone with it', [came > 0, Math.abs(gone - came) < 500, frames.at(-1).sign], [true, true, false]);
+// (What else it asked for goes as the email is closed. Closed before the first page is in, all of that is under one sign.)
 await refreshed('with an email beside the list, which is closed then', async () => {
   await click();
   await page.waitForTimeout(500);

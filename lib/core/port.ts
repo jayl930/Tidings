@@ -118,7 +118,8 @@ export interface Port {
    * are all it finds. No rows and not `complete`: it could not be made.
    * `page` (from 1): that page of it is read in place of the first, and the
    * answer has Gmail's numbers over it. No rows and `complete` is then: there
-   * is no such page.
+   * is no such page. Of the inbox only the first can be asked for by itself: it
+   * is not `complete` where there are more.
    */
   read(list: ListKey, stamp: number, page?: number): void;
   /**
