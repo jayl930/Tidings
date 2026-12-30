@@ -56,7 +56,7 @@ export function installSortRunner(account: string, way: Way): () => void {
       if (r.kind === 'list') await list();
       else await run(r.ids);
     } catch (e) {
-      console.error('[gmail-bundles] sort', e);
+      console.error('[tidings] sort mail:', e);
     } finally {
       back();
       busy = false;

@@ -132,9 +132,9 @@ function Head({ title, sub, children }: { title: string; sub?: string; children?
   );
 }
 
-function Switch(props: { label: string; note?: string; on: boolean; onChange: (v: boolean) => void; disabled?: boolean }) {
+function Switch(props: { label: string; note?: string; on: boolean; onChange: (v: boolean) => void }) {
   return (
-    <label class={`row ${props.disabled ? 'disabled' : ''}`}>
+    <label class="row">
       <span class="grow">
         <span class="lbl">{props.label}</span>
         {props.note && <span class="note">{props.note}</span>}
@@ -144,7 +144,6 @@ function Switch(props: { label: string; note?: string; on: boolean; onChange: (v
         role="switch"
         class="switch"
         checked={props.on}
-        disabled={props.disabled}
         onChange={(e) => props.onChange((e.currentTarget as HTMLInputElement).checked)}
       />
     </label>

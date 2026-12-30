@@ -67,7 +67,6 @@ code { font: 12.5px/1 ui-monospace, SFMono-Regular, Menlo, monospace; background
 /* ---- setting rows ---- */
 .row { display: flex; align-items: center; gap: 16px; min-height: 48px; padding: 6px 0; }
 label.row { cursor: pointer; }
-.row.disabled { opacity: 0.5; }
 .lbl { display: block; font-size: 14px; }
 .val { width: 56px; text-align: right; color: var(--ink-2); font-size: 13px; font-variant-numeric: tabular-nums; }
 
@@ -82,7 +81,6 @@ label.row { cursor: pointer; }
 }
 .switch:checked { background: var(--accent); }
 .switch:checked::after { left: 3px; top: 3px; width: 14px; height: 14px; background: #fff; transform: translateX(16px); }
-.switch:disabled { cursor: default; }
 
 /* Segmented choice */
 .seg { display: flex; flex: none; background: var(--fill); border-radius: 999px; padding: 2px; gap: 2px; }

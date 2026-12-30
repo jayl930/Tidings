@@ -1363,7 +1363,7 @@ describe('the panel of bundles', () => {
     w.gmail.visit('sent');
     w.sched.advance(5000);
     expect([stage(w), side(w)]).toEqual(['native', 'rail']);
-    // Unfolded on the options page, or in another tab: followed at once.
+    // Unfolded in another tab: followed at once.
     w.kept.setPrefs({ collapsed: false });
     w.sched.advance(10);
     expect(side(w)).toBe('wide');
