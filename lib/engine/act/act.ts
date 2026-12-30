@@ -20,6 +20,7 @@ import { BACK_MS, START_MS } from '../loop';
 import { byId } from './byId';
 import { changeOf, inTheReader } from './changes';
 import { gather } from './gather';
+import { onPage } from './page';
 import { notInReader, putOff, refused, type Act, type Tools } from './way';
 
 /**
@@ -30,7 +31,7 @@ import { notInReader, putOff, refused, type Act, type Tools } from './way';
  */
 export const GRACE_MS = 200;
 /** How long this request still has then. None where it takes a way behind our list: that is given up at once, wherever Gmail is on it. */
-export const grace = (job: { type: 'undo' } | Act): number => (job.type === 'act' && (job.among || job.trip) ? 0 : GRACE_MS);
+export const grace = (job: { type: 'undo' } | Act): number => (job.type === 'act' && (job.among || job.part || job.trip) ? 0 : GRACE_MS);
 
 /**
  * The request is taken one step further, as things stand at this look.
@@ -47,10 +48,10 @@ export function acting(job: Act, w: Where, tools: Tools): void {
   const change = changeOf(job.op);
   job.hurried ||= job.due !== undefined && loop.env.now() >= job.due;
   // It is being made behind our list.
-  if (job.trip && change) return (job.among ? gather : byId)(job, w, change, tools);
+  if (job.trip && change) return (job.part ? onPage : job.among ? gather : byId)(job, w, change, tools);
   // (Many that would go by way of a search wait like that also for an email the user is at: nothing was tried.)
   const wait = (): void => putOff(job, change, tools);
-  if ((job.hurried && (job.among || w.at === 'none')) || (job.due !== undefined && w.at === 'behind')) return wait();
+  if ((job.hurried && (job.among || job.part || w.at === 'none')) || (job.due !== undefined && w.at === 'behind')) return wait();
   const refuse = (): void => loop.over(refused(job));
   const [id] = job.ids;
   // (Several are rows of the list, whichever email is up.)
@@ -69,6 +70,7 @@ export function acting(job: Act, w: Where, tools: Tools): void {
     return job.pressed ? refuse() : wait();
   }
   if (answers.unheard()) return job.hurried ? wait() : loop.track(w);
+  if (job.part && change && w.at === 'list') return onPage(job, w, change, tools);
   if (w.at === 'away') {
     // Gmail shows something else, and is left there: it is told when the inbox is back.
     if (loop.late() || !loop.limited()) loop.limit(START_MS);

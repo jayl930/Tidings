@@ -53,6 +53,11 @@ export interface FoundPage {
   says: string;
 }
 
+/** A row on a page of a search, and the number of its last message as Gmail has it (hex). */
+export type FoundRow = Facts & { last: string | null };
+/** Which rows of a page are to be changed. Asked once, in the look that has them. */
+export type Picks = (rows: readonly FoundRow[], page: FoundPage) => ThreadId[];
+
 export interface Port {
   /**
    * These conversations are at hand in what Gmail shows right now (rows of
@@ -94,6 +99,13 @@ export interface Port {
    * is 'refused' (`among`) where nothing came of that way.
    */
   act(cmd: number, op: Op, ids: readonly ThreadId[], stamp: number, among?: ListKey): void;
+  /**
+   * One page of a search is gone through for a job of ours (oldMail.ts in
+   * lib/app): what `picks` names of its rows is changed there, in the same
+   * visit. Answered as `act` is: 'told' with their ids, or 'refused', with
+   * `none` where nothing was picked.
+   */
+  onPage?(cmd: number, op: Op, list: ListKey, page: number, picks: Picks): void;
   /**
    * Press Gmail's own Undo to take back the command `of` (or the change the
    * user made with Gmail itself that has this number): at once where
@@ -185,7 +197,7 @@ export type PortEvent =
    * `stuck`: the email it is about cannot be left, as what the user writes
    * there is not saved. (No other opens either.)
    */
-  | { type: 'refused'; cmd: number; row?: true; held?: true; among?: true; rests?: true; left?: true; stuck?: true }
+  | { type: 'refused'; cmd: number; row?: true; held?: true; among?: true; rests?: true; left?: true; stuck?: true; none?: true }
   /** The change that was refused with `rests` can be asked for again. */
   | { type: 'rested'; cmd: number }
   /** `undo`: Gmail's notice for it is up and carries Gmail's own Undo. (Said for whoever follows what Gmail does: the core does not go by it.) */

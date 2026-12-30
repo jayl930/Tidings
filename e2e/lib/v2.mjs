@@ -198,7 +198,7 @@ export const GREY = '--disable-lcd-text';
  * anything of the page ran (`stages(page)`). `profile`: the folder of a browser that is to be opened again. `bars`: with
  * scroll bars, which Playwright otherwise leaves out.
  */
-export async function launch(ext, profile = '', { bars = false } = {}) {
+export async function launch(ext, profile = '', { bars = false, offer = false } = {}) {
   const ctx = await chromium.launchPersistentContext(profile, {
     headless: true,
     channel: 'chromium',
@@ -247,7 +247,7 @@ export async function launch(ext, profile = '', { bars = false } = {}) {
   };
   ctx.pages().forEach(watch);
   ctx.on('page', watch);
-  return {
+  const b = {
     ctx,
     errs,
     /** `same`: it is the mailbox of the page before, as the next tab finds it. */
@@ -270,6 +270,9 @@ export async function launch(ext, profile = '', { bars = false } = {}) {
       await ctx.close();
     },
   };
+  // (`offer`: the script is about the offer to archive old mail, lib/app/oldMail.ts. For all others that was answered long ago.)
+  if (!offer) for (const account of [ACCOUNT, 'u0']) await b.keep('oldmail:' + account, { answered: true });
+  return b;
 }
 
 /** The tab is Gmail as it is without us from its next page on, through reloads (or, with `yes` false, it is not any more). */

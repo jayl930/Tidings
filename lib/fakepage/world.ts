@@ -9,6 +9,7 @@ import { ERRAND_NOTE } from '../app/errand';
 import type { Clock } from '../app/labelLog';
 import { browserClock } from '../app/outside';
 import { InboxNote } from '../app/inboxNote';
+import { offerKey, type Rules } from '../app/oldMail';
 import { Owed } from '../app/owed';
 import { OwedNotes } from '../app/owedNotes';
 import { DEFAULT_PREFS, PREFS_KEY, settingsKey, type Kept, type Prefs } from '../app/stored';
@@ -28,6 +29,7 @@ import type { Call } from '../sim/world';
 import { Neighbours } from './neighbours';
 import { NO_QUIRKS, type Quirks } from './page';
 import type { Parts } from './parts';
+import { TODAY } from './search';
 import { TestPage } from './testPage';
 
 /**
@@ -353,6 +355,8 @@ export interface AppWorldOptions extends Omit<PageWorldOptions, 'before' | 'scre
   home?: boolean;
   /** False: the scene says where Gmail is once a request is through, so it is to stay at its inbox then, and not go on to the list the user looks at (lib/engine/ahead.ts). */
   ahead?: false;
+  /** The offer to archive old mail was not made yet for this account (lib/app/oldMail.ts), and what applies the user's label rules, where something does. */
+  offer?: { rules?: Rules };
 }
 
 /** Gmail is where it is to be with nothing asked of it: at its inbox, or on the list the user looks at behind ours (lib/engine/ahead.ts, which notes the address of that in the tab), with that list on show. */
@@ -363,7 +367,7 @@ export function gmailRests({ gmail }: Pick<AppWorld, 'gmail'>): boolean {
 }
 
 /** What day it is when a test's clock begins. */
-const DAY = 1_790_000_000_000;
+const DAY = TODAY;
 /** The time of day of a world: that of its page, but for what time it is. */
 export function clockOf(sched: Sched, doc: Document): Clock {
   return { ...browserClock(doc.defaultView as Window & typeof globalThis), now: () => DAY + sched.now };
@@ -396,6 +400,7 @@ export function appWorld(mails: readonly Facts[], o: AppWorldOptions = {}): AppW
   Object.defineProperty(win, 'localStorage', { value: tabs.hears(self, win.localStorage) });
   const kept = o.beside?.kept ?? new TestKept(sched, {
     ...(o.prefs ? { [PREFS_KEY]: o.prefs } : {}),
+    ...(o.offer ? {} : { [offerKey(gmail.account ?? 'u0')]: { answered: true } }),
     ...(o.settings ? { [settingsKey(gmail.account ?? 'u0')]: o.settings } : {}),
   });
   if (o.keptDelay !== undefined) kept.delay = o.keptDelay;
@@ -437,6 +442,7 @@ export function appWorld(mails: readonly Facts[], o: AppWorldOptions = {}): AppW
       options: (account) => void w.options.push(account),
       clock: clockOf(sched, gmail.env.doc),
       joins: () => self,
+      ...(o.offer?.rules && { rules: o.offer.rules }),
     },
     kept,
     o.byHand,

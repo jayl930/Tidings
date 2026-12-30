@@ -29,6 +29,7 @@ import { allOf, bundleOf, HOME, INBOX, NO_LABEL, type Op, type ViewKey } from '.
 import { firstOf, type Places, type Stage as Mode } from '../engine/column';
 import { Header } from '../widgets/header';
 import type { KeysState } from '../widgets/keysCard';
+import type { OldAsks, OldState } from '../widgets/oldCard';
 import { Panel, type Grey } from '../widgets/panel';
 import { Skeleton } from '../widgets/skeleton';
 import { Spinner } from '../widgets/spinner';
@@ -56,6 +57,8 @@ export interface PanelSource {
   /** Whether Gmail's keyboard shortcuts are off, and the way to turn them on. */
   keys?(): KeysState;
   turnOn?(): void;
+  /** The offer to archive old mail, and what it is asked. */
+  old?: { readonly state: OldState | null } & OldAsks;
 }
 
 /** Home as it was when it was last known what is on it, in whatever tab that was (lib/app/lastHome.ts). */
@@ -137,6 +140,7 @@ export class Around {
       choose: (id) => this.more.choose(id),
       close: () => this.more.close(),
       turnOn: () => this.does.turnOn?.(),
+      ...(this.does.old && { old: this.does.old }),
     });
     this.header = new Header(places.head, { clear: (how) => this.does.clear({ type: how }), viewAll: () => void this.core.viewAll() });
     this.bar?.into(places.band);
@@ -187,7 +191,7 @@ export class Around {
     const bundles = this.core.bundles().map((b) => (last && b.kind === 'home' ? { ...b, ...last } : b));
     // (Not before it is known that there is no note: the counts are those of the last time in a moment.)
     const short = reading ? null : (this.core.inboxShort() ?? (this.core.noteDue() || !this.core.noteSought() ? null : this.core.inboxSoFar()));
-    this.panel.render({ bundles, inbox: this.core.inbox(), on: ours || focused || (mode === 'boot' && this.picked) ? bundleOf(v.key) : null, focused, rail, dark, more: this.more.state(rail), known: this.does.known(), read: this.read, keys: this.does.keys?.() ?? null, grey, ahead: grey && this.core.stepped(grey[0] + grey[1]), short });
+    this.panel.render({ bundles, inbox: this.core.inbox(), on: ours || focused || (mode === 'boot' && this.picked) ? bundleOf(v.key) : null, focused, rail, dark, more: this.more.state(rail), known: this.does.known(), read: this.read, keys: this.does.keys?.() ?? null, old: this.does.old?.state ?? null, grey, ahead: grey && this.core.stepped(grey[0] + grey[1]), short });
     this.header.render({ bundle: ours ? shownBundle(this.core) : null, dark, all: allOf(v.key) !== null, canAll: this.core.viewsAll && { key: this.does.allKey() } });
     this.bar?.render(mode, reading);
     this.spinner?.render({ at: reading ? (this.bar?.refreshSpot() ?? null) : null, dark });

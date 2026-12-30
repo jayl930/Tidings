@@ -168,8 +168,8 @@ import type { Wish } from './bundleFirst';
 import type { Core } from './core';
 import { canGather, FROM, GATHERS, searchFor } from './gather';
 import { isSearch } from './home';
-import type { Port, PortEvent } from './port';
-import { byId, HOME, INBOX, type Command, type Facts, type ListKey, type ThreadId } from './types';
+import type { Picks, Port, PortEvent } from './port';
+import { byId, HOME, INBOX, type Command, type Facts, type ListKey, type Op, type ThreadId } from './types';
 
 /** How often a conversation is looked at that does not come up, before that is left at that. A change Gmail was told of and never answered is given up then, and the user told so: that has to be right. */
 export const LOOKS = 4;
@@ -182,6 +182,24 @@ interface Check {
   sure: (id: ThreadId) => boolean;
   over: (came: { rows: readonly Facts[]; complete: boolean } | null, cut: boolean) => void;
 }
+
+/**
+ * One page of a search, to be gone through for a job of ours that no key
+ * asked for. `over`: Gmail was told of these, or nothing was picked, or
+ * something else was wanted (`held`), or it could not be done.
+ */
+export interface PageJob {
+  op: Op;
+  list: ListKey;
+  page: number;
+  picks: Picks;
+  over: (how: 'told' | 'none' | 'held' | 'failed', ids: readonly ThreadId[]) => void;
+  /** Nothing has shown that Gmail made that change. */
+  silent: () => void;
+}
+/** Such jobs have numbers from here on: none of them is a command's. */
+const JOBS = 1e9;
+export const isJob = (cmd: number): boolean => cmd >= JOBS;
 
 export class Runner {
   /** A request is with Gmail. */
@@ -204,6 +222,12 @@ export class Runner {
   private seek = false;
   /** A search that is to be made once there is nothing else at all. */
   private toCheck: Check | null = null;
+  /** A page that is to be gone through then, and the ones Gmail was asked for that it may still say something of. */
+  private toPage: PageJob | null = null;
+  private pages = new Map<number, PageJob>();
+  private jobs = JOBS;
+  /** The one that is with Gmail, and whether it was hurried. */
+  private paging: { cmd: number; hurried: boolean } | null = null;
   /** That was tried while Home had nothing to show, and came to nothing: the inbox goes first from now on. */
   private vain = false;
   /** It is made again once the inbox was read. */
@@ -302,6 +326,12 @@ export class Runner {
     this.pump();
   }
 
+  /** This page is gone through when there is nothing else to do for Gmail. */
+  goThrough(job: PageJob): void {
+    this.toPage = job;
+    this.pump();
+  }
+
   /** This conversation is to be looked at itself, like those a change needs that for: an earlier tab left something to be done to it (lib/app/owed.ts). `nothing` runs where it does not come up. */
   lookFor(id: ThreadId, nothing: () => void): void {
     this.others.set(id, nothing);
@@ -386,7 +416,7 @@ export class Runner {
   /** Nothing is with Gmail and nothing waits to go. (But for mail nobody has seen, which waits for the email that is up to be left.) */
   idle(): boolean {
     const { commands } = this.core;
-    if (this.busy || this.away || commands.open().some((c) => !c.unseen || this.up === null) || this.verify || this.fresh || this.seek || this.toCheck || this.look.length || this.core.allDue()) return false;
+    if (this.busy || this.away || commands.open().some((c) => !c.unseen || this.up === null) || this.verify || this.fresh || this.seek || this.toCheck || this.toPage || this.look.length || this.core.allDue()) return false;
     return this.shows === this.up;
   }
 
@@ -499,6 +529,7 @@ export class Runner {
     if (ev.type === 'peeked') return this.core.update(() => cs.peeked(ev.id, ev.late));
     if (ev.type === 'theirs') return this.core.theirs(ev);
     if (ev.type === 'perhaps') return this.core.update(() => cs.mayBeUndone(ev.cmds, ev.open));
+    if (isJob(ev.cmd)) return this.paged(ev);
     const c = cs.get(ev.cmd);
     if (!c) return;
     if (ev.type === 'rested') return this.resting.delete(c.id), this.pump();
@@ -581,6 +612,25 @@ export class Runner {
     this.pump();
   }
 
+  /** Gmail's word on a page that was gone through. */
+  private paged(ev: Extract<PortEvent, { cmd: number }>): void {
+    const job = this.pages.get(ev.cmd);
+    if (!job) return;
+    if (ev.type === 'acked' || ev.type === 'silent') {
+      this.pages.delete(ev.cmd);
+      return ev.type === 'silent' ? job.silent() : undefined;
+    }
+    if (ev.type !== 'told' && ev.type !== 'refused') return;
+    this.busy = false;
+    this.paging = null;
+    if (ev.type === 'told') job.over('told', ev.ids ?? []);
+    else {
+      this.pages.delete(ev.cmd);
+      job.over(ev.none ? 'none' : ev.held ? 'held' : 'failed', []);
+    }
+    this.pump();
+  }
+
   /** A look at one conversation is over. Where it did not come up it is looked at again, a few times, and then left at that. */
   private sawOne(id: ThreadId, up: boolean): void {
     const missed = (this.missed.get(id) ?? 0) + 1;
@@ -651,11 +701,22 @@ export class Runner {
     if (commands.open().some((c) => c.state === 'sent' && c.later.length > 0 && !this.slow.has(c.id))) return;
     if (this.look.length) return this.lookAt(this.look.shift()!);
     if (this.fresh || this.hunts()) return this.read(INBOX);
-    if (this.seekHome() || !this.toCheck || commands.open().length) return;
+    if (this.seekHome() || commands.open().length) return;
+    if (!this.toCheck) return this.toPage && up === null ? this.goPage(this.toPage) : undefined;
     this.busy = true;
     this.reading = { wanted: up, hurried: false, here: false, check: this.toCheck };
     this.toCheck = null;
     this.port.read(this.reading.check!.list, this.core.mail.tick());
+  }
+
+  private goPage(job: PageJob): void {
+    this.toPage = null;
+    const cmd = ++this.jobs;
+    if (!this.port.onPage) return job.over('failed', []);
+    this.busy = true;
+    this.pages.set(cmd, job);
+    this.paging = { cmd, hurried: false };
+    this.port.onPage(cmd, job.op, job.list, job.page, job.picks);
   }
 
   /** Emails that came up for the user and are gone again, and that they have not seen: they went on meanwhile. (Not one they are still on: it comes up once more.) */
@@ -767,6 +828,8 @@ export class Runner {
       t.hurried = true;
       this.port.hurry(true);
     }
+    const p = this.paging;
+    if (p && !p.hurried && (this.up !== null || this.core.commands.open().length || this.fresh || this.seek || this.core.allDue() || this.core.bundleDue())) return this.cutShort(p);
     const r = this.reading;
     if (!r || r.hurried) return;
     if (r.check && (this.core.commands.open().length || this.fresh || this.seek)) return this.cutShort(r);

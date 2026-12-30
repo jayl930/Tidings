@@ -3,7 +3,7 @@
  * of making one with Gmail (Way), what is known of a kind of change
  * (Change), and what a way has to work with (Tools).
  */
-import type { PortEvent } from '../../core/port';
+import type { Picks, PortEvent } from '../../core/port';
 import type { ListKey, Op, ThreadId } from '../../core/types';
 import type { Answers, Shows } from '../answers';
 import type { Away } from '../away';
@@ -25,7 +25,8 @@ import type { Rests } from './turns';
  * pressed for it, and what Gmail made of that has yet to show. `also`: what
  * makes the same conversation unread, right after it and in the same step
  * (pair.ts). `straight`: Gmail was sent to it right from the one before
- * (straight.ts).
+ * (straight.ts). `part`: a page of a search is gone through, and what it picks
+ * there are the `ids` (page.ts).
  */
 export interface Act extends ById {
   type: 'act';
@@ -35,6 +36,7 @@ export interface Act extends ById {
   stamp: number;
   ticking: boolean;
   among?: ListKey;
+  part?: { list: ListKey; page: number; picks: Picks; picked?: true };
   due?: number;
   hurried?: boolean;
   pressed?: boolean;
