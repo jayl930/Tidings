@@ -7,6 +7,9 @@
  * all". While that is on, the header says "All mail" in the place of how much
  * is new, and the buttons that clear the bundle are not there: what is on
  * screen is more than what they would clear.
+ *
+ * The middle of its line is 30px down, as is that of the buttons over an email
+ * beside it (engine/reader.ts) and of the panel's head: they are one row.
  */
 import type { BundleInfo } from '../core/panel';
 import { el, HOUSE, icon, rootOf, setTheme } from './el';
@@ -27,7 +30,7 @@ export interface HeaderState {
 const CSS = `${TOKENS}
 .bh {
   display: flex; align-items: center; gap: 10px;
-  min-height: 60px; padding: 14px 20px 18px 24px;
+  min-height: 60px; padding: 16px 20px 16px 24px;
   font: 14px/1.35 var(--font); color: var(--ink);
   -webkit-font-smoothing: antialiased;
 }
