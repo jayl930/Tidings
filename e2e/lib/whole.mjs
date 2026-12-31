@@ -200,7 +200,7 @@ const parts = (page) =>
     const panel = document.querySelector('#tidings-panel');
     add('panel', panel, PLACE);
     const p = panel?.shadowRoot;
-    for (const s of ['.head', '.title', '.list', '.foot', '.sum']) add('panel ' + s, all(s, p)[0], undefined, /sum|title/.test(s));
+    for (const s of ['.head', '.title', '.list', '.foot']) add('panel ' + s, all(s, p)[0], undefined, /title/.test(s));
     all('.head button, .foot button', p).forEach((e, i) => add(`panel button ${i}`, e, ['color', 'backgroundColor', 'opacity']));
     all('.bun', p).forEach((e, i) => {
       const name = e.querySelector('.name')?.textContent ?? i;

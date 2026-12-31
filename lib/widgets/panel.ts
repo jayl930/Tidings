@@ -18,6 +18,7 @@ import { sumOf, type BundleInfo } from '../core/panel';
 import { INBOX, type ViewKey } from '../core/types';
 import { Coverage, COVERAGE_CSS, type CoverageState } from './coverage';
 import { arrange, el, HOUSE, icon, line, pin, plainChip, rootOf, setTheme } from './el';
+import { Foot, FOOT_CSS } from './foot';
 import { KeysCard, KEYS_CSS, type KeysState } from './keysCard';
 import { OldCard, OLD_CSS, type OldAsks, type OldState } from './oldCard';
 import { dotsOf, More, MORE_CSS, type MoreAsks, type MoreState } from './more';
@@ -28,7 +29,7 @@ import { TOKENS } from './tokens';
 export interface PanelState {
   /** The panel's entries, first to last. */
   bundles: readonly BundleInfo[];
-  /** How much is in the whole inbox, for the words at the foot: it has no entry of its own. */
+  /** How much is in the whole inbox: it has no entry of its own, and with nothing in it that is said in words. */
   inbox: { total: number; unread: number; part?: boolean };
   /** The key of the bundle on screen. One the panel does not list (the whole inbox), or null (a view of Gmail's own is on show): no entry is marked. */
   on: ViewKey | null;
@@ -191,11 +192,6 @@ button { font: inherit; color: inherit; cursor: pointer; }
 }
 .rail .bun.done .mark, .rail .bun.done .home-ic { opacity: 0.45; }
 
-.foot {
-  display: flex; align-items: center; gap: 2px; min-height: 40px;
-  padding: 8px 12px 12px 20px; color: var(--ink-2); font-size: 12px;
-}
-.sum { white-space: nowrap; }
 
 /* The edge that gives the panel its width: wholly inside it, for what stands beside the panel lies over anything that sticks out. */
 .resize { position: absolute; top: 0; right: 0; width: 8px; height: 100%; cursor: col-resize; z-index: 2; }
@@ -205,7 +201,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 }
 .resize:hover::after, .resize:active::after { opacity: 1; }
 .rail .resize { display: none; }
-${COVERAGE_CSS}${KEYS_CSS}${OLD_CSS}${MORE_CSS}`;
+${FOOT_CSS}${COVERAGE_CSS}${KEYS_CSS}${OLD_CSS}${MORE_CSS}`;
 
 /** What a row is drawn from, as one word: the row is drawn again only when it is another one. */
 const says = (b: BundleInfo, on: boolean, cur: boolean, rail: boolean): string => JSON.stringify([rail, on, cur, b.kind, b.name, b.parent ?? '', b.total, b.unread, b.color, b.done, b.pinned, b.part]);
@@ -329,9 +325,8 @@ export function greyRows(doc: Document, grey: Grey, rail: boolean): HTMLElement[
   return grey.flatMap((many) => (many > 0 ? [sep(doc), ...Array.from({ length: many }, row)] : []));
 }
 
-/** The parts of the panel that stand there whatever it lists: its head with the title and two buttons, the place of its bundles, its foot with what is to be said there and the three dots. */
+/** The parts of the panel that stand there whatever it lists: its head with the title and two buttons, the place of its bundles, its foot with the three dots. */
 export function panelParts(doc: Document) {
-  const sum = el(doc, 'span', 'sum');
   const folder = el(doc, 'button', 'icon');
   const compose = el(doc, 'button', 'icon compose', icon(doc, '', '0 -960 960 960', 18, PENCIL));
   compose.title = 'Compose (c)';
@@ -340,10 +335,10 @@ export function panelParts(doc: Document) {
   list.setAttribute('role', 'listbox');
   list.setAttribute('aria-label', 'Bundles');
   const dots = dotsOf(doc);
-  const foot = el(doc, 'footer', 'foot', sum, dots);
+  const foot = el(doc, 'footer', 'foot', dots);
   const aside = el(doc, 'aside', 'panel', el(doc, 'header', 'head', el(doc, 'span', 'title', 'Inbox'), compose, folder), list, foot);
   aside.setAttribute('aria-label', 'Bundles');
-  return { aside, folder, compose, list, sum, dots };
+  return { aside, folder, compose, list, foot, dots };
 }
 
 /** The button that folds the panel says what it does now. */
@@ -358,7 +353,7 @@ export class Panel {
   private root: ShadowRoot;
   private aside: HTMLElement;
   private list: HTMLElement;
-  private sum: HTMLElement;
+  private foot: Foot;
   private folder: HTMLButtonElement;
   private more: More;
   private card: KeysCard;
@@ -391,7 +386,7 @@ export class Panel {
     this.root = rootOf(host, PANEL_CSS);
     this.tip = new RailTip(doc);
     const parts = panelParts(doc);
-    this.sum = parts.sum;
+    this.foot = new Foot(parts.foot, (id) => asks.choose(id));
     this.folder = parts.folder;
     this.folder.addEventListener('click', () => asks.fold());
     parts.compose.addEventListener('click', () => asks.compose());
@@ -400,8 +395,8 @@ export class Panel {
     this.aside = parts.aside;
     this.more = new More(this.aside, asks, parts.dots);
     this.coverage = new Coverage(this.list);
-    this.card = new KeysCard(this.sum.parentElement!, () => asks.turnOn?.());
-    this.old = asks.old ? new OldCard(this.sum.parentElement!, asks.old) : null;
+    this.card = new KeysCard(parts.foot, () => asks.turnOn?.());
+    this.old = asks.old ? new OldCard(parts.foot, asks.old) : null;
     this.aside.append(edge(doc, (by) => asks.drag(by)));
     this.root.append(this.aside);
     this.list.addEventListener('click', (e) => {
@@ -491,10 +486,7 @@ export class Panel {
     if (say !== (this.words?.says ?? null)) this.words = say && { el: say === 'zero' ? zero(doc) : unread(doc, () => this.asks.pick(INBOX)), says: say };
     arrange(this.list, [...this.moves.leaving, ...wanted, ...(this.words ? [this.words.el] : [])]);
     if (was) this.moves.run(was, s.rail);
-    const { unread: fresh } = s.inbox;
-    const total = sumOf(s.inbox);
-    const sum = grey ? '' : fresh ? `${fresh} unread in ${total}` : `${total} in inbox`;
-    if (this.sum.textContent !== sum) this.sum.textContent = sum;
+    this.foot.render(s.more.views, s.more.on);
     this.more.render(s.more);
     this.coverage.render(s.short ?? null);
     this.card.render(s.keys ?? null);

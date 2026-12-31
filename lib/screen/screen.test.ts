@@ -1143,7 +1143,6 @@ describe('the panel of bundles', () => {
     expect(host(w).previousElementSibling?.id).toBe(PANEL_ID);
     expect(panel(w)).toBe('Home: - Work:3 News:2 None:1');
     expect(header(w)).toBe('Inbox, 2 new');
-    expect(panelRoot(w).querySelector('.sum')!.textContent).toBe('2 unread in 6');
     // As wide as the user set it (the default here).
     expect(doc(w).documentElement.style.getPropertyValue('--tidings-panel-w')).toBe('264px');
     // The keys are with the list.
@@ -1619,6 +1618,42 @@ describe('the panel of bundles', () => {
     w.dispose();
   });
 
+  describe("the views of Gmail's own at its foot", () => {
+    /** Those that stand there, the one that is marked with what it says in brackets. */
+    const foot = (w: AppWorld): string => [...panelRoot(w).querySelectorAll<HTMLElement>('.view')].map((v) => (v.classList.contains('on') ? `[${v.textContent}]` : v.title)).join(' ');
+    const go = (w: AppWorld, name: string): void => {
+      click(w, panelRoot(w).querySelector(`.view[title="${name}"]`)!);
+      w.sched.advance(5000);
+    };
+
+    it('a click goes there, and the one on show is marked in place of a bundle: with an email of it up too, and not while the keys are on a bundle', () => {
+      const w = up(MAILS);
+      expect(foot(w)).toBe('Sent Drafts');
+      const steps = w.gmail.history.length;
+      go(w, 'Sent');
+      expect([w.gmail.address, stage(w), w.gmail.history.length, foot(w), panel(w)]).toEqual(['sent', 'native', steps + 1, '[Sent] Drafts', 'Home: - Work:3 News:2 None:1']);
+      go(w, 'Drafts');
+      expect([w.gmail.address, foot(w)]).toEqual(['drafts', 'Sent [Drafts]']);
+      key(w, 'ArrowLeft');
+      expect([foot(w), panelHasKeys(w)]).toEqual(['Sent Drafts', true]);
+      click(w, bundleRow(w, WORK));
+      w.sched.advance(5000);
+      expect([stage(w), foot(w), panel(w)]).toEqual(['list', 'Sent Drafts', 'Home: - [Work:3] News:2 None:1']);
+      w.dispose();
+    });
+
+    it("they are the user's own, and change as those are set in another tab; the menu has the others", () => {
+      const w = up(MAILS, { prefs: { views: ['all', 'sent', 'spam'] } });
+      expect(foot(w)).toBe('All mail Sent Spam');
+      w.kept.setPrefs({ views: ['trash'] });
+      w.sched.advance(100);
+      expect(foot(w)).toBe('Trash');
+      click(w, panelRoot(w).querySelector('.dots')!);
+      expect([...panelRoot(w).querySelectorAll('.mi')].map((e) => e.textContent)).toEqual(['Starred', 'Snoozed', 'Important', 'Sent', 'Scheduled', 'Drafts', 'All mail', 'Spam', 'Keyboard shortcuts', 'Settings']);
+      w.dispose();
+    });
+  });
+
   describe('the menu at its foot, and the sheet of keys', () => {
     const open = (w: AppWorld): string => (panelRoot(w).querySelector('.menu') ? 'menu' : panelRoot(w).querySelector('.sheet') ? 'sheet' : 'nothing');
     const lit = (w: AppWorld): string => panelRoot(w).querySelector('.mi.lit')?.textContent ?? 'none';
@@ -1631,7 +1666,7 @@ describe('the panel of bundles', () => {
       for (const k of ['j', 'e', 'x', '/', 'c', '\\']) expect(key(w, k), k).toBe(false);
       expect([shown(w), cursorAt(w), side(w), open(w)]).toEqual(['6 5 4 3 2 1', '6', 'wide', 'menu']);
       key(w, 'ArrowDown');
-      expect(lit(w)).toBe('Drafts');
+      expect(lit(w)).toBe('Snoozed');
       key(w, 'ArrowUp', { held: 1 });
       expect(lit(w)).toBe('Settings');
       expect(key(w, 'Escape')).toBe(false);
@@ -1648,9 +1683,9 @@ describe('the panel of bundles', () => {
       key(w, 'Enter');
       expect(open(w)).toBe('nothing');
       w.sched.advance(5000);
-      expect([w.gmail.address, stage(w), w.gmail.history.length]).toEqual(['sent', 'native', steps + 1]);
+      expect([w.gmail.address, stage(w), w.gmail.history.length]).toEqual(['starred', 'native', steps + 1]);
       dots(w);
-      expect([open(w), panelRoot(w).querySelector('.mi.on')?.textContent]).toEqual(['menu', 'Sent']);
+      expect([open(w), panelRoot(w).querySelector('.mi.on')?.textContent]).toEqual(['menu', 'Starred']);
       // Its keys work beside Gmail's own views too.
       expect(key(w, 'End')).toBe(false);
       expect(lit(w)).toBe('Settings');
@@ -1670,7 +1705,7 @@ describe('the panel of bundles', () => {
       key(w, 'ArrowDown');
       key(w, 'Enter');
       w.sched.advance(5000);
-      expect([w.gmail.address, stage(w), w.gmail.opened, w.app.core.view.open]).toEqual(['drafts', 'native', null, null]);
+      expect([w.gmail.address, stage(w), w.gmail.opened, w.app.core.view.open]).toEqual(['snoozed', 'native', null, null]);
       click(w, bundleRow(w, WORK));
       w.sched.advance(5000);
       expect([w.gmail.address, stage(w), panel(w)]).toEqual(['inbox', 'list', 'Home: - [Work:3] News:2 None:1']);
@@ -1901,7 +1936,6 @@ describe('the panel of bundles', () => {
     w.sched.advance(2000);
     expect(panel(w)).toBe('Home: - Work:3 News:3 None:1');
     expect(header(w)).toBe('Inbox, 2 new');
-    expect(panelRoot(w).querySelector('.sum')!.textContent).toBe('2 unread in 7');
     // A label not seen before comes in after the bundles that were there.
     w.gmail.arrive(lm(8, ['Pay']));
     w.gmail.elsewhere(t(3), { type: 'archive' });

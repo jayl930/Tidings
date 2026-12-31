@@ -18,15 +18,15 @@ const t = (n: number): ThreadId => 'thread-f:' + n;
 const read = { unread: false };
 /** Three pages of three. Home has one mail of the first page. */
 const MAILS: Facts[] = [mail(t(9), ['Work'], { starred: true }), mail(t(8), ['Travel'], read), mail(t(7), [], read), mail(t(6), ['Work']), mail(t(5), ['Travel'], read), mail(t(4), ['Work'], read), mail(t(3), ['Bills'], read), mail(t(2), ['Bills'], read), mail(t(1), ['Travel'], read)];
-const SAME = 'Home1 | Work3 Travel3 Bills2 No label1, 2 unread in 9';
+const SAME = 'Home1 | Work3 Travel3 Bills2 No label1';
 
 const doc = (w: SwitchWorld): Document => w.gmail.doc;
 const inPanel = (w: SwitchWorld) => doc(w).getElementById(PANEL_ID)!.shadowRoot!;
-/** The panel's entries with their counts, and its foot. Empty while there are rows in grey. */
+/** The panel's entries with their counts, and nothing else. Empty while there are rows in grey. */
 const panel = (w: SwitchWorld): string => {
   const all = [...inPanel(w).querySelector('.list')!.children].filter((x) => !x.classList.contains('leaving'));
   if (all.some((x) => x.getAttribute('aria-hidden')) || all.length < 2) return '';
-  return `${all.map((x) => (x.className === 'sep' ? '|' : `${x.querySelector('.name')?.textContent}${x.querySelector('.c')?.textContent}`)).join(' ')}, ${inPanel(w).querySelector('.sum')!.textContent}`;
+  return `${all.map((x) => (x.className === 'sep' ? '|' : `${x.querySelector('.name')?.textContent}${x.querySelector('.c')?.textContent}`)).join(' ')}`;
 };
 const click = (w: SwitchWorld, key: string): void => inPanel(w).querySelector<HTMLElement>(`[data-key="${key}"]`)!.click();
 const rows = (w: SwitchWorld): string => [...doc(w).querySelectorAll(`#${HOST_ID} [${ROW}]`)].map((r) => r.getAttribute(ROW)!.slice(-1)).join(' ');
@@ -66,7 +66,7 @@ describe('the panel at the start of a tab', () => {
     const now = [mail(t(10), ['News']), ...MAILS.filter((f) => f.id !== t(3) && f.id !== t(2))];
     const { w } = next(now);
     const { seen } = film(w);
-    expect(seen).toEqual([SAME, 'Home1 | Work3 News1 Travel3 No label1, 3 unread in 8']);
+    expect(seen).toEqual([SAME, 'Home1 | Work3 News1 Travel3 No label1']);
     // And that is what the tab after it starts with.
     expect((w.kept.get(noteKey(ACCOUNT)) as { rows: unknown[] }).rows).toHaveLength(8);
     w.dispose();
@@ -95,12 +95,12 @@ describe('the panel at the start of a tab', () => {
     w.sched.advance(20);
     expect([rows(w), panel(w)]).toEqual(['9', SAME]);
     doc(w).querySelector('.tidings-head')!.shadowRoot!.querySelector<HTMLElement>('[aria-label="Archive all"]')!.click();
-    const LESS = 'Home1 | Travel3 Bills2 No label1, 6 in inbox';
+    const LESS = 'Home1 | Travel3 Bills2 No label1';
     expect(panel(w)).toBe(LESS);
     w.gmail.arrive(mail(t(10), ['Work']));
     const { seen } = film(w, 30_000);
     // (What has come in since is there once the inbox is read, as ever.)
-    expect(seen).toEqual([LESS, 'Home1 | Work1 Travel3 Bills2 No label1, 1 unread in 7']);
+    expect(seen).toEqual([LESS, 'Home1 | Work1 Travel3 Bills2 No label1']);
     expect(w.gmail.order.filter((id) => w.gmail.box.get(id)!.inbox && w.gmail.box.get(id)!.labels.includes('Work'))).toEqual([t(10)]);
     w.app.core.undo();
     w.sched.advance(30_000);

@@ -156,7 +156,7 @@ const opened = async (shot) => {
   await page.waitForTimeout(300);
   const menu = await look('.menu');
   if (shot) await page.screenshot({ path: `${shot}-menu.png`, clip: { x: 56, y: 480, width: 420, height: 320 } });
-  await page.mouse.click(...(await at('.mi', 4)));
+  await page.mouse.click(...(await at('.mi', 7)));
   await page.waitForTimeout(300);
   const sheet = await look('.sheet');
   const words = await page.evaluate(() => [...document.getElementById('tidings-panel').shadowRoot.querySelectorAll('.sheet h2, .sheet .kr, .sheet .close')].map((e) => {
@@ -423,7 +423,7 @@ check('Enter and the space bar press the button that folds the panel; nothing op
 await tabTo('More');
 await heard();
 await press('Enter');
-await until(page, () => document.getElementById('tidings-panel').shadowRoot.querySelector('.mi.lit')?.textContent === 'Sent');
+await until(page, () => document.getElementById('tidings-panel').shadowRoot.querySelector('.mi.lit')?.textContent === 'Starred');
 await press('ArrowDown');
 await press('Escape');
 await until(page, () => !document.getElementById('tidings-panel').shadowRoot.querySelector('.menu'));
@@ -438,13 +438,13 @@ await open();
 await page.mouse.click(...(await inPanel('.foot .dots')));
 const litIs = (name) => until(page, (want) => (document.getElementById('tidings-panel').shadowRoot.querySelector('.mi.lit')?.textContent ?? null) === want, name);
 await press('ArrowDown');
-await litIs('Drafts');
+await litIs('Snoozed');
 await press('ArrowUp');
-await litIs('Sent');
+await litIs('Starred');
 const steps0 = await page.evaluate(() => history.length);
 await press('Enter');
 await stageIs(page, 'native');
-check('the menu goes to Gmail\'s other views, one step on in the history, and is closed; Gmail heard none of its keys', [(await sight(page)).address, (await page.evaluate(() => history.length)) - steps0, await page.evaluate(() => !!document.getElementById('tidings-panel').shadowRoot.querySelector('.menu')), await heard()], ['sent', 1, false, []]);
+check('the menu goes to Gmail\'s other views, one step on in the history, and is closed; Gmail heard none of its keys', [(await sight(page)).address, (await page.evaluate(() => history.length)) - steps0, await page.evaluate(() => !!document.getElementById('tidings-panel').shadowRoot.querySelector('.menu')), await heard()], ['starred', 1, false, []]);
 await page.goBack();
 await stageIs(page, 'list');
 

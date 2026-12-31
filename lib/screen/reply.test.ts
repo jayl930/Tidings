@@ -780,9 +780,10 @@ describe("in a view of Gmail's own", () => {
         mouse(w, panel(w).querySelector('.dots')!);
         key(w, 'Enter');
       },
-      'sent',
+      'starred',
       [],
     ],
+    ["the view's own icon at the panel's foot", (w) => mouse(w, panel(w).querySelector('.view')!), 'sent', []],
   ])('%s leaves the email once Gmail has saved it', (_how, go, to, changes) => {
     const w = sent();
     go(w);

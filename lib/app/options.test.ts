@@ -107,6 +107,16 @@ const SCENES: Record<string, () => void> = {
     s.w.sched.advance(500);
     expect(wide()).toBe('320px');
   },
+  // ---- Sidebar ----
+  views() {
+    const s = start();
+    const foot = () => [...s.panel().querySelectorAll<HTMLElement>('.view')].map((v) => v.title);
+    expect(foot()).toEqual(['Sent', 'Drafts']);
+    s.lay({ views: ['trash', 'sent'] });
+    expect(foot()).toEqual(['Trash', 'Sent']);
+    s.lay({ views: [] });
+    expect(foot()).toEqual([]);
+  },
   // ---- Bundles ----
   countMode() {
     const s = start();

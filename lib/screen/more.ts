@@ -5,7 +5,8 @@
  * either: they close. (How they look: lib/widgets/more.ts. Which key does
  * what in them: keyTable.ts.)
  */
-import { MENU, type MenuId, type MoreState } from '../widgets/more';
+import { viewAt, type GmailView } from '../core/gmailViews';
+import { menuOf, type MenuId, type MoreState } from '../widgets/more';
 import { OURS } from './ours';
 
 /** What an entry of the menu does that is not the menu's own, and what it goes by. */
@@ -16,6 +17,8 @@ export interface MoreSource {
   at(): string;
   /** Our options page opens. */
   options(): void;
+  /** The views at the panel's foot: they are no entries of the menu. */
+  views(): readonly GmailView[];
   /** The options that turn keys off. */
   off(): readonly string[];
   /** What this says is another thing than before. */
@@ -44,6 +47,14 @@ export class MorePlace {
     this.set(null);
   }
 
+  views(): readonly GmailView[] {
+    return this.does.views();
+  }
+
+  private entries(): MenuId[] {
+    return menuOf(this.views());
+  }
+
   /** The keys go `by` entries on in the menu, round from the last to the first. */
   step(by: number): void {
     this.to(this.at + by);
@@ -51,27 +62,28 @@ export class MorePlace {
 
   /** The keys go to the entry `i` of the menu, counted from the first, or from the end (-1: the last). */
   to(i: number): void {
-    this.at = (i + MENU.length) % MENU.length;
+    const many = this.entries().length;
+    this.at = (i + many) % many;
     this.keyed = true;
     this.does.changed();
   }
 
-  /** What an entry says is done: the one the keys are on, or the one that was clicked. */
-  choose(id: MenuId = MENU[this.at]!.id): void {
+  /** What an entry says is done: the one the keys are on, or the one that was clicked, in the menu or at the foot. */
+  choose(id: MenuId = this.entries()[this.at]!): void {
     this.set(id === 'keys' ? 'sheet' : null);
     if (id === 'settings') this.does.options();
     else if (id !== 'keys') this.does.visit(id);
   }
 
-  /** What is to be drawn. `rail`: the panel stands folded. */
-  state(rail: boolean): MoreState {
+  /** What is to be drawn. `rail`: the panel stands folded. `theirs`: a view of Gmail's own is what the user looks at. (Gmail's address by itself does not tell: it passes through such views behind our list.) */
+  state(rail: boolean, theirs: boolean): MoreState {
     if (rail) this.open = null;
-    const view = this.does.at().split('?')[0];
     const off = this.does.off();
     return {
       open: this.open,
-      lit: this.open === 'menu' && this.keyed ? MENU[this.at]!.id : null,
-      on: MENU.find((m) => m.id === view)?.id ?? null,
+      lit: this.open === 'menu' && this.keyed ? this.entries()[this.at]! : null,
+      on: theirs ? viewAt(this.does.at()) : null,
+      views: this.views(),
       rows: OURS.filter((r) => !r.off || !off.includes(r.off)).map(({ what, keys }) => ({ what, keys })),
     };
   }

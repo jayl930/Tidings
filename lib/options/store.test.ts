@@ -112,7 +112,8 @@ it('settings and layout as 1.0.484 wrote them are read as they stand, and a chan
   kept.values.set(A, WRITTEN.settings);
   kept.values.set(PREFS, WRITTEN.prefs);
   await selectAccount('a@example.com');
-  expect([settings.value, prefs.value]).toEqual([shown, WRITTEN.prefs]);
+  // (What came after it has its default.)
+  expect([settings.value, prefs.value]).toEqual([shown, { ...WRITTEN.prefs, views: ['sent', 'drafts'] }]);
   setSettings({ hideDone: true });
   setPrefs({ width: 320 });
   await rest();

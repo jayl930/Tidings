@@ -181,6 +181,8 @@ export class Around {
     this.read ||= !this.core.noteDue() && (!this.core.resorting || this.core.readThrough || this.core.rows(INBOX).length > 0);
     const v = this.core.view;
     const focused = mode !== 'boot' && v.zone === 'panel';
+    // (With the keys in the panel the bundle they are on is what is marked, and that alone.)
+    const theirs = !ours && !focused && as !== null;
     const last = this.stillHome();
     // (With the note of the last time about to be there, what the first rows say of the bundles would be on show for some
     // hundredths of a second: other entries, in other places, under the mouse of whoever is about to click.)
@@ -191,7 +193,7 @@ export class Around {
     const bundles = this.core.bundles().map((b) => (last && b.kind === 'home' ? { ...b, ...last } : b));
     // (Not before it is known that there is no note: the counts are those of the last time in a moment.)
     const short = reading ? null : (this.core.inboxShort() ?? (this.core.noteDue() || !this.core.noteSought() ? null : this.core.inboxSoFar()));
-    this.panel.render({ bundles, inbox: this.core.inbox(), on: ours || focused || (mode === 'boot' && this.picked) ? bundleOf(v.key) : null, focused, rail, dark, more: this.more.state(rail), known: this.does.known(), read: this.read, keys: this.does.keys?.() ?? null, old: this.does.old?.state ?? null, grey, ahead: grey && this.core.stepped(grey[0] + grey[1]), short });
+    this.panel.render({ bundles, inbox: this.core.inbox(), on: ours || focused || (mode === 'boot' && this.picked) ? bundleOf(v.key) : null, focused, rail, dark, more: this.more.state(rail, theirs), known: this.does.known(), read: this.read, keys: this.does.keys?.() ?? null, old: this.does.old?.state ?? null, grey, ahead: grey && this.core.stepped(grey[0] + grey[1]), short });
     this.header.render({ bundle: ours ? shownBundle(this.core) : null, dark, all: allOf(v.key) !== null, canAll: this.core.viewsAll && { key: this.does.allKey() } });
     this.bar?.render(mode, reading);
     this.spinner?.render({ at: reading ? (this.bar?.refreshSpot() ?? null) : null, dark });
