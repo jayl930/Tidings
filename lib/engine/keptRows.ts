@@ -59,13 +59,14 @@ export class KeptRows {
 
   /**
    * From here on the rows in `box`, the container of Gmail's views, are kept
-   * as they are read. `fn` runs when anything in it changed (Env.watch).
+   * as they are read. `fn` runs when anything in it changed, and is given what
+   * (nothing, where that was asked for before it was told: Env.follow).
    * Returns the call that ends both.
    */
-  static in(env: Env, box: Node, fn: () => void): () => void {
+  static in(env: Env, box: Node, fn: (changes: readonly Change[]) => void): () => void {
     const heard = env.follow(box, (changes) => {
       kept.changed(changes);
-      fn();
+      fn(changes);
     });
     const kept = new KeptRows(box, heard.latest);
     pages.set(env.doc, kept);

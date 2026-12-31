@@ -100,14 +100,16 @@ export function installKeys(doc: Document, mode: () => KeyMode, hands: Hands, of
 
   const down = (e: KeyboardEvent) => {
     if (isOurs(e)) return;
-    const m = mode();
     const key = keyOf(e);
     const plain = !(e.ctrlKey || e.metaKey || e.altKey || e.isComposing || typing(doc, e));
     if (e.repeat && second?.code === e.code) return second.ours ? take(e, false) : undefined;
     second = null;
     const after = goTo.next(key, e.shiftKey, plain, e.timeStamp);
     const rows = select.next(key, e.shiftKey, plain, e.timeStamp);
-    if (m === 'off' || !plain) return;
+    if (!plain) return;
+    // (Not before: for this the screen is brought up to date, which no letter in a reply has to wait for.)
+    const m = mode();
+    if (m === 'off') return;
     // (Whatever of Gmail's is open closes by it, and nothing else does: the email stays, and the keys where they are.)
     if (key === 'Escape' && escapes(m) && popupUp(doc)) return;
     if (windowUp(doc)) return key !== 'Escape' && stops(m, key) ? take(e, false) : undefined;

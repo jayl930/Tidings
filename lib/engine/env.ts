@@ -127,6 +127,10 @@ export interface Change {
   readonly target: Node;
   /** What came there, with all that is in it. */
   readonly addedNodes: Iterable<Node>;
+  /** What went from there. */
+  readonly removedNodes: Iterable<Node>;
+  /** The attribute that is another one now. Null: it was no attribute that changed. */
+  readonly attributeName: string | null;
 }
 
 /** The world with the means to send Gmail anywhere. course.ts has it, and hands out the door. */

@@ -11,7 +11,8 @@
  *   says how far Gmail is with saving it (span.oG): it is there only from
  *   the first save on.
  * - What is typed is saved some 2.3s after the last key: "Draft saving...",
- *   10 to 50ms later "Draft saved" (live round 14), gone again 2s later.
+ *   10 to 50ms later "Draft saved" (live round 14), gone again 2s later. The
+ *   line has its class written at every key as well (live 2026-12-30).
  *   Escape in the box takes the caret out of it.
  * - Sent elsewhere by its address while something in the box is not saved,
  *   Gmail stays: the address is the new one, and the email and its box stay
@@ -261,7 +262,13 @@ export class ReplyBoxes {
     const editor = el.querySelector<HTMLElement>('.Am')!;
     editor.textContent = text;
     const box: Box = (this.box = { id, el, editor, kept: kept ? text : null, typed: false, edits: 0, covered: 0, saving: 0 });
-    el.addEventListener('input', () => !this.own && this.wrote(box));
+    el.addEventListener('input', () => {
+      if (this.own) return;
+      const line = el.querySelector('.oG');
+      line?.setAttribute('class', line.className);
+      this.page.touch(box.editor);
+      this.wrote(box);
+    });
     el.addEventListener('drop', (e) => this.takesFiles && !!(e as DragEvent).dataTransfer?.files.length && this.wrote(box));
     editor.addEventListener('keydown', (e) => {
       if (e.key !== 'Escape') return;

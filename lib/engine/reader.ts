@@ -53,8 +53,12 @@ export const CARD = 'div.nH.bkK > div.nH';
 /** The bar with the buttons over the email. */
 export const BAR = 'div.aeH';
 const SCROLLER = 'div.Tm';
-/** The part of Gmail's reader with the subject and its label chips. */
-const SUBJECT = '.ha:has(> h2.hP)';
+/**
+ * The part of Gmail's reader with the subject and its label chips. (It is not told by a `:has()`, for the rules
+ * go on from it to what is inside: the browser styled some 3,000 elements of Gmail's page anew then at each line that was
+ * added to a reply. e2e/v2-reply.mjs counts them.)
+ */
+const SUBJECT = '.ha';
 
 /** The box of an email, with its subject and its messages, and in it Gmail's own icons at the end of the subject's row. */
 const EMAIL = 'div.id';
@@ -99,7 +103,7 @@ ${R} ${SCROLLER} ${ICONS} { position: absolute !important; z-index: 2; top: ${(B
 ${R} ${SUBJECT} { display: flow-root; margin-top: -${LESS}px !important; }
 ${R} ${SUBJECT} > h2.hP { display: -webkit-box !important; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; margin-right: ${PAD}px !important; }
 ${R} ${SUBJECT} > h2.hP + * { display: flex !important; flex-wrap: wrap !important; min-height: ${CHIPS_LINE}px; margin-right: ${PAD}px !important; }
-${R} ${SUBJECT} > h2.hP + *:has(.hN) > * { flex-shrink: 0; max-width: 100%; box-sizing: border-box; }
+${R} ${SUBJECT} > h2.hP + * > * { flex-shrink: 0; max-width: 100%; box-sizing: border-box; }
 ${R} ${SUBJECT} > h2.hP + * .ahR > :has(.hN) { min-width: 0; }
 ${R} ${SUBJECT} > h2.hP + * .ahR > :has(.hO) { flex-shrink: 0; }
 ${R} ${SUBJECT} > h2.hP + * .hN { max-width: 100%; box-sizing: border-box; overflow: hidden; text-overflow: ellipsis; }

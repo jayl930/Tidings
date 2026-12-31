@@ -15,7 +15,7 @@ import { PANEL, RAIL_W } from './column';
 import { notice, OUR_NOTICE, undoLink } from './dom';
 import { GmailPort, HEARD_MS, LOOK_MS } from './gmailPort';
 import { tap } from './press';
-import { hideNotice, HUSHED, installNotice, isNewNotice, noticeCss, noticeUp, showNotice } from './notice';
+import { hideNotice, HUSHED, installNotice, isNewNotice, NOTICED, noticeCss, noticeUp, showNotice } from './notice';
 
 const t = (n: number): ThreadId => 'thread-f:' + n;
 
@@ -55,7 +55,9 @@ describe('our notice', () => {
     expect(ours(doc).map((el) => el.textContent)).toEqual(['Two <b>.']);
     expect(ours(doc)[0]).not.toBe(first);
     expect(gmails.nextElementSibling).toBe(ours(doc)[0]);
+    expect(doc.documentElement.hasAttribute(NOTICED)).toBe(true);
     hideNotice(doc);
+    expect(doc.documentElement.hasAttribute(NOTICED)).toBe(false);
     expect(ours(doc)).toEqual([]);
     expect(gmails.outerHTML).toBe(was);
     end();
@@ -89,7 +91,7 @@ describe('our notice', () => {
     const css = noticeCss();
     // (Gmail's element is a line of the page above our list, live round 26. The browser's own word for it: e2e/v2-notice-room.mjs.)
     expect(css).not.toMatch(/[^-]display: none/);
-    for (const theirs of [`div.b8.UC:has(~ div.b8.UC[${OUR_NOTICE}])`, `html[${HUSHED}] div.b8.UC:not([${OUR_NOTICE}])`]) expect(css).toContain(`${theirs}, ${theirs} * { visibility: hidden !important; }`);
+    for (const theirs of [`html[${NOTICED}] div.b8.UC:not([${OUR_NOTICE}])`, `html[${HUSHED}] div.b8.UC:not([${OUR_NOTICE}])`]) expect(css).toContain(`${theirs}, ${theirs} * { visibility: hidden !important; }`);
     expect(css).toContain(`div.b8.UC[${OUR_NOTICE}] { position: absolute !important; }`);
   });
 

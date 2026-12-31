@@ -84,7 +84,7 @@ import { Arrival } from './arrival';
 import { Away } from './away';
 import { setBehind, stageOf } from './column';
 import { cleanHash, emailIn, isHome, isList, loadingNotice, mainView, pageOf, pagerOf, readRows, refreshButton, showsLoading, systemNames, where, type Where } from './dom';
-import { Draft } from './draft';
+import { Draft, onlyWriting } from './draft';
 import { DraftCaret } from './draftCaret';
 import { DraftMark } from './draftMark';
 import { Stays } from './stays';
@@ -1193,7 +1193,8 @@ export class GmailPort implements Port {
     this.unwatch?.();
     this.watched = box;
     this.dirty = true;
-    this.unwatch = KeptRows.in(this.env, box, () => {
+    this.unwatch = KeptRows.in(this.env, box, (changes) => {
+      if (onlyWriting(changes)) return;
       this.dirty = true;
       this.settle();
     });
