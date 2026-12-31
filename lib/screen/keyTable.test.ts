@@ -62,7 +62,7 @@ describe('the table of keys', () => {
       // The first moment of a tab: our list has no rows yet.
       starting: [
         'j Down: the next row, once there are rows, on and on while held down',
-        'Shift+J Shift+K Shift+O u Esc Shift+Y [ ] i Shift+S Shift+X * Shift+L Shift+Z p Shift+V b ! m t . + = - _ , r Shift+\\ a Backspace Delete: stops here',
+        'Shift+J Shift+K Shift+O u Esc Shift+Y [ ] i Shift+S Shift+X * Shift+L Shift+Z p b ! m t . + = - _ , r Shift+\\ a Backspace Delete: stops here',
         'k Up: the row above, once there are rows, on and on while held down',
         "o Enter Right: opens the row's email, once there are rows",
         'Shift+U y Shift+I s: nothing: nobody has seen the row yet; what is pressed after it does not count either until there are rows',
@@ -75,6 +75,7 @@ describe('the table of keys', () => {
         'z: takes the last change back, if there is one',
         "Home End Space Tab ? / c g F5: Gmail's",
         'v: shows every conversation with the label of the pinned bundle (viewAll)',
+        'Shift+V: shows the conversations of the pinned bundle the user has written in, or the bundle again (viewSent)',
         '\\: folds the panel, or unfolds it (collapse)',
       ],
       // Our list, with the email that was just closed under the keys and no row of it there yet: what goes from row to row waits for that.
@@ -99,12 +100,12 @@ describe('the table of keys', () => {
       // Our list, no email.
       list: [
         'j Down: the next row, or the next email, on and on while held down',
-        'Shift+J Shift+K Shift+O Shift+Y [ ] i Shift+S Shift+X Shift+L Shift+Z p Shift+V Shift+B Shift+M t Shift+. Shift+, r Shift+\\ a Backspace Delete: stops here',
+        'Shift+J Shift+K Shift+O Shift+Y [ ] i Shift+S Shift+X Shift+L Shift+Z p Shift+B Shift+M t Shift+. Shift+, r Shift+\\ a Backspace Delete: stops here',
         'k Up: the row above, or the email before, on and on while held down',
         "o Enter Right: opens the row's email, on and on while held down",
         'u: reads the inbox afresh, as the button Refresh does',
         'Shift+U: marks as unread',
-        'Esc: in "View all" leads back to the bundle, with no row ticked',
+        'Esc: in "View all" and "Sent" leads back to the bundle, with no row ticked',
         'Left: hands the keys to the panel, on and on while held down',
         'e: archives (archiveRow)',
         'Shift+E Shift+D: nothing: with Caps Lock on, Gmail would take it for the key without Shift',
@@ -118,6 +119,7 @@ describe('the table of keys', () => {
         'z: takes the last change back, if there is one',
         "Home End Space Tab ? / c g F5: Gmail's",
         "v: moves the ticked rows, by Gmail's own menu, or shows every conversation with the label of the pinned bundle, or the bundle again (viewAll)",
+        'Shift+V: shows the conversations of the pinned bundle the user has written in, or the bundle again (viewSent)',
         "b: snoozes the ticked rows, or the cursor's, by Gmail's own menu",
         '!: reports the ticked rows as spam',
         'm: mutes the ticked rows',
@@ -132,7 +134,7 @@ describe('the table of keys', () => {
       // The keys are with the panel of bundles.
       panel: [
         'j Down: the next bundle, on and on while held down',
-        'Shift+J Shift+K o u Left Shift+E Shift+D # y [ ] i s Shift+X * Shift+L Shift+Z Shift+P Shift+V b ! m t . + = - _ , Shift+R Shift+\\ a Backspace Delete: stops here',
+        'Shift+J Shift+K o u Left Shift+E Shift+D # y [ ] i s Shift+X * Shift+L Shift+Z Shift+P b ! m t . + = - _ , Shift+R Shift+\\ a Backspace Delete: stops here',
         'k Up: the bundle above, on and on while held down',
         'Enter Right Esc: hands the keys back to the list, on and on while held down',
         'e: archives the whole bundle on screen (archiveBundle)',
@@ -144,6 +146,7 @@ describe('the table of keys', () => {
         'End: the last of the panel, on and on while held down',
         'p: pins the bundle on screen, or unpins it (pin)',
         "v: moves the ticked rows, by Gmail's own menu, or shows every conversation with the label of the pinned bundle, or the bundle again (viewAll)",
+        'Shift+V: shows the conversations of the pinned bundle the user has written in, or the bundle again (viewSent)',
         'r: reads the inbox afresh and sorts the bundles by it (refresh)',
         '\\: folds the panel, or unfolds it (collapse)',
         "Space Tab / c g F5: Gmail's",
@@ -284,11 +287,12 @@ describe('the table of keys', () => {
       ],
       // Nothing is left in the inbox: Gmail's own empty list, our panel beside it.
       empty: [
-        "j k Down Up o Enter Right u e d # y [ ] i s x * l Shift+Z Home End p Shift+V b ! m t . + = - _ , r Shift+\\ Space Tab ? a / c g Backspace Delete F5: Gmail's",
-        'Esc: in "View all" leads back to the bundle, with no row ticked',
+        "j k Down Up o Enter Right u e d # y [ ] i s x * l Shift+Z Home End p b ! m t . + = - _ , r Shift+\\ Space Tab ? a / c g Backspace Delete F5: Gmail's",
+        'Esc: in "View all" and "Sent" leads back to the bundle, with no row ticked',
         'Left: hands the keys to the panel, on and on while held down',
         'z: takes the last change back, if there is one',
         "v: moves the ticked rows, by Gmail's own menu, or shows every conversation with the label of the pinned bundle, or the bundle again (viewAll)",
+        'Shift+V: shows the conversations of the pinned bundle the user has written in, or the bundle again (viewSent)',
         '\\: folds the panel, or unfolds it (collapse)',
       ],
       // The menu at the foot of the panel is open.
@@ -335,7 +339,7 @@ describe('the table of keys', () => {
         for (const mode of e.in) {
           const shift = e.shift === 'with';
           // (v on ticked rows: what is left of it where it is turned off.)
-          const left = key === 'v' && mode === 'list' ? KEYS.find((x) => x.keys.includes('v') && !x.off) : undefined;
+          const left = key === 'v' && mode === 'list' && !shift ? KEYS.find((x) => x.keys.includes('v') && !x.off) : undefined;
           if (e !== left) expect(entryOf(mode, key, shift, ['nonsense'])).toBe(e);
           if (e.off) expect(entryOf(mode, key, shift, [e.off])).toBe(left);
         }

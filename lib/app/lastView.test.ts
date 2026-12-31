@@ -46,7 +46,7 @@ function anew(was: SwitchWorld, o: SwitchOptions = {}): SwitchWorld {
 const header = (w: SwitchWorld): string => {
   const root = [...w.gmail.doc.querySelectorAll(`#${HOST_ID} > .tidings-head`)].map((x) => x.shadowRoot)[0];
   const dot = root?.querySelector<HTMLElement>('.bh-dot');
-  return root?.querySelector('h1') ? [root.querySelector('h1')!.textContent, dot?.style.getPropertyValue('--sw'), root.querySelector('.bh-new')?.textContent].filter((x) => x).join(' ') : '';
+  return root?.querySelector('h1') ? [root.querySelector('h1')!.textContent, dot?.style.getPropertyValue('--sw'), root.querySelector('.bh-new')?.textContent, root.querySelector('.bh-tab.on:not([data-part="inbox"])')?.textContent].filter((x) => x).join(' ') : '';
 };
 const rows = (w: SwitchWorld): string => [...w.gmail.doc.querySelectorAll(`#${HOST_ID} [${ROW}]`)].map((r) => num(r.getAttribute(ROW))).join(' ');
 const at = (w: SwitchWorld): string => `${w.app.core.view.key} ${num(w.app.core.view.cursor)} ${num(w.app.core.view.open)}`;
@@ -89,7 +89,7 @@ describe('a tab that is loaded anew', () => {
 
   it('on "View all" of a bundle has all of its mail on show again, and with an email of it up the bundle beside that', () => {
     const w = anew(on(allView('Work'), 5));
-    expect(film(w).filter((s) => !s.startsWith('Work #ddd All mail'))).toEqual([]);
+    expect(film(w).filter((s) => !s.startsWith('Work #ddd All'))).toEqual([]);
     expect([w.app.core.view.key, rows(w)]).toEqual([allView('Work'), '11 9 7 5 3 1']);
     const x = anew(on(allView('Work'), 5, true), { at: `inbox/${gmailLongId(t(5))}` });
     x.sched.advance(12_000);

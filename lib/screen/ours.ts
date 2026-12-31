@@ -26,6 +26,7 @@ export const OURS: readonly OurKey[] = [
   { off: 'archiveBundle', keys: ['e'], what: 'Archive bundle', note: 'In the panel: every conversation in the bundle under the cursor, with Undo' },
   { off: 'trashBundle', keys: ['d'], what: 'Trash bundle', note: 'In the panel: every conversation in the bundle under the cursor, with Undo' },
   { off: 'viewAll', keys: ['v'], what: 'View all', note: 'In a pinned bundle: every conversation with its label, archived too. Again: back to the bundle. On an open email or ticked rows, v is Gmail’s Move to' },
+  { off: 'viewSent', keys: ['⇧v'], what: 'View sent', note: 'In a pinned bundle: the conversations with its label that you wrote in. Again: back to the bundle' },
   { off: 'archiveRow', keys: ['e'], what: 'Archive the row under the cursor', note: 'Gmail’s e needs a ticked row; this one doesn’t' },
   { off: 'deleteRow', keys: ['d', '#'], what: 'Delete the row under the cursor', note: 'Or the open email. Gmail’s # needs a ticked row; this one doesn’t' },
   { keys: ['z'], what: 'Undo', note: 'The last change' },

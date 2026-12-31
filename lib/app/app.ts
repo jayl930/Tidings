@@ -308,7 +308,10 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
     pin: (label, on) => setup.setSettings((now) => ({ pinned: pinnedWith(now, label, on) })),
     // (The second click of a double click comes when the header names the next bundle already: nobody has seen that one yet.)
     clear: (op) => void (list.unseen || core.goesOnward || core.clear(op)),
-    allKey: () => !setup.prefs().keysOff.includes('viewAll'),
+    partKeys: () => {
+      const off = setup.prefs().keysOff;
+      return { ...(!off.includes('viewSent') && { sent: '⇧v' }), ...(!off.includes('viewAll') && { all: 'v' }) };
+    },
     keys: () => asks.shortcuts?.says ?? null,
     turnOn: () => engine.leaveFor(() => asks.shortcuts?.turnOn()),
     ...(asks.old && { old: asks.old }),

@@ -1,63 +1,137 @@
 {
- "words": [
-  "M264-288q-29.7 0-50.85-21.15Q192-330.3 192-360v-384q0-29.7 21.15-50.85Q234.3-816 264-816h528q29.7 0 50.85 21.15Q864-773.7 864-744v384q0 29.7-21.15 50.85Q821.7-288 792-288H264Zm264-192L264-656v296h528v-296L528-480Zm0-86 264-178H264l264 178ZM120-144q-29 0-50.5-21.5T48-216v-456h72v456h600v72H120Zm672-512v-88H264v88-88h528v88Z"
- ],
+ "words": [],
  "approved": {
-  "the icon, at rest": {
-   "name": "View all",
-   "box": [844,12,36,36,12,862,2,-36],
-   "drawing": [[852,20,20,20,20,862,0,0],"=0"],
-   "look": {"color":"rgb(68, 71, 70)","background-color":"rgba(0, 0, 0, 0)","border-radius":"50%","cursor":"pointer"},
-   "words": null,
-   "says": "2 new"
-  },
-  "the icon, with the mouse on it": {
-   "name": "View all",
-   "box": [844,12,36,36,12,862,2,-36],
-   "drawing": [[852,20,20,20,20,862,0,0],"=0"],
-   "look": {"color":"rgb(68, 71, 70)","background-color":"rgb(241, 243, 244)","border-radius":"50%","cursor":"pointer"},
-   "words": {
-    "content": "\"View all (v)\"",
-    "color": "rgb(255, 255, 255)",
-    "background-color": "rgb(60, 64, 67)",
-    "font-size": "12px",
-    "font-weight": "500",
-    "right": "0px",
-    "top": "38px",
-    "width": "~",
-    "height": "16px",
-    "animation-delay": "0.4s",
-    "transform": "none"
+  "Inbox, Sent, All, at rest": [
+   {
+    "name": "Inbox",
+    "high": [16,28],
+    "look": {
+     "color": "rgb(31, 31, 31)",
+     "background-color": "rgb(232, 240, 254)",
+     "border-radius": "8px",
+     "font-size": "13px",
+     "font-weight": "500",
+     "padding-left": "10px",
+     "cursor": "pointer"
+    },
+    "words": null
    },
-   "says": "2 new"
-  },
-  "the icon, lit, with the mouse on it": {
-   "name": "Inbox only",
-   "box": [844,12,36,36,12,862,0,0],
-   "drawing": [[852,20,20,20,20,862,0,0],"=0"],
-   "look": {"color":"rgb(11, 87, 208)","background-color":"rgb(232, 240, 254)","border-radius":"50%","cursor":"pointer"},
-   "words": {
-    "content": "\"Back to inbox mail (v)\"",
-    "color": "rgb(255, 255, 255)",
-    "background-color": "rgb(60, 64, 67)",
-    "font-size": "12px",
-    "font-weight": "500",
-    "right": "0px",
-    "top": "38px",
-    "width": "~",
-    "height": "16px",
-    "animation-delay": "0.4s",
-    "transform": "none"
+   {
+    "name": "Sent",
+    "high": [16,28],
+    "look": {
+     "color": "rgb(116, 119, 117)",
+     "background-color": "rgba(0, 0, 0, 0)",
+     "border-radius": "8px",
+     "font-size": "13px",
+     "font-weight": "400",
+     "padding-left": "10px",
+     "cursor": "pointer"
+    },
+    "words": null
    },
-   "says": "All mail"
-  },
-  "the icon, lit": {
-   "name": "Inbox only",
-   "box": [844,12,36,36,12,862,0,0],
-   "drawing": [[852,20,20,20,20,862,0,0],"=0"],
-   "look": {"color":"rgb(11, 87, 208)","background-color":"rgb(232, 240, 254)","border-radius":"50%","cursor":"pointer"},
-   "words": null,
-   "says": "All mail"
-  }
+   {
+    "name": "All",
+    "high": [16,28],
+    "look": {
+     "color": "rgb(116, 119, 117)",
+     "background-color": "rgba(0, 0, 0, 0)",
+     "border-radius": "8px",
+     "font-size": "13px",
+     "font-weight": "400",
+     "padding-left": "10px",
+     "cursor": "pointer"
+    },
+    "words": null
+   }
+  ],
+  "Inbox, Sent, All, with the mouse on All": [
+   {
+    "name": "Inbox",
+    "high": [16,28],
+    "look": {
+     "color": "rgb(31, 31, 31)",
+     "background-color": "rgb(232, 240, 254)",
+     "border-radius": "8px",
+     "font-size": "13px",
+     "font-weight": "500",
+     "padding-left": "10px",
+     "cursor": "pointer"
+    },
+    "words": null
+   },
+   {
+    "name": "Sent",
+    "high": [16,28],
+    "look": {
+     "color": "rgb(116, 119, 117)",
+     "background-color": "rgba(0, 0, 0, 0)",
+     "border-radius": "8px",
+     "font-size": "13px",
+     "font-weight": "400",
+     "padding-left": "10px",
+     "cursor": "pointer"
+    },
+    "words": null
+   },
+   {
+    "name": "All",
+    "high": [16,28],
+    "look": {
+     "color": "rgb(116, 119, 117)",
+     "background-color": "rgb(241, 243, 244)",
+     "border-radius": "8px",
+     "font-size": "13px",
+     "font-weight": "400",
+     "padding-left": "10px",
+     "cursor": "pointer"
+    },
+    "words": "\"All mail, archived too (v)\""
+   }
+  ],
+  "Inbox, Sent, All, All lit": [
+   {
+    "name": "Inbox",
+    "high": [16,28],
+    "look": {
+     "color": "rgb(116, 119, 117)",
+     "background-color": "rgba(0, 0, 0, 0)",
+     "border-radius": "8px",
+     "font-size": "13px",
+     "font-weight": "400",
+     "padding-left": "10px",
+     "cursor": "pointer"
+    },
+    "words": null
+   },
+   {
+    "name": "Sent",
+    "high": [16,28],
+    "look": {
+     "color": "rgb(116, 119, 117)",
+     "background-color": "rgba(0, 0, 0, 0)",
+     "border-radius": "8px",
+     "font-size": "13px",
+     "font-weight": "400",
+     "padding-left": "10px",
+     "cursor": "pointer"
+    },
+    "words": null
+   },
+   {
+    "name": "All",
+    "high": [16,28],
+    "look": {
+     "color": "rgb(31, 31, 31)",
+     "background-color": "rgb(232, 240, 254)",
+     "border-radius": "8px",
+     "font-size": "13px",
+     "font-weight": "500",
+     "padding-left": "10px",
+     "cursor": "pointer"
+    },
+    "words": null
+   }
+  ]
  }
 }

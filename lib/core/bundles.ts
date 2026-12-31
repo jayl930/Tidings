@@ -3,7 +3,7 @@
  * rules (panel.ts), so a bundle's list and its count always agree
  * (bundles.test.ts checks both against a count of its own).
  */
-import { allOf, INBOX, NO_LABEL, type Facts, type ViewKey } from './types';
+import { INBOX, NO_LABEL, wideOf, type Facts, type ViewKey } from './types';
 
 /** The settings that decide what is a bundle. */
 export interface Grouping {
@@ -26,9 +26,9 @@ export function bundleLabels(f: Facts, g: Grouping): string[] {
   return [...keys];
 }
 
-/** A conversation as it is now belongs on the screen `view`. Only mail in the inbox is in a bundle, and its "View all" has all of the label but what is in Trash. */
+/** A conversation as it is now belongs on the screen `view`. Only mail in the inbox is in a bundle, and its "View all" has all of the label but what is in Trash. (Which of that is in its "Sent", no row says: sentMail.ts.) */
 export function inView(view: ViewKey, f: Facts, g: Grouping): boolean {
-  const all = allOf(view);
+  const all = wideOf(view);
   if (all !== null) return !f.trash && bundleLabels(f, g).includes(all);
   if (!f.inbox) return false;
   if (view === INBOX) return true;

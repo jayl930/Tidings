@@ -230,7 +230,7 @@ export type KeyMode =
   | 'sheet';
 
 /** The options of the options page that turn a key off, by their ids (prefs.keysOff). */
-export type KeyOption = 'collapse' | 'archiveBundle' | 'trashBundle' | 'viewAll' | 'archiveRow' | 'deleteRow' | 'pin' | 'refresh' | 'label';
+export type KeyOption = 'collapse' | 'archiveBundle' | 'trashBundle' | 'viewAll' | 'viewSent' | 'archiveRow' | 'deleteRow' | 'pin' | 'refresh' | 'label';
 
 /** What the keys do their work with. */
 export interface Hands {
@@ -417,7 +417,8 @@ export const KEYS: readonly KeyEntry[] = [
   { keys: ['d'], in: ['panel'], off: 'trashBundle', what: 'deletes the whole bundle on screen', does: (h) => void h.core.clear({ type: 'trash' }) },
   { keys: ['p'], in: ['panel'], off: 'pin', what: 'pins the bundle on screen, or unpins it', does: (h) => h.pin() },
   { keys: ['v'], in: ['list', 'panel', 'empty'], off: 'viewAll', what: "moves the ticked rows, by Gmail's own menu, or shows every conversation with the label of the pinned bundle, or the bundle again", does: (h) => (h.core.view.picked.length ? h.gmails('move') : h.core.viewAll()) },
-  { keys: ['Escape'], in: ['list', 'empty'], shift: 'any', what: 'in "View all" leads back to the bundle, with no row ticked', does: (h) => h.core.leaveAll() },
+  { keys: ['v'], in: ['starting', 'list', 'panel', 'empty'], shift: 'with', off: 'viewSent', what: 'shows the conversations of the pinned bundle the user has written in, or the bundle again', does: (h) => h.core.viewSent() },
+  { keys: ['Escape'], in: ['list', 'empty'], shift: 'any', what: 'in "View all" and "Sent" leads back to the bundle, with no row ticked', does: (h) => h.core.leaveAll() },
   // (Turned off, the key still is Gmail's own for the ticked rows.)
   { keys: ['v'], in: ['starting'], off: 'viewAll', what: 'shows every conversation with the label of the pinned bundle', does: (h) => h.core.viewAll() },
   { keys: ['v'], in: ['list'], what: "moves the ticked rows, by Gmail's own menu", does: (h) => h.gmails('move') },

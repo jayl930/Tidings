@@ -129,7 +129,7 @@ export async function whole(b, { width, height, theme, prefs = {}, scenes = [], 
     await take('bundle, folded panel', () => press('\\'));
     await press('\\');
     await take('bundle, view all', async () => {
-      await page.evaluate(() => [...document.querySelector('#tidings-list > .tidings-head').shadowRoot.querySelectorAll('.bh-acts > button')].at(-1).click());
+      await page.evaluate(() => [...document.querySelector('#tidings-list > .tidings-head').shadowRoot.querySelectorAll('.bh-tab')].at(-1).click());
       await wait(2000);
       await away();
     });

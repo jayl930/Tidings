@@ -1718,7 +1718,7 @@ describe('the panel of bundles', () => {
       key(w, 'ArrowLeft');
       expect(key(w, '?', { shiftKey: true })).toBe(false);
       expect(open(w)).toBe('sheet');
-      expect([...panelRoot(w).querySelectorAll('.sheet dt')].map((e) => e.textContent)).toEqual(['Bundles panel', 'Next, previous', 'Scroll the open email', 'Open', 'Collapse panel', 'Bundles on/off', 'Archive bundle', 'Trash bundle', 'View all', 'Archive the row under the cursor', 'Delete the row under the cursor', 'Undo', 'Labels', 'Refresh']);
+      expect([...panelRoot(w).querySelectorAll('.sheet dt')].map((e) => e.textContent)).toEqual(['Bundles panel', 'Next, previous', 'Scroll the open email', 'Open', 'Collapse panel', 'Bundles on/off', 'Archive bundle', 'Trash bundle', 'View all', 'View sent', 'Archive the row under the cursor', 'Delete the row under the cursor', 'Undo', 'Labels', 'Refresh']);
       key(w, 'ArrowDown');
       expect(panel(w)).toBe('Home: - Work:3 News:2 None:1');
       key(w, '?', { shiftKey: true });

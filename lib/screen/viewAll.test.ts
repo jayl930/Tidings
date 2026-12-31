@@ -1,6 +1,6 @@
 /**
  * "View all" of a pinned bundle as the user has it, with everything behind
- * it on Gmail's page (lib/fakepage): the key v and the icon in the header,
+ * it on Gmail's page (lib/fakepage): the key v and Inbox, Sent and All after the bundle's name in the header,
  * what is on screen meanwhile, how the further pages come in, and what
  * becomes of it when an email is opened from it, mail is changed in it, or
  * Gmail cannot be asked. (Which mail is on it is tried in
@@ -52,10 +52,13 @@ const panelRoot = (w: AppWorld): ShadowRoot => doc(w).getElementById(PANEL_ID)!.
 const lit = (w: AppWorld): string =>
   [...panelRoot(w).querySelectorAll('.bun.on')].map((el) => `${el.getAttribute('data-key')}:${el.querySelector('.c')?.textContent ?? ''}`).join(' ') + (panelRoot(w).querySelector('aside')!.classList.contains('focused') ? ', keys' : '');
 const headRoot = (w: AppWorld): ShadowRoot => host(w).querySelector('.tidings-head')!.shadowRoot!;
-const button = (w: AppWorld, says: string): HTMLElement => headRoot(w).querySelector<HTMLElement>(`button[aria-label="${says}"]`)!;
+/** One of Inbox, Sent and All after the bundle's name. */
+const tab = (w: AppWorld, name: string): HTMLElement => [...headRoot(w).querySelectorAll<HTMLElement>('.bh-tab')].find((b) => b.textContent === name)!;
+/** All of them, the one that is lit in brackets. */
+const tabs = (w: AppWorld): string => [...headRoot(w).querySelectorAll('.bh-tab')].map((b) => (b.classList.contains('on') ? `[${b.textContent}]` : b.textContent)).join(' ');
 /** What the header says and which buttons it has. */
 const header = (w: AppWorld): string =>
-  [headRoot(w).querySelector('h1')!.textContent, headRoot(w).querySelector('.bh-new')?.textContent ?? '', [...headRoot(w).querySelectorAll('button')].map((b) => b.getAttribute('aria-label')).join(', ')].join(' | ');
+  [headRoot(w).querySelector('h1')!.textContent, tabs(w), headRoot(w).querySelector('.bh-new')?.textContent ?? '', [...headRoot(w).querySelectorAll('.bh-acts > button')].map((b) => b.getAttribute('aria-label')).join(', ')].join(' | ');
 /** What our list says for want of rows. */
 const says = (w: AppWorld): string | null => host(w).querySelector('table.TB td.TC')?.textContent ?? null;
 /** What Gmail's inbox says for want of rows. */
@@ -70,8 +73,8 @@ const inReader = (w: AppWorld): string | null => w.gmail.visited ?? w.gmail.open
 const reads = (w: AppWorld): string => num(w.app.core.view.open);
 /** The changes Gmail made, in order. */
 const did = (w: AppWorld): string => w.gmail.did.map((d) => `${d.op.type} ${d.ids.map(num).join(' ')}`).join(', ');
-const BUNDLE = 'Work | 2 new | Archive all, Trash all, View all';
-const ALL = 'Work | All mail | Inbox only';
+const BUNDLE = 'Work | [Inbox] Sent All | 2 new | Archive all, Trash all';
+const ALL = 'Work | Inbox Sent [All] |  | ';
 
 /** The user presses a key. True: Gmail got to hear of it. */
 function key(w: AppWorld, k: string): boolean {
@@ -80,7 +83,7 @@ function key(w: AppWorld, k: string): boolean {
   const hear = (): void => void (heard = true);
   for (const type of ['keydown', 'keypress', 'keyup']) {
     doc(w).body.addEventListener(type, hear);
-    doc(w).body.dispatchEvent(new win.KeyboardEvent(type, { key: k, code: k.length === 1 ? 'Key' + k.toUpperCase() : k, bubbles: true, cancelable: true }) as unknown as Event);
+    doc(w).body.dispatchEvent(new win.KeyboardEvent(type, { key: k, code: k.length === 1 ? 'Key' + k.toUpperCase() : k, shiftKey: /^[A-Z]$/.test(k), bubbles: true, cancelable: true }) as unknown as Event);
     doc(w).body.removeEventListener(type, hear);
   }
   return heard;
@@ -109,6 +112,83 @@ function searches(w: AppWorld): string[] {
 
 /** The pages of a test are let go of only once the event loop has gone round. */
 afterEach(() => new Promise<void>((done) => setTimeout(done, 0)));
+
+describe('⇧v with a pinned bundle on screen', () => {
+  const SENT = 'Work | Inbox [Sent] All |  | ';
+  /** The user has written in every third conversation (lib/fakepage/search.ts). Work: 12 and 9 are in the inbox, 6 and 3 archived, and so are 11, 8 and 7, which are not sent. News: 15. */
+  const WRITTEN: Facts[] = [mail(t(15), ['News']), mail(t(12), ['Work']), old(11), mail(t(9), ['Work']), old(8), old(7), old(6), old(3)];
+
+  it('shows the conversations with its label the user has written in, in the inbox or not, and ⇧v again the bundle', () => {
+    const w = up(WRITTEN);
+    const seen = searches(w);
+    expect(key(w, 'V')).toBe(false);
+    // Nobody knows yet which they are.
+    expect([rows(w), header(w), lit(w), count(w)]).toEqual(['', SENT, 'label:Work:2', null]);
+    w.sched.advance(5000);
+    expect([rows(w), header(w), lit(w), count(w), stage(w)]).toEqual(['12* 9 6 3', SENT, 'label:Work:2', '1–4 of 4', 'list']);
+    expect(seen).toEqual(['in:sent']);
+    key(w, 'V');
+    expect([rows(w), tabs(w)]).toEqual(['12* 9', '[Inbox] Sent All']);
+    // Once more: what is known of it stands there at once.
+    key(w, 'V');
+    expect(rows(w)).toBe('12* 9 6 3');
+    w.dispose();
+  });
+
+  it('goes from Sent to All and back to the row of the bundle it began at, by the keys and by a click', () => {
+    const w = up(WRITTEN);
+    key(w, 'j');
+    expect(rows(w)).toBe('12 9*');
+    key(w, 'V');
+    w.sched.advance(5000);
+    key(w, 'v');
+    expect(tabs(w)).toBe('Inbox Sent [All]');
+    w.sched.advance(5000);
+    expect(rows(w)).toBe('12* 11 9 8 7 6 3');
+    click(w, tab(w, 'Sent'));
+    expect([rows(w), header(w)]).toEqual(['12* 9 6 3', SENT]);
+    w.sched.advance(5000);
+    key(w, 'Escape');
+    expect([rows(w), tabs(w)]).toEqual(['12 9*', '[Inbox] Sent All']);
+    w.dispose();
+  });
+
+  it('an archived one opens from there, a row that is archived stays, and one that is deleted goes and is back with z', () => {
+    const w = up(WRITTEN);
+    key(w, 'V');
+    w.sched.advance(5000);
+    for (const k of ['j', 'j', 'Enter']) key(w, k);
+    w.sched.advance(3000);
+    expect([reads(w), num(inReader(w))]).toEqual(['6', '6']);
+    key(w, 'Escape');
+    w.sched.advance(3000);
+    for (const k of ['k', 'e']) key(w, k);
+    w.sched.advance(3000);
+    expect([rows(w), chips(w, 9), did(w)]).toEqual(['12 9* 6 3', '', 'archive 9']);
+    key(w, 'd');
+    w.sched.advance(3000);
+    expect(rows(w)).toBe('12 6* 3');
+    key(w, 'z');
+    w.sched.advance(5000);
+    expect(rows(w).replace('*', '')).toBe('12 9 6 3');
+    w.dispose();
+  });
+
+  it('of a label the user never wrote to is empty and says so, and the panel is as it was', () => {
+    const w = up([mail(t(15), ['News']), mail(t(11), ['Work'])]);
+    key(w, 'V');
+    w.sched.advance(5000);
+    expect([rows(w), header(w), lit(w), says(w) !== null, stage(w)]).toEqual(['', SENT, 'label:Work:1', true, 'list']);
+    w.dispose();
+  });
+
+  it('does nothing with the key turned off', () => {
+    const w = up(WRITTEN, { prefs: { keysOff: ['viewSent'] } });
+    key(w, 'V');
+    expect([w.app.core.view.key, tab(w, 'Sent').getAttribute('data-tip')]).toEqual(['label:Work', 'Conversations you wrote in']);
+    w.dispose();
+  });
+});
 
 describe('v with a pinned bundle on screen', () => {
   it('shows every conversation with its label and v again the bundle, from the list as from the panel, and Gmail hears nothing of the key', () => {
@@ -192,13 +272,16 @@ describe('v with a pinned bundle on screen', () => {
     w.dispose();
   });
 
-  it('is what the icon at the end of the header does too, which is lit then', () => {
+  it('is what a click on All after its name does too, and one on Inbox leads back', () => {
     const w = up();
-    click(w, button(w, 'View all'));
+    click(w, tab(w, 'All'));
     w.sched.advance(3000);
-    expect([rows(w), header(w), button(w, 'Inbox only').classList.contains('on')]).toEqual(['9* 8 6 5 2', ALL, true]);
-    click(w, button(w, 'Inbox only'));
-    expect([rows(w), header(w), button(w, 'View all').classList.contains('on')]).toEqual(['9* 5', BUNDLE, false]);
+    expect([rows(w), header(w)]).toEqual(['9* 8 6 5 2', ALL]);
+    // (On show already.)
+    click(w, tab(w, 'All'));
+    expect([rows(w), header(w)]).toEqual(['9* 8 6 5 2', ALL]);
+    click(w, tab(w, 'Inbox'));
+    expect([rows(w), header(w)]).toEqual(['9* 5', BUNDLE]);
     w.dispose();
   });
 
@@ -208,7 +291,7 @@ describe('v with a pinned bundle on screen', () => {
       w.app.core.show(view, 'list');
       w.sched.advance(100);
       key(w, 'v');
-      expect([w.app.core.view.key, header(w).split(' | ')[0], header(w).includes('View all')]).toEqual([view, name, false]);
+      expect([w.app.core.view.key, header(w).split(' | ')[0], tabs(w)]).toEqual([view, name, '']);
     }
     w.app.core.show('label:Work', 'list');
     key(w, 'x');
@@ -224,12 +307,12 @@ describe('v with a pinned bundle on screen', () => {
     w.dispose();
   });
 
-  it('does nothing with the key turned off, and the icon does it still, with no key named in what it says', () => {
+  it('does nothing with the key turned off, and All after the name does it still, with no key named in what it says', () => {
     const w = up(MAILS, { prefs: { keysOff: ['viewAll'] } });
     key(w, 'v');
-    expect([w.app.core.view.key, button(w, 'View all').getAttribute('data-tip')]).toEqual(['label:Work', 'View all']);
-    click(w, button(w, 'View all'));
-    expect([header(w), button(w, 'Inbox only').getAttribute('data-tip')]).toEqual([ALL, 'Back to inbox mail']);
+    expect([w.app.core.view.key, tab(w, 'All').getAttribute('data-tip')]).toEqual(['label:Work', 'All mail, archived too']);
+    click(w, tab(w, 'All'));
+    expect(header(w)).toBe(ALL);
     w.dispose();
   });
 
@@ -292,7 +375,7 @@ describe('v with a pinned bundle on screen', () => {
     key(w, 'v');
     key(w, 'ArrowLeft');
     key(w, 'ArrowDown');
-    expect([w.app.core.view.key, rows(w), header(w), lit(w)]).toEqual(['label:News', '7', 'News | 1 new | Archive all, Trash all, View all', 'label:News:1, keys']);
+    expect([w.app.core.view.key, rows(w), header(w), lit(w)]).toEqual(['label:News', '7', 'News | [Inbox] Sent All | 1 new | Archive all, Trash all', 'label:News:1, keys']);
     key(w, 'ArrowUp');
     expect([w.app.core.view.key, header(w)]).toEqual(['label:Work', BUNDLE]);
     w.dispose();

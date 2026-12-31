@@ -52,14 +52,14 @@ const away = async () => {
   await page.mouse.move(2, 2);
   await page.evaluate(() => document.activeElement?.blur());
 };
-/** One of the screens, by a click in the panel, and "View all" by the last icon of the header. */
+/** One of the screens, by a click in the panel, and "View all" by the last of the three words after its name. */
 async function go(to) {
   const key = to === 'home' ? 'home' : to === 'bare' ? 'label:Bare' : 'label:Work';
   await clickBundle(page, key);
   await wait(400);
   await atRest();
   if (to === 'all') {
-    await page.evaluate(() => [...document.querySelector('#tidings-list > .tidings-head').shadowRoot.querySelectorAll('.bh-acts > button')].at(-1).click());
+    await page.evaluate(() => [...document.querySelector('#tidings-list > .tidings-head').shadowRoot.querySelectorAll('.bh-tab')].at(-1).click());
     await until(page, ([rows, n]) => [...document.querySelectorAll(rows)].filter((r) => r.offsetWidth).length === n, [ROWS.ours, N]);
     await wait(500);
     await atRest();

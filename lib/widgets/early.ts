@@ -10,7 +10,7 @@
  * step: whoever looks at the page sees nothing of that.
  */
 import type { BundleInfo } from '../core/panel';
-import { HOME, INBOX } from '../core/types';
+import { HOME, INBOX, type Part } from '../core/types';
 import { el, rootOf, setTheme } from './el';
 import { Header } from './header';
 import { drawBundle, foldAs, greyRows, panelParts, PANEL_CSS, type Grey } from './panel';
@@ -19,8 +19,8 @@ import { Skeleton, type SkeletonCard } from './skeleton';
 export interface EarlyState {
   /** What will be on screen: Home, the whole inbox, or (null) a view of Gmail's own. */
   on: 'home' | 'inbox' | null;
-  /** The list on screen will be that of this bundle: the tab was on it as it was loaded anew. `all`: with all of its mail. */
-  bundle?: { is: Pick<BundleInfo, 'key' | 'kind' | 'name' | 'color'>; all: boolean } | null;
+  /** The list on screen will be that of this bundle: the tab was on it as it was loaded anew. `part`: what of its mail it shows. */
+  bundle?: { is: Pick<BundleInfo, 'key' | 'kind' | 'name' | 'color'>; part: Part } | null;
   /** The panel is folded to its rail. */
   rail: boolean;
   /** Gmail is in a dark theme. */
@@ -50,6 +50,8 @@ export function drawEarly({ panel, head, band }: { panel: HTMLElement; head: HTM
   drawBundle(home, { ...HOME_ENTRY, ...s.home }, s.on === 'home', false, s.rail);
   list.append(home, ...greyRows(doc, s.grey ?? [0, 0], s.rail));
   root.append(aside);
-  new Header(head, { clear: () => {}, viewAll: () => {} }).render({ bundle: s.on === 'home' ? { ...HOME_ENTRY, total: 0, unread: 0 } : s.on && { ...INBOX_ENTRY, ...s.bundle?.is }, all: !!s.on && !!s.bundle?.all, dark: s.dark });
+  // (Only a pinned bundle was on show with more than its mail in the inbox.)
+  const part = (s.on && s.bundle?.part) || 'inbox';
+  new Header(head, { clear: () => {}, view: () => {} }).render({ bundle: s.on === 'home' ? { ...HOME_ENTRY, total: 0, unread: 0 } : s.on && { ...INBOX_ENTRY, ...s.bundle?.is }, part, parts: part === 'inbox' ? null : {}, dark: s.dark });
   new Skeleton(band).render({ cards: s.cards, bar: true, fades: false, narrow: s.narrow, dark: s.dark });
 }

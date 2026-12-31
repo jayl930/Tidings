@@ -51,7 +51,7 @@
  *   over (`outside`, lib/engine/dom.ts), and would not see it.
  */
 import { CATEGORIES } from '../core/ops';
-import { allOf, bundleOf, HOME, INBOX, type Facts, type ThreadId } from '../core/types';
+import { bundleOf, HOME, INBOX, partOf, wideOf, type Facts, type ThreadId } from '../core/types';
 import { HOST_ID, PANEL, PANEL_ID, STAGE } from '../engine/column';
 import { notice, OUR_NOTICE, undoLink } from '../engine/dom';
 import { STILL_ID } from '../engine/emailStill';
@@ -232,7 +232,7 @@ function comesBack({ core, gmail, engine }: PageWorld): boolean {
 }
 
 /** There is something for our list to show: mail in the inbox, or on Home, where that is on screen. */
-const something = ({ core }: PageWorld): boolean => core.rows(INBOX).length > 0 || (core.view.key === HOME && (core.waiting || core.rows().length > 0)) || (allOf(core.view.key) !== null && core.rows().length > 0);
+const something = ({ core }: PageWorld): boolean => core.rows(INBOX).length > 0 || (core.view.key === HOME && (core.waiting || core.rows().length > 0)) || (wideOf(core.view.key) !== null && core.rows().length > 0);
 /** Gmail's address is an email's. */
 const named = (w: PageWorld): boolean => /^(inbox|all)\/(?!p\d+$)/.test(w.gmail.address);
 /**
@@ -305,7 +305,7 @@ export function screenSight(w: PageWorld): void {
 }
 
 /** The chips a row of ours should have, first to last, by their titles. */
-const chipsDue = (w: PageWorld, f: Facts): string[] => [...((w.core.view.key === HOME || allOf(w.core.view.key) !== null) && f.inbox ? ['Inbox'] : []), ...f.labels.slice().sort((a, b) => a.localeCompare(b))];
+const chipsDue = (w: PageWorld, f: Facts): string[] => [...((w.core.view.key === HOME || wideOf(w.core.view.key) !== null) && f.inbox ? ['Inbox'] : []), ...f.labels.slice().sort((a, b) => a.localeCompare(b))];
 const allChips = (row: HTMLElement): string[] => [...row.querySelectorAll('.at')].map((c) => c.getAttribute('title') ?? '?');
 /** Without the one that says which of Gmail's tabs the mail is in: that is no label of the user's, and `tabRules` looks at it. */
 const chipsOf = (row: HTMLElement): string[] => allChips(row).filter((c) => !CATEGORIES.has(c));
@@ -382,7 +382,10 @@ function aroundRules(w: PageWorld, fail: (text: string) => never): void {
   const title = head?.querySelector('h1')?.textContent;
   if (title !== b.name) fail(`the header says "${title}", and the bundle on screen is ${v.key}`);
   const fresh = head?.querySelector('.bh-new')?.textContent ?? '';
-  const says = allOf(v.key) !== null ? 'All mail' : freshOf(b);
+  const part = partOf(v.key);
+  const tab = [...(head?.querySelectorAll('.bh-tab.on') ?? [])].map((t) => t.textContent!.toLowerCase()).join();
+  if (tab !== (core.viewsAll ? part : '')) fail(`the header has "${tab}" lit, and on screen is ${v.key}`);
+  const says = part === 'inbox' ? freshOf(b) : core.viewsAll ? '' : part === 'all' ? 'All mail' : 'Sent mail';
   if (fresh !== says) fail(`the header says "${fresh}" of what is new, and should say "${says}"`);
 }
 
@@ -437,7 +440,7 @@ export function screenAtRest(w: PageWorld): void {
     const id = r.getAttribute(ROW)!;
     const f = gmail.box.get(id);
     // (Home has mail that is not in the inbox too. How that is only a search tells, and the engine cannot make one yet.)
-    if ((core.view.key === HOME || allOf(core.view.key) !== null) && !f?.inbox) continue;
+    if ((core.view.key === HOME || wideOf(core.view.key) !== null) && !f?.inbox) continue;
     if (!f) return fail(`${id} is in our list and not in Gmail's mailbox`);
     const subject = r.querySelector('.bog')?.textContent;
     if (subject !== f.subject) fail(`${id} says "${subject}", and Gmail "${f.subject}"`);

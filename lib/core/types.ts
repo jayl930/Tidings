@@ -86,9 +86,19 @@ const ALL = 'all:';
 export const allView = (label: string): ViewKey => ALL + label;
 /** The label a screen shows all mail of. None for any other screen. */
 export const allOf = (view: ViewKey): string | null => (view.startsWith(ALL) ? view.slice(ALL.length) : null);
-/** The bundle a screen is about, by the key of its own screen: that of "View all" is the label's bundle, of any other the screen itself. */
+/** "Sent" of a label's bundle: every conversation with the label the user has written in (sentMail.ts). A screen of its own as well, 'sent:<path>'. */
+const SENT = 'sent:';
+export const sentView = (label: string): ViewKey => SENT + label;
+/** The label a screen shows the sent mail of. None for any other screen. */
+export const sentOf = (view: ViewKey): string | null => (view.startsWith(SENT) ? view.slice(SENT.length) : null);
+/** The label of a screen that has more of it than what is in the inbox: "View all" or "Sent". None for any other. */
+export const wideOf = (view: ViewKey): string | null => allOf(view) ?? sentOf(view);
+/** What a screen has of the mail of its bundle. */
+export type Part = 'inbox' | 'sent' | 'all';
+export const partOf = (view: ViewKey): Part => (allOf(view) !== null ? 'all' : sentOf(view) !== null ? 'sent' : 'inbox');
+/** The bundle a screen is about, by the key of its own screen: that of "View all" and "Sent" is the label's bundle, of any other the screen itself. */
 export const bundleOf = (view: ViewKey): ViewKey => {
-  const label = allOf(view);
+  const label = wideOf(view);
   return label === null ? view : labelView(label);
 };
 

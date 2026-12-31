@@ -18,7 +18,7 @@
  * Whether what Back would show is something of the user's is looked at all along
  * (`backs` in random.test.ts), as is what becomes of the changes.
  */
-import { allOf, bundleOf, INBOX, type ThreadId, type ViewKey } from '../core/types';
+import { bundleOf, INBOX, wideOf, type ThreadId, type ViewKey } from '../core/types';
 import type { TestPage } from './testPage';
 import type { PageWorld } from './world';
 
@@ -51,7 +51,7 @@ function byAddress({ tab, step, history }: TestPage): boolean {
 }
 
 /** What that screen is by now: all mail of a label is its bundle again once the label is not pinned any more, for there is no "View all" then (seed 2888). */
-const byNow = ({ core }: PageWorld, key: ViewKey): ViewKey => (allOf(key) !== null && !core.bundles().some((b) => b.key === bundleOf(key) && b.pinned) ? bundleOf(key) : key);
+const byNow = ({ core }: PageWorld, key: ViewKey): ViewKey => (wideOf(key) !== null && !core.bundles().some((b) => b.key === bundleOf(key) && b.pinned) ? bundleOf(key) : key);
 
 /** The user presses the browser's Back, or not. Says what came of it. (Asked before each thing they do: what is on show then is what they were on.) */
 export function pressBack(w: PageWorld, dice: () => number): string | undefined {

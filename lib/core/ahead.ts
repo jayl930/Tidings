@@ -6,7 +6,7 @@
  * - For a bundle the search for it in the inbox, the same that finds its rows
  *   at the start of a tab (bundleFirst.ts).
  * - For the whole inbox the page of it the cursor is on.
- * - For "View all" the search it is made of.
+ * - For "View all" the search it is made of. ("Sent" is made of two, and Gmail is sent to neither.)
  * - For Home its own search, where there is one. Where the inbox says all that
  *   is on Home, the page of the inbox.
  *
@@ -35,7 +35,7 @@ import { bundleSearch, under } from './bundleFirst';
 import type { Core } from './core';
 import type { PanelSettings } from './panel';
 import type { Runner } from './runner';
-import { allOf, HOME, INBOX, searchOf, type ListKey, type ThreadId, type ViewKey } from './types';
+import { allOf, HOME, INBOX, searchOf, sentOf, type ListKey, type ThreadId, type ViewKey } from './types';
 
 /** The one switch: whether Gmail stands on the list the user looks at. */
 export const AHEAD_ON = true;
@@ -77,6 +77,7 @@ export const onScreen = ({ view }: Core): OnScreen => ({ key: view.key, steps: v
 /** `has`: Gmail has this mail already. `size`: so many rows are on a page of its. Null: Gmail has all of it, or there is no list for it. */
 export function placeFor(s: Screen, has: (id: ThreadId) => boolean, size: number): Place | null {
   const at = Math.max(0, s.cursor === null ? 0 : s.rows.indexOf(s.cursor));
+  if (sentOf(s.key) !== null) return null;
   const pages = s.key === INBOX || (s.key === HOME && s.home === null);
   // (Of the inbox the first page is where Gmail is anyway, and what it lacks of that is on its way.)
   const top = new Set(pages ? s.inbox.slice(0, size) : []);

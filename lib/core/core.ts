@@ -23,7 +23,8 @@ import type { FoundPage, Short } from './port';
 import { Ticks } from './ticks';
 import { Trail, type Passage } from './trail';
 import { settle, targetsOf, type Then, type View, type Zone } from './view';
-import { allOf, allView, bundleOf, byId, HOME, INBOX, labelOf, labelView, NO_LABEL, type Command, type Facts, type Labelled, type ListKey, type Op, type ThreadId, type Total, type ViewKey } from './types';
+import { SentMail } from './sentMail';
+import { allView, bundleOf, byId, HOME, INBOX, labelOf, labelView, NO_LABEL, partOf, sentOf, sentView, wideOf, type Command, type Facts, type Labelled, type ListKey, type Op, type Part, type ThreadId, type Total, type ViewKey } from './types';
 
 const READ: Op = { type: 'read', on: true };
 
@@ -78,6 +79,7 @@ export class Core {
   private home: OnHome;
   /** What is on the screen "View all" of a bundle. */
   private all: AllMail;
+  private wrote: SentMail;
   /** What Gmail is asked for a bundle the user goes to before the inbox was read. */
   private early: BundleFirst;
   /** And before all of it is known, where the inbox is too long to be read to its end. */
@@ -134,15 +136,21 @@ export class Core {
     this.commands = new Commands(this.mail);
     this.home = new OnHome(this.mail, settings);
     this.all = new AllMail(this.mail, settings);
+    this.wrote = new SentMail(this.mail, settings);
     this.early = new BundleFirst(settings);
     this.older = new Older(settings, this.mail.isPaged);
+  }
+
+  /** What a screen with more of a label than its bundle goes by. */
+  private wide(key: ViewKey = this.view.key): AllMail | SentMail {
+    return sentOf(key) === null ? this.all : this.wrote;
   }
 
   // ---- what the screen shows ----
 
   /** The rows of a bundle or of all its label's mail, newest first, or of Home, card by card. The screen we are on when none is named. */
   rows(key: ViewKey = this.view.key): ThreadId[] {
-    return key === HOME ? this.home.rows() : allOf(key) !== null ? this.all.rows(key) : this.mail.list(key);
+    return key === HOME ? this.home.rows() : wideOf(key) !== null ? this.wide(key).rows(key) : this.mail.list(key);
   }
 
   /**
@@ -357,22 +365,22 @@ export class Core {
   }
 
   /**
-   * The bundle on screen is one that can show every conversation with its
-   * label (a pinned label's), and whether it does. Null: it is none.
+   * The bundle on screen is one that can show more of its label than what is
+   * in the inbox (a pinned label's), and what it shows. Null: it is none.
    */
-  get viewsAll(): { on: boolean } | null {
+  get viewsAll(): { on: Part } | null {
     const b = this.bundles().find((x) => x.key === bundleOf(this.view.key));
-    return b?.kind === 'label' && b.pinned ? { on: allOf(this.view.key) !== null } : null;
+    return b?.kind === 'label' && b.pinned ? { on: partOf(this.view.key) } : null;
   }
 
-  /** How many conversations "View all" has, as Gmail says it. Null: another screen is up, or that is not known yet. */
+  /** How many conversations "View all" or "Sent" has, as Gmail says it. Null: another screen is up, or that is not known yet. */
   allCount(): Total | null {
-    return allOf(this.view.key) === null ? null : this.all.count();
+    return wideOf(this.view.key) === null ? null : this.wide().count();
   }
 
-  /** The last search for "View all" could not be made. */
+  /** The last search for "View all" or "Sent" could not be made. */
   get allFailed(): boolean {
-    return allOf(this.view.key) !== null && this.all.failed;
+    return wideOf(this.view.key) !== null && this.wide().failed;
   }
 
   /** The last time the screen went from one bundle to another by itself, or back: another object each time. */
@@ -419,7 +427,7 @@ export class Core {
     let rows = this.line();
     // The bundle on screen had something in it and has nothing left: the screen goes on to the next one (see
     // nextOf), with no email up. Where the user turned that off it stays. (Home stays, and so do the whole inbox and "View all".)
-    if (key !== INBOX && key !== HOME && allOf(key) === null && this.view.key === key && (before.length || cleared === key) && !rows.length) {
+    if (key !== INBOX && key !== HOME && wideOf(key) === null && this.view.key === key && (before.length || cleared === key) && !rows.length) {
       const to = this.goesOn() ? nextOf(this.order, key, this.bundles()) : key;
       Object.assign(this.view, { key: to, cursor: null, picked: [], open: null });
       this.trail.went(key, to);
@@ -488,7 +496,7 @@ export class Core {
     const here = !gone && rows.includes(wanted);
     if (here) v.cursor = wanted;
     // (Of "View all" and Home nobody can say what is still to come: the first rows tell.)
-    const over = this.through || ((v.key === HOME || allOf(v.key) !== null) && rows.length > 0);
+    const over = this.through || ((v.key === HOME || wideOf(v.key) !== null) && rows.length > 0);
     if (!gone && !here && !over) return true;
     this.wanted = null;
     return false;
@@ -545,38 +553,50 @@ export class Core {
     this.wanted = null;
     this.home.anew();
     this.all.come(key);
+    this.wrote.come(key);
     this.older.come();
     Object.assign(this.view, { key, cursor: null, picked: [], open: null, guest: null, zone });
   }
 
   /**
-   * The bundle on screen shows every conversation with its label from now
-   * on, or its mail in the inbox again, with the cursor on the row it was on
-   * there. False: it is none that can.
+   * The bundle on screen shows this part of its label's mail from now on.
+   * Back at what is in the inbox, the cursor is on the row it was on there.
+   * False: it is none that can.
    */
-  viewAll(): boolean {
-    const label = allOf(this.view.key) ?? labelOf(this.view.key);
+  viewPart(part: Part): boolean {
+    const label = wideOf(this.view.key) ?? labelOf(this.view.key);
     const now = this.viewsAll;
     if (!now || label === null) return false;
+    if (now.on === part) return true;
     const { cursor } = this.view;
     this.change(() => {
-      this.come(now.on ? labelView(label) : allView(label));
-      if (!now.on) this.bundleAt = { label, cursor };
+      this.come({ inbox: labelView, sent: sentView, all: allView }[part](label));
+      if (now.on === 'inbox') this.bundleAt = { label, cursor };
       // (A row that is not in the bundle any more gives the cursor to the next one, as any that leaves: `settle`.)
-      else if (this.bundleAt?.label === label) this.view.cursor = this.bundleAt.cursor;
+      else if (part === 'inbox' && this.bundleAt?.label === label) this.view.cursor = this.bundleAt.cursor;
     });
     return true;
   }
 
-  /** Escape: from "View all" back to the bundle. Not while rows are ticked there. False: another screen is up. */
+  /** The keys: every conversation with the label comes on screen, or the bundle again where it is there already. */
+  viewAll(): boolean {
+    return this.viewPart(this.viewsAll?.on === 'all' ? 'inbox' : 'all');
+  }
+
+  /** The same with those the user has written in. */
+  viewSent(): boolean {
+    return this.viewPart(this.viewsAll?.on === 'sent' ? 'inbox' : 'sent');
+  }
+
+  /** Escape: from "View all" or "Sent" back to the bundle. Not while rows are ticked there. False: another screen is up. */
   leaveAll(): boolean {
-    return allOf(this.view.key) !== null && !this.view.picked.length && this.viewAll();
+    return wideOf(this.view.key) !== null && !this.view.picked.length && this.viewPart('inbox');
   }
 
   /** The user has come down to the row `i` of the list on screen (from 0): near the end of what was read of "View all", or of a bundle of a long inbox, there is more to read. */
   down(i: number): void {
     const { key } = this.view;
-    if (allOf(key) !== null ? this.all.down(i) : this.isPart(key) && this.older.down(key, i, this.rows().length)) this.change(() => {});
+    if (wideOf(key) !== null ? this.wide().down(i) : this.isPart(key) && this.older.down(key, i, this.rows().length)) this.change(() => {});
   }
 
   /**
@@ -680,7 +700,7 @@ export class Core {
     if (this.through) return null;
     const { open, cursor } = this.view;
     if (open === null && cursor !== null && this.mail.isNoted(cursor)) return cursor;
-    return this.astray ? cursor : this.onto && allOf(this.onto.key) === null ? this.onto.from : null;
+    return this.astray ? cursor : this.onto && wideOf(this.onto.key) === null ? this.onto.from : null;
   }
 
   /** Nobody waits for that row any longer: the cursor is on the first row there is. */
@@ -720,7 +740,7 @@ export class Core {
   onward(by: 1 | -1 = 1): boolean {
     const { key, cursor, open } = this.view;
     if (open === null || cursor === null) return false;
-    if (this.lost !== null ? this.beside(by) !== null : (by < 0 || allOf(key) === null || this.beyond(1) !== null || !this.all.want())) return false;
+    if (this.lost !== null ? this.beside(by) !== null : (by < 0 || wideOf(key) === null || this.beyond(1) !== null || !this.wide().want())) return false;
     this.change(() => {
       this.onto = { key, from: cursor, by };
       this.view.open = null;
@@ -738,13 +758,13 @@ export class Core {
     const { onto, view: v } = this;
     if (!onto) return;
     const same = v.key === onto.key && v.cursor === onto.from && v.zone === 'list' && !v.picked.length && v.open === null && v.guest === null;
-    if (allOf(onto.key) === null) return this.found(onto, same);
+    if (wideOf(onto.key) === null) return this.found(onto, same);
     const there = same && onto.by > 0 && this.beyond(1) !== null;
-    if (same && !there && onto.by > 0 && this.all.more) return;
+    if (same && !there && onto.by > 0 && this.wide().more) return;
     this.onto = null;
     if (there) v.cursor = this.rows()[this.at(onto.by)]!;
     // (Could Gmail not be asked, the list stays: the email would come up seconds after the key.)
-    if (same && !this.all.failed) v.open = v.cursor;
+    if (same && !this.wide().failed) v.open = v.cursor;
   }
 
   /** The same for one whose place in the inbox was not known: it is now, and with it the email they want, or the inbox was read and tells no more. */
@@ -910,7 +930,7 @@ export class Core {
       // Marked unread, the email being read closes, as it does in Gmail: left up, it would be read again at once.
       if (op.type === 'read' && !op.on) v.open = null;
       // (On Home and in "View all" an archived row stays: the list is back with the cursor on it.)
-      else if (then === 'list' && (((v.key === HOME || allOf(v.key) !== null) && op.type === 'archive') || !this.line().includes(v.open))) v.open = null;
+      else if (then === 'list' && (((v.key === HOME || wideOf(v.key) !== null) && op.type === 'archive') || !this.line().includes(v.open))) v.open = null;
       return c;
     });
   }
@@ -1101,12 +1121,13 @@ export class Core {
    */
   loaded(list: ListKey, stamp: number, rows: readonly Facts[], complete: boolean, asked = false, page?: FoundPage, short?: Short, of?: Total): void {
     this.change(() => {
-      this.counting(rows, () => this.commands.evidence(this.mail.observe(list, stamp, rows, complete, true, page && this.all.after(list, page))), of);
+      this.counting(rows, () => this.commands.evidence(this.mail.observe(list, stamp, rows, complete, true, page && (this.all.after(list, page) ?? this.wrote.after(list, page)))), of);
       if (list === INBOX) this.takeRest(rows);
       if (list === INBOX && complete) this.whole();
       if (list === INBOX && asked && this.onto) this.onto.read = true;
       this.over = list === INBOX && asked && (complete || rows.length > 0);
-      if (page) return this.all.answered(list, stamp, rows, complete, page);
+      // (Each knows its own searches. The user may be on another screen by now.)
+      if (page) return this.all.answered(list, stamp, rows, complete, page), this.wrote.answered(list, stamp, rows, complete, page);
       if (isSearch(list)) return this.home.answered(list, stamp, rows, complete);
       if (list === INBOX && asked) this.early.again();
       // (A read that was cut short before it saw a single row, with an email up that the tab was opened on, tells nothing.)
@@ -1139,13 +1160,13 @@ export class Core {
       this.sortDue = true;
       this.lastOrder = false;
       this.home.renew();
-      if (allOf(this.view.key) !== null) this.all.renew(true);
+      if (wideOf(this.view.key) !== null) this.wide().renew(true);
     });
   }
 
   /** The inbox is brought up to date: "View all" with it, while it is on screen. */
   freshen(): void {
-    if (allOf(this.view.key) !== null) this.change(() => this.all.renew(false));
+    if (wideOf(this.view.key) !== null) this.change(() => this.wide().renew(false));
   }
 
   // ---- what is not made yet ----
@@ -1164,13 +1185,13 @@ export class Core {
 
   /** What is due to be asked for. Null: nothing is. */
   allDue(): Asking | null {
-    return this.all.next();
+    return this.wide().next();
   }
 
   /** The runner asks Gmail for it now (`cut` false), or that was cut short: it is due once more. */
   allGoes(what: Asking, cut = false): void {
-    if (cut) this.all.again(what.list);
-    else this.all.goes(what);
+    if (cut) this.all.again(what.list), this.wrote.again(what.list);
+    else this.wide().goes(what);
   }
 
   /** The bundle on screen has mail that no page of Gmail's has shown yet, and Gmail is to be asked for it before the inbox is read (bundleFirst.ts). Null: nothing of that. */
