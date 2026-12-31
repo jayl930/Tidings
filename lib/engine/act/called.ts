@@ -24,7 +24,7 @@ import { isOurs, pressOnPage } from '../press';
 export interface Hears {
   /** The user has gone on to something else, or does something in the menu that is up. `closes`: a menu closes by it, with nothing picked. */
   next(closes: boolean): void;
-  /** A menu that has the focus, and that nobody has seen yet. */
+  /** What has the focus for a menu that nobody has seen yet: something in it, or its button. */
   unseen(): HTMLElement | null;
   /** A menu of Gmail's has the focus now. */
   focused(): void;
@@ -58,9 +58,9 @@ export class Later {
     hear<KeyboardEvent>('keydown', (e) => {
       if (HELD.includes(e.key) || this.to.keeps(e)) return;
       this.to.heard(e);
-      const menu = this.to.unseen();
+      const has = this.to.unseen();
       if (!e.repeat) this.to.next(e.key === 'Escape');
-      if (menu?.contains(e.target as Node | null)) this.instead(e, menu);
+      if (has?.contains(e.target as Node | null)) this.instead(e, has);
     });
     hear('mousedown', (e) => (this.to.heard(e), this.to.next(!inMenu(e.target))));
     hear('focusin', (e) => inMenu(e.target) && this.to.focused());
@@ -71,12 +71,10 @@ export class Later {
   }
 
   /** The key is pressed on the page, and not in the menu. */
-  private instead(e: KeyboardEvent, menu: HTMLElement): void {
-    const { doc } = this.env;
+  private instead(e: KeyboardEvent, has: HTMLElement): void {
     e.preventDefault();
     e.stopImmediatePropagation();
-    const at = doc.activeElement as HTMLElement | null;
-    if (menu.contains(at)) at!.blur();
-    pressOnPage(doc, e);
+    has.blur();
+    pressOnPage(this.env.doc, e);
   }
 }

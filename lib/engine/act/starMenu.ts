@@ -3,10 +3,10 @@
  * out of sight: for rows whose star a click has only brought to its next kind,
  * where Gmail's keys are turned off (star.ts). It takes a star of any kind off.
  *
- * What it goes by, looked up on real Gmail (2026-12-26):
- * - The entry is for the ticked rows. It has no number (`act`) and no icon: it
- *   is known by the number Gmail logs it under (jslog begins 56754; 56746 is
- *   "Add star"). The one of the two that does not apply is there and not shown.
+ * What it goes by, looked up on real Gmail (2026-12-26, 2026-12-31):
+ * - The entry is for the ticked rows. It has no number (`act`), and is known by
+ *   its icon, as "Add star" is by its own (`starItem`, ../dom.ts). The one of the
+ *   two that does not apply is there and not shown.
  * - Pressed from script the star is off 59 to 65ms later, and a notice
  *   with an Undo comes after 88 to 96ms. It was tried only 2s and more after the last
  *   press on the star. Should Gmail not take it sooner than that, the

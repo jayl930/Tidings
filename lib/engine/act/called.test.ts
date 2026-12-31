@@ -56,7 +56,7 @@ const cursor = (w: AppWorld): string => num(w.app.core.view.cursor);
 const ticked = (w: AppWorld): string => w.app.core.rows().filter((id) => w.app.core.view.picked.includes(id)).map(num).join(' ');
 const gone = (w: AppWorld): string => w.gmail.order.filter((id) => !w.gmail.box.get(id)!.inbox).map(num).sort().join(' ');
 /** At rest: nothing ticked in Gmail, nothing pressed that no user could have pressed, no menu, and nothing of Gmail's has the focus. */
-const rest = (w: AppWorld): unknown[] => [w.gmail.ticks(), w.gmail.outOfSight, w.app.engine.gmails.busy, menus(w).length, doc(w).documentElement.hasAttribute(PLACING), !!doc(w).activeElement?.closest('[role="menu"]')];
+const rest = (w: AppWorld): unknown[] => [w.gmail.ticks(), w.gmail.outOfSight, w.app.engine.gmails.busy, menus(w).length, doc(w).documentElement.hasAttribute(PLACING), !!doc(w).activeElement?.closest('[role="menu"], .T-I')];
 const REST = [[], [], false, 0, false, false];
 
 /** So many ms after the key for the menu the user goes on: with it, as the button is pressed, as the menu comes, while it is there unseen. */
@@ -146,18 +146,21 @@ describe('the next key, before the menu is up', () => {
     }
   });
 
-  it('is e, with the menu there and not yet seen: the mail is archived by it, and the menu gets nothing of the key', () => {
+  it.each([['b', '.brx'], ['.', '.fake-more']])('is e, with the menu of %s there and not yet seen: the mail is archived by it, and the menu gets nothing of the key', (opens, menu) => {
     const w = up(box(4));
+    key(w, 'x');
+    wait(w, 300);
     // (It is much too wide for longer than any of ours would be.)
     const el = (doc(w).defaultView as unknown as { HTMLElement: { prototype: HTMLElement } }).HTMLElement.prototype;
     const was = el.getBoundingClientRect;
     el.getBoundingClientRect = function () {
-      return this.matches('.brx') ? ({ left: 0, top: 0, right: 1130, bottom: 160, width: 1130, height: 160 } as DOMRect) : was.call(this);
+      return this.matches(menu) ? ({ left: 0, top: 0, right: 1130, bottom: 160, width: 1130, height: 160 } as DOMRect) : was.call(this);
     };
     try {
-      key(w, 'b');
+      key(w, opens);
       wait(w, 120);
-      expect([w.seen, !!menus(w)[0]?.contains(doc(w).activeElement)]).toEqual([[], true]);
+      // (More's keys are heard at its button.)
+      expect([w.seen, menus(w)[0]?.matches(menu), !!doc(w).activeElement?.closest(`${menu}, .G-atb .nf:not([data-tidings-bar])`)]).toEqual([[], true, true]);
       key(w, 'e');
       expect([w.theirs, w.app.core.rows().map(num).join(' ')]).toEqual([[], '3 2 1']);
       wait(w, 5000);
@@ -166,6 +169,21 @@ describe('the next key, before the menu is up', () => {
       el.getBoundingClientRect = was;
       w.dispose();
     }
+  });
+
+  it("is j behind the key for More: Gmail's own is closed by an Escape at its button, and the next . brings it at the first press", () => {
+    const w = up(box(4));
+    key(w, 'x');
+    wait(w, 300);
+    const { more } = (w.gmail as unknown as { gmails: { more: { up: boolean; press(b: Element): void } } }).gmails;
+    key(w, '.');
+    // (Gmail's button was pressed, and its menu is on its way.)
+    for (let ms = 0; !doc(w).documentElement.hasAttribute(PLACING); ms++) w.sched.advance(1);
+    key(w, 'j');
+    wait(w, 1500);
+    expect([w.seen, more.up, cursor(w), rest(w)]).toEqual([[], false, '3', REST]);
+    expect(comes(w, '.')).toBeLessThan(200);
+    w.dispose();
   });
 
   it('Shift alone, and the same key held down, are no other key: the menu comes', () => {

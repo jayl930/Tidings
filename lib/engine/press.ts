@@ -270,9 +270,13 @@ function lend<T>(doc: Document, fn: () => T, stays: (at: Element | null) => bool
   }
 }
 
-/** A box of Gmail's gets the focus Gmail gave it while it was out of sight and could not take it. For a menu the user opened. */
-export function enter(box: HTMLElement): void {
-  box.focus({ preventScroll: true });
+/**
+ * What has the keys of a menu the user opened gets the focus Gmail gave it while it could not take it: a box that was
+ * out of sight, a button whose toolbar was inert for the press. False: it takes none.
+ */
+export function enter(at: HTMLElement): boolean {
+  at.focus({ preventScroll: true });
+  return focused(at.ownerDocument) === at;
 }
 
 /** What has the browser's focus, also inside one of our own shadow roots. */

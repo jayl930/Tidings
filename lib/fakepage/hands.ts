@@ -14,13 +14,24 @@
  * toolbar has them with the same marks while rows are ticked, and that these
  * menus are right under body like the others. Nor was it looked up what marking
  * as important by + and - looks like: here Gmail says so with an Undo, as it
- * does for the rest. What _ does to ticked rows is not known: nothing here. The
- * two entries for a star under More were seen since (round 20): what they do is
- * in page.ts. Of the two the one that does not apply is there, and not shown.
+ * does for the rest. What _ does to ticked rows is not known: nothing here.
  * How Snooze's comes and goes was seen since (round 19). How that of More is
  * hidden while it is closed was not: a scene says it (shut.ts).
+ *
+ * The entries of More are the same for ticked rows and over an open email, each
+ * with its icon. The number Gmail logs one under is another in each of the two
+ * places, and over an email Add star and Remove star share theirs (live in
+ * 1.0.512). What applies to none of the mail is there, and not shown. What those
+ * for a star do is in page.ts. Taken to be the same, and not looked up: that
+ * Gmail leaves the email for Mark as unread there as for its button. The order
+ * of the entries, and Print, are made up.
+ *
+ * The menu of More takes no focus: its button has that from the press on, and
+ * hears the keys for it. Escape closes it only with the focus there (live in
+ * 1.0.511). Taken to be the same: the arrows and Enter. With the menu closed
+ * Enter and the space bar on that button open it, as on any.
  */
-import type { ThreadId } from '../core/types';
+import type { Facts, ThreadId } from '../core/types';
 import { asSeen, isShut, madeWithTheFirst, menuLeft, open, shut } from './shut';
 
 /** What this needs of the page. */
@@ -36,10 +47,12 @@ export interface HandsPage {
   says(words: string): void;
   /** Gmail marks these as important, or as not important, and says so. */
   marks(important: boolean, ids: readonly ThreadId[]): void;
-  /** This conversation has a star. */
-  starred(id: ThreadId): boolean;
+  /** How this conversation is. */
+  facts(id: ThreadId): Facts;
   /** These get a star, or lose it, by the menu. */
   stars(on: boolean, ids: readonly ThreadId[]): void;
+  /** Or are marked as read, or as unread. */
+  reads(on: boolean, ids: readonly ThreadId[]): void;
   /** Move to opens, or closes. */
   moveTo(): void;
   /** The menu's style is another one: whoever follows it is told. */
@@ -54,21 +67,30 @@ const SNOOZE: [html: string, says: string | null][] = [
   ['<div class="bsJ"></div>Pick date &amp; time', null],
 ];
 const MORE: [html: string, says: string | null][] = [
-  ['Mark as important', null],
-  ['Mark as not important', null],
+  ['<div class="Kk8Fcb"></div>Mark as important', null],
+  ['<div class="dfPhoc"></div>Mark as not important', null],
   ['<div class="vObQUe"></div>Mute', 'Conversation muted.'],
   ['Print', null],
-  ['Add star', null],
-  ['Remove star', null],
+  ['<div class="PsK1ye"></div>Add star', null],
+  ['<div class="H9wCl"></div>Remove star', null],
+  ['<div class="tQ7uhd"></div>Mark as read', null],
+  ['<div class="xdwIuc"></div>Mark as unread', null],
+  ['<div class="tQ7uhd"></div>Mark all as read', null],
 ];
-/** Gmail's own numbers for those two. They have no `act`, and no mark in them. */
-const STAR_ITEMS: [words: string, jslog: string, on: boolean][] = [
-  ['Add star', '56746; u014N:cOuCgd,xr6bB', true],
-  ['Remove star', '56754; u014N:cOuCgd,xr6bB', false],
-];
-/** Those two change mail with an Undo of their own. (That Gmail has them there is known; by what, and which is on show when, was not looked up: nothing in them tells.) */
-const IMPORTANCE = new Map([['Mark as important', true], ['Mark as not important', false]]);
-const starItem = (item: Element) => STAR_ITEMS.find(([words]) => item.textContent === words);
+type Marked = 'important' | 'starred' | 'unread';
+/** The numbers Gmail logs an entry under, over an open email and for ticked rows, and what it makes of the mail. (None has an `act`.) */
+const ENTRIES: Record<string, { log: [open: number, ticked: number]; makes?: [what: Marked, is: boolean] }> = {
+  'Mark as important': { log: [121766, 172448], makes: ['important', true] },
+  'Mark as not important': { log: [121766, 172448], makes: ['important', false] },
+  Mute: { log: [188046, 56753] },
+  'Add star': { log: [20511, 56746], makes: ['starred', true] },
+  'Remove star': { log: [20511, 56754], makes: ['starred', false] },
+  'Mark as read': { log: [25471, 56750], makes: ['unread', false] },
+  'Mark as unread': { log: [20284, 56751], makes: ['unread', true] },
+};
+/** It is there for no row at all being ticked. */
+const NEVER = 'Mark all as read';
+const isOff = (item: Element): boolean => item.classList.contains('J-N-JE');
 
 /** One of Gmail's menus without a box to type in. */
 class Popup {
@@ -78,10 +100,12 @@ class Popup {
   /** The button that opened it. Null: a key did. */
   private button: Element | null = null;
 
+  /** `onButton`: the menu takes no focus, and its button hears the keys for it. */
   constructor(
     private page: HandsPage,
     private cls: string,
     private items: [html: string, says: string | null][],
+    private onButton = false,
   ) {
     page.doc.addEventListener('mousedown', (e) => {
       // (Not at its own button: that closes it as it opened it, with the mouse going up.)
@@ -105,20 +129,21 @@ class Popup {
     return this.cls === 'brx' && asSeen(this.page.doc);
   }
 
-  press(button: Element | null = null): void {
+  /** `ids`: the mail it is for, where that is not what is ticked or up: a row's own button. */
+  press(button: Element | null = null, ids = this.page.mail()): void {
     if (this.up) return this.shut();
     this.button = button;
-    this.for = this.page.mail();
+    this.for = ids;
     if (!this.for.length) return;
     const me = ++this.turn;
     this.page.after(this.page.between(15, 40), () => {
       if (me !== this.turn) return;
       const { doc } = this.page;
       const el = (this.el ??= this.make());
-      this.stars(el);
+      this.fit(el);
       open(el, doc.body);
       this.stand();
-      this.light(0);
+      this.light([...el.children].findIndex((item) => !isOff(item)));
       // (Gmail writes its place on it again as it gets the focus, and once more a moment later. When it does so is a guess: such a menu was seen at a place of its own for one frame, live round 18.)
       el.addEventListener('focus', () => this.stand(), { once: true });
       el.focus();
@@ -126,16 +151,17 @@ class Popup {
     });
   }
 
-  /** The entries for a star: the one that applies to the mail is on show, and the other is not. */
-  private stars(el: HTMLElement): void {
-    for (const item of el.children) {
-      const it = starItem(item);
-      if (!it) continue;
-      const off = this.for.every((id) => this.page.starred(id) === it[2]);
+  /** The entries as they are for this mail: what it is already is not shown, and each has the number of the place it is in. */
+  private fit(el: HTMLElement): void {
+    for (const item of el.children as Iterable<HTMLElement> & HTMLCollection) {
+      const words = item.textContent!;
+      const it = ENTRIES[words];
+      if (it) item.setAttribute('jslog', `${it.log[this.button?.closest('.aeH') ? 0 : 1]}; u014N:cOuCgd,xr6bB`);
+      const makes = it?.makes;
+      const off = words === NEVER || (!!makes && this.for.every((id) => !!this.page.facts(id)[makes[0]] === makes[1]));
       item.classList.toggle('J-N-JE', off);
-      if (off) item.setAttribute('aria-hidden', 'true');
-      else item.removeAttribute('aria-hidden');
-      (item as HTMLElement).style.display = off ? 'none' : '';
+      for (const name of ['aria-hidden', 'aria-disabled']) off ? item.setAttribute(name, 'true') : item.removeAttribute(name);
+      item.style.display = off ? 'none' : '';
     }
   }
 
@@ -153,7 +179,11 @@ class Popup {
     this.turn++;
     if (!this.el) return;
     if (this.el.contains(this.page.doc.activeElement)) (this.page.doc.activeElement as HTMLElement).blur();
-    if (!this.anew) return shut(this.el);
+    if (!this.anew) {
+      const was = this.el.getAttribute('style');
+      shut(this.el);
+      return was === this.el.getAttribute('style') ? undefined : this.page.restyled(this.el, was);
+    }
     const { el } = this;
     this.el = null;
     this.page.after(this.page.between(3, 17), () => el.remove());
@@ -166,11 +196,12 @@ class Popup {
   private pick(at: number): void {
     const says = this.items[at]?.[1];
     const item = this.el!.children[at];
-    const star = item && !item.classList.contains('J-N-JE') ? starItem(item) : undefined;
+    if (!item || isOff(item)) return;
+    const [what, is] = ENTRIES[item.textContent!]?.makes ?? [];
     this.shut();
-    if (star) this.page.stars(star[2], this.for);
-    const important = IMPORTANCE.get(item?.textContent ?? '');
-    if (important !== undefined) this.page.marks(important, this.for);
+    if (what === 'starred') this.page.stars(is!, this.for);
+    if (what === 'important') this.page.marks(is!, this.for);
+    if (what === 'unread') this.page.reads(!is, this.for);
     if (says) this.page.leaves(says, this.for);
   }
 
@@ -178,25 +209,33 @@ class Popup {
     const el = this.page.doc.createElement('div');
     el.className = this.anew ? 'J-M brx J-M brx-ayU' : `J-M ${this.cls} fake-wide`;
     el.setAttribute('role', 'menu');
-    el.tabIndex = 0;
+    if (!this.onButton) el.tabIndex = 0;
+    // (A browser gives the focus to nothing that has no tabindex. A document without one would.)
+    else el.focus = () => {};
     el.style.cssText = ITEM;
     el.innerHTML = this.items.map(([html]) => `<div class="J-N" role="menuitem"><div class="J-N-Jz">${html}</div></div>`).join('');
-    for (const item of el.children) {
-      const it = starItem(item);
-      if (it) item.setAttribute('jslog', it[1]);
-    }
     const at = (e: Event): number => [...el.children].indexOf((e.target as Element).closest('.J-N')!);
     let down = -1;
     el.addEventListener('mousedown', (e) => (down = at(e)));
     el.addEventListener('mouseup', (e) => down >= 0 && down === at(e) && this.pick(down));
-    el.addEventListener('keydown', (e) => {
-      const lit = [...el.children].findIndex((item) => item.classList.contains('J-N-JT'));
-      if (e.key === 'ArrowDown') this.light(Math.min(lit + 1, [...el.children].filter((item) => !item.classList.contains('J-N-JE')).length - 1));
-      else if (e.key === 'ArrowUp') this.light(Math.max(lit - 1, 0));
-      else if (e.key === 'Enter') this.pick(lit);
-      else if (e.key === 'Escape') this.shut();
-    });
+    el.addEventListener('keydown', (e) => this.key(e));
     return el;
+  }
+
+  /** A key in the menu, or on the button that has its keys. */
+  key(e: KeyboardEvent): void {
+    if (!this.up) return void ((e.key === 'Enter' || e.key === ' ') && this.press(e.currentTarget as Element));
+    const all = [...this.el!.children];
+    const lit = all.findIndex((item) => item.classList.contains('J-N-JT'));
+    const next = (way: 1 | -1): void => {
+      let at = lit + way;
+      while (all[at] && isOff(all[at]!)) at += way;
+      if (all[at]) this.light(at);
+    };
+    if (e.key === 'ArrowDown') next(1);
+    else if (e.key === 'ArrowUp') next(-1);
+    else if (e.key === 'Enter') this.pick(lit);
+    else if (e.key === 'Escape') this.shut();
   }
 }
 
@@ -206,7 +245,7 @@ export class GmailsOwn {
 
   constructor(private page: HandsPage) {
     this.snooze = new Popup(page, 'brx', SNOOZE);
-    this.more = new Popup(page, 'fake-more', MORE);
+    this.more = new Popup(page, 'fake-more', MORE, true);
   }
 
   /** The buttons of a toolbar do what they say. They take the mouse going down and up on them. `there`: the toolbar is on show, for some mail. `settled`: a press on it opens a menu by now. */
@@ -214,6 +253,7 @@ export class GmailsOwn {
     for (const b of bar.querySelectorAll<HTMLElement>('[act="9"], [act="290"], [act="95"], .nf')) {
       let down = false;
       b.addEventListener('mousedown', () => (down = true));
+      if (b.matches('.nf')) b.addEventListener('keydown', (e) => there() && this.more.key(e));
       b.addEventListener('mouseup', () => {
         const pressed = down && there();
         down = false;

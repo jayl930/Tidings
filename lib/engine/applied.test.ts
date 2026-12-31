@@ -228,6 +228,8 @@ describe("what else is picked in Gmail's own menus", () => {
     ['Add star, where one of two has one', more('Add star', 3, 2), 'stays', star],
     ['Mark as read', row('read', 3), 'goes back', unread],
     ['Mark as unread', row('unread', 3, 2), 'goes back'],
+    ['Mark as read, under More', more('Mark as read', 3), 'goes back', unread],
+    ['Mark as unread, under More', more('Mark as unread', 3, 2), 'goes back'],
     ['Add star', more('Add star', 3, 2), 'goes back'],
     ['Remove star', more('Remove star', 3), 'goes back', star],
   ])('%s: z is about that, and the next z about the change before', (_name, does, after, was) => {
@@ -253,10 +255,13 @@ describe("what else is picked in Gmail's own menus", () => {
     }
   });
 
-  it('Mark as read where only one of two was unread is not taken back by marking both as unread', () => {
+  it.each<[string, () => void]>([
+    ['in the menu of a row', row('read', 3, 2)],
+    ['under More', more('Mark as read', 3, 2)],
+  ])('Mark as read %s, where only one of two was unread, is not taken back by marking both as unread', (_name, does) => {
     list(1, unread);
     const before = state();
-    row('read', 3, 2)();
+    does();
     w.sched.advance(AFTER);
     const then = state();
     expect(then).not.toBe(before);
