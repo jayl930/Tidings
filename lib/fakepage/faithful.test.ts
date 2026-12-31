@@ -124,3 +124,28 @@ describe('a slow Gmail', () => {
     }
   });
 });
+
+describe('the box of a reply', () => {
+  it('is another one with the same text and lines once Gmail is back from its settings, with the focus in it and the caret at its start', () => {
+    gmail([mail(t(1))]);
+    page.replies.on = true;
+    page.visit('inbox/' + gmailLongId(t(1)));
+    until(() => page.opened === t(1));
+    const key = new (page.doc.defaultView!.KeyboardEvent)('keydown', { key: 'r', bubbles: true });
+    page.doc.body.dispatchEvent(key);
+    until(() => page.replies.editor !== null);
+    const box = page.replies.editor!;
+    const html = 'one<div>two</div><div><br></div>';
+    box.innerHTML = html;
+    box.dispatchEvent(new (page.doc.defaultView!.Event)('input', { bubbles: true }));
+    until(() => page.replies.saved.has(t(1)));
+    page.doc.getSelection()!.collapse(box.firstChild!, 2);
+    page.visit('settings/labels');
+    until(() => page.replies.editor === null);
+    page.visit('inbox/' + gmailLongId(t(1)));
+    until(() => page.doc.activeElement === page.replies.editor);
+    const { focusNode, focusOffset } = page.doc.getSelection()!;
+    const again = page.replies.editor!;
+    expect([again === box, again.innerHTML, focusNode === again, focusOffset]).toEqual([false, html, true, 0]);
+  });
+});

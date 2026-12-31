@@ -47,7 +47,8 @@
  *   takes Gmail from an email without them);
  * - stays.ts: Gmail's address is another one, and it stays with the email all
  *   the same, for what is written there;
- * - draftCaret.ts: the caret Gmail puts in a saved draft as its email comes up.
+ * - draftCaret.ts: the caret Gmail puts in a saved draft as its email comes up,
+ *   and that of a reply over a way to Gmail's settings and back.
  * A new kind of request is a part of its own too, a name in `Job` and a
  * line in `step`.
  *
@@ -591,6 +592,11 @@ export class GmailPort implements Port {
   get staying(): boolean {
     const view = this.view();
     return !!this.stays.held(view) || (this.draft.writing && this.whereIs(view).at === 'reader');
+  }
+
+  /** The tab is about to be sent to this address by no request of ours, and is to come back: a reply that is being written has its caret again then. The call it returns says that it does, or that the user has gone somewhere else (draftCaret.ts). */
+  wayOut(to: string): (back: boolean) => void {
+    return this.caret.leaves(to);
   }
 
   /**

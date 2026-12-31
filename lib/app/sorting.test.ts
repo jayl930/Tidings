@@ -193,6 +193,62 @@ describe('sorting existing mail', () => {
     expect(s.w.gmail.opened).toBe(id(3));
   });
 
+  /** Where the caret is: in which text, and behind how much of it. */
+  const caretIn = (s: ReturnType<typeof start>): unknown[] => {
+    const { doc } = s.w.gmail;
+    const { focusNode, focusOffset } = doc.getSelection()!;
+    return [doc.activeElement === s.w.gmail.replies.editor, focusNode?.nodeValue ?? null, focusOffset];
+  };
+
+  it('has the caret in the reply again where it was, and what is typed meanwhile does nothing', async () => {
+    const s = start({ split: true });
+    await replying(s);
+    await s.pass(5000);
+    const { gmail, app } = s.w;
+    const box = gmail.replies.editor!;
+    box.focus();
+    gmail.doc.getSelection()!.collapse(box.firstChild!, 4);
+    const trip = s.out();
+    await s.there(trip);
+    await s.pass(1000);
+    expect([gmail.address, gmail.replies.editor]).toEqual(['settings/filters', null]);
+    let heard = 0;
+    gmail.doc.addEventListener('keydown', () => void heard++);
+    const types = () => ['g', 'i', 'e', 'c', '\\', 'Enter'].forEach((k) => s.key(k));
+    types();
+    trip.back!();
+    types();
+    await s.pass(100);
+    types();
+    await s.pass(1000);
+    expect([gmail.replies.editor === box, caretIn(s)]).toEqual([false, [true, 'thanks', 4]]);
+    expect([heard, gmail.did, app.core.view.open, gmail.address.startsWith('inbox/')]).toEqual([0, [], id(3), true]);
+    // Once it is there the keys are the box's, and out of it they are ours again.
+    gmail.replies.editor!.blur();
+    s.key('e');
+    await s.pass(5000);
+    expect(gmail.did.length).toBe(1);
+  });
+
+  it('has a message in a window at the corner as it was, with its caret', async () => {
+    const s = start({ split: true });
+    await replying(s);
+    await s.pass(5000);
+    const { gmail } = s.w;
+    gmail.message.open();
+    const text = gmail.message.text!;
+    text.textContent = 'a message';
+    gmail.doc.getSelection()!.collapse(text.firstChild!, 3);
+    const trip = s.out();
+    await s.there(trip);
+    await s.pass(1000);
+    expect([gmail.doc.activeElement === text, gmail.address]).toEqual([true, 'settings/filters?compose=new']);
+    trip.back!();
+    await s.pass(3000);
+    const { focusNode, focusOffset } = gmail.doc.getSelection()!;
+    expect([gmail.message.lost, gmail.message.text === text, gmail.doc.activeElement === text, focusNode === text.firstChild, focusOffset]).toEqual([[], true, true, true, 3]);
+  });
+
   it('has the inbox read afresh where the labels were changed there, and not otherwise', async () => {
     const s = start();
     await s.pass(20_000);
