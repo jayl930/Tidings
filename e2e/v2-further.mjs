@@ -10,6 +10,7 @@
 // node e2e/v2-further.mjs <extension dir>
 import { archivedAre, b, box, open, page, press, ticks } from './lib/acting.mjs';
 import { barLook } from './lib/bar.mjs';
+import { menuFrames } from './lib/menu-frames.mjs';
 import { check, forget, idOf, mail, report, sight, stages, until } from './lib/v2.mjs';
 
 const ALL = [8, 7, 6, 5, 4, 3, 2, 1];
@@ -22,38 +23,7 @@ tr.zA.aqw ul.bqY { display: flex; justify-content: flex-end; width: 120px; margi
 li.bqX { width: 20px; height: 20px; margin-left: 10px; background: #bbb; }`;
 const row = (n) => `#tidings-list [data-tidings-row="${idOf(n)}"]`;
 
-/** From now on every frame says which menu of Gmail's is seen, where, whether the keys are in it, and whether a list of Gmail's is in sight. */
-const watch = () =>
-  page.evaluate(() => {
-    if (window.__seen) window.__seen.on = false;
-    const seen = (window.__seen = { frames: [], theirs: 0, from: performance.now(), on: true });
-    const look = () => {
-      if (!seen.on) return;
-      const menu = [...document.querySelectorAll('body > div.J-M[role="menu"]')].find((m) => {
-        const css = getComputedStyle(m);
-        return css.display !== 'none' && css.visibility !== 'hidden' && css.opacity !== '0' && m.offsetWidth > 0;
-      });
-      if (menu) {
-        const r = menu.getBoundingClientRect();
-        seen.frames.push({ at: performance.now() - seen.from, place: `${Math.round(r.left)},${Math.round(r.top)}`, keys: menu.contains(document.activeElement) });
-      }
-      const list = document.querySelector('div.nH.bkK').getBoundingClientRect();
-      if (list.width > 0) seen.theirs++;
-      requestAnimationFrame(look);
-    };
-    requestAnimationFrame(look);
-  });
-const watched = () =>
-  page.evaluate(() => {
-    const { frames, theirs } = window.__seen;
-    window.__seen.on = false;
-    return { places: [...new Set(frames.map((f) => f.place))], keys: frames.length > 0 && frames.every((f) => f.keys), first: Math.round(frames[0]?.at ?? -1), theirs };
-  });
-const isUp = (on, ms) =>
-  until(page, (on) => [...document.querySelectorAll('body > div.J-M[role="menu"]')].some((m) => {
-    const css = getComputedStyle(m);
-    return css.display !== 'none' && css.visibility !== 'hidden' && css.opacity !== '0' && m.offsetWidth > 0;
-  }) === on, on, ms);
+const { isUp, watch, drawn, watched } = await menuFrames(page);
 /** Where the menu for snoozing is to be for one row: right under the place of that row's own Snooze button, their right edges level. */
 const atSnooze = (n) =>
   page.evaluate((sel) => {
@@ -107,7 +77,7 @@ const at = await atSnooze(5);
 await watch();
 await press('b');
 await isUp(true);
-await page.waitForTimeout(300);
+await drawn(18);
 let seen = await watched();
 console.log(`     (b: seen after ${seen.first} ms)`);
 check("b on a row of Gmail's second page: the menu is seen right under the place of that row's own Snooze button in every frame, with the keys in it", [seen.places, seen.keys], [[at], true]);
@@ -136,7 +106,7 @@ for (const ms of [0, 600]) {
   const place = await atButton('move');
   await press('v');
   await isUp(true);
-  await page.waitForTimeout(300);
+  await drawn(18);
   seen = await watched();
   check(`v on one, Escape ${ms} ms after it, v on a row of the first page: one menu, for that row, at the button`, [seen.places, seen.keys, await page.evaluate(() => [location.hash, window.gmail.ticks()])], [[place], true, ['#inbox', [idOf(8)]]]);
   await press('Escape');
@@ -157,7 +127,7 @@ await watch();
 const place = await atButton('move');
 await press('v');
 await isUp(true);
-await page.waitForTimeout(300);
+await drawn(18);
 seen = await watched();
 console.log(`     (v on two of two pages: seen after ${seen.first} ms)`);
 check('v with a tick on the first page and one on the second: the menu is at the button, over our list', [seen.places, seen.keys, await stages(page), seen.theirs], [[place], true, ['list'], 0]);
@@ -180,7 +150,7 @@ const spot = [Math.round(r.x + 300), Math.round(r.y + r.height / 2)];
 const top = await page.evaluate((y) => (y + 512 <= innerHeight ? y : Math.max(0, y - 512)), spot[1]);
 await page.mouse.click(...spot, { button: 'right' });
 await isUp(true);
-await page.waitForTimeout(300);
+await drawn(18);
 seen = await watched();
 console.log(`     (a right click: seen after ${seen.first} ms)`);
 check("a right click on a row of the second page: Gmail's menu is at the pointer in every frame, for that row", [seen.places, await page.evaluate(() => [location.hash, window.gmail.ticks()])], [[`${spot[0]},${top}`], ['#inbox/p2', [idOf(5)]]]);
