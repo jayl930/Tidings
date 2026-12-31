@@ -153,6 +153,13 @@ describe('the header of the bundle on screen', () => {
     }
   });
 
+  it('has its name, its tabs and its buttons again after a moment with no bundle on screen', () => {
+    const host = place();
+    const header = new Header(host, NOTHING);
+    for (const bundle of [work, null, work]) header.render({ bundle, dark: false, parts: bundle && {} });
+    expect(kinds(host)).toEqual(['bh-dot', 'h1', 'bh-tabs', 'bh-new', 'bh-fill', 'bh-acts']);
+  });
+
   it('leads back to the inbox with a click on the one that is lit, where there is no room for the others', () => {
     const host = place();
     const asked: string[] = [];

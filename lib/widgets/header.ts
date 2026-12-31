@@ -113,10 +113,10 @@ export class Header {
     const tabs = this.tabs.box;
     if (s.parts) this.tabs.show({ on: part, keys: s.parts });
     for (const kid of [...section.childNodes]) if ((kid !== box || !some) && (kid !== tabs || !s.parts)) kid.remove();
-    if (s.parts && !tabs.parentNode) section.prepend(tabs);
+    if (s.parts && tabs.parentNode !== section) section.prepend(tabs);
     if (s.parts) tabs.before(...kids.splice(0, kids.indexOf(name) + 1)), tabs.after(...kids);
     else section.prepend(...kids);
-    if (some && !box.parentNode) section.append(box);
+    if (some && box.parentNode !== section) section.append(box);
     if (!old) this.root.append(section);
   }
 
