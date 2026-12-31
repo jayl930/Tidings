@@ -44,14 +44,13 @@ it('deletes a label, and one with others inside, where Gmail asks about just tho
 });
 
 it('deletes one whose path Gmail shows shortened, and does not take another for it', async () => {
-  more('Projects on the way', 'Projects on the way/Acme', 'Projects on the way/Acme/Old');
+  more('Projects that are on the way', 'Projects that are on the way/Acme', 'Projects that are on the way/Acme/Old');
   gmail.strange = 'longer';
-  expect((await done(remove(['Projects on the way/Acme/Old'])))?.message).toMatch(/Nothing was deleted/);
+  expect((await done(remove(['Projects that are on the way/Acme/Old'])))?.message).toMatch(/Nothing was deleted/);
   await done(closeAll());
   gmail.strange = null;
-  expect(await done(remove(['Projects on the way/Acme/Old']))).toBeNull();
-  gmail.strange = 'short';
-  expect(await done(remove(['Projects on the way', 'Projects on the way/Acme']))).toBeNull();
+  expect(await done(remove(['Projects that are on the way/Acme/Old']))).toBeNull();
+  expect(await done(remove(['Projects that are on the way', 'Projects that are on the way/Acme']))).toBeNull();
   expect(paths()).toEqual(['Finance', 'Finance/Acme', 'Projects', 'Projects/Acme', 'Projects/Acme/Old', 'Projects/Cloud']);
 });
 

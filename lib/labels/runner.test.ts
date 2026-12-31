@@ -32,9 +32,10 @@ async function tab(name: string, has: string[]) {
   ends.push(end);
   return end;
 }
+const put = (what: object) => kept.storage.setItem(`local:labelReq:${ME}`, { ...what, at: Date.now() } as LabelReq);
 const ask = async (what: object): Promise<LabelAnswer | null> => {
   const at = Date.now();
-  await kept.storage.setItem(`local:labelReq:${ME}`, { ...what, at } as LabelReq);
+  await put(what);
   await vi.advanceTimersByTimeAsync(5000);
   const came = kept.values.get(`local:labels:${ME}`) as LabelAnswer | undefined;
   return came?.to === at ? came : null;
@@ -57,6 +58,18 @@ it('has the tab that did the last step do the next one, for another may not know
   await tab('two', ['Old']);
   for (let i = 0; i < 8; i++) expect(said(await ask({ kind: 'save', from: 'New', path: 'New' }))).toEqual([['New'], null]);
   expect(did).toEqual(Array(9).fill('one'));
+});
+
+it('has that tab do also what is asked just when the other one looks whether the last was done', async () => {
+  await tab('one', ['Old']);
+  await ask({ kind: 'save', from: 'Old', path: 'New' });
+  await tab('two', ['Old']);
+  for (const gap of [1950, 2050, 2100, 2150, 2250]) {
+    await put({ kind: 'list' });
+    await vi.advanceTimersByTimeAsync(gap);
+    expect(said(await ask({ kind: 'save', from: 'New', path: 'New' })), `${gap} ms after the last`).toEqual([['New'], null]);
+  }
+  expect(did).toEqual(Array(11).fill('one'));
 });
 
 it('has another tab do it where that one is gone; what it does not know is no word on the labels', async () => {

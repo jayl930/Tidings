@@ -41,8 +41,8 @@ const TINTS = ['#e7e7e7', '#b6cff5', '#1e53b8', '#16a765', '#ff7537', '#a479e2']
 export class Labels {
   private all = new Map<string, Its>();
   private list: HTMLElement | null = null;
-  /** What is odd in Gmail's question about a removal: it says no names, it has one more, the name goes on, all of them stand as far in, or a long name is shortened in the list too. */
-  strange: 'words' | 'more' | 'longer' | 'depth' | 'short' | null = null;
+  /** What is odd in Gmail's question about a removal: it says no names, it has one more, the name goes on, or all of them stand as far in. */
+  strange: 'words' | 'more' | 'longer' | 'depth' | null = null;
 
   constructor(private page: LabelsPage) {}
 
@@ -180,7 +180,7 @@ export class Labels {
       this.strange === 'words'
         ? '<div class="uW2Fw-bHk">Delete everything?</div>'
         : its.length > 1
-          ? `<div class="xy asN">These labels will be deleted:</div><div class="ajL"><div class="ajQ"><ul class="ajN">${its.map(([n, px]) => `<li class="OpuOab"><span class="ajP" style="margin-left: ${px}px">${this.strange === 'short' ? short(esc(n) + '/').slice(0, -1) : esc(n)}</span><span class="ajO"></span></li>`).join('')}</ul></div></div>`
+          ? `<div class="xy asN">These labels will be deleted:</div><div class="ajL"><div class="ajQ"><ul class="ajN">${its.map(([n, px]) => `<li class="OpuOab"><span class="ajP" style="margin-left: ${px}px">${esc(n.length > 24 ? n.slice(0, 23) + '…' : n)}</span><span class="ajO"></span></li>`).join('')}</ul></div></div>`
           : `<div class="uW2Fw-bHk">Delete the label <b>"<span title="${name}">${short(name)}</span>"</b>?</div>`;
     const { box, ok } = this.dialog(all.length > 1 ? 'Remove labels' : 'Remove label', body, 'Delete');
     ok.addEventListener('click', () => {

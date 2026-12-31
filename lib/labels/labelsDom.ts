@@ -207,8 +207,8 @@ function isShort(shown: string, path: string): boolean {
  * Gmail's question names these labels and no other. One it names by its whole
  * path, which it shows shortened where it is long and has whole in the title.
  * Several stand in a list, each by its own name and as far in as it is inside
- * the first. (Whether a long name is shortened there too is not known: then
- * what is left of it has to fit, at both ends.)
+ * the first. A long name is shortened there too, with no title: what is left of
+ * it has to fit.
  */
 function asksOf(box: HTMLElement, all: readonly string[]): boolean {
   const list = [...box.querySelectorAll('li.OpuOab')];

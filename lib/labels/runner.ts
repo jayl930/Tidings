@@ -23,11 +23,13 @@ export function installLabelRunner(account: string, way: Way): () => void {
 
   const onReq = async (r: LabelReq | null): Promise<void> => {
     if (!r || r.at < started - 2000 || Date.now() - r.at > 15_000) return;
-    const last = await storage.getItem<LabelAnswer>(labelsKey(account));
+    const told = () => storage.getItem<LabelAnswer>(labelsKey(account));
+    const answered = async () => (await told())?.to === r.at;
+    const last = await told();
     if (last?.by && last.by !== TAB && Date.now() - last.at < HEARD_MS) await new Promise((go) => setTimeout(go, ELSE_MS));
-    if (!(await takeTurn(account))) return;
-    // (That tab was quick, and is through with it.)
-    if ((await storage.getItem<LabelAnswer>(labelsKey(account)))?.to === r.at) return giveTurn(account);
+    // (That tab was quick, and is through with it: the turn is not taken for that, for it would miss the next request meanwhile.)
+    if ((await answered()) || !(await takeTurn(account))) return;
+    if (await answered()) return giveTurn(account);
     let back: (changed?: boolean) => void = () => {};
     let changed = false;
     let knows = true;
