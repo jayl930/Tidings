@@ -230,6 +230,7 @@ const page = (quirks: Quirks, { divided, reload = false, clicks = false, ahead =
     if (['list', 'list-split'].includes(stageOf((w.gmail as TestPage).doc) ?? '')) press(w as PageWorld, 'v');
     else w.core.viewAll();
   },
+  ours: (w) => (w as PageWorld).engine.atHome(),
   // l, a letter or two that find one label, Enter, on to the next one or Esc: as fast as keys can come, or slower.
   label(w, dice, pass) {
     const doc = (w.gmail as TestPage).doc;

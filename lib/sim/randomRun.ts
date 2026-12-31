@@ -132,6 +132,8 @@ export interface Profile {
   check?(stack: Stack): void;
   /** The user presses v. Left out: the core is told directly. */
   viewAll?(stack: Stack): void;
+  /** Our screen is on show, and not a view of Gmail's own: only then v leads back to the bundle. Left out: it always is. */
+  ours?(stack: Stack): boolean;
   /** The email the user has before them at this moment, where the stack has a page to see it on. `perhaps`: a picture stands in its place. Left out: whatever is up counts as seen. */
   sees?(stack: Stack): { id: ThreadId | null; perhaps: boolean };
   /** Rules that hold at every single moment in between too: looked at each time the clock moves on. */
@@ -885,6 +887,7 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
     const say = (s: string) => trace.push(`${sched.now} ${s}`);
     if (allOf(core.view.key) !== null) {
       if (allDice() < 0.7) return say('further down in all mail'), core.down(core.rows().length - 1);
+      if (profile.ours?.(w) === false) return void say("v does nothing of ours over a view of Gmail's own");
       say('back to the bundle');
       const key = bundleOf(core.view.key);
       expect([core.viewAll(), core.view.key]).toEqual([true, key]);
