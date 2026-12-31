@@ -1149,6 +1149,56 @@ describe("in a view of Gmail's own, beside our panel", () => {
   });
 });
 
+describe("the menu of a row's own Snooze in a view of Gmail's own", () => {
+  const inA = (n: number): Element => [...w.gmail.doc.querySelectorAll('[role="main"] tr.zA')].find((tr) => tr.querySelector('[data-thread-id]')?.getAttribute('data-thread-id') === '#' + t(n))!;
+  const stars = (n: number): boolean[] => [w.core.facts(t(n))!.starred, w.gmail.box.get(t(n))!.starred];
+  /** It opens for this one, in the list of a label. */
+  function snooze(n: number): void {
+    w.gmail.visit('label/A');
+    w.sched.advance(2000);
+    byMouse(w.gmail, inA(n).querySelector('li.brv'));
+    until(() => !!menuItem(w.gmail, 'Tomorrow'));
+  }
+
+  it.each<[string, () => void]>([
+    ['a press beside it', () => byMouse(w.gmail, w.gmail.doc.body)],
+    ['Escape', () => byKey(w.gmail, 'Escape')],
+  ])('is for that row, until it is closed with nothing picked by %s: what is picked over the next email is for that email', (_name, closes) => {
+    for (const seed of SEEDS) {
+      world({ seed });
+      snooze(5);
+      closes();
+      expect(menuItem(w.gmail, 'Tomorrow'), `seed ${seed}`).toBeNull();
+      w.gmail.visit('inbox');
+      w.sched.advance(2000);
+      read(4);
+      noticed(() => (press('More'), pick('Add star')));
+      expect([stars(4), stars(5)], `seed ${seed}`).toEqual([[true, true], [false, false]]);
+      w.sched.advance(20_000);
+      w.core.undo();
+      w.sched.advance(8000);
+      expect([stars(4), stars(5), failed()], `seed ${seed}`).toEqual([[false, false], [false, false], '']);
+      snooze(3);
+      noticed(() => pick('Tomorrow'));
+      expect(ours(), `seed ${seed}`).toBe('5 4 2 1');
+      w.dispose();
+    }
+  });
+});
+
+describe('the menu under More, opened for mail of our choosing', () => {
+  it.each<['mouse' | 'keys']>([['mouse'], ['keys']])('is for that mail and no other, with the %s: its keys go to its button, and are no end of it', (how) => {
+    world();
+    read(4);
+    press('More');
+    until(() => !!menuItem(w.gmail, 'Add star'));
+    w.engine['byHand'].about([t(3)]);
+    pick('Add star', how);
+    w.sched.advance(1);
+    expect([3, 4].map((n) => w.core.facts(t(n))!.starred)).toEqual([true, false]);
+  });
+});
+
 describe("the place of Gmail's notice", () => {
   it('comes into the page only with the notice itself: the Undo in it is on offer to z as soon as ever', () => {
     for (const seed of SEEDS) {

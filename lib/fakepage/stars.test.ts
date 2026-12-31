@@ -183,6 +183,28 @@ describe('stars on the page made for tests', () => {
     g.page.dispose();
   });
 
+  it('Add star and Remove star under More are for the email that is up as well, and the stars at the subject follow', () => {
+    const g = gmail(1);
+    g.page.messages.set(t(2), [false, false, false]);
+    g.page.visit('inbox/' + gmailLongId(t(2)));
+    g.sched.drain();
+    const { doc } = g.page;
+    const heads = (): string[] => [...doc.querySelectorAll('[role="main"] .adn .T-KT')].map((x) => x.className);
+    const byMouse = (el: Element): void => ['mousedown', 'mouseup'].forEach((type) => el.dispatchEvent(new (doc.defaultView!.MouseEvent)(type, { bubbles: true })));
+    const picks = (words: string): void => {
+      byMouse(doc.querySelector('div.aeH .nf')!);
+      g.sched.advance(100);
+      byMouse(menuItem(g.page, words)!);
+      g.sched.advance(65);
+    };
+    picks('Add star');
+    expect([heads(), g.starred()]).toEqual([['T-KT', 'T-KT', 'T-KT byM T-KT-Jp'], '3 2']);
+    g.sched.advance(3_000);
+    picks('Remove star');
+    expect([heads(), g.starred()]).toEqual([['T-KT', 'T-KT', 'T-KT'], '3']);
+    g.page.dispose();
+  });
+
   it('that key does nothing where the keys are turned off (and no cursor shows then), nor when its events do not have the numbers the browser gives them', () => {
     const off = gmail(1);
     off.tick(3);

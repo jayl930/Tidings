@@ -2137,6 +2137,7 @@ export class FakePage implements Truth {
         this.does(op, ids, ids.length > 1);
         this.telling = was;
       },
+      snooze: (id, button) => this.gmails.snooze.press(button, [id]),
       touch: (el) => this.touch(el),
       search: (words) => this.search.write(words),
     });
@@ -3000,6 +3001,13 @@ export class FakePage implements Truth {
       this.called(f);
       this.starAt.set(f.id, this.sched.now);
     }
+    // (The stars at the subject follow it: live 2026-12-31. That it takes as long as a row does is a guess.)
+    this.sched.after(this.between(59, 65), () => {
+      const f = this.shown === 'reader' ? this.box.get((this.visited ?? this.opened)!) : undefined;
+      if (!f || !those.includes(f.id)) return;
+      this.heads().forEach((star, i) => (star.className = this.headClass(!!this.starsOf(f)[i], f)));
+      this.touch(this.reader!);
+    });
   }
 
   /** How often each star in the reader was pressed, by its place among them. */

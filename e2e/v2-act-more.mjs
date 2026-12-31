@@ -10,6 +10,7 @@
 //   not its own keys are on, and the inbox is not read for it (how long it took from the s is printed);
 // - what is picked in Gmail's own menu under More is what z is for, also once Gmail's Undo is gone: a star comes off,
 //   and of important, which only that Undo takes back, it is said that it stays. No older mail comes back for it;
+// - picked over an open email it is for that email, also where the Snooze menu of another row was left alone before;
 // - the row under the mouse shows its buttons, also the one that comes up under it: a second click in the same place
 //   archives the next conversation. None of them, nor the star, opens an email. Snooze is among them, as in Gmail.
 import { ALL, archivedAre, b, but, calm, emailIs, heard, noEmail, open, page, press, says, ticks } from './lib/acting.mjs';
@@ -304,6 +305,41 @@ for (const [words, notice, is, stays] of [
   await archivedAre();
   check(`${words}, z z: the second is for the archive before it`, (await sight(page)).rows, ALL);
 }
+
+// ---- The same menu over an email beside our list, after the Snooze of a row in a list of Gmail's own was opened and left alone ----
+await open({ split: true });
+await begun(page);
+await press('s');
+await starred(8, true);
+await press('e');
+await archivedAre(8);
+await later();
+await page.locator('div.aeN a[href$="#starred"]').click();
+await stageIs(page, 'native');
+const snooze = page.locator(`[role="main"] tr.zA:has([data-thread-id="#${idOf(8)}"]) li.brv`);
+await snooze.waitFor({ state: 'attached' });
+await snooze.dispatchEvent('click');
+const tomorrow = page.locator('body > .brx .J-N', { hasText: 'Tomorrow' });
+await tomorrow.waitFor({ state: 'visible' });
+await press('Escape');
+await tomorrow.waitFor({ state: 'hidden' });
+await page.locator('div.aeN a[href$="#inbox"]').click();
+await stageIs(page, 'list');
+await page.locator(`#tidings-list [data-tidings-row="${idOf(7)}"] td.a4W`).click();
+await emailIs(idOf(7));
+await stageIs(page, 'read-split');
+await calm();
+await page.locator('div.aeH .nf').click();
+const addStar = page.locator('body > .fake-more .J-N', { hasText: /^Add star$/ });
+await addStar.waitFor({ state: 'visible' });
+await addStar.click();
+await says('Conversation starred.');
+await calm();
+check('Add star over an email, with the Snooze of another row left alone before it: the star is on the row of that email', await star(7), [YELLOW, true]);
+await later();
+await press('z');
+await calm();
+check("and z once Gmail's Undo is gone: it is off again, nothing is said to stay, and the older archive stays", [await star(7), await bothOf(), (await sight(page)).rows], [[NONE, false], '', but(8)]);
 
 report(b.errs);
 await b.close();

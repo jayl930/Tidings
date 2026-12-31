@@ -112,10 +112,11 @@ class Popup {
     return this.cls === 'brx' && asSeen(this.page.doc);
   }
 
-  press(button: Element | null = null): void {
+  /** `ids`: the mail it is for, where that is not what is ticked or up: a row's own button. */
+  press(button: Element | null = null, ids = this.page.mail()): void {
     if (this.up) return this.shut();
     this.button = button;
-    this.for = this.page.mail();
+    this.for = ids;
     if (!this.for.length) return;
     const me = ++this.turn;
     this.page.after(this.page.between(15, 40), () => {
