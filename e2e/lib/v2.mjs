@@ -384,7 +384,8 @@ export const panel = (page) =>
       title: root?.querySelector('.head .title')?.textContent ?? null,
       list: box(root?.querySelector('.list')),
       foot: box(root?.querySelector('.foot')),
-      sum: root?.querySelector('.foot .sum')?.textContent ?? null,
+      // What stands in it, by name.
+      views: [...(root?.querySelectorAll('.foot > *') ?? [])].map((e) => e.title),
       lines: [...(root?.querySelectorAll('.sep') ?? [])].map(box),
       // (Not the row of a bundle that is gone and can still be seen leaving.)
       rows: [...(root?.querySelectorAll('[data-key]:not(.leaving)') ?? [])].map((r) => ({

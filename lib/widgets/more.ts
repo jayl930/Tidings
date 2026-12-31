@@ -1,25 +1,28 @@
 /**
  * What opens at the foot of the panel: the menu behind its three dots
- * (Gmail's other views, whose place in Gmail's menu the panel hides, the
- * sheet of keys, the settings), and the sheet of keys.
+ * (Gmail's own views that do not stand at the foot themselves, the sheet of
+ * keys, the settings), and the sheet of keys.
  *
  * Neither takes the browser's focus. While one is open the keys are about
  * it (lib/screen/keyTable.ts), and the entry of the menu they are on is
  * part of what is drawn (`lit`), in the look it has under the mouse. A
  * press of the mouse anywhere else closes it.
  */
+import { GMAIL_VIEWS, type GmailView } from '../core/gmailViews';
 import { el, icon } from './el';
+import { VIEW_BOX, VIEW_ICONS } from './viewIcons';
 
-/** The entries of the menu, first to last. A line stands before the first that is not a view of Gmail's. */
-export const MENU = [
-  { id: 'sent', name: 'Sent', draws: 'M120-160v-640l760 320-760 320Zm80-120 474-200-474-200v140l240 60-240 60v140Zm0 0v-400 400Z' },
-  { id: 'drafts', name: 'Drafts', draws: 'M240-80q-33 0-56.5-23.5T160-160v-640q0-33 23.5-56.5T240-880h320l240 240v480q0 33-23.5 56.5T720-80H240Zm280-520v-200H240v640h480v-440H520ZM240-800v200-200 640-640Z' },
-  { id: 'spam', name: 'Spam', draws: 'M480-280q17 0 28.5-11.5T520-320q0-17-11.5-28.5T480-360q-17 0-28.5 11.5T440-320q0 17 11.5 28.5T480-280Zm-40-160h80v-240h-80v240ZM330-120 120-330v-300l210-210h300l210 210v300L630-120H330Zm34-80h232l164-164v-232L596-760H364L200-596v232l164 164Zm116-280Z' },
-  { id: 'trash', name: 'Trash', draws: 'M280-120q-33 0-56.5-23.5T200-200v-520h-40v-80h200v-40h240v40h200v80h-40v520q0 33-23.5 56.5T680-120H280Zm400-600H280v520h400v-520ZM360-280h80v-360h-80v360Zm160 0h80v-360h-80v360ZM280-720v520-520Z' },
+/** The entries of the menu that are not a view of Gmail's: they stand below a line, whatever is above it. */
+const OWN = [
   { id: 'keys', name: 'Keyboard shortcuts', draws: 'M160-200q-33 0-56.5-23.5T80-280v-400q0-33 23.5-56.5T160-760h640q33 0 56.5 23.5T880-680v400q0 33-23.5 56.5T800-200H160Zm0-80h640v-400H160v400Zm160-40h320v-80H320v80ZM200-440h80v-80h-80v80Zm120 0h80v-80h-80v80Zm120 0h80v-80h-80v80Zm120 0h80v-80h-80v80Zm120 0h80v-80h-80v80ZM200-560h80v-80h-80v80Zm120 0h80v-80h-80v80Zm120 0h80v-80h-80v80Zm120 0h80v-80h-80v80Zm120 0h80v-80h-80v80ZM160-280v-400 400Z' },
   { id: 'settings', name: 'Settings', draws: 'm370-80-16-128q-13-5-24.5-12T307-235l-119 50L78-375l103-78q-1-7-1-13.5v-27q0-6.5 1-13.5L78-585l110-190 119 50q11-8 23-15t24-12l16-128h220l16 128q13 5 24.5 12t22.5 15l119-50 110 190-103 78q1 7 1 13.5v27q0 6.5-2 13.5l103 78-110 190-118-50q-11 8-23 15t-24 12L590-80H370Zm70-80h79l14-106q31-8 57.5-23.5T639-327l99 41 39-68-86-65q5-14 7-29.5t2-31.5q0-16-2-31.5t-7-29.5l86-65-39-68-99 42q-22-23-48.5-38.5T533-694l-13-106h-79l-14 106q-31 8-57.5 23.5T321-633l-99-41-39 68 86 64q-5 15-7 30t-2 32q0 16 2 31t7 30l-86 65 39 68 99-42q22 23 48.5 38.5T427-266l13 106Zm42-180q58 0 99-41t41-99q0-58-41-99t-99-41q-59 0-99.5 41T342-480q0 58 40.5 99t99.5 41Zm-2-140Z' },
 ] as const;
-export type MenuId = (typeof MENU)[number]['id'];
+export type MenuId = GmailView | (typeof OWN)[number]['id'];
+
+/** The entries of the menu, first to last, with `views` at the panel's foot: those stand in one place only. */
+export const menuOf = (views: readonly GmailView[]): MenuId[] => [...GMAIL_VIEWS.map((v) => v.id).filter((id) => !views.includes(id)), ...OWN.map((o) => o.id)];
+
+const drawn = (id: MenuId): { name: string; draws: string } => OWN.find((o) => o.id === id) ?? { name: GMAIL_VIEWS.find((v) => v.id === id)!.name, draws: VIEW_ICONS[id as GmailView] };
 /** The three dots (Material Symbols "more_horiz", Apache 2.0; the others are of the same set). */
 const DOTS = 'M240-400q-33 0-56.5-23.5T160-480q0-33 23.5-56.5T240-560q33 0 56.5 23.5T320-480q0 33-23.5 56.5T240-400Zm240 0q-33 0-56.5-23.5T400-480q0-33 23.5-56.5T480-560q33 0 56.5 23.5T560-480q0 33-23.5 56.5T480-400Zm240 0q-33 0-56.5-23.5T640-480q0-33 23.5-56.5T720-560q33 0 56.5 23.5T800-480q0 33-23.5 56.5T720-400Z';
 
@@ -33,8 +36,10 @@ export interface MoreState {
   open: 'menu' | 'sheet' | null;
   /** The entry of the menu the keys are on. Null: they were not used in it yet. */
   lit: MenuId | null;
-  /** The entry of the view Gmail has on show. */
-  on: MenuId | null;
+  /** The view Gmail has on show, wherever it stands: at the foot or in the menu. */
+  on: GmailView | null;
+  /** The views at the foot, first to last. */
+  views: readonly GmailView[];
   /** What the sheet says. */
   rows: readonly SheetRow[];
 }
@@ -43,14 +48,14 @@ export interface MoreState {
 export interface MoreAsks {
   /** The three dots: the menu opens, or closes. `keyed`: they were pressed with a key, not with the mouse. */
   menu(keyed: boolean): void;
-  /** An entry of the menu was clicked. */
+  /** An entry of the menu was clicked, or a view at the foot. */
   choose(id: MenuId): void;
   /** What is open closes. */
   close(): void;
 }
 
 export const MORE_CSS = `
-.foot .dots { width: 28px; height: 28px; margin: -4px -4px -4px auto; }
+.foot .dots { width: 28px; height: 28px; margin-left: auto; }
 .dots.open { background: var(--bg-hover); color: var(--ink); }
 .menu {
   position: absolute; left: 12px; bottom: 46px; z-index: 3; min-width: 176px;
@@ -117,14 +122,14 @@ export class More {
     this.dots.classList.toggle('open', menu);
     this.dots.setAttribute('aria-expanded', String(menu));
     // (What is open stays the same element while it is: it comes up with a motion.)
-    const said = JSON.stringify([s.open, s.open === 'sheet' ? s.rows : null]);
+    const said = JSON.stringify([s.open, s.open === 'sheet' ? s.rows : menu ? s.views : null]);
     if (this.up?.said !== said) {
       this.up?.el.remove();
-      this.up = s.open === null ? null : { el: menu ? this.menu() : this.sheet(s.rows), said };
+      this.up = s.open === null ? null : { el: menu ? this.menu(s.views) : this.sheet(s.rows), said };
       if (this.up) this.aside.append(this.up.el);
     }
     if (menu)
-      MENU.forEach(({ id }, i) => {
+      menuOf(s.views).forEach((id, i) => {
         const item = this.up!.el.querySelectorAll('.mi')[i]!;
         item.classList.toggle('lit', id === s.lit);
         item.classList.toggle('on', id === s.on);
@@ -132,16 +137,17 @@ export class More {
     this.listen(s.open !== null);
   }
 
-  private menu(): HTMLElement {
+  private menu(views: readonly GmailView[]): HTMLElement {
     const doc = this.doc;
     const kids: HTMLElement[] = [];
-    for (const { id, name, draws } of MENU) {
+    for (const id of menuOf(views)) {
+      const { name, draws } = drawn(id);
       if (id === 'keys') {
         const line = el(doc, 'div', 'msep');
         line.setAttribute('role', 'separator');
         kids.push(line);
       }
-      const item = el(doc, 'button', 'mi', icon(doc, '', '0 -960 960 960', 18, draws), name);
+      const item = el(doc, 'button', 'mi', icon(doc, '', VIEW_BOX, 18, draws), name);
       item.setAttribute('role', 'menuitem');
       item.addEventListener('click', () => this.asks.choose(id));
       kids.push(item);

@@ -25,6 +25,7 @@
  * takes everything away at once, `leave` as the user is to see it (leave.ts).
  */
 import { Core } from '../core/core';
+import { viewAt } from '../core/gmailViews';
 import { lookedAt, onScreen } from '../core/ahead';
 import { whereabouts } from '../core/gather';
 import { CATEGORIES } from '../core/ops';
@@ -269,6 +270,8 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
     visit: (view) => engine.leaveFor(() => engine.env.go('user', view, true, true)),
     at: () => env.hash(),
     options: () => asks.options(),
+    // (Until it is known which the user chose, none stand there.)
+    views: () => (setup.prefsKnown() ? setup.prefs().views : []),
     off: () => setup.prefs().keysOff,
     changed: () => redraw(),
   });
@@ -319,7 +322,7 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
     asks.refresh();
     redraw();
   };
-  /** What the panel and the header were last drawn for, apart from the core: what is on show, the rail, the theme. */
+  /** What the panel and the header were last drawn for, apart from the core: what is on show, the rail, the theme, the views at the panel's foot. */
   let drawn = '';
   /** There is more to read of all mail of a label. */
   const further = new Further(env, core);
@@ -441,7 +444,7 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
     const places = stage.places;
     const fresh = !!places && around.into(places);
     note(mode);
-    const look = `${mode}|${stage.empty}|${stage.rail}|${stage.dark}|${asks.shortcuts?.says}|${JSON.stringify(asks.old?.state)}`;
+    const look = `${mode}|${stage.empty}|${stage.rail}|${stage.dark}|${asks.shortcuts?.says}|${JSON.stringify(asks.old?.state)}|${more.views()}|${ours(mode) ? '' : viewAt(env.hash())}`;
     // (What our list has is not said around it before its rows are seen.)
     if (fresh || (!stage.waiting && (stale || seen || look !== drawn))) {
       drawn = look;

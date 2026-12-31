@@ -2,6 +2,8 @@
 import { describe, expect, it } from 'vitest';
 import { entryOf, type KeyMode } from './keyTable';
 import { ONOFF_KEY } from '../app/onOff';
+import type { GmailView } from '../core/gmailViews';
+import { menuOf } from '../widgets/more';
 import { MorePlace, type MoreSource } from './more';
 import { OURS } from './ours';
 
@@ -11,12 +13,13 @@ function made(more: Partial<MoreSource> = {}): { place: MorePlace; did: string[]
     visit: (view) => did.push('visit ' + view),
     at: () => 'inbox',
     options: () => did.push('options'),
+    views: () => ['sent'],
     off: () => [],
     changed: () => {},
     ...more,
   });
   const says = (): string => {
-    const s = place.state(false);
+    const s = place.state(false, true);
     return `${s.open ?? 'shut'} ${s.lit ?? '-'} ${s.on ?? '-'}`;
   };
   return { place, did, says };
@@ -28,15 +31,15 @@ describe('the menu at the foot of the panel', () => {
     place.menu();
     expect(says()).toBe('menu - drafts');
     place.step(1);
-    expect(says()).toBe('menu drafts drafts');
+    expect(says()).toBe('menu snoozed drafts');
     place.step(-2);
     expect(says()).toBe('menu settings drafts');
     place.step(1);
-    expect(says()).toBe('menu sent drafts');
+    expect(says()).toBe('menu starred drafts');
     place.to(-1);
     expect(says()).toBe('menu settings drafts');
     place.to(0);
-    expect(says()).toBe('menu sent drafts');
+    expect(says()).toBe('menu starred drafts');
     place.menu();
     expect(says()).toBe('shut - drafts');
     // Opened again it starts from its first entry.
@@ -45,20 +48,20 @@ describe('the menu at the foot of the panel', () => {
     // Opened with a key it shows that at once.
     place.menu();
     place.menu(true);
-    expect(says()).toBe('menu sent drafts');
+    expect(says()).toBe('menu starred drafts');
     place.step(1);
-    expect(says()).toBe('menu drafts drafts');
+    expect(says()).toBe('menu snoozed drafts');
   });
 
   it('does what the entry says, and is closed by it', () => {
     const { place, did, says } = made();
     place.menu();
     place.choose();
-    expect([did, says()]).toEqual([['visit sent'], 'shut - -']);
+    expect([did, says()]).toEqual([['visit starred'], 'shut - -']);
     place.menu();
     place.to(-1);
     place.choose();
-    expect([did, says()]).toEqual([['visit sent', 'options'], 'shut - -']);
+    expect([did, says()]).toEqual([['visit starred', 'options'], 'shut - -']);
     place.menu();
     place.choose('keys');
     expect([did.length, says()]).toEqual([2, 'sheet - -']);
@@ -67,23 +70,42 @@ describe('the menu at the foot of the panel', () => {
     expect(says()).toBe('menu - -');
   });
 
+  it('lists the views that are not at the foot, and goes to those that are from there', () => {
+    const views: GmailView[] = ['sent', 'trash'];
+    const { place, did, says } = made({ views: () => views });
+    expect(place.state(false, true).views).toEqual(['sent', 'trash']);
+    expect(menuOf(views)).toEqual(['starred', 'snoozed', 'imp', 'scheduled', 'drafts', 'all', 'spam', 'keys', 'settings']);
+    place.menu();
+    place.choose('trash');
+    expect([did, says()]).toEqual([['visit trash'], 'shut - -']);
+  });
+
+  it('marks the view Gmail has on show, on a further page of it and with an email of it up too, and none that it only passes through behind our list', () => {
+    let at = 'sent/p2';
+    const { place } = made({ at: () => at });
+    const on = (theirs = true) => place.state(false, theirs).on;
+    expect([on(), on(false)]).toEqual(['sent', null]);
+    const seen = ['imp', 'all/thread', 'drafts?compose=new', 'search/in:sent', 'label/sent', 'settings/labels', ''].map((hash) => ((at = hash), on()));
+    expect(seen).toEqual(['imp', 'all', 'drafts', null, null, null, null]);
+  });
+
   it('is closed on the rail, where there is no room for it', () => {
     const { place, says } = made();
     place.sheet();
-    expect(place.state(true).open).toBeNull();
+    expect(place.state(true, true).open).toBeNull();
     expect(says()).toBe('shut - -');
   });
 });
 
 describe('the sheet of keys', () => {
   it('leaves out what the user turned off', () => {
-    const off = made({ off: () => ['pin', 'collapse'] }).place.state(false).rows.map((r) => r.what);
-    const all = made().place.state(false).rows.map((r) => r.what);
+    const off = made({ off: () => ['pin', 'collapse'] }).place.state(false, true).rows.map((r) => r.what);
+    const all = made().place.state(false, true).rows.map((r) => r.what);
     expect(all.filter((what) => !off.includes(what))).toEqual(['Collapse panel', 'Pin']);
   });
 
   it('says every key there is, and only keys that work here', () => {
-    expect(made().place.state(false).rows).toEqual(OURS.map(({ keys, what }) => ({ keys, what })));
+    expect(made().place.state(false, true).rows).toEqual(OURS.map(({ keys, what }) => ({ keys, what })));
     const NAMES: Record<string, string> = { '←': 'ArrowLeft', '→': 'ArrowRight', '↑': 'ArrowUp', '↓': 'ArrowDown', Space: ' ' };
     const works = (name: string, off?: string): boolean => {
       const key = name.replace('⇧', '');

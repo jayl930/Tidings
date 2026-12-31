@@ -11,6 +11,7 @@
  * (the panel folded, its width, a bundle pinned) is kept there too: item.ts
  * says how, so that nothing else in those values is lost.
  */
+import { asViews, type GmailView } from '../core/gmailViews';
 import type { HomeSection } from '../core/home';
 import { DEFAULT_PANEL, type PanelSettings } from '../core/panel';
 import { fields, Item, type Change, type Kept, type Told } from './item';
@@ -33,13 +34,15 @@ export interface Prefs {
   hideEmptyPane: boolean;
   /** The options that turn keys off (the ids in lib/screen/keyTable.ts; one that is not known there turns nothing off). */
   keysOff: readonly string[];
+  /** Gmail's own views at the foot of the panel, first to last. The others are in the menu there. */
+  views: readonly GmailView[];
   /** Changes of a label are written down in the label log (labelLog.ts). */
   logOn: boolean;
   /** How many of them are kept, the newest. */
   logMax: number;
 }
 
-export const DEFAULT_PREFS: Prefs = { width: 264, collapsed: false, autoCollapse: true, autoAdvance: true, markReadOnOpen: true, hideEmptyPane: true, keysOff: [], logOn: true, logMax: 3000 };
+export const DEFAULT_PREFS: Prefs = { width: 264, collapsed: false, autoCollapse: true, autoAdvance: true, markReadOnOpen: true, hideEmptyPane: true, keysOff: [], views: ['sent', 'drafts'], logOn: true, logMax: 3000 };
 
 /** The panel is never narrower or wider than this, whatever was kept. */
 export const MIN_WIDTH = 208;
@@ -86,6 +89,7 @@ export function asPrefs(v: unknown): Prefs {
     markReadOnOpen: flag(o.markReadOnOpen, d.markReadOnOpen),
     hideEmptyPane: flag(o.hideEmptyPane, d.hideEmptyPane),
     keysOff: strings(o.keysOff, d.keysOff),
+    views: asViews(strings(o.views, d.views)),
     logOn: flag(o.logOn, d.logOn),
     logMax: typeof o.logMax === 'number' && Number.isInteger(o.logMax) && o.logMax > 0 ? o.logMax : d.logMax,
   };

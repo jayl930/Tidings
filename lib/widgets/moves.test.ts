@@ -74,7 +74,7 @@ function made() {
     /** The panel is drawn. Returns what began to move for it, a word each: what, from where (px down, or how strong), after how long, for how long. */
     draw(bundles: BundleInfo[], more: Partial<PanelState> = {}): string[] {
       const had = runs.length;
-      panel.render({ bundles, inbox: { total: 9, unread: 3 }, on: HOME, focused: false, rail: false, dark: false, more: { open: null, lit: null, on: null, rows: [] }, known: true, read: true, ...more });
+      panel.render({ bundles, inbox: { total: 9, unread: 3 }, on: HOME, focused: false, rail: false, dark: false, more: { open: null, lit: null, on: null, views: [], rows: [] }, known: true, read: true, ...more });
       return runs.slice(had).map(told);
     },
     /** What is in the list, top to bottom, a row that is leaving in brackets. */

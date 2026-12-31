@@ -24,7 +24,7 @@ const label = (path: string, total: number, more: Partial<BundleInfo> = {}): Bun
 };
 const none = (total: number, unread = 0): BundleInfo => ({ key: NO_LABEL, kind: 'nolabel', name: 'No label', total, unread, color: '', pinned: false, done: total === 0 });
 
-const SHUT: MoreState = { open: null, lit: null, on: null, rows: [] };
+const SHUT: MoreState = { open: null, lit: null, on: null, views: [], rows: [] };
 const state = (bundles: BundleInfo[], more: Partial<PanelState> = {}): PanelState => ({ bundles, inbox: { total: 9, unread: 3 }, on: HOME, focused: false, rail: false, dark: false, more: SHUT, known: true, read: true, ...more });
 
 /** A panel, the bundles that were clicked, and everything else that was asked of it. */
@@ -117,12 +117,21 @@ describe('the panel of bundles', () => {
     expect(row(host, labelView('Projects/Alpha')).title).toBe('Projects/Alpha: 3, 1 unread');
   });
 
-  it('says at its foot how much of the inbox is unread, or how much is in it', () => {
-    const { host, panel } = made(state(ALL));
-    const sum = () => root(host).querySelector('.sum')!.textContent;
-    expect(sum()).toBe('3 unread in 9');
-    panel.render(state(ALL, { inbox: { total: 12, unread: 0 } }));
-    expect(sum()).toBe('12 in inbox');
+  it('has the views the user chose at its foot, before the three dots: the one on show is marked and says its name, and there is nothing else', () => {
+    const { host, panel, asked } = made(state(ALL, { more: { ...SHUT, views: ['sent', 'drafts'] } }));
+    const foot = () => [...root(host).querySelector('.foot')!.children].map((e) => `${(e as HTMLElement).title}${e.classList.contains('on') ? ' (on)' : ''}${e.getAttribute('aria-current') ?? ''}: ${e.textContent}`);
+    expect(foot()).toEqual(['Sent: ', 'Drafts: ', 'More: ']);
+    const sent = root(host).querySelector<HTMLElement>('.view')!;
+    sent.click();
+    expect(asked).toEqual(['choose sent']);
+    panel.render(state(ALL, { more: { ...SHUT, views: ['sent', 'drafts'], on: 'sent' } }));
+    expect(foot()).toEqual(['Sent (on)page: Sent', 'Drafts: ', 'More: ']);
+    panel.render(state(ALL, { more: { ...SHUT, views: ['all', 'sent'], on: 'all' } }));
+    expect(foot()).toEqual(['All mail (on)page: All mail', 'Sent: ', 'More: ']);
+    // (The same button, wherever it goes.)
+    expect(root(host).querySelectorAll('.view')[1]).toBe(sent);
+    panel.render(state(ALL, { more: { ...SHUT, on: 'all' } }));
+    expect(foot()).toEqual(['More: ']);
   });
 
   it('says which bundle was clicked, wherever in its row, and nothing for a click between the rows', () => {
@@ -344,13 +353,13 @@ describe('the panel of bundles', () => {
     // (A click of the mouse counts its presses. One the browser makes of a key has none.)
     const click = (detail: number) => dots.dispatchEvent(new (host.ownerDocument.defaultView as unknown as { MouseEvent: typeof MouseEvent }).MouseEvent('click', { bubbles: true, detail }));
     click(1);
-    panel.render(state(ALL, { more: { ...SHUT, open: 'menu', on: 'spam' } }));
-    expect([dots.getAttribute('aria-expanded'), items()]).toEqual(['true', ['Sent', 'Drafts', 'Spam (on)', 'Trash', '-', 'Keyboard shortcuts', 'Settings']]);
+    panel.render(state(ALL, { more: { ...SHUT, open: 'menu', on: 'spam', views: ['sent', 'all'] } }));
+    expect([dots.getAttribute('aria-expanded'), items()]).toEqual(['true', ['Starred', 'Snoozed', 'Important', 'Scheduled', 'Drafts', 'Spam (on)', 'Trash', '-', 'Keyboard shortcuts', 'Settings']]);
     const menu = root(host).querySelector('.menu')!;
-    panel.render(state(ALL, { more: { ...SHUT, open: 'menu', lit: 'sent', on: 'spam' } }));
+    panel.render(state(ALL, { more: { ...SHUT, open: 'menu', lit: 'starred', on: 'spam', views: ['sent', 'all'] } }));
     // (The same menu: a new one would come up with its motion again.)
-    expect([root(host).querySelector('.menu') === menu, items()[0]]).toEqual([true, 'Sent*']);
-    menu.querySelectorAll<HTMLElement>('.mi')[3]!.click();
+    expect([root(host).querySelector('.menu') === menu, items()[0]]).toEqual([true, 'Starred*']);
+    menu.querySelectorAll<HTMLElement>('.mi')[6]!.click();
     expect(asked).toEqual(['menu', 'choose trash']);
     panel.render(state(ALL));
     expect([items(), dots.getAttribute('aria-expanded')]).toEqual([[], 'false']);

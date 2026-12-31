@@ -79,7 +79,10 @@ describe('a kept value', () => {
 
   it('is the layout it holds, with a width the panel can have', () => {
     expect(asPrefs(undefined)).toEqual(DEFAULT_PREFS);
-    expect(asPrefs({ width: 300.4, collapsed: true, autoCollapse: false, autoAdvance: false, markReadOnOpen: false, hideEmptyPane: false, keysOff: ['pin'], logOn: false, logMax: 500 })).toEqual({ width: 300, collapsed: true, autoCollapse: false, autoAdvance: false, markReadOnOpen: false, hideEmptyPane: false, keysOff: ['pin'], logOn: false, logMax: 500 });
+    expect(asPrefs({ width: 300.4, collapsed: true, autoCollapse: false, autoAdvance: false, markReadOnOpen: false, hideEmptyPane: false, keysOff: ['pin'], views: ['trash', 'imp'], logOn: false, logMax: 500 })).toEqual({ width: 300, collapsed: true, autoCollapse: false, autoAdvance: false, markReadOnOpen: false, hideEmptyPane: false, keysOff: ['pin'], views: ['trash', 'imp'], logOn: false, logMax: 500 });
+    // Views at the foot: none is a choice too, one that is no view is left out, each stands there once, and there is room for four.
+    const views = (v: unknown) => asPrefs({ views: v }).views;
+    expect([views([]), views('sent'), views(['sent', 'nowhere', 'sent', 'all']), views(['sent', 'all', 'spam', 'trash', 'drafts'])]).toEqual([[], DEFAULT_PREFS.views, ['sent', 'all'], ['sent', 'all', 'spam', 'trash']]);
     expect(asPrefs({ width: 5 }).width).toBe(MIN_WIDTH);
     expect(asPrefs({ width: 5000 }).width).toBe(MAX_WIDTH);
     expect(asPrefs({ width: 'wide', collapsed: 1, autoAdvance: 'no', keysOff: 'pin' })).toEqual(DEFAULT_PREFS);

@@ -29,15 +29,18 @@ import {
 } from '../../lib/options/store';
 import type { LabelChange } from '../../lib/app/labelLog';
 import { FREE_MS } from '../../lib/app/sorting';
+import { GMAIL_VIEWS, MAX_VIEWS, type GmailView } from '../../lib/core/gmailViews';
 import type { HomeSection } from '../../lib/core/home';
 import { pinnedAs, pinnedBundles, pinnedWith } from '../../lib/core/panel';
 import { download, labelLogCsv, labelLogJson } from '../../lib/options/logFile';
 import { OURS } from '../../lib/screen/ours';
+import { VIEW_BOX, VIEW_ICONS } from '../../lib/widgets/viewIcons';
 import { LIST_MS, STALE_MS, type FilterInfo, type SortJob } from '../../lib/sort/protocol';
 
 const SECTIONS = [
   { id: 'general', name: 'General' },
   { id: 'bundles', name: 'Bundles' },
+  { id: 'sidebar', name: 'Sidebar' },
   { id: 'sort', name: 'Sort mail' },
   { id: 'home', name: 'Home' },
   { id: 'keys', name: 'Keys' },
@@ -98,6 +101,7 @@ export function App() {
           <>
             {section === 'general' && <General />}
             {section === 'bundles' && <Bundles />}
+            {section === 'sidebar' && <Sidebar />}
             {section === 'sort' && <SortMail />}
             {section === 'home' && <Home />}
             {section === 'keys' && <Keys />}
@@ -278,6 +282,57 @@ function Bundles() {
       <p class="note top">Labels that never become a bundle. Their mail goes to its other labels, or No label.</p>
       <OrderedList items={s.hidden} onRemove={(l) => setSettings({ hidden: s.hidden.filter((x) => x !== l) })} />
       <AddLabel exclude={taken} known={known} verb="Hide" onAdd={(l) => setSettings({ hidden: [...s.hidden, l] })} />
+    </section>
+  );
+}
+
+/* ---------- Sidebar ---------- */
+
+const viewName = (id: string) => GMAIL_VIEWS.find((v) => v.id === id)!.name;
+
+function ViewIcon({ id }: { id: string }) {
+  return (
+    <svg class="vi" viewBox={VIEW_BOX} width="18" height="18" aria-hidden="true">
+      <path fill="currentColor" d={VIEW_ICONS[id as GmailView]} />
+    </svg>
+  );
+}
+
+function Sidebar() {
+  const views = prefs.value.views;
+  const full = views.length >= MAX_VIEWS;
+  /** The switch that was pressed goes over to the other list: the focus goes with it. */
+  const pressed = useRef<GmailView | null>(null);
+  const here = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    if (pressed.current) here.current?.querySelector<HTMLElement>(`.switch[aria-label="${viewName(pressed.current)}"]`)?.focus();
+    pressed.current = null;
+  }, [views]);
+  const flip = (id: GmailView, on: boolean) => ((pressed.current = id), setPrefs({ views: on ? [...views, id] : views.filter((v) => v !== id) }));
+  const flips = (id: GmailView) => <input type="checkbox" role="switch" class="switch" aria-label={viewName(id)} checked={views.includes(id)} disabled={full && !views.includes(id)} onChange={(e) => flip(id, e.currentTarget.checked)} />;
+  return (
+    <section ref={here}>
+      <Head title="Sidebar" sub={`Gmail's own views. Up to ${MAX_VIEWS} stand as icons at the bottom of the sidebar.`} />
+      <h3 class="of">
+        In the sidebar
+        <span class="note always">
+          {views.length} of {MAX_VIEWS}
+        </span>
+      </h3>
+      <p class="note top">{views.length ? 'Drag to reorder.' : 'None. Turn one on below.'}</p>
+      <OrderedList items={views} onOrder={(v) => setPrefs({ views: v as GmailView[] })} draw={(v) => [<ViewIcon id={v} />, viewName(v)]} end={(v) => flips(v as GmailView)} />
+
+      <h3>In the ··· menu</h3>
+      {full && <p class="note top">Turn one off above to add another.</p>}
+      <ul class="items views">
+        {GMAIL_VIEWS.filter((v) => !views.includes(v.id)).map((v) => (
+          <li key={v.id} class={full ? 'off' : ''}>
+            <ViewIcon id={v.id} />
+            <span class="grow">{v.name}</span>
+            {flips(v.id)}
+          </li>
+        ))}
+      </ul>
     </section>
   );
 }
@@ -471,8 +526,12 @@ function moved<T>(items: readonly T[], from: number, to: number): T[] {
   return next;
 }
 
-/** Labels, each to be taken out again. With `onOrder` they can be moved. */
-function OrderedList({ items, onOrder, onRemove }: { items: readonly string[]; onOrder?: (v: string[]) => void; onRemove: (l: string) => void }) {
+/** What a row of a list says: a mark, a name, and what is said behind that. */
+type Drawn = readonly [mark: ComponentChildren, name: string, path?: string];
+const asLabel = (l: string): Drawn => [<Sq label={l} />, leaf(l), l.includes('/') ? l.slice(0, l.lastIndexOf('/')) : undefined];
+
+/** Labels, each to be taken out again. With `onOrder` they can be moved. (Or other things: `draw` says what a row of one shows, `end` what stands at its end in place of the button that takes it out.) */
+function OrderedList({ items, onOrder, onRemove, draw = asLabel, end }: { items: readonly string[]; onOrder?: (v: string[]) => void; onRemove?: (l: string) => void; draw?: (item: string) => Drawn; end?: (item: string) => ComponentChildren }) {
   const sortable = !!onOrder;
   const { list, goesTo } = useFocusIn();
   /** What is being dragged, and the order the rows stand in meanwhile. It is kept once, on letting go: the browser refuses more than 120 writes a minute. */
@@ -495,53 +554,59 @@ function OrderedList({ items, onOrder, onRemove }: { items: readonly string[]; o
   };
   return (
     <ul class="items" ref={list}>
-      {(drag?.order ?? items).map((l, i) => (
-        <li
-          key={l}
-          class={drag?.label === l ? 'dragging' : ''}
-          draggable={sortable}
-          onDragStart={(e) => {
-            setDrag({ label: l, order: [...items] });
-            e.dataTransfer?.setData('text/plain', l);
-          }}
-          onDragOver={() => {
-            if (drag && drag.label !== l) setDrag({ ...drag, order: moved(drag.order, drag.order.indexOf(drag.label), i) });
-          }}
-          onDragEnd={(e) => {
-            if (drag && e.dataTransfer?.dropEffect !== 'none' && drag.order.join('\n') !== items.join('\n')) onOrder?.(drag.order);
-            setDrag(null);
-          }}
-          onKeyDown={(e) => {
-            if (!sortable || !e.altKey) return;
-            if (e.key === 'ArrowUp') move(i, i - 1);
-            if (e.key === 'ArrowDown') move(i, i + 1);
-          }}
-        >
-          {sortable && (
-            <span class="grip" aria-hidden="true">
-              <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><circle cx="9" cy="6" r="1.6" /><circle cx="15" cy="6" r="1.6" /><circle cx="9" cy="12" r="1.6" /><circle cx="15" cy="12" r="1.6" /><circle cx="9" cy="18" r="1.6" /><circle cx="15" cy="18" r="1.6" /></svg>
+      {(drag?.order ?? items).map((l, i) => {
+        const [mark, name, path] = draw(l);
+        return (
+          <li
+            key={l}
+            class={drag?.label === l ? 'dragging' : ''}
+            draggable={sortable}
+            onDragStart={(e) => {
+              setDrag({ label: l, order: [...items] });
+              e.dataTransfer?.setData('text/plain', l);
+            }}
+            onDragOver={() => {
+              if (drag && drag.label !== l) setDrag({ ...drag, order: moved(drag.order, drag.order.indexOf(drag.label), i) });
+            }}
+            onDragEnd={(e) => {
+              if (drag && e.dataTransfer?.dropEffect !== 'none' && drag.order.join('\n') !== items.join('\n')) onOrder?.(drag.order);
+              setDrag(null);
+            }}
+            onKeyDown={(e) => {
+              if (!sortable || !e.altKey) return;
+              if (e.key === 'ArrowUp') move(i, i - 1);
+              if (e.key === 'ArrowDown') move(i, i + 1);
+            }}
+          >
+            {sortable && (
+              <span class="grip" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><circle cx="9" cy="6" r="1.6" /><circle cx="15" cy="6" r="1.6" /><circle cx="9" cy="12" r="1.6" /><circle cx="15" cy="12" r="1.6" /><circle cx="9" cy="18" r="1.6" /><circle cx="15" cy="18" r="1.6" /></svg>
+              </span>
+            )}
+            {mark}
+            <span class="grow" title={path ? l : name}>
+              {name}
+              {path !== undefined && <span class="path"> {path}</span>}
             </span>
-          )}
-          <Sq label={l} />
-          <span class="grow" title={l}>
-            {leaf(l)}
-            {l.includes('/') && <span class="path"> {l.slice(0, l.lastIndexOf('/'))}</span>}
-          </span>
-          {sortable && (
-            <>
-              <button class="ic" aria-label={`Move ${leaf(l)} up`} disabled={i === 0} onClick={() => move(i, i - 1)}>
-                <svg viewBox="0 0 24 24" width="18" height="18"><path d="m7 14 5-5 5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>
+            {sortable && (
+              <>
+                <button class="ic" aria-label={`Move ${name} up`} disabled={i === 0} onClick={() => move(i, i - 1)}>
+                  <svg viewBox="0 0 24 24" width="18" height="18"><path d="m7 14 5-5 5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>
+                </button>
+                <button class="ic" aria-label={`Move ${name} down`} disabled={i === items.length - 1} onClick={() => move(i, i + 1)}>
+                  <svg viewBox="0 0 24 24" width="18" height="18"><path d="m7 10 5 5 5-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>
+                </button>
+              </>
+            )}
+            {end?.(l)}
+            {onRemove && (
+              <button class="ic" aria-label={`Remove ${name}`} onClick={() => (goesTo(i), onRemove(l))}>
+                <svg viewBox="0 0 24 24" width="18" height="18"><path d="M7 7l10 10M17 7 7 17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" /></svg>
               </button>
-              <button class="ic" aria-label={`Move ${leaf(l)} down`} disabled={i === items.length - 1} onClick={() => move(i, i + 1)}>
-                <svg viewBox="0 0 24 24" width="18" height="18"><path d="m7 10 5 5 5-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>
-              </button>
-            </>
-          )}
-          <button class="ic" aria-label={`Remove ${leaf(l)}`} onClick={() => (goesTo(i), onRemove(l))}>
-            <svg viewBox="0 0 24 24" width="18" height="18"><path d="M7 7l10 10M17 7 7 17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" /></svg>
-          </button>
-        </li>
-      ))}
+            )}
+          </li>
+        );
+      })}
     </ul>
   );
 }

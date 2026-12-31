@@ -101,7 +101,7 @@ await wheel(100);
 await film(await cursor());
 await page.evaluate((ids) => ids.forEach((id) => window.gmail.elsewhere(id, { type: 'star', on: true })), [at(120), at(125), at(220), at(225)]);
 // (The core keeps back what would push the rows on Home down.)
-await until(page, (n) => document.getElementById('tidings-panel').shadowRoot.querySelector('.sum').textContent.includes(n), String(N));
+await until(page, (n) => document.getElementById('tidings-panel').shadowRoot.querySelector('[data-key="label:Work"] .c').textContent === n, String(MAILS.filter((m) => m.labels.includes('Work')).length));
 await page.waitForTimeout(1500);
 check('Home: the row under the cursor stays where it is', await page.evaluate(() => new Set(window.__film.map(([, y]) => y)).size), 1);
 

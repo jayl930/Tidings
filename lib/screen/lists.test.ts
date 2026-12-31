@@ -165,7 +165,7 @@ describe('g and a letter', () => {
     mouse(w, root(w).querySelector('.dots')!, 'click');
     mouse(w, root(w).querySelector('.mi')!, 'click');
     w.sched.advance(3000);
-    expect([stage(w), w.gmail.address]).toEqual(['native', 'sent']);
+    expect([stage(w), w.gmail.address]).toEqual(['native', 'starred']);
     mouse(w, root(w).querySelector(`[data-key="${NEWS}"]`)!, 'click');
     w.sched.advance(3000);
     key(w, 'Enter');
