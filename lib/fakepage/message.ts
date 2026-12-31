@@ -14,6 +14,9 @@
  *
  * Harsher than what was seen, on purpose, where nothing is known: an address
  * without that part closes the window, and what was typed is lost (`lost`).
+ *
+ * The window and its fields stay the same elements, with their text, wherever
+ * Gmail goes. The caret does not stay in them (page.ts, `caretGoes`).
  */
 const PART = 'compose=new';
 
@@ -80,6 +83,11 @@ export class MessageWindow {
     doc.body.append(el);
     if (!this.page.at().includes(PART)) this.page.write(`${this.page.at()}${this.page.at().includes('?') ? '&' : '?'}${PART}`);
     this.text!.focus();
+  }
+
+  /** This is one of its fields. */
+  holds(at: Element | null): boolean {
+    return !!this.el?.contains(at);
   }
 
   /** The user makes it as small as its title, or as it was. */

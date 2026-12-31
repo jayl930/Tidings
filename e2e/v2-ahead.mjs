@@ -127,6 +127,7 @@ await until(page, () => window.gmail.opened === 'thread-f:1025');
 await rest(1000);
 await page.keyboard.press('Escape');
 await until(page, (to) => location.hash === to, FAR + '?compose=new');
+await page.click('.AD .aYF');
 await page.evaluate(() => window.gmail.message.small(false));
 await page.keyboard.type('!');
 await rest(1500);

@@ -230,9 +230,12 @@ describe('sorting existing mail', () => {
     expect(gmail.did.length).toBe(1);
   });
 
-  it('has a message in a window at the corner as it was, with its caret', async () => {
+  it.each([
+    ['with an email up', true],
+    ['in the list', false],
+  ])('has the caret in a message at the corner again where it was, and it stays there: %s', async (_name, reads) => {
     const s = start({ split: true });
-    await replying(s);
+    if (reads) await replying(s);
     await s.pass(5000);
     const { gmail } = s.w;
     gmail.message.open();
@@ -242,11 +245,18 @@ describe('sorting existing mail', () => {
     const trip = s.out();
     await s.there(trip);
     await s.pass(1000);
-    expect([gmail.doc.activeElement === text, gmail.address]).toEqual([true, 'settings/filters?compose=new']);
+    // Gmail has given the focus to a link there, and what is typed is for nobody.
+    expect([gmail.doc.activeElement?.className, gmail.address]).toEqual(['f0', 'settings/filters?compose=new']);
+    let heard = 0;
+    gmail.doc.addEventListener('keydown', (e) => void (e.key === 'e' && heard++));
+    s.key('e');
     trip.back!();
-    await s.pass(3000);
+    for (let i = 0; i < 100; i++) {
+      await s.pass(100);
+      expect(gmail.doc.activeElement === text).toBe(true);
+    }
     const { focusNode, focusOffset } = gmail.doc.getSelection()!;
-    expect([gmail.message.lost, gmail.message.text === text, gmail.doc.activeElement === text, focusNode === text.firstChild, focusOffset]).toEqual([[], true, true, true, 3]);
+    expect([gmail.message.lost, gmail.message.text === text, focusNode === text.firstChild, focusOffset, heard, gmail.did]).toEqual([[], true, true, 3, 0, []]);
   });
 
   it('has the inbox read afresh where the labels were changed there, and not otherwise', async () => {

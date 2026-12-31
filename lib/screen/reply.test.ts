@@ -662,6 +662,19 @@ describe('a saved draft that comes with its email', () => {
     expect([at(w), saved(w, 4), box(w).discarded]).toEqual(['our list, none', 'Draft 4', []]);
   });
 
+  it('clicked into before Gmail puts the caret in it, it has the caret where the click put it', () => {
+    const w = drafted();
+    w.app.core.open(t(4));
+    while (!box(w).editor) w.sched.advance(10);
+    const editor = box(w).editor!;
+    mouse(w, editor);
+    editor.focus();
+    doc(w).getSelection()!.collapse(editor.firstChild!, 5);
+    w.sched.advance(1000);
+    const { focusNode, focusOffset } = doc(w).getSelection()!;
+    expect([doc(w).activeElement === editor, focusNode === editor.firstChild, focusOffset]).toEqual([true, true, 5]);
+  });
+
   it('does not take the keys, whichever way of ours its email came up', () => {
     for (const split of [false, true]) {
       // (z never brings an email up: one that is up stays.)

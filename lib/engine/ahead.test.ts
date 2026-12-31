@@ -522,6 +522,9 @@ describe('what Gmail does while it stands there', () => {
     // They look at the list, and Gmail goes there. Then they write on.
     field.blur();
     expect(watch(w, 3000)).toEqual(['inbox?compose=new', FAR + '?compose=new']);
+    // (Gmail would have the caret in it by itself there, and their next key with it.)
+    expect(doc.activeElement).toBe(doc.body);
+    field.dispatchEvent(new (doc.defaultView!.MouseEvent)('mousedown', { bubbles: true }));
     field.focus();
     field.textContent = 'and on';
     expect(watch(w, 20_000)).toEqual([FAR + '?compose=new']);
