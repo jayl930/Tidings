@@ -15,7 +15,7 @@ import { VIEW_BOX, VIEW_ICONS } from './viewIcons';
 /** An icon with no name, the space between two things on the line, the three dots, and an open view without its name. */
 const [ICON, GAP, DOTS, MARK] = [30, 2, 28, 45];
 /** How wide the names are in Google Sans (14px, 500), and a little more for another font. (e2e/v2-foot.mjs measures them.) */
-const SPARE = 4;
+const SPARE = 6;
 const NAME_WIDTHS: Record<GmailView, number> = { starred: 48, snoozed: 56, imp: 66, sent: 30, scheduled: 69, drafts: 40, all: 47, spam: 37, trash: 35 };
 
 /** So much room the line takes, px, with `many` views of which `on` says its name. */
