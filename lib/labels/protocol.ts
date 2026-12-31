@@ -29,13 +29,20 @@ export interface LabelAnswer {
   /** The request it is for (its `at`). */
   to: number;
   at: number;
-  /** Null: they could not be read. */
+  /** The tab that says so (turn.ts). It knows of what it did itself, and another may not yet: it gets the next request too. */
+  by?: string;
+  /** Null: they could not be read, or the tab does not know how they are now. */
   labels: Label[] | null;
   /** What was not done, in words for the page. */
   error?: string;
   /** The label was made, renamed or moved, whatever came of its colour. */
   saved?: boolean;
 }
+
+/** So long the other tabs leave a request to the one that did the last. (A tab out of sight has its clock looked at once a second.) */
+export const ELSE_MS = 2_000;
+/** After this long every tab has heard of that. */
+export const HEARD_MS = 600_000;
 
 export const labelReqKey = (a: string) => `local:labelReq:${a}` as const;
 export const labelsKey = (a: string) => `local:labels:${a}` as const;

@@ -3,6 +3,7 @@
 import { h, render } from 'preact';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { FREE_MS } from '../app/sorting';
+import { ELSE_MS } from '../labels/protocol';
 import { LIST_MS } from '../sort/protocol';
 
 const kept = await vi.hoisted(async () => (await import('../fakepage/extensionStorage')).extensionStorage());
@@ -45,8 +46,8 @@ const req = () => kept.values.get(`local:labelReq:${ME}`) as Req;
 type There = readonly (readonly [path: string, color: string | null])[];
 const THERE: There = [['Finance', '#1e53b8'], ['Finance/Acme', null], ['Projects', null], ['Projects/Acme', null], ['Projects/Acme/Old', null]];
 /** The tab answers what it was asked last. */
-const answers = async (more: { error?: string; saved?: boolean } = {}, there = THERE) => {
-  await kept.storage.setItem(`local:labels:${ME}`, { to: req().at, at: Date.now(), labels: there.map(([path, color]) => ({ path, color, listed: true })), ...more });
+const answers = async (more: { error?: string; saved?: boolean } = {}, there: There | null = THERE) => {
+  await kept.storage.setItem(`local:labels:${ME}`, { to: req().at, at: Date.now(), labels: there && there.map(([path, color]) => ({ path, color, listed: true })), ...more });
   await rest();
 };
 const tree = () => $$('.tree .nm').map((x) => x.title);
@@ -62,11 +63,11 @@ const type = async (text: string) => {
   await rest();
 };
 const save = () => click($('.edit .btn.filled'));
-const start = async (settings: object = {}) => {
+const start = async (settings: object = {}, there = THERE) => {
   kept.values.set(`sync:settings:${ME}`, settings);
   await press();
   await open('labels');
-  await answers();
+  await answers({}, there);
 };
 
 it('is where the page opens when a panel asks for it, also while it is open on something else', async () => {
@@ -92,6 +93,23 @@ it('asks Gmail only for what is to be another way than before', async () => {
   await save();
   expect(req()).toEqual({ kind: 'save', at: expect.any(Number), from: 'Finance/Acme', path: 'Finance/Bolt' });
   expect([said('.edit .btn.filled'), $<HTMLFieldSetElement>('.edit fieldset')!.disabled]).toEqual([['Saving…'], true]);
+});
+
+it('has a color that is none of the usual ones among them, chosen, and still there once another was tried', async () => {
+  await start({}, [['Finance', '#123456'], ['Projects', '#1e53b8']]);
+  const tints = () => $$('.tints button');
+  const chosen = () => tints().filter((b) => b.getAttribute('aria-pressed') === 'true').map((b) => b.getAttribute('aria-label'));
+  await pick('Projects');
+  const usual = tints().length;
+  expect(chosen()).toEqual(['#1e53b8']);
+  await pick('Finance');
+  expect([tints().length, chosen()]).toEqual([usual + 1, ['#123456']]);
+  await click(tints()[0]!);
+  expect([tints().length, chosen()]).toEqual([usual + 1, ['#e7e7e7']]);
+  const was = req().at;
+  await click(tints().at(-1)!);
+  await save();
+  expect([req().at, $('.edit')]).toEqual([was, null]);
 });
 
 it('does not send Gmail a name it could not have', async () => {
@@ -123,6 +141,20 @@ it('has what is pinned and hidden go along with a label, once Gmail has done it 
   expect([its(), $('.edit')]).toEqual([[['Projects/Bolt', 'Finance/Acme'], ['Projects/Bolt/Old']], null]);
 });
 
+it('says what went wrong also where the label is not in the list any more, and keeps the list where the tab does not know how it is now', async () => {
+  await start();
+  await pick('Finance/Acme');
+  await type('Bolt');
+  await save();
+  await answers({ saved: true, error: 'The color was not set.' });
+  expect([said('.wrong'), $('.edit')]).toEqual([['The color was not set.'], null]);
+  await pick('Projects/Acme');
+  await type('Bolt');
+  await save();
+  await answers({ error: 'Not here.' }, null);
+  expect([said('.wrong'), tree(), !!$('.edit')]).toEqual([['Not here.'], THERE.map(([p]) => p), true]);
+});
+
 it('asks before a label goes, with the names of all that go, and takes them out of what is pinned', async () => {
   await start({ pinned: ['Projects/Acme/Old', 'Finance/Acme'] });
   await pick('Projects/Acme');
@@ -142,7 +174,7 @@ it('says that Gmail is to be opened where no tab of it answers, and asks again w
   vi.useFakeTimers();
   await press();
   await open('labels');
-  await rest(FREE_MS + LIST_MS + 1000);
+  await rest(ELSE_MS + FREE_MS + LIST_MS + 1000);
   expect(said('.empty')[0]).toMatch(/^Open Gmail for me@example.com in a tab/);
   const was = req().at;
   document.dispatchEvent(new Event('visibilitychange'));

@@ -108,11 +108,15 @@ await label('Finance/Acme').click();
 await form.locator('.btn.danger').click();
 await ask.locator('.btn.text').click();
 check('nothing is deleted before the user said so twice', (await gmail()).includes('Finance/Acme'), true);
-await page.evaluate(() => (window.gmail.settings.labels.strange = true));
+await page.evaluate(() => (window.gmail.settings.labels.strange = 'words'));
 await form.locator('.btn.danger').click();
 await ask.locator('.btn.gone').click();
 check('nor where Gmail asks about something else', [await said(), (await gmail()).includes('Finance/Acme'), await back()], ['Gmail asked about something else. Nothing was deleted.', true, HOME]);
-await page.evaluate(() => (window.gmail.settings.labels.strange = false));
+await page.evaluate(() => (window.gmail.settings.labels.strange = 'longer'));
+await form.locator('.btn.danger').click();
+await ask.locator('.btn.gone').click();
+check('nor where it names one that only begins like it', [await said(), (await gmail()).includes('Finance/Acme'), await back()], ['Gmail asked about something else. Nothing was deleted.', true, HOME]);
+await page.evaluate(() => (window.gmail.settings.labels.strange = null));
 await form.locator('.btn.danger').click();
 await ask.locator('.btn.gone').click();
 await idle();
@@ -128,6 +132,24 @@ await form.locator('.btn.danger').click();
 await ask.locator('.btn.gone').click();
 await idle();
 check('then all of them go, and out of what is hidden', [await gmail(), await tree(), await settings(), await back()], [['Finance #1e53b8', 'Finance/Initech #1e53b8', 'Finance/Later', 'Finance/Receipts', 'Travel', 'Travel/Hotels #b6cff5'], ['Finance', '  Initech', '  Later', '  Receipts', 'Travel', '  Hotels'], [['Finance/Initech', 'Finance'], []], HOME]);
+
+// ---- two tabs ----
+// (Each tab of the stand-in has labels of its own: the other one never hears of what is done in the first.)
+const other = await b.ctx.newPage();
+await other.goto(GMAIL + '#inbox');
+await stageIs(other, 'list');
+const its = () => other.evaluate(() => window.gmail.settings.labels.now.length);
+await options.bringToFront();
+await label('Finance/Later').click();
+await form.locator('[aria-label="#16a765"]').click();
+await form.locator('.btn.filled').click();
+await idle();
+check('with two tabs the one that did the last step does the next', [(await gmail()).includes('Finance/Later #16a765'), await its(), await tree()], [true, LABELS.length, ['Finance', '  Initech', '  Later', '  Receipts', 'Travel', '  Hotels']]);
+await page.close();
+await label('Finance/Later').click();
+await form.locator('input').fill('Sooner');
+await form.locator('.btn.filled').click();
+check('one that does not know the label says so, and the page keeps the labels it has', [await said(), await its(), await tree()], ['The open Gmail tab does not have the label “Finance/Later”. Reload that tab and try again.', LABELS.length, ['Finance', '  Initech', '  Later', '  Receipts', 'Travel', '  Hotels']]);
 
 report(b.errs);
 await b.close();

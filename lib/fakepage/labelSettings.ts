@@ -11,7 +11,8 @@
  *   of labels to put it in opens as one of its own and has last parts only.
  *   Removing takes those inside along, and the dialog names them.
  * - The menu of a line at the left has "Label color", which opens under the
- *   mouse: Gmail's colours, the account's own, "Remove color". With labels
+ *   mouse: Gmail's colours, the account's own, "Remove color" (in German here:
+ *   nothing may go by the words). With labels
  *   inside Gmail asks which are meant.
  */
 
@@ -38,8 +39,8 @@ const TINTS = ['#e7e7e7', '#b6cff5', '#1e53b8', '#16a765', '#ff7537', '#a479e2']
 export class Labels {
   private all = new Map<string, Its>();
   private list: HTMLElement | null = null;
-  /** Gmail words its question about a removal otherwise than it is known to. */
-  strange = false;
+  /** What is odd in Gmail's question about a removal: it says no names, it has one more, the name goes on, or all of them stand as far in. */
+  strange: 'words' | 'more' | 'longer' | 'depth' | null = null;
 
   constructor(private page: LabelsPage) {}
 
@@ -170,8 +171,16 @@ export class Labels {
 
   private remove(path: string): void {
     const all = this.paths().filter((p) => within(p, path));
-    const one = `Delete the label "${esc(path)}"?`;
-    const { box, ok } = this.dialog(all.length > 1 ? 'Remove labels' : 'Remove label', `<p>${this.strange ? 'Delete everything?' : all.length > 1 ? `Delete these labels? ${all.map((p) => `<b>${esc(last(p))}</b>`).join(' ')}` : one}</p>`, 'Delete');
+    const deep = (p: string): number => (this.strange === 'depth' ? Math.sign(p.length - path.length) : p.split('/').length - path.split('/').length);
+    const name = esc(this.strange === 'longer' ? path + ' too' : path);
+    const its = [...all.map((p) => [last(p), 12 * deep(p)] as const), ...(this.strange === 'more' ? [['Another', 12] as const] : [])];
+    const body =
+      this.strange === 'words'
+        ? '<div class="uW2Fw-bHk">Delete everything?</div>'
+        : its.length > 1
+          ? `<div class="xy asN">These labels will be deleted:</div><div class="ajL"><div class="ajQ"><ul class="ajN">${its.map(([n, px]) => `<li class="OpuOab"><span class="ajP" style="margin-left: ${px}px">${esc(n)}</span><span class="ajO"></span></li>`).join('')}</ul></div></div>`
+          : `<div class="uW2Fw-bHk">Delete the label <b>"<span title="${name}">${name}</span>"</b>?</div>`;
+    const { box, ok } = this.dialog(all.length > 1 ? 'Remove labels' : 'Remove label', body, 'Delete');
     ok.addEventListener('click', () => {
       this.page.after(200, () => {
         box.remove();
@@ -187,13 +196,13 @@ export class Labels {
     box.className = 'J-M';
     box.setAttribute('role', 'menu');
     box.setAttribute('style', 'position: fixed; top: 300px; left: 80px;');
-    box.innerHTML = '<div role="menuitem" aria-haspopup="true">Label color</div><div role="menuitem">Edit</div><div role="menuitem">Remove label</div>';
+    box.innerHTML = '<div role="menuitem" aria-haspopup="true">Labelfarbe</div><div role="menuitem">Bearbeiten</div><div role="menuitem">Label entfernen</div>';
     const shut = (): void => (box.remove(), doc.removeEventListener('keydown', esc));
     const esc = (e: KeyboardEvent): void => void (e.key === 'Escape' && shut());
     doc.addEventListener('keydown', esc);
     box.firstElementChild!.addEventListener('mouseover', () => {
       if (box.querySelector('table')) return;
-      box.insertAdjacentHTML('beforeend', `<div role="menu"><table role="grid"><tbody><tr>${TINTS.map((c) => `<td role="gridcell" class="JA-Kn-Jr-Kw-Jn"><div class="JA-Kn-Jr-Kw-Jt" style="width: 16px; height: 16px; background-color: ${c};"></div></td>`).join('')}</tr></tbody></table><div role="menuitem">Add custom color</div><div role="menuitem">Remove color</div></div>`);
+      box.insertAdjacentHTML('beforeend', `<div class="J-M J-M-ayU aka" role="menu"><table role="grid"><tbody><tr>${TINTS.map((c) => `<td role="gridcell" class="JA-Kn-Jr-Kw-Jn"><div class="JA-Kn-Jr-Kw-Jt" style="width: 16px; height: 16px; background-color: ${c};"></div></td>`).join('')}</tr></tbody></table><div role="menuitem">Benutzerdefinierte Farbe</div><div role="menuitem">Farbe entfernen</div></div>`);
       const sub = box.lastElementChild!;
       const pick = (color: string | null): void => {
         shut();
