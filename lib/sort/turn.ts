@@ -6,7 +6,8 @@
 import { storage } from 'wxt/utils/storage';
 import { CLAIM_MS, STALE_MS } from './protocol';
 
-const TAB = Math.random().toString(36).slice(2);
+/** What this tab goes by. */
+export const TAB = Math.random().toString(36).slice(2);
 const lockKey = (a: string) => `local:sortLock:${a}` as const;
 
 /** (The storage cannot be written to any more once the extension was reloaded under this tab: nobody has to hear of it.) */

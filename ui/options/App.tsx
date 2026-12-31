@@ -38,7 +38,7 @@ import { pinnedAs, pinnedBundles, pinnedWith } from '../../lib/core/panel';
 import { download, labelLogCsv, labelLogJson } from '../../lib/options/logFile';
 import { OURS } from '../../lib/screen/ours';
 import { VIEW_BOX, VIEW_ICONS } from '../../lib/widgets/viewIcons';
-import { COLORS, leafOf, outerOf, within, type Label } from '../../lib/labels/protocol';
+import { COLORS, ELSE_MS, leafOf, outerOf, within, type Label } from '../../lib/labels/protocol';
 import { LIST_MS, STALE_MS, type FilterInfo, type SortJob } from '../../lib/sort/protocol';
 
 const SECTIONS = [
@@ -380,7 +380,7 @@ function Labels() {
     setError(came ? (came.error ?? '') : 'Gmail did not answer.');
     return came;
   };
-  const list = () => void ask({ kind: 'list' }, ASK_MS);
+  const list = () => void ask({ kind: 'list' }, ELSE_MS + ASK_MS);
   useEffect(() => {
     here.current = true;
     void lastLabels();
@@ -415,7 +415,7 @@ function Labels() {
     if (path !== draft.from && paths.some((p) => p.toLowerCase() === path.toLowerCase() && p !== draft.from)) return setError('There is a label with this name already.');
     const color = draft.color === (was?.color ?? null) ? undefined : draft.color;
     if (path === draft.from && color === undefined) return setDraft(null);
-    const came = await ask({ kind: 'save', from: draft.from, path, color }, FREE_MS + CHANGE_MS);
+    const came = await ask({ kind: 'save', from: draft.from, path, color }, ELSE_MS + FREE_MS + CHANGE_MS);
     if (!came) return;
     // (What it is in is unfolded: it is to be seen where it went.)
     if (came.saved) setShut((s) => s.map((p) => (draft.from !== null && within(p, draft.from) ? path + p.slice(draft.from.length) : p)).filter((p) => p === path || !within(path, p)));
@@ -424,7 +424,7 @@ function Labels() {
   };
   const remove = async () => {
     setAsking(false);
-    const came = await ask({ kind: 'remove', all: inside }, FREE_MS + CHANGE_MS);
+    const came = await ask({ kind: 'remove', all: inside }, ELSE_MS + FREE_MS + CHANGE_MS);
     if (came && !came.error) setDraft(null);
   };
 
@@ -435,6 +435,7 @@ function Labels() {
       draft={draft}
       onDraft={setDraft}
       outers={paths.filter((p) => draft.from === null || !within(p, draft.from))}
+      own={all.find((l) => l.path === draft.from)?.color ?? null}
       paints={draft.from === null || !!all.find((l) => l.path === draft.from)?.listed}
       busy={busy === 'save' || busy === 'remove' ? busy : null}
       error={error}
@@ -458,7 +459,7 @@ function Labels() {
           Open <a href={gmail} target="_blank" rel="noreferrer">Gmail for {account.value}</a> in a tab, then come back here.
         </p>
       )}
-      {error && !none && !draft && <p class="wrong">{error}</p>}
+      {error && !none && !(draft && (draft.from === null || shown.some((l) => l.path === draft.from))) && <p class="wrong" role="alert">{error}</p>}
       {!labels.value && busy === 'list' && <p class="empty">Reading your labels from Gmail…</p>}
       {labels.value && !all.length && !draft && !none && <p class="empty">You have no labels yet.</p>}
       {draft?.from === null && form}
@@ -493,8 +494,8 @@ function Labels() {
   );
 }
 
-function LabelForm(props: { draft: Draft; onDraft: (d: Draft) => void; outers: string[]; paints: boolean; busy: 'save' | 'remove' | null; error: string; onSave: () => void; onCancel: () => void; onDelete: () => void }) {
-  const { draft, onDraft, busy } = props;
+function LabelForm(props: { draft: Draft; onDraft: (d: Draft) => void; outers: string[]; own: string | null; paints: boolean; busy: 'save' | 'remove' | null; error: string; onSave: () => void; onCancel: () => void; onDelete: () => void }) {
+  const { draft, onDraft, busy, own } = props;
   const field = useRef<HTMLInputElement>(null);
   // (Gmail had the say meanwhile, and nothing of the form the focus.)
   useLayoutEffect(() => void (!busy && field.current?.focus()), [busy]);
@@ -531,7 +532,8 @@ function LabelForm(props: { draft: Draft; onDraft: (d: Draft) => void; outers: s
         </div>
         {props.paints ? (
           <div class="tints" role="group" aria-label="Color">
-            {COLORS.map((c) => (
+            {/* (A colour of the account's own, or an older one of Gmail's, stands after those there are for every label.) */}
+            {(own && !COLORS.includes(own) ? [...COLORS, own] : COLORS).map((c) => (
               <button type="button" key={c} aria-label={c} aria-pressed={c === draft.color} style={{ background: c }} onClick={() => onDraft({ ...draft, color: c })} />
             ))}
           </div>

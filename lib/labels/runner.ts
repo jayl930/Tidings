@@ -7,9 +7,9 @@
  * It knows of the tab only the way there and back (`Way`).
  */
 import { storage } from 'wxt/utils/storage';
-import { giveTurn, quiet, takeTurn } from '../sort/turn';
+import { giveTurn, TAB, takeTurn } from '../sort/turn';
 import * as D from './labelsDom';
-import { labelReqKey, labelsKey, type LabelAnswer, type LabelReq } from './protocol';
+import { ELSE_MS, HEARD_MS, labelReqKey, labelsKey, type LabelAnswer, type LabelReq } from './protocol';
 
 /** The way to a page of Gmail's settings, and back from there. `changed`: the labels are not what they were. */
 export interface Way {
@@ -23,10 +23,15 @@ export function installLabelRunner(account: string, way: Way): () => void {
 
   const onReq = async (r: LabelReq | null): Promise<void> => {
     if (!r || r.at < started - 2000 || Date.now() - r.at > 15_000) return;
+    const last = await storage.getItem<LabelAnswer>(labelsKey(account));
+    if (last?.by && last.by !== TAB && Date.now() - last.at < HEARD_MS) await new Promise((go) => setTimeout(go, ELSE_MS));
     if (!(await takeTurn(account))) return;
+    // (That tab was quick, and is through with it.)
+    if ((await storage.getItem<LabelAnswer>(labelsKey(account)))?.to === r.at) return giveTurn(account);
     let back: (changed?: boolean) => void = () => {};
     let changed = false;
-    const answer: LabelAnswer = { to: r.at, at: 0, labels: null };
+    let knows = true;
+    const answer: LabelAnswer = { to: r.at, at: 0, by: TAB, labels: null };
     try {
       back = await way.out(D.LABELS);
       await D.openLabels().catch(() => {
@@ -43,13 +48,15 @@ export function installLabelRunner(account: string, way: Way): () => void {
       }
     } catch (e) {
       answer.error = e instanceof D.Refused ? e.message : 'Something went wrong in Gmail. Try again.';
+      if (e instanceof D.Behind) knows = changed = false;
       if (!(e instanceof D.Refused)) console.error('[tidings] labels:', e);
       await D.closeAll();
     } finally {
-      if (answer.error !== UNREAD) answer.labels = D.labels();
+      if (knows && answer.error !== UNREAD) answer.labels = D.labels();
       back(changed);
+      // (The extension may have been reloaded under this tab: then nobody has to hear of it.)
+      await storage.setItem(labelsKey(account), { ...answer, at: Date.now() }).catch(() => {});
       giveTurn(account);
-      quiet(storage.setItem(labelsKey(account), { ...answer, at: Date.now() }));
     }
   };
 

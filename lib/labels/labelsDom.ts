@@ -19,6 +19,8 @@ export const LABELS = 'settings/labels';
 const DIALOG = 'div.uW2Fw-bHo[role="alertdialog"]';
 const COLOR_WAIT_MS = 5_000;
 const WAIT_MS = 15_000;
+/** A tab hears of what was done in another one a while later. */
+const KNOWN_MS = 4_000;
 
 const clean = (s: string | null | undefined): string => (s ?? '').replace(/\s+/g, ' ').trim();
 const visible = (el: Element): boolean => (el as HTMLElement).offsetParent !== null || getComputedStyle(el).position === 'fixed';
@@ -26,6 +28,8 @@ const seen = <T extends Element = HTMLElement>(sel: string, root: ParentNode = d
 
 /** What stopped it, in words for the user. */
 export class Refused extends Error {}
+/** This tab does not have the label it was asked about: what labels it knows of says nothing. */
+export class Behind extends Refused {}
 
 /**
  * What `get` gives once there is anything. It looks whenever the page changes:
@@ -109,11 +113,10 @@ export async function openLabels(): Promise<void> {
   }
 }
 
-const rowOf = (path: string): HTMLElement => {
-  const row = rows().find((r) => r.path === path);
-  if (!row) throw new Refused(`“${path}” is not among Gmail's labels any more.`);
-  return row.el;
-};
+const rowOf = (path: string): Promise<HTMLElement> =>
+  until(() => rows().find((r) => r.path === path)?.el, KNOWN_MS).catch(() => {
+    throw new Behind(`The open Gmail tab does not have the label “${path}”. Reload that tab and try again.`);
+  });
 
 /* ---------- the dialogs ---------- */
 
@@ -164,8 +167,10 @@ function complaint(box: HTMLElement): string | null {
 
 /** The label `from`, or a new one, is `path` from now on. */
 export async function save(from: string | null, path: string): Promise<void> {
+  const row = from === null ? null : await rowOf(from);
   if (from === path) return;
-  press(from === null ? seen('button.alZ')[0]! : rowOf(from).querySelector<HTMLElement>('.alP[act="ed"]')!);
+  if (outerOf(path)) await rowOf(outerOf(path));
+  press(row ? row.querySelector<HTMLElement>('.alP[act="ed"]')! : seen('button.alZ')[0]!);
   const box = await until(dialogUp);
   const field = await until(() => seen<HTMLInputElement>('input[type="text"]', box)[0]);
   if (from === null || outerOf(from) !== outerOf(path)) await putInside(box, outerOf(path), from);
@@ -186,25 +191,29 @@ export async function save(from: string | null, path: string): Promise<void> {
   });
 }
 
-/** Gmail's question names one label by its whole path, and several by their last parts, the outer one first. */
-function names(says: string, all: readonly string[]): boolean {
-  if (all.length === 1) return says.includes(all[0]!);
-  let from = 0;
-  return all.every((p) => {
-    const at = says.indexOf(leafOf(p), from);
-    from = at + leafOf(p).length;
-    return at >= 0;
-  });
+/**
+ * Gmail's question names these labels and no other. One it names by its whole
+ * path. Several stand in a list, each by its own name and as far in as it is
+ * inside the first.
+ */
+function asksOf(box: HTMLElement, all: readonly string[]): boolean {
+  const list = [...box.querySelectorAll('li.OpuOab')];
+  const its = list.length
+    ? pathsOf(list.map((li) => li.querySelector<HTMLElement>('.ajP')).map((x) => ({ name: clean(x?.textContent), indent: parseFloat(x?.style.marginLeft || '0') })))
+    : [...box.querySelectorAll('b span[title]')].map((x) => clean(x.textContent));
+  const from = list.length && outerOf(all[0]!) ? outerOf(all[0]!).length + 1 : 0;
+  return its.length === all.length && its.every((p, i) => p === all[i]!.slice(from));
 }
 
 /** The first of `all` goes, and Gmail takes the others, those inside it, with it. Never any that the user was not told of. */
 export async function remove(all: readonly string[]): Promise<void> {
   const top = all[0]!;
+  await rowOf(top);
   const there = rows().map((r) => r.path).filter((p) => within(p, top));
   if (there.length !== all.length || there.some((p) => !all.includes(p))) throw new Refused('Your labels changed in Gmail meanwhile. Nothing was deleted.');
-  press(rowOf(top).querySelector<HTMLElement>('.alP[act="lpe"]')!);
+  press((await rowOf(top)).querySelector<HTMLElement>('.alP[act="lpe"]')!);
   const box = await until(dialogUp);
-  if (!names(clean(box.textContent), there)) throw new Refused('Gmail asked about something else. Nothing was deleted.');
+  if (!asksOf(box, there)) throw new Refused('Gmail asked about something else. Nothing was deleted.');
   press(await until(() => button(box, 'ok')));
   await until(() => dialogUp() !== box && !rows().some((r) => within(r.path, top)));
 }
@@ -223,7 +232,8 @@ export async function paint(path: string, color: string | null): Promise<void> {
   });
   if (colorOn(line) === color) return;
   press(line.querySelector<HTMLElement>('.pM')!);
-  const entry = await until(() => seen('[role="menu"] [role="menuitem"][aria-haspopup="true"]').find((el) => /colou?r/i.test(el.textContent ?? '')), COLOR_WAIT_MS).catch(() => {
+  // (By what they are and where they stand, for their words are in the user's language. This is the only entry that opens a menu.)
+  const entry = await until(() => seen('[role="menu"] [role="menuitem"][aria-haspopup="true"]')[0], COLOR_WAIT_MS).catch(() => {
     throw cannot();
   });
   point(entry, 'mouseover', 'mouseenter', 'mousemove');
@@ -233,9 +243,11 @@ export async function paint(path: string, color: string | null): Promise<void> {
   }, COLOR_WAIT_MS).catch(() => {
     throw cannot();
   });
+  // (Under the colours stand one for a colour of the user's own, and last the one that takes the colour off.)
+  const under = seen('[role="menuitem"]', cells[0]!.closest('.J-M')!);
   const pick =
     color === null
-      ? seen('[role="menuitem"]').find((el) => /remove colou?r/i.test(el.textContent ?? ''))
+      ? under.length > 1 && under.at(-1)
       : cells.map((c) => c.querySelector<HTMLElement>('div[style*="background"]') ?? c).find((c) => hexOf(c.style.backgroundColor) === color);
   if (!pick) throw cannot();
   point(pick, 'mouseover', 'mouseenter', 'mousemove');

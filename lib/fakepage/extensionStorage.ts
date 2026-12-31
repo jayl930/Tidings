@@ -23,6 +23,7 @@ export function extensionStorage() {
       values.set(key, structuredClone(value));
       for (const w of [...watchers]) if (w.key === key) w.fn(structuredClone(value));
     },
+    removeItem: async (key: string) => void values.delete(key),
     watch: (key: string, fn: (v: unknown) => void) => {
       const w = { key, fn };
       watchers.add(w);
