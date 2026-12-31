@@ -132,6 +132,9 @@ ${each(['boot', 'native', 'read'], COLUMN).replace(/html\[/g, `html:not([${PANEL
 ${each(['list', 'list-split'], COLUMN)} { flex: 0 0 0px !important; width: 0 !important; min-width: 0 !important; max-width: 0 !important; margin: 0 !important; padding: 0 !important; overflow: hidden !important; }
 html[${BEHIND}][${STAGE}="native"] ${COLUMN} > div.nH > * { visibility: hidden !important; }
 html[${DRESSED}] ${COLUMN} > div.nH { border-top-left-radius: 0 !important; border-top-right-radius: 0 !important; }
+/* (Gmail's own sheet gives the list the height the window would leave it without a header, and its end was cut off by 16px or
+   more: it is as high as the part it scrolls in. Live 2026-12-31.) */
+html[${DRESSED}] ${COLUMN} div.Tm > .aeF, html[${DRESSED}] ${COLUMN} div.Tm .aeF > .nH, html[${DRESSED}] ${COLUMN} div.Tm .aeF .bGI { height: 100% !important; }
 #${VIEW_HEAD_ID} { box-sizing: border-box; min-height: 60px; border-radius: 16px 16px 0 0; background: var(--tidings-card, #fff); }
 html[${OURS_LOADS}] body > div.vY, html[${OURS_LOADS}] body > div.vY * { visibility: hidden !important; }
 html[${STAGE}="read-split"] ${COLUMN} { flex: var(--tidings-pane-grow, 60) 0 0px !important; min-width: 344px !important; margin-left: 0 !important; }

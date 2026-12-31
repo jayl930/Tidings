@@ -46,6 +46,8 @@ await page.evaluate(() => { window.__sized = 0; addEventListener('resize', () =>
 const ends = () => page.evaluate(() => ['#tidings-panel', 'div.bkK > div.nH'].map((q) => Math.round(document.querySelector(q).getBoundingClientRect().bottom)));
 const words = () => page.evaluate(() => [document.documentElement.hasAttribute('data-tidings-dressed'), !!document.getElementById('tidings-view-head')]);
 
+// (Gmail's own sheet: as high as the window leaves its list without a header of ours, live 2026-12-31.)
+await page.addStyleTag({ content: 'div.bkK div.Tm div.bGI { flex: none; height: calc(100vh - 80px); }' });
 await press('Sent');
 await stageIs(page, 'native');
 await named('Sent');
@@ -53,7 +55,7 @@ await page.waitForTimeout(400);
 const sent = await seen('theirs');
 check('over Sent stands a header like that of a bundle, its name in the same place', [sent.name, sent.head, sent.h1, sent.font], ['Sent', ours.head, ours.h1, ours.font]);
 check('its rows look as ours do', sent.row, ours.row);
-check('Gmail measured its page again, and all of it ends where it did', [await page.evaluate(() => window.__sized > 0), await ends()], [true, [784, 784]]);
+check('Gmail measured its page again, and all of it ends where it did', [await page.evaluate(() => window.__sized > 0), await ends(), await page.evaluate(() => Math.round(document.querySelector('div.bkK div[role="main"]').getBoundingClientRect().bottom))], [true, [784, 784], 784]);
 await page.screenshot({ path: `${out}/view-sent.png` });
 
 await press('Drafts');
