@@ -156,7 +156,7 @@ const opened = async (shot) => {
   await page.waitForTimeout(300);
   const menu = await look('.menu');
   if (shot) await page.screenshot({ path: `${shot}-menu.png`, clip: { x: 56, y: 480, width: 420, height: 320 } });
-  await page.mouse.click(...(await at('.mi', 7)));
+  await page.mouse.click(...(await at('.mi', 8)));
   await page.waitForTimeout(300);
   const sheet = await look('.sheet');
   const words = await page.evaluate(() => [...document.getElementById('tidings-panel').shadowRoot.querySelectorAll('.sheet h2, .sheet .kr, .sheet .close')].map((e) => {

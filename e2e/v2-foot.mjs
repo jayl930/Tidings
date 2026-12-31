@@ -126,7 +126,7 @@ const menu = async () => {
   await page.evaluate(() => document.getElementById('tidings-panel').shadowRoot.querySelector('.dots').click());
   return names;
 };
-check('the menu has the others, in the order Gmail has them in', await menu(), ['Starred', 'Snoozed', 'Important', 'Scheduled', 'All mail', 'Spam', 'Trash', 'Keyboard shortcuts', 'Settings']);
+check('the menu has the others, in the order Gmail has them in', await menu(), ['Starred', 'Snoozed', 'Important', 'Scheduled', 'All mail', 'Spam', 'Trash', 'Manage labels', 'Keyboard shortcuts', 'Settings']);
 await page.evaluate(() => document.getElementById('tidings-panel').shadowRoot.querySelector('.dots').click());
 const [options] = await Promise.all([b.ctx.waitForEvent('page'), page.locator('#tidings-panel').locator('.menu .mi', { hasText: 'Settings' }).click()]);
 await options.waitForSelector('.card section');

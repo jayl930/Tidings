@@ -8,6 +8,9 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/ho
 import { useSignal } from '@preact/signals';
 import {
   account,
+  askLabels,
+  labels,
+  lastLabels,
   clearLog,
   filterList,
   followPanel,
@@ -35,12 +38,14 @@ import { pinnedAs, pinnedBundles, pinnedWith } from '../../lib/core/panel';
 import { download, labelLogCsv, labelLogJson } from '../../lib/options/logFile';
 import { OURS } from '../../lib/screen/ours';
 import { VIEW_BOX, VIEW_ICONS } from '../../lib/widgets/viewIcons';
+import { COLORS, leafOf, outerOf, within, type Label } from '../../lib/labels/protocol';
 import { LIST_MS, STALE_MS, type FilterInfo, type SortJob } from '../../lib/sort/protocol';
 
 const SECTIONS = [
   { id: 'general', name: 'General' },
   { id: 'bundles', name: 'Bundles' },
   { id: 'sidebar', name: 'Sidebar' },
+  { id: 'labels', name: 'Labels' },
   { id: 'sort', name: 'Sort mail' },
   { id: 'home', name: 'Home' },
   { id: 'keys', name: 'Keys' },
@@ -102,6 +107,7 @@ export function App() {
             {section === 'general' && <General />}
             {section === 'bundles' && <Bundles />}
             {section === 'sidebar' && <Sidebar />}
+            {section === 'labels' && <Labels key={account.value} />}
             {section === 'sort' && <SortMail />}
             {section === 'home' && <Home />}
             {section === 'keys' && <Keys />}
@@ -334,6 +340,254 @@ function Sidebar() {
         ))}
       </ul>
     </section>
+  );
+}
+
+/* ---------- Labels ---------- */
+
+/** What is open: a label, or one that is new (`from` null), as it is to be. */
+interface Draft {
+  from: string | null;
+  name: string;
+  /** The label it is inside of, '' at the top. */
+  outer: string;
+  color: string | null;
+}
+
+/** So long a tab of Gmail takes at most to make a change, once it is there. */
+const CHANGE_MS = 45_000;
+
+const joined = (outer: string, name: string): string => (outer ? `${outer}/${name}` : name);
+const deep = (path: string): number => path.split('/').length - 1;
+
+function Labels() {
+  const [draft, setDraft] = useState<Draft | null>(null);
+  const [shut, setShut] = useState<readonly string[]>([]);
+  const [busy, setBusy] = useState<'list' | 'save' | 'remove' | null>('list');
+  const [error, setError] = useState('');
+  const [none, setNone] = useState(false);
+  const [asking, setAsking] = useState(false);
+  const here = useRef(true);
+
+  /** Asks Gmail. Null: no tab of it answered. */
+  const ask = async (what: Parameters<typeof askLabels>[0], ms: number) => {
+    setBusy(what.kind);
+    setError('');
+    const came = await askLabels(what, ms);
+    if (!here.current) return null;
+    setBusy(null);
+    setNone(!came);
+    setError(came ? (came.error ?? '') : 'Gmail did not answer.');
+    return came;
+  };
+  const list = () => void ask({ kind: 'list' }, ASK_MS);
+  useEffect(() => {
+    here.current = true;
+    void lastLabels();
+    list();
+    return () => void (here.current = false);
+  }, []);
+  // The user was sent to Gmail and comes back: its tab is asked again.
+  useEffect(() => {
+    if (!none || busy) return;
+    const back = () => document.visibilityState === 'visible' && list();
+    document.addEventListener('visibilitychange', back);
+    return () => document.removeEventListener('visibilitychange', back);
+  }, [none, busy]);
+
+  const all = labels.value ?? [];
+  const paths = all.map((l) => l.path);
+  const has = (path: string) => paths.some((p) => p !== path && within(p, path));
+  const shown = all.filter((l) => !shut.some((s) => s !== l.path && within(l.path, s)));
+  const inside = draft?.from != null ? paths.filter((p) => within(p, draft.from!)) : [];
+  const open = (l: Label) => {
+    setError('');
+    setDraft(draft?.from === l.path ? null : { from: l.path, name: leafOf(l.path), outer: outerOf(l.path), color: l.color });
+  };
+
+  const save = async () => {
+    if (!draft || busy) return;
+    const name = draft.name.trim();
+    const path = joined(draft.outer, name);
+    const was = all.find((l) => l.path === draft.from);
+    if (!name) return setError('Give the label a name.');
+    if (name.includes('/')) return setError('A name cannot have a “/” in it. To put a label in another one, use Inside.');
+    if (path !== draft.from && paths.some((p) => p.toLowerCase() === path.toLowerCase() && p !== draft.from)) return setError('There is a label with this name already.');
+    const color = draft.color === (was?.color ?? null) ? undefined : draft.color;
+    if (path === draft.from && color === undefined) return setDraft(null);
+    const came = await ask({ kind: 'save', from: draft.from, path, color }, FREE_MS + CHANGE_MS);
+    if (!came) return;
+    // (What it is in is unfolded: it is to be seen where it went.)
+    if (came.saved) setShut((s) => s.map((p) => (draft.from !== null && within(p, draft.from) ? path + p.slice(draft.from.length) : p)).filter((p) => p === path || !within(path, p)));
+    if (!came.error) setDraft(null);
+    else if (came.saved) setDraft({ from: path, name, outer: draft.outer, color: came.labels?.find((l) => l.path === path)?.color ?? null });
+  };
+  const remove = async () => {
+    setAsking(false);
+    const came = await ask({ kind: 'remove', all: inside }, FREE_MS + CHANGE_MS);
+    if (came && !came.error) setDraft(null);
+  };
+
+  const gmail = `https://mail.google.com/mail/u/?authuser=${encodeURIComponent(account.value ?? '')}`;
+  const form = draft && (
+    <LabelForm
+      key={draft.from ?? ''}
+      draft={draft}
+      onDraft={setDraft}
+      outers={paths.filter((p) => draft.from === null || !within(p, draft.from))}
+      paints={draft.from === null || !!all.find((l) => l.path === draft.from)?.listed}
+      busy={busy === 'save' || busy === 'remove' ? busy : null}
+      error={error}
+      onSave={() => void save()}
+      onCancel={() => (setError(''), setDraft(null))}
+      onDelete={() => setAsking(true)}
+    />
+  );
+  return (
+    <section class="labels">
+      <Head title="Labels" sub="Your Gmail labels. Changes here change them in Gmail.">
+        <button class="btn tonal new" disabled={!labels.value || !!busy} onClick={() => (setError(''), setDraft({ from: null, name: '', outer: '', color: null }))}>
+          <svg viewBox="0 -960 960 960" width="18" height="18" aria-hidden="true">
+            <path fill="currentColor" d="M450-450H200v-60h250v-250h60v250h250v60H510v250h-60v-250Z" />
+          </svg>
+          New label
+        </button>
+      </Head>
+      {none && !busy && (
+        <p class="empty">
+          Open <a href={gmail} target="_blank" rel="noreferrer">Gmail for {account.value}</a> in a tab, then come back here.
+        </p>
+      )}
+      {error && !none && !draft && <p class="wrong">{error}</p>}
+      {!labels.value && busy === 'list' && <p class="empty">Reading your labels from Gmail…</p>}
+      {labels.value && !all.length && !draft && !none && <p class="empty">You have no labels yet.</p>}
+      {draft?.from === null && form}
+      <ul class="tree">
+        {shown.map((l) => {
+          const on = draft?.from === l.path;
+          const folded = shut.includes(l.path);
+          return (
+            <li key={l.path} style={{ '--deep': deep(l.path) }}>
+              <div class={on ? 'lr on' : 'lr'}>
+                {has(l.path) ? (
+                  <button class="ic fold" aria-label={`Labels in ${leafOf(l.path)}`} aria-expanded={!folded} onClick={() => setShut(folded ? shut.filter((p) => p !== l.path) : [...shut, l.path])}>
+                    <svg viewBox="0 -960 960 960" width="18" height="18" aria-hidden="true">
+                      <path fill="currentColor" d="M480-360 280-559h400L480-360Z" />
+                    </svg>
+                  </button>
+                ) : (
+                  <span class="fold" />
+                )}
+                <span class="sq" style={{ background: l.color ?? ((!l.listed && knownLabels.value.get(l.path)) || undefined) }} aria-hidden="true" />
+                <button class="nm" title={l.path} aria-expanded={on} disabled={busy === 'save' || busy === 'remove'} onClick={() => open(l)}>
+                  {leafOf(l.path)}
+                </button>
+              </div>
+              {on && form}
+            </li>
+          );
+        })}
+      </ul>
+      {asking && draft?.from != null && <AskDelete all={inside} onKeep={() => setAsking(false)} onDelete={() => void remove()} />}
+    </section>
+  );
+}
+
+function LabelForm(props: { draft: Draft; onDraft: (d: Draft) => void; outers: string[]; paints: boolean; busy: 'save' | 'remove' | null; error: string; onSave: () => void; onCancel: () => void; onDelete: () => void }) {
+  const { draft, onDraft, busy } = props;
+  const field = useRef<HTMLInputElement>(null);
+  // (Gmail had the say meanwhile, and nothing of the form the focus.)
+  useLayoutEffect(() => void (!busy && field.current?.focus()), [busy]);
+  return (
+    <form
+      class="edit"
+      aria-label={draft.from === null ? 'New label' : `Label ${draft.from}`}
+      onSubmit={(e) => (e.preventDefault(), props.onSave())}
+      onKeyDown={(e) => e.key === 'Escape' && !busy && props.onCancel()}
+    >
+      <fieldset disabled={!!busy}>
+        <label>
+          Name
+          <input ref={field} class="field" maxLength={225} autocomplete="off" value={draft.name} onInput={(e) => onDraft({ ...draft, name: e.currentTarget.value })} />
+        </label>
+        <label>
+          Inside
+          <select class="field" value={draft.outer} onChange={(e) => onDraft({ ...draft, outer: e.currentTarget.value })}>
+            <option value="">Nothing (top level)</option>
+            {props.outers.map((p) => (
+              <option key={p} value={p}>
+                {'\u00a0\u00a0\u00a0'.repeat(deep(p)) + leafOf(p)}
+              </option>
+            ))}
+          </select>
+        </label>
+        <div class="cap">
+          Color
+          {props.paints && draft.color && (
+            <button type="button" class="plain" onClick={() => onDraft({ ...draft, color: null })}>
+              Remove color
+            </button>
+          )}
+        </div>
+        {props.paints ? (
+          <div class="tints" role="group" aria-label="Color">
+            {COLORS.map((c) => (
+              <button type="button" key={c} aria-label={c} aria-pressed={c === draft.color} style={{ background: c }} onClick={() => onDraft({ ...draft, color: c })} />
+            ))}
+          </div>
+        ) : (
+          <p class="note always">Gmail does not show this label in its list, and lets its color be set only there.</p>
+        )}
+        {props.error && (
+          <p class="wrong" role="alert">
+            {props.error}
+          </p>
+        )}
+        <div class="acts">
+          <button class="btn filled">{busy === 'save' ? 'Saving…' : 'Save'}</button>
+          <button type="button" class="btn tonal" onClick={props.onCancel}>
+            Cancel
+          </button>
+          <span class="grow" />
+          {draft.from !== null && (
+            <button type="button" class="btn danger" onClick={props.onDelete}>
+              {busy === 'remove' ? 'Deleting…' : 'Delete'}
+            </button>
+          )}
+        </div>
+      </fieldset>
+    </form>
+  );
+}
+
+/** Asks once more: a label that is gone does not come back. `all`: it, and the labels inside it, which go with it. */
+function AskDelete({ all, onKeep, onDelete }: { all: string[]; onKeep: () => void; onDelete: () => void }) {
+  const box = useRef<HTMLDialogElement>(null);
+  useLayoutEffect(() => box.current?.showModal(), []);
+  const [top, ...inner] = all;
+  return (
+    <dialog ref={box} class="ask" aria-label="Delete label" onCancel={onKeep} onClose={onKeep}>
+      <h2>Delete “{leafOf(top!)}”?</h2>
+      {inner.length > 0 && (
+        <>
+          <p>{inner.length === 1 ? 'The label inside it goes too:' : `The ${inner.length} labels inside it go too:`}</p>
+          <ul>
+            {inner.map((p) => (
+              <li key={p}>{p.slice(top!.length + 1)}</li>
+            ))}
+          </ul>
+        </>
+      )}
+      <p>{inner.length ? "The mail stays, but the labels come off all of it. This can't be undone." : "The mail stays, but the label comes off all of it. This can't be undone."}</p>
+      <div class="acts">
+        <button class="btn text" onClick={onKeep}>
+          Cancel
+        </button>
+        <button class="btn gone" onClick={onDelete}>
+          Delete
+        </button>
+      </div>
+    </dialog>
   );
 }
 

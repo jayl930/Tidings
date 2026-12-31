@@ -17,7 +17,7 @@ const id = (n: number): string => 'thread-f:' + n;
 
 /** The way back, once there is one. */
 interface Trip {
-  back: (() => void) | null;
+  back: ((changed?: boolean) => void) | null;
 }
 
 let world: AppWorld | null = null;
@@ -47,7 +47,7 @@ function start(o: AppWorldOptions & { off?: boolean } = {}) {
     /** The options page asks: gives the way back once Gmail is there. */
     out(): Trip {
       const trip: Trip = { back: null };
-      void way!.out().then((back) => (trip.back = back));
+      void way!.out('settings/filters').then((back) => (trip.back = back));
       return trip;
     },
     /** Time passes until Gmail is there. Says how long that was. */
@@ -191,6 +191,20 @@ describe('sorting existing mail', () => {
     trip.back!();
     await s.pass(2000);
     expect(s.w.gmail.opened).toBe(id(3));
+  });
+
+  it('has the inbox read afresh where the labels were changed there, and not otherwise', async () => {
+    const s = start();
+    await s.pass(20_000);
+    let read = 0;
+    s.w.app.refresh = () => void read++;
+    for (const [changed, times] of [[false, 0], [true, 1]] as const) {
+      const trip = s.out();
+      await s.there(trip);
+      trip.back!(changed);
+      await s.pass(500);
+      expect([s.w.gmail.address, read]).toEqual(['inbox', times]);
+    }
   });
 
   it('leaves someone who went somewhere else where they are', async () => {

@@ -15,8 +15,8 @@ export interface MoreSource {
   visit(view: string): void;
   /** Where Gmail is: its address after the '#'. */
   at(): string;
-  /** Our options page opens. */
-  options(): void;
+  /** Our options page opens, on the user's labels where that is said. */
+  options(page?: 'labels'): void;
   /** The views at the panel's foot: they are no entries of the menu. */
   views(): readonly GmailView[];
   /** The options that turn keys off. */
@@ -72,6 +72,7 @@ export class MorePlace {
   choose(id: MenuId = this.entries()[this.at]!): void {
     this.set(id === 'keys' ? 'sheet' : null);
     if (id === 'settings') this.does.options();
+    else if (id === 'labels') this.does.options('labels');
     else if (id !== 'keys') this.does.visit(id);
   }
 

@@ -1,7 +1,7 @@
 /**
  * What opens at the foot of the panel: the menu behind its three dots
- * (Gmail's own views that do not stand at the foot themselves, the sheet of
- * keys, the settings), and the sheet of keys.
+ * (Gmail's own views that do not stand at the foot themselves, the user's labels
+ * on our options page, the sheet of keys, the settings), and the sheet of keys.
  *
  * Neither takes the browser's focus. While one is open the keys are about
  * it (lib/screen/keyTable.ts), and the entry of the menu they are on is
@@ -14,6 +14,7 @@ import { VIEW_BOX, VIEW_ICONS } from './viewIcons';
 
 /** The entries of the menu that are not a view of Gmail's: they stand below a line, whatever is above it. */
 const OWN = [
+  { id: 'labels', name: 'Manage labels', draws: 'M140-160q-24.75 0-42.37-17.63Q80-195.25 80-220v-520q0-24.75 17.63-42.38Q115.25-800 140-800h471q14.25 0 27 6.37 12.75 6.38 21 17.63l222 296-221 296q-8.25 11.25-21 17.62-12.75 6.38-27 6.38H140Zm0-60h471l195-260-195-260H140v520Zm236-260Z' },
   { id: 'keys', name: 'Keyboard shortcuts', draws: 'M160-200q-33 0-56.5-23.5T80-280v-400q0-33 23.5-56.5T160-760h640q33 0 56.5 23.5T880-680v400q0 33-23.5 56.5T800-200H160Zm0-80h640v-400H160v400Zm160-40h320v-80H320v80ZM200-440h80v-80h-80v80Zm120 0h80v-80h-80v80Zm120 0h80v-80h-80v80Zm120 0h80v-80h-80v80Zm120 0h80v-80h-80v80ZM200-560h80v-80h-80v80Zm120 0h80v-80h-80v80Zm120 0h80v-80h-80v80Zm120 0h80v-80h-80v80Zm120 0h80v-80h-80v80ZM160-280v-400 400Z' },
   { id: 'settings', name: 'Settings', draws: 'm370-80-16-128q-13-5-24.5-12T307-235l-119 50L78-375l103-78q-1-7-1-13.5v-27q0-6.5 1-13.5L78-585l110-190 119 50q11-8 23-15t24-12l16-128h220l16 128q13 5 24.5 12t22.5 15l119-50 110 190-103 78q1 7 1 13.5v27q0 6.5-2 13.5l103 78-110 190-118-50q-11 8-23 15t-24 12L590-80H370Zm70-80h79l14-106q31-8 57.5-23.5T639-327l99 41 39-68-86-65q5-14 7-29.5t2-31.5q0-16-2-31.5t-7-29.5l86-65-39-68-99 42q-22-23-48.5-38.5T533-694l-13-106h-79l-14 106q-31 8-57.5 23.5T321-633l-99-41-39 68 86 64q-5 15-7 30t-2 32q0 16 2 31t7 30l-86 65 39 68 99-42q22 23 48.5 38.5T427-266l13 106Zm42-180q58 0 99-41t41-99q0-58-41-99t-99-41q-59 0-99.5 41T342-480q0 58 40.5 99t99.5 41Zm-2-140Z' },
 ] as const;
@@ -142,7 +143,7 @@ export class More {
     const kids: HTMLElement[] = [];
     for (const id of menuOf(views)) {
       const { name, draws } = drawn(id);
-      if (id === 'keys') {
+      if (id === OWN[0].id) {
         const line = el(doc, 'div', 'msep');
         line.setAttribute('role', 'separator');
         kids.push(line);

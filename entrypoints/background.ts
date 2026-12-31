@@ -16,10 +16,10 @@ export default defineBackground(() => {
     if (reason === 'install') void browser.tabs.create({ url: WELCOME_URL });
   });
   browser.runtime.onMessage.addListener((msg: unknown) => {
-    const m = msg as { type?: string; account?: string };
+    const m = msg as { type?: string; account?: string; page?: string };
     if (m?.type === 'gb:options') {
       void browser.storage.local
-        .set({ optionsIntent: { account: m.account ?? null, at: Date.now() } })
+        .set({ optionsIntent: { account: m.account ?? null, page: m.page ?? null, at: Date.now() } })
         .then(() => browser.runtime.openOptionsPage());
     }
   });

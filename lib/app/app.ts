@@ -111,8 +111,8 @@ export interface Outside {
   onSight(fn: (on: boolean) => void): () => void;
   /** The tab is on show. */
   visible(): boolean;
-  /** Our options page opens, on this account. Null: Gmail's page did not say yet whose mail it is. */
-  options(account: string | null): void;
+  /** Our options page opens, on this account, and on the user's labels where that is said. Null: Gmail's page did not say yet whose mail it is. */
+  options(account: string | null, page?: 'labels'): void;
   /** The time of day, for what is written down with it. */
   clock: Clock;
   /** Applies the user's label rules to the mail that is there, in Gmail's settings (it knows them in English only). Left out: nothing can. */
@@ -145,7 +145,7 @@ export interface Asks {
   /** What that can bring now is still to come. */
   brings(): boolean;
   /** Our options page opens. */
-  options(): void;
+  options(page?: 'labels'): void;
   /** Runs whenever the screen was made to show how things stand. */
   laidOut?(): void;
   /** The email that is up has been up for a while (`Screen.fresh`). */
@@ -190,6 +190,8 @@ export interface App {
   notice: Notice;
   /** What the user set, as it was read so far. */
   stored: Stored;
+  /** Everything is read afresh, as when the user asks for that. */
+  refresh(): void;
   /**
    * The user switches bundles off: what they did already is still told to
    * Gmail, and then all of ours goes (`stop`), with Gmail on its inbox or
@@ -270,7 +272,7 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
   const more = new MorePlace({
     visit: (view) => engine.leaveFor(() => engine.env.go('user', view, true, true)),
     at: () => env.hash(),
-    options: () => asks.options(),
+    options: (page) => asks.options(page),
     // (Until it is known which the user chose, none stand there.)
     views: () => (setup.prefsKnown() ? setup.prefs().views : []),
     off: () => setup.prefs().keysOff,
@@ -956,7 +958,7 @@ export function startApp(env: Wheel, outside: Outside, kept: Kept, byHand = fals
     engine.start(!byHand);
     // (Before the keys of the screen, which let none of theirs go on: a trip is over before the key does its work.)
     quiet.start();
-    screen = startScreen(env, core, engine, { refresh: () => refresh(true), brings: () => runner.brings, options: () => outside.options(account), laidOut: () => quiet.look(), rested: () => runner.wake(), shortcuts, old }, stored, byHand, notes);
+    screen = startScreen(env, core, engine, { refresh: () => refresh(true), brings: () => runner.brings, options: (page) => outside.options(account, page), laidOut: () => quiet.look(), rested: () => runner.wake(), shortcuts, old }, stored, byHand, notes);
     if (last?.cursor && last.down !== undefined) screen.stoodAt(last.cursor, last.down);
     who();
     refresh();
@@ -970,6 +972,7 @@ export function startApp(env: Wheel, outside: Outside, kept: Kept, byHand = fals
     engine,
     notice: screen!.notice,
     stored,
+    refresh: () => refresh(true),
     leave(moves, done) {
       // (Whatever takes this app away before that is over, by `stop`, ends it.)
       if (on) stops.push(leave({ env, runner, engine, close: () => screen!.close(), stop }, moves, done));

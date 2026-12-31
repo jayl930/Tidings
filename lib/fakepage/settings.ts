@@ -1,6 +1,6 @@
 /**
- * Gmail's settings, for the stand-in page (page.ts): the two places of them
- * that anything of ours goes to.
+ * Gmail's settings, for the stand-in page (page.ts): the places of them
+ * that anything of ours goes to. (The labels: labelSettings.ts.)
  *
  * - General (live 2026-12-12): "Keyboard shortcuts off" and "on" are radio
  *   buttons (bx_hs, 0 and 1), and "Save Changes" can only be pressed once
@@ -12,6 +12,8 @@
  *   "Update filter".
  */
 
+import { Labels } from './labelSettings';
+
 /** What this needs of the page. */
 export interface SettingsPage {
   doc: Document;
@@ -20,7 +22,8 @@ export interface SettingsPage {
   keys(): boolean;
   /** "Save Changes" was pressed. */
   save(keys: boolean): void;
-  touch(el: HTMLElement): void;
+  touch(el: Element): void;
+  relabel(as: (label: string) => string | null): void;
 }
 
 /** A filter: what it matches, what it does, and how much mail it is about. */
@@ -35,7 +38,11 @@ export class Settings {
   /** The filters that were saved, by their place, and whether they were applied to the mail that is there. */
   readonly saved: [filter: number, applied: boolean][] = [];
 
-  constructor(private page: SettingsPage) {}
+  readonly labels: Labels;
+
+  constructor(private page: SettingsPage) {
+    this.labels = new Labels(page);
+  }
 
   /** The view at this address. */
   view(hash: string): HTMLElement {
@@ -43,6 +50,7 @@ export class Settings {
     el.className = 'nH';
     el.innerHTML = '<div class="other">Settings</div>';
     if (hash === 'settings/general') this.general(el.firstElementChild as HTMLElement);
+    if (hash === 'settings/labels') this.labels.view(el.firstElementChild as HTMLElement);
     if (hash === 'settings/filters') this.rows(el.firstElementChild as HTMLElement);
     return el;
   }

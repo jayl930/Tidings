@@ -61,6 +61,8 @@ export interface Setup {
   tints?: Record<string, readonly [back: string, text: string]>;
   /** Gmail's keyboard shortcuts are turned on in its settings. They are when left out: the panel says so where they are not. */
   keys?: boolean;
+  /** Gmail's own list of labels, in its settings and in its menu at the left: each with its colour, and whether that menu has it. */
+  labelList?: [path: string, color: string | null, listed?: boolean][];
   /** Gmail's filters, as its settings list them. */
   filters?: Filter[];
   /** Replies can be written (lib/fakepage/replyBox.ts), and the drafts that are there already, by the email they answer. */
@@ -146,6 +148,7 @@ window.setTimeout(() => {
   gmail.keys = setup.keys ?? true;
   // (So no j of ours is needed to find that out: what a script says of the keys Gmail hears is about the user's.)
   gmail.marksFirst = true;
+  gmail.settings.labels.put(setup.labelList ?? []);
   gmail.settings.filters.push(...(setup.filters ?? []));
   gmail.replies.on = !!setup.replies;
   gmail.message.comes = setup.message ?? null;

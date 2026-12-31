@@ -8,14 +8,15 @@ import { startSwitched } from '../../lib/app/onOff';
 import { browserOutside } from '../../lib/app/outside';
 import { startSorting } from '../../lib/app/sorting';
 import { browserEnv } from '../../lib/engine/browser';
+import { installLabelRunner } from '../../lib/labels/runner';
 import { browserKept } from '../../lib/options/browserKept';
 import { applyLabelRules } from '../../lib/sort/labelRules';
 import { installSortRunner } from '../../lib/sort/runner';
 
 /** Our options page opens on this account (entrypoints/background.ts): a tab cannot open it by itself, nor ask for it once the extension was updated under it. */
-const options = (account: string | null): void => {
+const options = (account: string | null, page?: 'labels'): void => {
   try {
-    void browser.runtime.sendMessage({ type: 'gb:options', account }).catch(() => {});
+    void browser.runtime.sendMessage({ type: 'gb:options', account, page }).catch(() => {});
   } catch {
     /* until this tab is loaded again */
   }
@@ -34,7 +35,12 @@ export default defineContentScript({
     const tab = startSwitched(env, { ...browserOutside(window, options), rules: applyLabelRules }, mine, notesIn(() => localStorage, () => sessionStorage));
     ctx.onInvalidated(() => tab.stop());
     ctx.addEventListener(window, 'pagehide', () => noteErrand(() => sessionStorage, tab.app?.engine.reloads ?? null));
-    // Sort existing mail runs here when the options page asks, bundles on or off.
-    ctx.onInvalidated(startSorting(env, () => tab.app, installSortRunner));
+    // Sort existing mail, and what is done to the labels, runs here when the options page asks, bundles on or off.
+    ctx.onInvalidated(
+      startSorting(env, () => tab.app, (account, way) => {
+        const ends = [installSortRunner(account, way), installLabelRunner(account, way)];
+        return () => ends.forEach((end) => end());
+      }),
+    );
   },
 });

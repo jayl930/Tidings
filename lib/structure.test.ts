@@ -40,13 +40,16 @@
  *   own. Its document, its tab and its clock are handed to it: the model's
  *   in a unit test (testPage.ts), the browser's own in a browser test.
  *
- * Two folders work in a page of their own, and reach for it by themselves:
+ * Three folders work in a page of their own, and reach for it by themselves:
  * - lib/sort: "Sort existing mail". It works in Gmail's own Filters
  *   settings, where nothing of ours is on screen but the panel, and has its
  *   own hands for Gmail's dialogs there. It talks with the options page
  *   alone, through the browser's storage, and knows nothing of the rest: the
  *   script that starts everything hands it to lib/app/sorting.ts, which has
  *   the way there and back.
+ * - lib/labels: the user's labels, listed and changed for the options page as
+ *   lib/sort does it with the filters: in Gmail's own Labels settings, and for
+ *   a colour in Gmail's menu at the left.
  * - lib/options: what stands behind the options page (ui/options): the
  *   settings and the label log as they are kept. The page is an ordinary one
  *   of ours, not Gmail's.
@@ -88,7 +91,7 @@ const MENUS = ['lib/fakepage/message.ts', 'lib/fakepage/windows.ts', 'lib/fakepa
 const REPLY = 'lib/fakepage/replyBox.ts';
 
 /** The folders with a page of their own to work in. */
-const OWN_PAGE = ['lib/sort', 'lib/options'];
+const OWN_PAGE = ['lib/sort', 'lib/labels', 'lib/options'];
 
 /**
  * Each folder: the folders it may import from, the packages it may
@@ -104,7 +107,8 @@ const LAYERS: Record<string, { may: string[]; packages?: string[]; without: stri
   'lib/app': { may: ['lib/core', 'lib/engine', 'lib/widgets', 'lib/screen', 'lib/app'], without: [...PAGE, ...TIME, ...CHANCE] },
   'lib/fakepage': { may: ['lib/core', 'lib/sim', 'lib/engine', 'lib/widgets', 'lib/screen', 'lib/app', 'lib/fakepage'], packages: ['happy-dom'], without: [...PAGE, ...TIME, ...CHANCE] },
   'lib/sort': { may: ['lib/sort'], packages: ['wxt/utils/storage'], without: [] },
-  'lib/options': { may: ['lib/core', 'lib/app', 'lib/sort', 'lib/options'], packages: ['wxt/utils/storage', '@preact/signals'], without: [] },
+  'lib/labels': { may: ['lib/sort', 'lib/labels'], packages: ['wxt/utils/storage'], without: [] },
+  'lib/options': { may: ['lib/core', 'lib/app', 'lib/sort', 'lib/labels', 'lib/options'], packages: ['wxt/utils/storage', '@preact/signals'], without: [] },
 };
 /** What only tests use, and may. */
 const FOR_TESTS = ['lib/sim', 'lib/fakepage'];

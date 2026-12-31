@@ -12,6 +12,7 @@ import { asPrefs, asSettings, Stored, type Prefs } from '../app/stored';
 import { CATEGORIES } from '../core/ops';
 import type { PanelSettings } from '../core/panel';
 import { browserKept } from './browserKept';
+import { labelReqKey, labelsKey, renamed, within, type Label, type LabelAnswer, type LabelReq } from '../labels/protocol';
 import { jobKey, listKey, reqKey, STALE_MS, type FilterList, type SortJob, type SortReq } from '../sort/protocol';
 
 export const account = signal<string | null>(null);
@@ -60,6 +61,7 @@ export async function selectAccount(a: string) {
   log.value = l ?? [];
   // (The filters and the run on show were the account's before.)
   filterList.value = sortJob.value = null;
+  labels.value = null;
   unwatch = [storage.watch<LabelChange[]>(lKey(a), (v) => (log.value = v ?? [])), storage.watch<unknown>(nKey(a), (v) => (note.value = v))];
 }
 
@@ -84,6 +86,7 @@ const INTENT = 'local:optionsIntent';
 /** Show the account the panel opened us from. Where it named none: the one last shown here, else any we know. */
 export async function init() {
   const [intent, last, known] = await Promise.all([storage.getItem<OptionsIntent>(INTENT), storage.getItem<string>('local:optionsAccount'), listAccounts()]);
+  turnTo(intent);
   const pick = wanted ?? intent?.account ?? [last, known[0]].find((a) => a && known.includes(a));
   if (pick) await selectAccount(pick);
 }
@@ -100,11 +103,22 @@ export function clearLog() {
 
 export interface OptionsIntent {
   account: string | null;
+  /** The part of the page that was asked for. Null: none by name. */
+  page?: string | null;
   at: number;
 }
 
-/** Settings was pressed in a panel while the page is open: it goes to the account named there. */
-export const followPanel = () => storage.watch<OptionsIntent>(INTENT, (i) => void (i?.account && i.account !== wanted && selectAccount(i.account)));
+/** The part of the page that a panel asked for a moment ago. (Loaded again later the page stays where it was.) */
+function turnTo(i: OptionsIntent | null): void {
+  if (i?.page && Date.now() - i.at < 10_000) location.hash = i.page;
+}
+
+/** Something of the page was asked for in a panel while the page is open: it goes to the account named there. */
+export const followPanel = () =>
+  storage.watch<OptionsIntent>(INTENT, (i) => {
+    turnTo(i);
+    if (i?.account && i.account !== wanted) void selectAccount(i.account);
+  });
 
 /** Everything a person set, as one file: this account's settings and the shared prefs. */
 export function exportSettings(): string {
@@ -181,4 +195,56 @@ export function runSort(ids: string[]) {
 export function stopSort() {
   const a = account.peek();
   if (a) void storage.setItem<SortReq>(reqKey(a), { kind: 'stop', at: Date.now() });
+}
+
+/* ---------- the labels (lib/labels) ---------- */
+
+/** As Gmail had them when a tab of it last answered. Null: that is not known yet. */
+export const labels = signal<Label[] | null>(null);
+
+/** One thing at a time: a tab that is at one does not hear of the next. */
+let before: Promise<unknown> = Promise.resolve();
+
+type Asked = LabelReq extends infer R ? (R extends LabelReq ? Omit<R, 'at'> : never) : never;
+
+/** This account's Gmail tab is asked, and has `ms` to answer. Null: there is none that did. */
+export function askLabels(what: Asked, ms: number): Promise<LabelAnswer | null> {
+  const a = account.peek();
+  if (!a) return Promise.resolve(null);
+  const answer = before.then(
+    () =>
+      new Promise<LabelAnswer | null>((done) => {
+        const at = Date.now();
+        const over = (v: LabelAnswer | null): void => {
+          stop();
+          clearTimeout(timer);
+          if (v?.labels && account.peek() === a) labels.value = v.labels;
+          if (v && account.peek() === a) follow(what, v);
+          done(v);
+        };
+        const stop = storage.watch<LabelAnswer>(labelsKey(a), (v) => v?.to === at && over(v));
+        const timer = setTimeout(() => over(null), ms);
+        void storage.setItem<LabelReq>(labelReqKey(a), { ...what, at });
+      }),
+  );
+  before = answer;
+  return answer;
+}
+
+/** The bundles that are pinned or hidden go by their labels' names: they go along with those. */
+function follow(what: Asked, came: LabelAnswer): void {
+  const { pinned, hidden } = settings.peek();
+  const all = (as: (l: readonly string[]) => string[]): void => {
+    const next = { pinned: as(pinned), hidden: as(hidden) };
+    if (JSON.stringify(next) !== JSON.stringify({ pinned, hidden })) setSettings(next);
+  };
+  if (what.kind === 'save' && came.saved && what.from !== null) all((l) => l.map((p) => renamed(p, what.from!, what.path)));
+  if (what.kind === 'remove' && !came.error) all((l) => l.filter((p) => !within(p, what.all[0]!)));
+}
+
+/** The labels as they were when the page last heard of them, until a tab says how they are now. */
+export async function lastLabels(): Promise<void> {
+  const a = account.peek();
+  const kept = a ? await storage.getItem<LabelAnswer>(labelsKey(a)) : null;
+  if (account.peek() === a && !labels.peek() && kept?.labels) labels.value = kept.labels;
 }

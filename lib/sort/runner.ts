@@ -8,23 +8,17 @@
  * It touches nothing of ours, and knows of the tab only its address (`Way`).
  */
 import { storage } from 'wxt/utils/storage';
-import { CLAIM_MS, countFromLabel, filterId, jobKey, listKey, reqKey, STALE_MS, type FilterInfo, type SortJob, type SortReq } from './protocol';
+import { countFromLabel, filterId, jobKey, listKey, reqKey, type FilterInfo, type SortJob, type SortReq } from './protocol';
 import * as F from './filtersDom';
+import { giveTurn, keepTurn, quiet, takeTurn } from './turn';
 
-const TAB = Math.random().toString(36).slice(2);
-const lockKey = (a: string) => `local:sortLock:${a}` as const;
-
-/** The way to Gmail's filters: gets the tab ready for them, and gives the way back to where it was. */
+/** The way to a page of Gmail's settings: gets the tab ready for it, and gives the way back to where it was. */
 export interface Way {
-  out(): Promise<() => void>;
+  out(place: string): Promise<() => void>;
 }
-
-/** (The storage cannot be written to any more once the extension was reloaded under this tab: nobody has to hear of it.) */
-const quiet = (p: Promise<unknown>): void => void p.catch(() => {});
 
 export function installSortRunner(account: string, way: Way): () => void {
   const started = Date.now();
-  let busy = false;
   let stop = false;
   let job: SortJob | null = null;
 
@@ -34,33 +28,20 @@ export function installSortRunner(account: string, way: Way): () => void {
     quiet(storage.setItem(jobKey(account), job));
   };
 
-  /** One Gmail tab per account does the work: the first to take the lock. */
-  const claim = async (): Promise<boolean> => {
-    const l = await storage.getItem<{ tab: string; at: number }>(lockKey(account));
-    if (l && l.tab !== TAB && Date.now() - l.at < STALE_MS) return false;
-    await storage.setItem(lockKey(account), { tab: TAB, at: Date.now() });
-    await sleep((CLAIM_MS / 2) * (1 + Math.random()));
-    return (await storage.getItem<{ tab: string }>(lockKey(account)))?.tab === TAB;
-  };
-  const release = () => quiet(storage.removeItem(lockKey(account)));
-
   const onReq = async (r: SortReq | null) => {
     if (!r || r.at < started - 2000 || Date.now() - r.at > 15_000) return;
     if (r.kind === 'stop') return void (stop = true);
-    if (busy) return;
-    if (!(await claim())) return;
-    busy = true;
+    if (!(await takeTurn(account))) return;
     let back: () => void = () => {};
     try {
-      back = await way.out();
+      back = await way.out(F.FILTERS);
       if (r.kind === 'list') await list();
       else await run(r.ids);
     } catch (e) {
       console.error('[tidings] sort mail:', e);
     } finally {
       back();
-      busy = false;
-      release();
+      giveTurn(account);
     }
   };
 
@@ -89,7 +70,7 @@ export function installSortRunner(account: string, way: Way): () => void {
         if (stop) break;
         item.status = 'running';
         writeJob();
-        quiet(storage.setItem(lockKey(account), { tab: TAB, at: Date.now() }));
+        quiet(keepTurn(account));
         try {
           await F.openFilters();
           const rows = F.rows();
@@ -115,5 +96,3 @@ export function installSortRunner(account: string, way: Way): () => void {
 
   return storage.watch<SortReq>(reqKey(account), (r) => void onReq(r));
 }
-
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
