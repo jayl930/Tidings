@@ -18,6 +18,14 @@ beforeEach(() => {
 });
 afterEach(() => vi.useRealTimers());
 
+/** Gmail has more labels, and draws its settings anew. */
+function more(...paths: string[]): void {
+  gmail.put(paths.map((p) => [p, null]));
+  const el = document.createElement('div');
+  document.getElementById('settings')!.replaceWith(el);
+  el.id = 'settings';
+  gmail.view(el);
+}
 /** Waits for it as long as it takes. Gives what stopped it, or null. */
 async function done(work: Promise<void>): Promise<Error | null> {
   let came: Error | null | undefined;
@@ -33,6 +41,18 @@ it('deletes a label, and one with others inside, where Gmail asks about just tho
   expect(paths()).toEqual(['Finance', 'Projects', 'Projects/Acme', 'Projects/Acme/Old', 'Projects/Cloud']);
   expect(await done(remove(['Projects/Acme', 'Projects/Acme/Old']))).toBeNull();
   expect(paths()).toEqual(['Finance', 'Projects', 'Projects/Cloud']);
+});
+
+it('deletes one whose path Gmail shows shortened, and does not take another for it', async () => {
+  more('Projects on the way', 'Projects on the way/Acme', 'Projects on the way/Acme/Old');
+  gmail.strange = 'longer';
+  expect((await done(remove(['Projects on the way/Acme/Old'])))?.message).toMatch(/Nothing was deleted/);
+  await done(closeAll());
+  gmail.strange = null;
+  expect(await done(remove(['Projects on the way/Acme/Old']))).toBeNull();
+  gmail.strange = 'short';
+  expect(await done(remove(['Projects on the way', 'Projects on the way/Acme']))).toBeNull();
+  expect(paths()).toEqual(['Finance', 'Finance/Acme', 'Projects', 'Projects/Acme', 'Projects/Acme/Old', 'Projects/Cloud']);
 });
 
 it.each([
@@ -77,8 +97,6 @@ it('says so where this tab does not have the label, whatever is asked for it, an
   expect([paths(), open()]).toEqual([was, 0]);
   const late = done(save('Projects/New', 'Projects/Newer'));
   await vi.advanceTimersByTimeAsync(1000);
-  gmail.put([['Projects/New', null]]);
-  document.getElementById('settings')!.innerHTML = '';
-  gmail.view(document.getElementById('settings')!);
+  more('Projects/New');
   expect([await late, paths().includes('Projects/Newer')]).toEqual([null, true]);
 });

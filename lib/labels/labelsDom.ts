@@ -192,18 +192,31 @@ export async function save(from: string | null, path: string): Promise<void> {
   });
 }
 
+/** What is shown is this path, each name in it whole or with "…" for some of it. */
+function isShort(shown: string, path: string): boolean {
+  const names = path.split('/');
+  const its = shown.split('/');
+  return its.length === names.length && its.every((s, i) => {
+    const name = names[i]!;
+    const [head, tail, more] = s.split('…');
+    return s === name || (more === undefined && tail !== undefined && !!head && name.length > s.length && name.startsWith(head) && name.endsWith(tail));
+  });
+}
+
 /**
  * Gmail's question names these labels and no other. One it names by its whole
- * path. Several stand in a list, each by its own name and as far in as it is
- * inside the first.
+ * path, which it shows shortened where it is long and has whole in the title.
+ * Several stand in a list, each by its own name and as far in as it is inside
+ * the first. (Whether a long name is shortened there too is not known: then
+ * what is left of it has to fit, at both ends.)
  */
 function asksOf(box: HTMLElement, all: readonly string[]): boolean {
   const list = [...box.querySelectorAll('li.OpuOab')];
   const its = list.length
     ? pathsOf(list.map((li) => li.querySelector<HTMLElement>('.ajP')).map((x) => ({ name: clean(x?.textContent), indent: parseFloat(x?.style.marginLeft || '0') })))
-    : [...box.querySelectorAll('b span[title]')].map((x) => clean(x.textContent));
+    : [...box.querySelectorAll('b span[title]')].map((x) => clean(x.getAttribute('title')));
   const from = list.length && outerOf(all[0]!) ? outerOf(all[0]!).length + 1 : 0;
-  return its.length === all.length && its.every((p, i) => p === all[i]!.slice(from));
+  return its.length === all.length && its.every((p, i) => (list.length ? isShort(p, all[i]!.slice(from)) : p === all[i]!));
 }
 
 /** The first of `all` goes, and Gmail takes the others, those inside it, with it. Never any that the user was not told of. */
