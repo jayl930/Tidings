@@ -27,11 +27,19 @@
  * its suggestions may open, and nobody came into it. (Both or neither: one
  * who hears only the first of the two takes the field for left.)
  *
+ * And the other way round: with a message open in a window of its own, Gmail
+ * gives the focus to who it goes to as it comes to a search (live 2027-01-01).
+ * Someone who goes through our list would have their next j in there. So while
+ * Gmail is behind our list, a window that was there at the user's last press
+ * and is not where they pressed, does not get it either. One that was asked for is
+ * new, and gets it.
+ *
  * What Gmail had opened can become the user's own: the email is asked for,
  * and stays on show. Then what Gmail gave the focus to has it, as with any
  * email that is opened: the arrow keys scroll it.
  */
 import { gmailColumn } from './column';
+import { inMessage, messageAt } from './compose';
 import type { Env } from './env';
 import { focused, isLent, isOurs, keepFocus } from './press';
 
@@ -44,10 +52,12 @@ const LEAVES = new Set(['Tab', 'Enter', 'Escape']);
 /**
  * From now on, until the call it returns. `own`: what Gmail has opened
  * meanwhile is the user's by now, and gets the focus. `shut`: where the
- * caret does not go (left out: Gmail's views, all of them).
+ * caret does not go (left out: Gmail's views, all of them, and a message
+ * the user is not at).
  */
-export function holdCaret(env: Env, shut: (to: Node | null) => boolean = (to) => !!gmailColumn(env.doc)?.contains(to)): (own?: boolean) => void {
+export function holdCaret(env: Env, only?: (to: Node | null) => boolean): (own?: boolean) => void {
   const { doc } = env;
+  const shut = only ?? ((to: Node | null) => !!gmailColumn(doc)?.contains(to));
   const win = doc.defaultView;
   if (!win) return () => {};
   /** What has the focus, and the call that puts it back there as it was. */
@@ -59,17 +69,30 @@ export function holdCaret(env: Env, shut: (to: Node | null) => boolean = (to) =>
   let given: (() => void) | null = null;
   /** Gmail did not hear that the field lost the focus, for it goes back there in this step. */
   let unheard = false;
+  /** The windows with a message that were there at the user's last press, but for one they pressed in. */
+  let left: Element[] = [];
+  const leaves = (to?: EventTarget | null): void => {
+    const pressed = messageAt(to as Element | null);
+    left = only ? [] : [...doc.querySelectorAll('[role="dialog"]')].filter((d) => d !== pressed);
+  };
+  leaves();
   const note = (): void => {
     at = focused(doc);
     back = keepFocus(doc);
   };
   const hand = (e: Event): void => {
+    if (!isOurs(e)) leaves(e.target);
     if (isOurs(e) || (e.type === 'keydown' && !LEAVES.has((e as KeyboardEvent).key))) return;
     byHand = true;
     env.after(0, () => (byHand = false));
   };
   /** A focus that goes there goes straight back. */
-  const goesBack = (to: EventTarget | null): boolean => !byHand && isField(at) && at!.isConnected && shut(to as Node | null);
+  const goesBack = (to: EventTarget | null): boolean => {
+    if (byHand) return false;
+    if (isField(at) && at!.isConnected && shut(to as Node | null)) return true;
+    const message = inMessage(to as Element | null) && messageAt(to as Element | null);
+    return !!message && left.includes(message) && !message.contains(at);
+  };
   const hush = (e: Event): void => {
     if (putting && unheard) e.stopImmediatePropagation();
   };

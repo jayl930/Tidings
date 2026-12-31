@@ -292,8 +292,8 @@ describe('the caret of a reply, over a way to the settings and back', () => {
     expect(hears('e')).toEqual(ALL);
   });
 
-  it('keys are heard on the way where the caret was not in the text of a reply', () => {
-    for (const id of ['message', 'to', 'button']) {
+  it('keys are heard on the way where nothing was being written', () => {
+    for (const id of ['to', 'button']) {
       el(id).focus();
       caret.leaves(PLACE);
       el(id).blur();
@@ -302,9 +302,9 @@ describe('the caret of a reply, over a way to the settings and back', () => {
   });
 
   it('a draft that comes back with an email that was only read does not get the caret', () => {
-    el('message').focus();
+    el('button').focus();
     caret.leaves(PLACE)(true);
-    expect(puts()).toBe('message');
+    expect(puts()).toBe('button');
     now += HOLD_MS;
     caret.leaves(PLACE)(false);
     expect(puts()).toBe('draft');
@@ -324,5 +324,91 @@ describe('the caret of a reply, over a way to the settings and back', () => {
     setStage(doc, 'list-split');
     caret.tend();
     expect(focus()).toBe('');
+  });
+});
+
+describe('the caret of a message in a window of its own, over the same way', () => {
+  const PLACE = 'settings/labels';
+  /** The user is writing in this field, with "mes" selected in a text, and Gmail takes the focus to a link of its settings. */
+  function goes(id: string): (back: boolean) => void {
+    el(id).focus();
+    const text = el('message').firstChild!;
+    if (id === 'message') doc.getSelection()!.setBaseAndExtent(text, 5, text, 2);
+    const back = caret.leaves(PLACE);
+    address = PLACE;
+    el('button').focus();
+    return back;
+  }
+  const home = (back: (back: boolean) => void): void => {
+    address = 'inbox/x';
+    back(true);
+  };
+  beforeEach(() => {
+    el('message').insertAdjacentHTML('beforebegin', '<input id="who"><input id="subject">');
+  });
+
+  it.each(['message', 'who', 'subject'])('is in the field it was in as soon as the tab is back: %s', (id) => {
+    const back = goes(id);
+    caret.tend();
+    expect(focus()).toBe('button');
+    home(back);
+    expect(focus()).toBe(id);
+  });
+
+  it('with what was selected there, from the same end', () => {
+    home(goes('message'));
+    const { anchorOffset, focusOffset, focusNode } = doc.getSelection()!;
+    expect([focusNode === el('message').firstChild, anchorOffset, focusOffset]).toEqual([true, 5, 2]);
+  });
+
+  it('is there again each time Gmail takes it, also where the browser tells of no focus', () => {
+    home(goes('message'));
+    expect([puts('button'), puts('who'), puts('draft')]).toEqual(['message', 'message', 'message']);
+    // (A tab that is not in front.)
+    const silent = (e: Event): void => e.stopImmediatePropagation();
+    win.addEventListener('focusin', silent as never, true);
+    caret.stop();
+    caret.start();
+    el('button').focus();
+    expect(focus()).toBe('button');
+    home(goes('message'));
+    el('button').focus();
+    expect(focus()).toBe('button');
+    caret.tend();
+    expect(focus()).toBe('message');
+  });
+
+  it.each<[string, () => void]>([
+    ['the user clicks somewhere', () => fire('button', 'mousedown')],
+    ['they press Tab', () => key('Tab')],
+    ['the time is over', () => (now += BACK_MS)],
+    ['the tab is somewhere else', () => (address = 'sent')],
+  ])('but not once %s', (_name, does) => {
+    home(goes('message'));
+    does();
+    expect(puts('button')).toBe('button');
+  });
+
+  it('nor where the user has gone somewhere else on the way, or the window is closed', () => {
+    const back = goes('message');
+    address = 'sent';
+    back(false);
+    expect(focus()).toBe('button');
+    address = 'inbox/x';
+    const again = goes('message');
+    el('message').remove();
+    home(again);
+    expect(focus()).not.toBe('draft');
+  });
+
+  it('no key typed meanwhile is heard by anybody', () => {
+    const back = goes('message');
+    let heard = 0;
+    doc.addEventListener('keydown', () => void heard++);
+    key('e');
+    expect(heard).toBe(0);
+    home(back);
+    key('e');
+    expect(heard).toBe(1);
   });
 });

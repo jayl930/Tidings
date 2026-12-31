@@ -33,9 +33,17 @@
  * - It is over with the user's hand: the mouse going down, or any other key.
  * - Where the caret was in none of the fields of a reply, a draft that comes
  *   back with its email does not get it, as with any email that is opened.
+ *
+ * And the caret of a message in a window of its own, over the same way. That
+ * window stays, with the same fields in it, but the focus goes: to a link of the
+ * settings, back at the list to a row of it, where the next letter would do
+ * something to mail, and with the next search to who the message goes to (live
+ * 2027-01-01). So here the field gets it back, whichever of the window's it was,
+ * as soon as the tab is back, and each time Gmail takes it once more.
  */
 import type { ThreadId } from '../core/types';
 import { BEHIND, gmailColumn, stageOf } from './column';
+import { inMessage } from './compose';
 import { cleanHash, emailIn, mainView } from './dom';
 import { EDITOR } from './draft';
 import type { Env } from './env';
@@ -54,16 +62,24 @@ const HELD = /^(Shift|Control|Alt|Meta|CapsLock)$/;
 /** Keys of a text, wherever that is: they write something, or go about in it. */
 const IN_TEXT = /^(.|Enter|Backspace|Delete|Tab|Arrow(Up|Down|Left|Right)|Home|End|PageUp|PageDown|Dead|Process|Unidentified)$/u;
 
-/** A reply that was being written as the tab was sent elsewhere. */
-interface Left {
+/** A reply: its email and its text, and where in that the selection began and where the caret was. */
+interface Reply {
   id: ThreadId;
+  text: string;
+  at: readonly (number | null)[];
+}
+/** A field of a message in a window of its own, and the call that gives it the focus again as it was. */
+interface Field {
+  el: HTMLElement;
+  back(): void;
+}
+/** What was being written as the tab was sent elsewhere. */
+interface Left {
+  what: Reply | Field;
   /** The addresses it was sent from and to. */
   ways: readonly string[];
-  text: string;
-  /** Where in it the selection began, and where the caret was. */
-  at: readonly (number | null)[];
   until: number;
-  /** The box was there again, with the caret in it. */
+  /** The box of the reply was there again, with the caret in it. */
   there: boolean;
 }
 
@@ -79,7 +95,7 @@ export class DraftCaret {
   private composing = false;
   private putting = false;
   /** Text written in the page itself, outside Gmail's column, that had the focus last, and the call that puts it back there with what was selected. */
-  private text: { el: HTMLElement; back(): void } | null = null;
+  private text: Field | null = null;
   private left: Left | null = null;
   /** The box that was found again, until it is in sight. */
   private found: { el: HTMLElement; until: number } | null = null;
@@ -105,7 +121,7 @@ export class DraftCaret {
       const at = focused(doc);
       if (at?.isContentEditable && !this.isDraft(at)) this.text = { el: at, back: keepFocus(doc) };
       // (In a tab that is not in front the browser tells of no focus, but of this.)
-      else if (at) this.isBack(at);
+      else if (at && !this.returns()) this.isBack(at);
     };
     const hand = (e: Event): void => {
       if (isOurs(e) || HELD.test((e as KeyboardEvent).key ?? '')) return;
@@ -143,6 +159,7 @@ export class DraftCaret {
 
   /** At every look: an editor that went out of sight with the caret in it has it no more. */
   tend(): void {
+    this.returns();
     const at = focused(this.env.doc);
     if (at && !this.composing && this.isDraft(at) && !this.isBack(at) && this.isHeld()) at.blur();
     if (stageOf(this.env.doc)?.startsWith('read')) this.found = null;
@@ -156,18 +173,34 @@ export class DraftCaret {
     const { doc } = this.env;
     this.left = null;
     const box = focused(doc);
+    if (box && inMessage(box)) return this.waits(to, { el: box, back: keepFocus(doc) });
     const id = this.emailUp();
     const sel = doc.getSelection();
     if (!box || !this.isDraft(box)) return (back) => void (back && this.opens());
     if (!box.matches(EDITOR) || id === null || !sel) return () => {};
     const { text, at } = readText(box, ends(sel));
     if (at.length < 2 || at.includes(null)) return () => {};
-    const left: Left = (this.left = { id, ways: [cleanHash(this.env.hash()), to], text, at, until: Infinity, there: false });
+    return this.waits(to, { id, text, at });
+  }
+
+  private waits(to: string, what: Reply | Field): (back: boolean) => void {
+    const left: Left = (this.left = { what, ways: [cleanHash(this.env.hash()), to], until: Infinity, there: false });
     return (back) => {
       if (this.left !== left) return;
       if (back) left.until = this.env.now() + BACK_MS;
       else this.left = null;
+      this.returns();
     };
+  }
+
+  /** The tab is back, and the field of the message they were writing has not the focus: it gets it. */
+  private returns(): boolean {
+    const { left } = this;
+    if (!left || !('el' in left.what) || left.until === Infinity || !this.due || focused(this.env.doc) === left.what.el) return false;
+    this.putting = true;
+    left.what.back();
+    this.putting = false;
+    return true;
   }
 
   /** The user was writing, and the tab is on that way or their box may still come. */
@@ -195,17 +228,18 @@ export class DraftCaret {
   private isBack(at: HTMLElement): boolean {
     const { left, found } = this;
     if (!left && found?.el === at) return this.env.now() < found.until;
-    if (!left || !this.due || !at.matches(EDITOR) || !this.isDraft(at) || this.emailUp() !== left.id) return false;
+    if (!left || !('id' in left.what) || !this.due || !at.matches(EDITOR) || !this.isDraft(at) || this.emailUp() !== left.what.id) return false;
     const sel = this.env.doc.getSelection();
     const now = readText(at, sel ? ends(sel) : []);
-    if (now.text !== left.text) return false;
+    const { what } = left;
+    if (now.text !== what.text) return false;
     // (On the way out Gmail has the old one on show for a moment more.)
     if (left.until < Infinity) {
       left.there = true;
       this.found = { el: at, until: left.until };
     }
-    if (sel && left.at.some((place, i) => place !== now.at[i])) {
-      const [from, to] = left.at.map((place) => pointAt(at, now, place!)) as [Point, Point];
+    if (sel && what.at.some((place, i) => place !== now.at[i])) {
+      const [from, to] = what.at.map((place) => pointAt(at, now, place!)) as [Point, Point];
       this.putting = true;
       sel.setBaseAndExtent(...from, ...to);
       this.putting = false;
@@ -235,7 +269,7 @@ export class DraftCaret {
   private into(e: FocusEvent): void {
     const to = e.target as HTMLElement;
     this.composing = false;
-    if (this.putting || isLent() || !this.isDraft(to) || this.isBack(to) || !this.isHeld()) return;
+    if (this.putting || isLent() || this.returns() || !this.isDraft(to) || this.isBack(to) || !this.isHeld()) return;
     const from = e.relatedTarget as HTMLElement | null;
     this.putting = true;
     if (from && this.text?.el === from) this.text.back();

@@ -158,3 +158,72 @@ describe('the caret, while Gmail is behind our list', () => {
     expect(focus()).toBe('email');
   });
 });
+
+describe('a message in a window of its own that the user is not at, while Gmail is behind our list', () => {
+  const opens = (id: string): void => doc.body.insertAdjacentHTML('beforeend', `<div role="dialog"><div class="M9"><div id="${id}-title"></div><input id="${id}"><div id="${id}-text" contenteditable="true"></div></div></div>`);
+  /** Gmail gives the focus to this by itself. */
+  const gives = (id: string): string => {
+    el(id).focus();
+    next();
+    return focus();
+  };
+  beforeEach(() => {
+    letGo();
+    opens('who');
+    const env = { doc, after: (_ms: number, fn: () => void) => (later.push(fn), () => {}) } as unknown as Env;
+    letGo = holdCaret(env);
+  });
+
+  it('does not get the caret: it stays where it was, or nowhere', () => {
+    expect(gives('who')).toBe('');
+    el('other').focus();
+    expect([gives('who'), gives('who-text')]).toEqual(['other', 'other']);
+    el('search').focus();
+    expect(gives('who')).toBe('search');
+  });
+
+  it('gets it by a click into its window, also a moment later, and until the next press elsewhere', () => {
+    fire('who-title', 'mousedown');
+    next();
+    expect(gives('who-text')).toBe('who-text');
+    el('other').focus();
+    fire('other', 'keydown', 'j');
+    next();
+    expect(gives('who')).toBe('other');
+  });
+
+  it('goes about in it as Gmail likes while it is in there', () => {
+    fire('who', 'mousedown');
+    el('who').focus();
+    next();
+    fire('who', 'keydown', 'x');
+    expect(gives('who-text')).toBe('who-text');
+  });
+
+  it('also where the caret was in it as Gmail was sent off, with no press since', () => {
+    letGo();
+    el('who').focus();
+    letGo = holdCaret({ doc, after: (_ms: number, fn: () => void) => (later.push(fn), () => {}) } as unknown as Env);
+    expect(gives('who-text')).toBe('who-text');
+  });
+
+  it('gets it where it was asked for just now: that window is new', () => {
+    fire('other', 'keydown', 'c');
+    next();
+    opens('new');
+    expect(gives('new')).toBe('new');
+    // Once they are back in the list it is one like the other.
+    fire('other', 'mousedown');
+    el('other').focus();
+    next();
+    expect(gives('new')).toBe('other');
+  });
+
+  it('is let go of, and is nothing to who holds the caret for something else', () => {
+    letGo();
+    expect(gives('who')).toBe('who');
+    el('who').blur();
+    letGo = holdCaret({ doc, after: () => () => {} } as unknown as Env, () => false);
+    expect(gives('who')).toBe('who');
+  });
+});

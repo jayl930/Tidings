@@ -18,9 +18,12 @@ const BUTTONS = ['.T-I.T-I-KE', 'div[role="button"][gh="cm"]'];
 /** A click there asks Gmail for a new message. */
 export const asksForMessage = (at: EventTarget | null): boolean => !!(at as Element | null)?.closest?.(BUTTONS.join());
 
+/** The window this is in. */
+export const messageAt = (at: Element | null): Element | null => at?.closest?.('[role="dialog"]') ?? null;
+
 /** The caret is in a message in a window of its own, in its text or at who it goes to. (Not in the box of a reply under an email, which stands in no window.) */
 export function inMessage(at: Element | null): boolean {
-  const dialog = at?.matches('input, textarea, [contenteditable="true"]') ? at.closest('[role="dialog"]') : null;
+  const dialog = at?.matches('input, textarea, [contenteditable="true"]') ? messageAt(at) : null;
   return !!dialog?.querySelector('.M9, [contenteditable="true"]');
 }
 

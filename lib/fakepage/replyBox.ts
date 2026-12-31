@@ -27,8 +27,8 @@
  * - So it does with a reply whose email Gmail was sent away from and back: the
  *   box is there again with its whole text, lines and all, and with the focus,
  *   and the caret is at its start, wherever it was (live 2026-12-31, by way of
- *   the settings, away for 0.35 to 0.6s). Whether that is the same element there
- *   was not looked at: here it is a new one.
+ *   the settings, away for 0.35 to 0.6s). It is another element there, with the
+ *   same markup (live 2027-01-01, 5 of 5).
  * - The box has a second field one can write in (div.Pv5YRd), which is not
  *   the reply's (live round 14).
  * - Discarded, an empty box is gone after 31ms, without a word. One with
@@ -195,7 +195,8 @@ export class ReplyBoxes {
     });
     this.page.after(this.caretMs, () => {
       const editor = this.up === up && this.box?.editor;
-      if (!editor) return;
+      // (Whoever has clicked into it by then keeps their place.)
+      if (!editor || this.page.doc.activeElement === editor) return;
       editor.focus();
       if (this.page.doc.activeElement === editor) this.page.doc.getSelection()?.collapse(editor, 0);
     });

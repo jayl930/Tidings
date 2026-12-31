@@ -48,7 +48,7 @@ export class Settings {
   view(hash: string): HTMLElement {
     const el = this.page.doc.createElement('div');
     el.className = 'nH';
-    el.innerHTML = '<div class="other">Settings</div>';
+    el.innerHTML = '<div class="other"><a class="f0" tabindex="0">Settings</a></div>';
     if (hash === 'settings/general') this.general(el.firstElementChild as HTMLElement);
     if (hash === 'settings/labels') this.labels.view(el.firstElementChild as HTMLElement);
     if (hash === 'settings/filters') this.rows(el.firstElementChild as HTMLElement);

@@ -640,6 +640,8 @@ export class FakePage implements Truth {
   private home: ListView | null = null;
   private aside: ListView | null = null;
   private reader: HTMLElement | null = null;
+  /** They are what is on show. */
+  private atSettings = false;
   /** Gmail's settings. */
   readonly settings: Settings;
   /** What Gmail opens over its page. */
@@ -1506,6 +1508,22 @@ export class FakePage implements Truth {
     });
   }
 
+  /**
+   * With a message being written in a window of its own Gmail gives the focus to
+   * what it shows, whoever sent it there: at its settings to a link, back at the
+   * list to a row. At a search the next time it is who the message goes to
+   * (live 2027-01-01, 2 of 2; the caret was out of the window by then, and with
+   * the caret in it that was not looked at).
+   */
+  private caretGoes(what: Exclude<Shown, null>, hash: string, el: HTMLElement): void {
+    const { atSettings, message } = this;
+    this.atSettings = what === 'other' && hash.startsWith('settings');
+    if (!message.text) return;
+    if (this.atSettings) el.querySelector<HTMLElement>('.f0')?.focus();
+    else if (atSettings) this.toRow();
+    else if (searchWords(hash) !== null && !message.holds(this.doc.activeElement)) message.to!.focus();
+  }
+
   /** Back from a conversation it was sent to by its id, Gmail gives the browser's focus to a row of its list. */
   private toRow(): void {
     const tr = this.home?.trs.get(this.home.order[0] ?? '');
@@ -1735,6 +1753,7 @@ export class FakePage implements Truth {
     el.setAttribute('role', 'main');
     if (el.parentNode !== this.views) this.views.append(el);
     this.own.came(el, this.keys);
+    this.caretGoes(what, hash, el);
     if (what === 'home' && this.keys && this.marksFirst && this.home!.cursor === null) this.nextRow(this.home!);
     this.shown = what;
     if (back) this.paneAgain.shows();
