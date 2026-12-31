@@ -104,7 +104,8 @@ export function labels(): Label[] {
 
 /** The labels are on screen, all of them. */
 export async function openLabels(): Promise<void> {
-  if (location.hash !== '#' + LABELS) location.hash = '#' + LABELS;
+  // (A new message that is open has its own word behind the address, and may close where that is gone.)
+  if (!location.hash.startsWith('#' + LABELS)) location.hash = '#' + LABELS;
   await until(() => seen('button.alZ').length > 0);
   // Gmail may still be drawing them: they are all there once their number stays.
   for (let was = -1; was !== rows().length; ) {

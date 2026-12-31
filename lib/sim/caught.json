@@ -3233,6 +3233,7 @@
     "what went wrong with a label is not said where its form is gone": "lib/options/labels.test.ts 6 re, and keeps the list where the tab does not know how it is now",
     "labels are deleted where Gmail has them inside one another otherwise": "lib/labels/labelsDom.test.ts 5 hing where Gmail has the same names inside one another otherwise",
     "Gmail's place for a color of the user's own is taken for the one that takes the color off": "lib/labels/labelsDom.test.ts 5 ets a color and takes it off, whatever the words of the menu are",
+    "a new message that is open is lost when the labels are asked for": "lib/labels/labelsDom.test.ts 4 age is open beside the labels, and goes there from anywhere else",
     "a tab that does not know yet what was done in another one gets the next step": "lib/labels/runner.test.ts 5  the next one, for another may not know of it yet, and each once",
     "the page has the labels of a tab that does not know how they are now": "lib/labels/runner.test.ts 4 that one is gone; what it does not know is no word on the labels",
     "two tabs do the same thing one after the other": "lib/labels/runner.test.ts 4  the next one, for another may not know of it yet, and each once",

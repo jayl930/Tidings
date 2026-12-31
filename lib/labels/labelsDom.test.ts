@@ -2,7 +2,7 @@
 /** What is done to the labels in Gmail's own settings (labelsDom.ts), on the stand-in's (lib/fakepage/labelSettings.ts): above all what is not done. In a browser: e2e/v2-labels.mjs. */
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { Labels } from '../fakepage/labelSettings';
-import { Behind, closeAll, LABELS, labels, paint, remove, save } from './labelsDom';
+import { Behind, closeAll, LABELS, labels, openLabels, paint, remove, save } from './labelsDom';
 
 let gmail: Labels;
 beforeEach(() => {
@@ -54,6 +54,15 @@ it('deletes nothing where Gmail has the same names inside one another otherwise'
   gmail.strange = 'depth';
   expect((await done(remove(['Projects', 'Projects/Acme', 'Projects/Acme/Old', 'Projects/Cloud'])))?.message).toMatch(/Nothing was deleted/);
   expect(paths()).toEqual(was);
+});
+
+it('leaves the address alone where a new message is open beside the labels, and goes there from anywhere else', async () => {
+  location.hash = LABELS + '?compose=new';
+  expect(await done(openLabels())).toBeNull();
+  expect(location.hash).toBe(`#${LABELS}?compose=new`);
+  location.hash = 'inbox';
+  expect(await done(openLabels())).toBeNull();
+  expect(location.hash).toBe('#' + LABELS);
 });
 
 it('sets a color and takes it off, whatever the words of the menu are', async () => {
