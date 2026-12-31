@@ -76,6 +76,7 @@ import { Reopen } from '../screen/reopen';
 import { Stay } from '../screen/stay';
 import { Toolbar } from '../screen/toolbar';
 import { Unseen } from '../screen/unseen';
+import { ViewHead } from '../screen/viewHead';
 import { notesIn, type Notes } from './atHand';
 import { Elsewhere } from './elsewhere';
 import { noteErrand } from './errand';
@@ -331,6 +332,7 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
   const further = new Further(env, core);
   /** Gmail's mail is on show, or another app of Gmail's. */
   const other = new OtherApp(env, () => update());
+  const viewHead = new ViewHead(env);
   const stage = new Stage(
     env,
     core,
@@ -444,6 +446,7 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
     unseen.look();
     // (Another app of Gmail's has the page: nothing of ours stands over that either.)
     if (mode === null) close();
+    viewHead.look(mode, stage.dark);
     const places = stage.places;
     const fresh = !!places && around.into(places);
     note(mode);
@@ -674,6 +677,7 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
       around.stop();
       bar.stop();
       beside.stop();
+      viewHead.stop();
       stage.stop();
       hideInbox(doc, false);
       headLabels.stop();

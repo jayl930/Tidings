@@ -7,7 +7,7 @@
 import { Window } from 'happy-dom';
 import { describe, expect, it } from 'vitest';
 import { cardsCss } from './cards';
-import { HOST_ID, THEME } from './column';
+import { COLUMN, DRESSED, HOST_ID, THEME } from './column';
 import { NEAR, ROW_HIGH, ROW_INNER, SIZED } from './copy';
 import { chipCss, hideChip, installLook, lookCss, removeLook } from './look';
 
@@ -25,12 +25,22 @@ const of = (selector: string): string =>
     .join(' ');
 const L = `#${HOST_ID}`;
 const DARK = `html[${THEME}="dark"] ${L}`;
+const G = `[${DRESSED}] ${COLUMN}`;
+const DARK_G = `html[${THEME}="dark"]${G}`;
 const color = (css: string, name: string) => new RegExp(`--tidings-row-${name}: ([^;]+);`).exec(css)?.[1];
 
 describe('the look of our rows', () => {
-  it('is for the rows in our own list and for nothing else on the page', () => {
+  it("is for the rows in our own list, and for those of Gmail's own views while they are to look the same, and for nothing else on the page", () => {
     expect(RULES.length).toBeGreaterThan(10);
-    for (const r of RULES) for (const s of r.selectors) expect(s.startsWith(L + ' ') || s === L || s.startsWith(DARK), s).toBe(true);
+    for (const r of RULES) for (const s of r.selectors) expect([L, G, DARK, DARK_G].some((x) => s === x || s.startsWith(x + ' ')), s).toBe(true);
+  });
+
+  it("draws the rows of Gmail's own views in the colours, the shape and the parts of ours, and leaves to Gmail which of them it draws", () => {
+    const theirs = RULES.filter((r) => r.selectors.every((s) => s.startsWith(G + ' ')));
+    expect(theirs.length).toBeGreaterThan(10);
+    for (const r of theirs) expect(RULES.some((x) => x.body === r.body && x.selectors.join() === r.selectors.map((s) => s.replace(G, L)).join()), r.selectors.join()).toBe(true);
+    expect(theirs.some((r) => r.body.includes('content-visibility'))).toBe(false);
+    for (const [ours, theirs] of [[L, G], [DARK, DARK_G]] as const) expect(RULES.some((r) => r.selectors.join() === [ours, theirs].join() && r.body.includes('--tidings-row-hover'))).toBe(true);
   });
 
   it('has the rules for a list in cards with it, after those of a plain one (cards.ts)', () => {
