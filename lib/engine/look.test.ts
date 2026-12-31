@@ -112,6 +112,8 @@ describe('the look of our rows', () => {
 
   it('marks unread mail with a dot before the senders', () => {
     expect(of(`${L} tr.zA td.yX`)).toBe('position: relative; padding-left: 14px !important;');
+    // (The room for it is part of the names' own width in the narrow list: e2e/v2-row-hover.mjs.)
+    expect(of(`${L} .Zs tr.zA td.yX`)).toBe('box-sizing: border-box;');
     const dot = of(`${L} tr.zE td.yX::before`);
     for (const part of ['content: "";', 'position: absolute;', 'left: 2px;', 'top: 50%;', 'width: 5px;', 'height: 5px;', 'margin-top: -2.5px;', 'border-radius: 50%;', 'background: currentColor;']) expect(dot).toContain(part);
     // Read mail has none.

@@ -57,6 +57,8 @@ ${of} tr.zA.x7 + tr.zA.x7 { border-top-left-radius: 0; border-top-right-radius: 
 ${of} tr.zA.x7:has(+ tr.zA.x7) { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
 ${of} tr.zA.x7.btb { background: var(--tidings-row-both) !important; }
 ${of} tr.zA td.yX { position: relative; padding-left: 14px !important; }
+/* (Beside an email Gmail reckons the names' width to a pixel: with the room for the dot on top of it the row's buttons, under the mouse, found no place on the line and made the row higher, live 2026-12-31.) */
+${of} .Zs tr.zA td.yX { box-sizing: border-box; }
 ${of} tr.zE td.yX::before {
   content: ""; position: absolute; left: 2px; top: 50%; width: 5px; height: 5px; margin-top: -2.5px;
   border-radius: 50%; background: currentColor;

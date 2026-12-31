@@ -1727,6 +1727,7 @@
     "the rows stand from edge to edge of the list, not 8px in": "lib/engine/look.test.ts 2 ws: no lines, rounded, inset 8px from the card on both sides",
     "the cursor does not show on a ticked row": "lib/engine/look.test.ts 2 sor and the ticks, the cursor on a ticked row a shade deeper",
     "the rows keep their light tints in Gmail's dark theme": "lib/engine/look.test.ts 3 they are to look the same, and for nothing else on the page",
+    "a row beside an email grows under the mouse: its buttons go to a line of their own": "lib/engine/look.test.ts 4 f our rows > marks unread mail with a dot before the senders",
     "an unread row has no dot before its senders": "lib/engine/look.test.ts 4 f our rows > marks unread mail with a dot before the senders",
     "the divider beside an email is a blank band as wide as Gmail has its own, without the line": "lib/engine/column.test.ts 4 wide, a 1px line in its middle, in the colour for the theme",
     "the divider keeps its light line in the dark": "lib/engine/column.test.ts 4 wide, a 1px line in its middle, in the colour for the theme",

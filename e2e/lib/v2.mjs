@@ -149,6 +149,8 @@ tr.zA td.yf { flex-basis: 28px; }
 img.yE { width: 16px; height: 16px; margin: 2px 6px; vertical-align: top; content: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M5 1h6v14H5z' fill='%235f6368'/%3E%3C/svg%3E"); }
 div.ae4.Zs tr.zA { flex-wrap: wrap; }
 div.ae4.Zs tr.zA td.a4W { flex: 0 0 100%; height: 20px; }
+/* (Gmail's names fill what the narrow line has left, whatever room of ours is part of that: v2-row-hover.mjs has how. Here that is always as much.) */
+div.ae4.Zs tr.zA td.yX { flex-basis: 182px; }
 .T1fcme tr.zA { content-visibility: auto; contain-intrinsic-height: auto 20px; }
 tr.btb { outline: 1px solid #888; outline-offset: -1px; }
 span.zF { font-weight: 700; }
