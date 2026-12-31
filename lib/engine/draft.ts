@@ -77,7 +77,7 @@ export const EARLY_MS = 1_000;
 const SAME_MS = 250;
 
 /** What a reply is written in. (Its box has a second field one can write in, of another make: live round 14.) */
-const EDITOR = '[contenteditable="true"]:not(.Pv5YRd)';
+export const EDITOR = '[contenteditable="true"]:not(.Pv5YRd)';
 export const DISCARD = '[aria-label^="Discard"], [data-tooltip^="Discard"], .oh.J-Z-I';
 /** Gmail's Reply and Forward: under the email, and the arrow in its head. */
 const ASKS = /^(reply|forward|답장|전달)/i;

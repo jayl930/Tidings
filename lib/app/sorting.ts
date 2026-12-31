@@ -15,6 +15,8 @@
  *   cursor, or the same email. The address is written over, both ways, so
  *   the tab's history is as it was.
  * - Someone who went somewhere else meanwhile stays there.
+ * - The engine is told of both ways: what the user was writing under an email is
+ *   its to see to.
  */
 import { BEHIND } from '../engine/column';
 import { accountOf, accountSlot, cleanHash, mainView } from '../engine/dom';
@@ -54,9 +56,12 @@ export function startSorting(env: Wheel, app: () => App | null, sorter: Sorter):
           if (over) return;
           if (!free() && env.now() - began < FREE_MS) return void env.after(LOOK_MS, look);
           const back = cleanHash(env.hash());
+          const caret = app()?.engine.wayOut(place);
           env.go(place);
           gone((changed) => {
-            if (cleanHash(env.hash()) === place) env.go(back);
+            const there = cleanHash(env.hash()) === place;
+            if (there) env.go(back);
+            caret?.(there);
             if (changed) app()?.refresh();
           });
         };

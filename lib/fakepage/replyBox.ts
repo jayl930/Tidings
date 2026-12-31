@@ -24,6 +24,11 @@
  * - The caret goes into a saved draft by itself, some 150ms after its email
  *   is up. (Its box is drawn a moment after the email: here on purpose, so
  *   that nobody takes a look too early for the last word.)
+ * - So it does with a reply whose email Gmail was sent away from and back: the
+ *   box is there again with its whole text, lines and all, and with the focus,
+ *   and the caret is at its start, wherever it was (live 2026-12-31, by way of
+ *   the settings, away for 0.35 to 0.6s). Whether that is the same element there
+ *   was not looked at: here it is a new one.
  * - The box has a second field one can write in (div.Pv5YRd), which is not
  *   the reply's (live round 14).
  * - Discarded, an empty box is gone after 31ms, without a word. One with
@@ -97,6 +102,8 @@ export class ReplyBoxes {
   on = false;
   /** The drafts Gmail has, by the email they answer. */
   readonly saved = new Map<ThreadId, string>();
+  /** The same with their lines, for those that were written here. */
+  private lines = new Map<ThreadId, { text: string; html: string }>();
   /** Gmail gets through to its server. Not so: nothing is ever saved. */
   online = true;
   /** How long a save takes. */
@@ -187,7 +194,10 @@ export class ReplyBoxes {
       if (this.up === up && !this.box) this.draw(kept, true);
     });
     this.page.after(this.caretMs, () => {
-      if (this.up === up) this.box?.editor.focus();
+      const editor = this.up === up && this.box?.editor;
+      if (!editor) return;
+      editor.focus();
+      if (this.page.doc.activeElement === editor) this.page.doc.getSelection()?.collapse(editor, 0);
     });
   }
 
@@ -260,7 +270,9 @@ export class ReplyBoxes {
       '<div class="fake-reply-body"><input class="agP" aria-label="To recipients"><div role="textbox" contenteditable="true" class="Pv5YRd TIYGAd UNQklc"></div><div role="textbox" contenteditable="true" g_editable="true" aria-label="Message Body" class="Am Al editable"></div>' +
       '<div role="button" class="ajR" tabindex="0" aria-label="Show trimmed content"></div><div class="oh J-Z-I" role="button" tabindex="1" aria-label="Discard draft"></div><div class="T-I J-J5-Ji aoO v7 T-I-atl L3" role="button" tabindex="1" aria-label="Send"></div></div>';
     const editor = el.querySelector<HTMLElement>('.Am')!;
-    editor.textContent = text;
+    const lines = this.lines.get(id);
+    if (kept && lines?.text === text) editor.innerHTML = lines.html;
+    else editor.textContent = text;
     const box: Box = (this.box = { id, el, editor, kept: kept ? text : null, typed: false, edits: 0, covered: 0, saving: 0 });
     el.addEventListener('input', () => {
       if (this.own) return;
@@ -336,9 +348,11 @@ export class ReplyBoxes {
     if (this.box !== box || !this.online) return;
     const me = (box.saving = box.edits);
     this.say(box, 'Draft saving\u2026');
-    const text = box.editor.textContent ?? '';
+    const { textContent, innerHTML: html } = box.editor;
+    const text = textContent ?? '';
     this.page.after(ms, () => {
       this.saved.set(box.id, (box.kept = text));
+      this.lines.set(box.id, { text, html });
       box.covered = me;
       if (this.box !== box) return;
       this.say(box, 'Draft saved');

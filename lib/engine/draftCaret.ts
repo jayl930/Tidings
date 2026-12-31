@@ -16,15 +16,62 @@
  *   the caret there, as ever: caret.ts sees to anything else Gmail opens.)
  * - Never while a syllable is being put together in it (Korean): moving the
  *   focus would break it off.
+ *
+ * And the caret of a reply the user is writing, over a way of ours to Gmail's
+ * settings and back (lib/app/sorting.ts). Gmail has the box there again with its
+ * whole text and gives it the focus, but the caret is at its start: the
+ * next letters stood in front of the text (live 2026-12-31).
+ * - It is noted as the tab leaves (`leaves`), as a place in the text: the box may
+ *   be another element afterwards (textPlace.ts). Once Gmail has given the box
+ *   of that email the focus, with the same text in it, the caret stands there
+ *   again, and what was selected is. Nothing gets the focus for it here.
+ * - Such a box is no draft that came up by itself: it keeps the caret, also
+ *   while our list still stands in front of it.
+ * - What is typed on meanwhile is for that box, and it is not there: the keys do
+ *   nothing, neither of ours nor of Gmail's. They are not kept, for as a rule the
+ *   user is on our own page then.
+ * - It is over with the user's hand: the mouse going down, or any other key.
+ * - Where the caret was in none of the fields of a reply, a draft that comes
+ *   back with its email does not get it, as with any email that is opened.
  */
+import type { ThreadId } from '../core/types';
 import { BEHIND, gmailColumn, stageOf } from './column';
+import { cleanHash, emailIn, mainView } from './dom';
+import { EDITOR } from './draft';
 import type { Env } from './env';
+import { typing } from './popups';
 import { focused, focusOn, isLent, isOurs, keepFocus, letterOf } from './press';
+import { pointAt, readText, type Point } from './textPlace';
 
 /** For so long it is Gmail that puts it there, and not the user. */
 export const HOLD_MS = 3_000;
+/** Gmail has the box of a reply there again so long after the tab is back, or it does not come. (It took 0.2 s, live 2026-12-31. In a tab that is not in front it can take longer.) */
+export const BACK_MS = 5_000;
 /** Keys that only read: whoever presses them does not want to type. */
 const READS = new Set([' ', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'j', 'k', 'Shift']);
+/** Keys that do nothing by themselves. */
+const HELD = /^(Shift|Control|Alt|Meta|CapsLock)$/;
+/** Keys of a text, wherever that is: they write something, or go about in it. */
+const IN_TEXT = /^(.|Enter|Backspace|Delete|Tab|Arrow(Up|Down|Left|Right)|Home|End|PageUp|PageDown|Dead|Process|Unidentified)$/u;
+
+/** A reply that was being written as the tab was sent elsewhere. */
+interface Left {
+  id: ThreadId;
+  /** The addresses it was sent from and to. */
+  ways: readonly string[];
+  text: string;
+  /** Where in it the selection began, and where the caret was. */
+  at: readonly (number | null)[];
+  until: number;
+  /** The box was there again, with the caret in it. */
+  there: boolean;
+}
+
+/** Whatever the user does begins with one of these. */
+const HANDS = ['mousedown', 'keydown', 'compositionstart'] as const;
+
+/** Where the selection began, and where the caret is. */
+const ends = ({ anchorNode, anchorOffset, focusNode, focusOffset }: Selection): Point[] => (anchorNode && focusNode ? [[anchorNode, anchorOffset], [focusNode, focusOffset]] : []);
 
 export class DraftCaret {
   private until = -Infinity;
@@ -33,6 +80,11 @@ export class DraftCaret {
   private putting = false;
   /** Text written in the page itself, outside Gmail's column, that had the focus last, and the call that puts it back there with what was selected. */
   private text: { el: HTMLElement; back(): void } | null = null;
+  private left: Left | null = null;
+  /** The box that was found again, until it is in sight. */
+  private found: { el: HTMLElement; until: number } | null = null;
+  /** The keys that were taken going down: Gmail hears all of a key or nothing of it. */
+  private down = new Set<string>();
   private stops: (() => void)[] = [];
 
   constructor(private env: Env) {}
@@ -49,13 +101,31 @@ export class DraftCaret {
       compositionend: () => void (this.composing = false),
     };
     const note = (): void => {
+      if (this.putting) return;
       const at = focused(doc);
       if (at?.isContentEditable && !this.isDraft(at)) this.text = { el: at, back: keepFocus(doc) };
+      // (In a tab that is not in front the browser tells of no focus, but of this.)
+      else if (at) this.isBack(at);
+    };
+    const hand = (e: Event): void => {
+      if (isOurs(e) || HELD.test((e as KeyboardEvent).key ?? '')) return;
+      if (e.type === 'keydown' && this.isLost(e as KeyboardEvent)) this.takes(e as KeyboardEvent);
+      else this.left = null;
+    };
+    const rest = (e: Event): void => {
+      const { code } = e as KeyboardEvent;
+      if (isOurs(e) || !this.down.has(code)) return;
+      this.takes(e as KeyboardEvent);
+      if (e.type === 'keyup') this.down.delete(code);
     };
     for (const [type, fn] of Object.entries(heard)) win.addEventListener(type, fn, true);
+    for (const type of HANDS) win.addEventListener(type, hand, true);
+    for (const type of ['keypress', 'keyup']) win.addEventListener(type, rest, true);
     doc.addEventListener('selectionchange', note);
     this.stops.push(() => {
       for (const [type, fn] of Object.entries(heard)) win.removeEventListener(type, fn, true);
+      for (const type of HANDS) win.removeEventListener(type, hand, true);
+      for (const type of ['keypress', 'keyup']) win.removeEventListener(type, rest, true);
       doc.removeEventListener('selectionchange', note);
     });
   }
@@ -63,7 +133,7 @@ export class DraftCaret {
   stop(): void {
     for (const s of this.stops.splice(0)) s();
     this.ends();
-    this.text = null;
+    this.text = this.left = this.found = null;
   }
 
   /** An email was asked for here, or it is up now: what Gmail does with the caret from here on is its own doing. */
@@ -74,7 +144,73 @@ export class DraftCaret {
   /** At every look: an editor that went out of sight with the caret in it has it no more. */
   tend(): void {
     const at = focused(this.env.doc);
-    if (at && !this.composing && this.isDraft(at) && this.isHeld()) at.blur();
+    if (at && !this.composing && this.isDraft(at) && !this.isBack(at) && this.isHeld()) at.blur();
+    if (stageOf(this.env.doc)?.startsWith('read')) this.found = null;
+  }
+
+  /**
+   * The tab is about to be sent to this address, and is to come back. The call
+   * it returns says that it does, or that the user has gone somewhere else.
+   */
+  leaves(to: string): (back: boolean) => void {
+    const { doc } = this.env;
+    this.left = null;
+    const box = focused(doc);
+    const id = this.emailUp();
+    const sel = doc.getSelection();
+    if (!box || !this.isDraft(box)) return (back) => void (back && this.opens());
+    if (!box.matches(EDITOR) || id === null || !sel) return () => {};
+    const { text, at } = readText(box, ends(sel));
+    if (at.length < 2 || at.includes(null)) return () => {};
+    const left: Left = (this.left = { id, ways: [cleanHash(this.env.hash()), to], text, at, until: Infinity, there: false });
+    return (back) => {
+      if (this.left !== left) return;
+      if (back) left.until = this.env.now() + BACK_MS;
+      else this.left = null;
+    };
+  }
+
+  /** The user was writing, and the tab is on that way or their box may still come. */
+  private get due(): boolean {
+    return !!this.left && this.env.now() < this.left.until && this.left.ways.includes(cleanHash(this.env.hash()));
+  }
+
+  /** It was typed for the box that is not there. */
+  private isLost(e: KeyboardEvent): boolean {
+    return this.due && !this.left!.there && IN_TEXT.test(e.key) && !(e.ctrlKey || e.metaKey || e.altKey) && !typing(this.env.doc, e);
+  }
+
+  private takes(e: KeyboardEvent): void {
+    this.down.add(e.code);
+    e.preventDefault();
+    e.stopImmediatePropagation();
+  }
+
+  private emailUp(): ThreadId | null {
+    const view = mainView(this.env.doc);
+    return view && emailIn(view);
+  }
+
+  /** This is the box the user was writing in as the tab was sent elsewhere: the caret stands where it was, wherever Gmail has put it. (Unless they have written on by now.) */
+  private isBack(at: HTMLElement): boolean {
+    const { left, found } = this;
+    if (!left && found?.el === at) return this.env.now() < found.until;
+    if (!left || !this.due || !at.matches(EDITOR) || !this.isDraft(at) || this.emailUp() !== left.id) return false;
+    const sel = this.env.doc.getSelection();
+    const now = readText(at, sel ? ends(sel) : []);
+    if (now.text !== left.text) return false;
+    // (On the way out Gmail has the old one on show for a moment more.)
+    if (left.until < Infinity) {
+      left.there = true;
+      this.found = { el: at, until: left.until };
+    }
+    if (sel && left.at.some((place, i) => place !== now.at[i])) {
+      const [from, to] = left.at.map((place) => pointAt(at, now, place!)) as [Point, Point];
+      this.putting = true;
+      sel.setBaseAndExtent(...from, ...to);
+      this.putting = false;
+    }
+    return true;
   }
 
   private ends(): void {
@@ -99,7 +235,7 @@ export class DraftCaret {
   private into(e: FocusEvent): void {
     const to = e.target as HTMLElement;
     this.composing = false;
-    if (this.putting || isLent() || !this.isDraft(to) || !this.isHeld()) return;
+    if (this.putting || isLent() || !this.isDraft(to) || this.isBack(to) || !this.isHeld()) return;
     const from = e.relatedTarget as HTMLElement | null;
     this.putting = true;
     if (from && this.text?.el === from) this.text.back();
