@@ -9,6 +9,10 @@
  *   the arrow down goes from the last line to the button for the quoted
  *   text, and the left arrow there closed the email with the reply half
  *   written (live 2026-12-18).
+ * - A menu of a toolbar's button may leave the focus on that button, which
+ *   hears its keys then: that of More does (live in 1.0.511). So a key pressed
+ *   there while such a menu is up is for the menu (`menuAt`): the arrows go
+ *   through it, and Enter picks.
  * - While the viewer is up (Gmail notes it in its address, "?projector=1")
  *   every key is the viewer's, whatever has the browser's focus.
  * - Escape is for whatever of Gmail's is open over the page: it closes
@@ -34,6 +38,9 @@
  *   (`outside`, dom.ts). (The viewer is asked of the whole page: by its class
  *   that takes next to no time, less than going around our list.)
  */
+import { PART } from './bar';
+import { gmailsMenus } from './barMenu';
+import { clear } from './came';
 import { outside } from './dom';
 import type { Env } from './env';
 
@@ -42,9 +49,15 @@ const TYPED_IN = [
   ...['textbox', 'combobox', 'searchbox', 'menu', 'menuitem', 'listbox', 'spinbutton', 'slider', 'dialog', 'alertdialog'].map((role) => `[role="${role}"]`),
 ].join(', ');
 
+/** A button of a toolbar of Gmail's. (Ours are copies of them, with a mark.) */
+const BUTTON = `div.T-I[role="button"]:not([${PART}])`;
+/** The menu of Gmail's a key pressed here is for: the one it is in, or, on a button of Gmail's, the one that is up. */
+export const menuAt = (at: Element | null): HTMLElement | null =>
+  at?.closest?.<HTMLElement>('div[role="menu"]') ?? (at?.closest?.(BUTTON) ? (gmailsMenus(at.ownerDocument).find((m) => !clear(m)) ?? null) : null);
+
 /** Something is being typed, or a menu or a dialog of Gmail's has the keys. */
 export function typing(doc: Document, e: Pick<Event, 'target'>): boolean {
-  return [e.target, doc.activeElement].some((at) => !!(at as Element | null)?.closest?.(TYPED_IN));
+  return [e.target, doc.activeElement].some((at) => !!(at as Element | null)?.closest?.(TYPED_IN) || !!menuAt(at as Element | null));
 }
 
 /** It can be seen. */

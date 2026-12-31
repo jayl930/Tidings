@@ -4,7 +4,8 @@
 // - the menu stands where it belongs in the first frame it is seen in, and in every one after that, although Gmail
 //   writes its own place on it once more a moment later;
 // - it has the keys from that frame on: letters filter the folders of Move to, Enter moves the ticked mail and no
-//   other, Escape closes the menu;
+//   other, Escape closes the menu. More's takes no focus, and has its keys where Gmail's button for it has that
+//   (live in 1.0.511: opened with the mouse, Escape did not close it);
 // - after Escape the ticks and the cursor are as before, and the next key is our list's.
 // And Gmail's menu for a right click on a row of ours: at the pointer from its first frame, where Gmail puts it itself, for
 // that row or for the ticked ones it is among; Escape leaves the tick, and Archive takes the row out of our list at once.
@@ -29,7 +30,7 @@ const watch = () =>
       });
       if (menu) {
         const r = menu.getBoundingClientRect();
-        seen.frames.push({ at: performance.now() - seen.from, place: `${Math.round(r.left)},${Math.round(r.top)}`, keys: menu.contains(document.activeElement) });
+        seen.frames.push({ at: performance.now() - seen.from, place: `${Math.round(r.left)},${Math.round(r.top)}`, keys: menu.contains(document.activeElement) || (menu.matches('.fake-more') && !!document.activeElement.closest('.G-atb .nf:not([data-tidings-bar])')) });
       }
       requestAnimationFrame(look);
     };
@@ -82,6 +83,7 @@ for (const [how, at, opens] of [
   ['v', 'move', () => press('v')],
   ['the button Move to', 'move', () => page.click(part('move'))],
   ['the key for More', 'more', () => press('.')],
+  ['the button More', 'more', () => page.click(part('more'))],
 ]) {
   const place = await under(part(at));
   await watch();
@@ -106,6 +108,37 @@ for (const [how, at, opens] of [
   await press('k');
   await calm();
   check(`${how}: nothing was done, and no row of Gmail's is ticked any more`, [(await box()).archived, (await ticks())[1]], [[], []]);
+}
+
+// ---- More, with the mouse: its keys, and whose they are once it is closed ----
+
+const lit = () => page.evaluate(() => document.querySelector('body > .fake-more .J-N-JT')?.textContent);
+/** What has the browser's focus. */
+const focus = () => page.evaluate(() => (document.activeElement === document.body ? 'the page' : document.activeElement.className));
+const more = async () => {
+  await page.click(part('more'));
+  await isUp(true);
+};
+for (const [how, closes] of [
+  ['Escape', () => press('Escape')],
+  ['a second press on its button', () => page.click(part('more'))],
+  ['a click beside it', () => page.click('#tidings-list .tidings-head', { position: { x: 5, y: 5 } })],
+]) {
+  await more();
+  await press('ArrowDown');
+  check(`More, the arrow down: it goes through the menu, and our cursor stays`, [await lit(), (await sight(page)).cursor], ['Mute', [idOf(6)]]);
+  await closes();
+  await isUp(false);
+  check(`More, ${how}: nothing of Gmail's keeps the focus`, await focus(), 'the page');
+  await press('j');
+  check(`More, ${how}, j: the keys are our list's`, (await sight(page)).cursor, [idOf(5)]);
+  await press('k');
+  // (On Gmail's button it would open the menu again.)
+  await press(' ');
+  await page.waitForTimeout(150);
+  await isUp(false);
+  await calm();
+  check(`More, ${how}: nothing was done, and the ticks are as before`, [(await box()).archived, await ticks()], [[], [[idOf(8), idOf(6)], []]]);
 }
 
 await press('v');

@@ -79,11 +79,12 @@ jobs:
         env:
           PART: ${{ matrix.shard }}
         run: TIDINGS_PAGE_SEEDS=8 TIDINGS_FROM=$(( (PART - 4) * 8 + 1 )) npx vitest run lib/fakepage/random.test.ts
-      # (Kinds of it that are only run by name, a few seeds of each: an inbox with tabs, and the right click on our rows.)
-      - name: Random use, an inbox with tabs and the right click
-        if: matrix.shard == 4 || matrix.shard == 5
+      # (Kinds of it that are only run by name, a few seeds of each: an inbox with tabs, the right click on our rows, and
+      # the browser's Back time and again. Of the last, the three that `npm test` has as well: the parts leave them out.)
+      - name: Random use, an inbox with tabs, the right click and the browser's Back
+        if: matrix.shard >= 4
         env:
-          TIDINGS_ONE: ${{ matrix.shard == 4 && '294,tabs 299,tabs 312,paged,tabs' || '312,clicks 313,paged,clicks 314,clicks' }}
+          TIDINGS_ONE: ${{ matrix.shard == 4 && '294,tabs 299,tabs 312,paged,tabs' || matrix.shard == 5 && '312,clicks 313,paged,clicks 314,clicks' || '1,paged,backs 2,backs 3,paged,backs' }}
         run: npx vitest run lib/fakepage/random.test.ts
       - name: Build
         run: npm run build
@@ -95,7 +96,7 @@ jobs:
           npx playwright install chromium
       # (--before: the seconds the unit tests and the random use take in each part. All parts have to be given the same line.)
       - name: E2E on the stand-in for Gmail's page
-        run: npm run e2e -- --shard=${{ matrix.shard }}/6 --jobs=2 --before=410,610,395,300,285,220
+        run: npm run e2e -- --shard=${{ matrix.shard }}/6 --jobs=2 --before=410,610,395,300,285,250
 
   # Leaves the mark that "already-tested" looks for, once all parts passed.
   tested:

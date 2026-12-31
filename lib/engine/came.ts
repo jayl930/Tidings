@@ -63,7 +63,7 @@ export function inView(menu: HTMLElement, veiled = false): boolean {
 }
 
 /** It is there and transparent: closed, on its way, or kept so by our own style sheet. */
-const clear = (menu: HTMLElement): boolean => menu.ownerDocument.defaultView?.getComputedStyle(menu).opacity === '0';
+export const clear = (menu: HTMLElement): boolean => menu.ownerDocument.defaultView?.getComputedStyle(menu).opacity === '0';
 
 /** What hides or shows a menu, as far as it is written on it. Where it stands is none of that. */
 const written = (menu: HTMLElement): string =>

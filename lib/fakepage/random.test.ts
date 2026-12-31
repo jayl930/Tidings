@@ -230,6 +230,7 @@ const page = (quirks: Quirks, { divided, reload = false, clicks = false, ahead =
     if (['list', 'list-split'].includes(stageOf((w.gmail as TestPage).doc) ?? '')) press(w as PageWorld, 'v');
     else w.core.viewAll();
   },
+  ours: (w) => (w as PageWorld).engine.atHome(),
   // l, a letter or two that find one label, Enter, on to the next one or Esc: as fast as keys can come, or slower.
   label(w, dice, pass) {
     const doc = (w.gmail as TestPage).doc;
@@ -427,7 +428,7 @@ describe.skipIf(ONE)('random use against the page the engine reads', () => {
 
   // (A few of them, and none where only a part of the seeds is asked for: more are run by name, ",clicks".)
   it.skipIf(SEEDS < 20)('the user right-clicks rows of our list as well, a few runs', { timeout: TIMEOUT }, async () => {
-    for (let seed = FROM; seed < FROM + 5; seed++) {
+    for (let seed = FROM; seed < FROM + 7; seed++) {
       use(ALL_QUIRKS, seed, seed % 2 === 0, { clicks: true });
       await breathe();
     }

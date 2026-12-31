@@ -166,8 +166,8 @@
  * - The menu under More has "Add star" and "Remove star", for the ticked rows:
  *   the one that does not apply is there and not shown. Remove star takes a star
  *   of any kind off, also pressed from script: 59 to 65ms later, with a notice
- *   and its Undo after 88 to 96 (2026-12-26). That it is there for an email in
- *   the reader too was not looked up.
+ *   and its Undo after 88 to 96 (2026-12-26). Both are there over an email in
+ *   the reader too, with the same icons (1.0.512).
  * - With an email up in the reader, s is about that one: the star in the
  *   head of the message changes at once, the conversation's row, out of
  *   sight, 0.18s later. No notice there either. Of several messages
@@ -823,8 +823,9 @@ export class FakePage implements Truth {
       leaves: (words, ids) => this.lone(words, ids),
       says: (words) => this.note(words, null),
       marks: (important, ids) => this.importance(important, ids),
-      starred: (id) => this.box.get(id)!.starred,
+      facts: (id) => this.box.get(id)!,
       stars: (on, ids) => this.starsByMenu(on, ids),
+      reads: (on, ids) => this.readByMenu(on, ids),
       moveTo: () => this.moveTo(),
       restyled: menus.restyled,
     });
@@ -2137,6 +2138,7 @@ export class FakePage implements Truth {
         this.does(op, ids, ids.length > 1);
         this.telling = was;
       },
+      snooze: (id, button) => this.gmails.snooze.press(button, [id]),
       touch: (el) => this.touch(el),
       search: (words) => this.search.write(words),
     });
@@ -3000,6 +3002,23 @@ export class FakePage implements Truth {
       this.called(f);
       this.starAt.set(f.id, this.sched.now);
     }
+    // (The stars at the subject follow it: live 2026-12-31. That it takes as long as a row does is a guess.)
+    this.sched.after(this.between(59, 65), () => {
+      const f = this.shown === 'reader' ? this.box.get((this.visited ?? this.opened)!) : undefined;
+      if (!f || !those.includes(f.id)) return;
+      this.heads().forEach((star, i) => (star.className = this.headClass(!!this.starsOf(f)[i], f)));
+      this.touch(this.reader!);
+    });
+  }
+
+  /** "Mark as read" and "Mark as unread" there: Gmail leaves the email that is up for the second, as for its own button. */
+  private readByMenu(on: boolean, ids: readonly ThreadId[]): void {
+    const up = this.shown === 'reader' ? (this.visited ?? this.opened) : null;
+    this.byUser(() => {
+      if (!this.does({ type: 'read', on }, ids, up === null) || on || up === null) return;
+      this.came.marks = false;
+      this.partsWith(up);
+    });
   }
 
   /** How often each star in the reader was pressed, by its place among them. */

@@ -53,6 +53,7 @@ import { buttonAt, dialogUp, emailIn, headOf, headStars, isList, isOn, isTicked,
 import { sends, throwsAway } from './draft';
 import type { Asked } from './inbox';
 import type { Reader, Turn } from './loop';
+import { menuAt } from './popups';
 import { isOurs } from './press';
 import { inDrafts, inTrashOrSpam } from './theirs';
 
@@ -97,18 +98,20 @@ const ITEM = '[role="menuitem"], [role="menuitemcheckbox"]';
  * opens a dialog first; Move to's items are div.J-N[act="76"] with the label's
  * path as title, and 9 Spam, 10 Trash; Mute has the icon .vObQUe under More,
  * .aDE.s1 in the right-click menu, where Archive has .aDD and Delete .aDF.
- * Mark as read and Mark as unread there have the same icon, .iA7v7d: which of
- * the two it is the mail says, where all of it is the same (`all`; null where
- * not). 'labels': it is seen at the subject what it did. Null: nothing known here.
+ * Mark as read has .tQ7uhd under More and Mark as unread .xdwIuc. In the
+ * right-click menu the two have the same, .iA7v7d: which it is the mail says,
+ * where all of it is the same (`all`; null where not). 'labels': it is seen at
+ * the subject what it did. Null: nothing known here.
  */
 function meaning(item: Element, menu: Element, all: (what: 'unread' | 'starred') => boolean | null): Op | 'away' | 'labels' | null {
   if (menu.matches('.brx')) return 'away';
   if (item.querySelector('.vObQUe, .aDE.s1')) return 'away';
   if (item.querySelector('.aDD')) return ARCHIVE;
   if (item.querySelector('.aDF')) return TRASH;
-  if (item.querySelector('.iA7v7d')) {
-    const on = all('unread');
-    return on === null ? OTHER : { type: 'read', on };
+  const read = item.querySelector('.iA7v7d, .tQ7uhd, .xdwIuc');
+  if (read) {
+    const unread = all('unread');
+    return unread === null ? OTHER : { type: 'read', on: read.matches('.iA7v7d') ? unread : read.matches('.tQ7uhd') };
   }
   const on = starItem(item);
   if (on !== null) return all('starred') === !on ? { type: 'star', on } : OTHER;
@@ -193,14 +196,14 @@ export class ByHand {
       doc.addEventListener(type, heard, true);
       this.stops.push(() => doc.removeEventListener(type, heard, true));
     };
-    hear<MouseEvent>('mousedown', (e) => void (this.down = e.button ? null : this.pressable(e.target)));
+    hear<MouseEvent>('mousedown', (e) => (this.goesOn(e), (this.down = e.button ? null : this.pressable(e.target))));
     hear<MouseEvent>('mouseup', (e) => {
       const at = this.down;
       this.down = null;
       if (at && !e.button && this.pressable(e.target) === at) this.pressed(at, e.target as Element);
     });
     hear<MouseEvent>('click', (e) => (this.written(e), this.clicked(e.target as Element)));
-    hear<KeyboardEvent>('keydown', (e) => (this.written(e), this.typed(e)));
+    hear<KeyboardEvent>('keydown', (e) => (this.goesOn(e), this.written(e), this.typed(e)));
     const { answers, loop } = this.parts;
     answers.whose = () => this.heard();
     answers.begun = () => [this.doing, this.maybe].some((d) => d !== null && loop.env.now() - d.at < SLOW_MS);
@@ -239,6 +242,18 @@ export class ByHand {
   }
 
   // ---- what is pressed ----
+
+  /**
+   * A menu is over with the first press or key outside of it: however it was
+   * closed, no other comes up without one. (Nothing else told so of one that a
+   * row of Gmail's own had opened: whatever was picked over the next email was
+   * told of that row's mail. Seen on the stand-in, 2026-12-31.) A key on the
+   * button it hangs from is the menu's own: More's has the focus there.
+   */
+  private goesOn(e: MouseEvent | KeyboardEvent): void {
+    const at = (e.composedPath()[0] ?? e.target) as Element;
+    if (!(e.type === 'keydown' ? menuAt(at) : at.closest?.(MENU))) this.menuFor = null;
+  }
 
   /** What takes the mouse going down and up: a button of a toolbar, an item of a menu. */
   private pressable(target: EventTarget | null): Element | null {
@@ -364,7 +379,6 @@ export class ByHand {
       if (id === undefined) return;
       const act = buttonAt(at);
       const star = at.closest('td.apU') && starOf(tr);
-      this.menuFor = null;
       if (act) this.made(act === 'archive' ? ARCHIVE : act === 'trash' ? TRASH : { type: 'read', on: act === 'read' }, [id]);
       else if (star) this.starred(id, [star]);
       else if (at.closest('li.bqX')) this.menuFor = [id];
@@ -394,7 +408,7 @@ export class ByHand {
   private typed(e: KeyboardEvent): void {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     const at = (e.composedPath()[0] ?? e.target) as Element;
-    const menu = at.closest?.(MENU) ?? null;
+    const menu = menuAt(at);
     if (menu) this.stand(menu);
     else this.boxes.clear();
     if (e.key === 'Enter' || e.key === ' ') {

@@ -1,7 +1,7 @@
 /** Where our presses land on Gmail's page, and that the browser's focus stays where it is meanwhile (press.ts). */
 import { Window } from 'happy-dom';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { escape, focusOn, isLent, isOurs, keepFocus, pick, press, pressFor, pressKey, pressLate, pressToOpen, tap } from './press';
+import { enter, escape, focusOn, isLent, isOurs, keepFocus, pick, press, pressFor, pressKey, pressLate, pressToOpen, tap } from './press';
 
 let doc: Document;
 /** What the page hears of the mouse, in order. */
@@ -172,6 +172,15 @@ describe("the browser's focus", () => {
     el('own').focus();
     press(el('button'));
     expect(doc.activeElement?.id).toBe('own');
+  });
+
+  it("is with a button that opened a menu only once it is given it, and not for the length of the press: and whether it took it is said", () => {
+    const blurs = takes('button', 'button');
+    pressToOpen(el('button'));
+    expect([doc.activeElement?.id, blurs()]).toEqual(['own', 0]);
+    expect([enter(el('button')), doc.activeElement?.id]).toEqual([true, 'button']);
+    el('item').focus = () => {};
+    expect([enter(el('item')), doc.activeElement?.id]).toEqual([false, 'button']);
   });
 
   it('is not left with what it was lent to where the box it came from takes none any more: a menu of Gmail\'s that closed meanwhile', () => {

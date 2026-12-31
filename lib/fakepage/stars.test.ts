@@ -136,7 +136,7 @@ describe('stars on the page made for tests', () => {
     g.page.box.set(t(3), { ...g.page.box.get(t(3))!, star: 'red-bang' });
     const { doc } = g.page;
     const more = (): void => ['mousedown', 'mouseup'].forEach((type) => doc.querySelector('[role="main"] .nf')!.dispatchEvent(new (doc.defaultView!.MouseEvent)(type, { bubbles: true })));
-    const items = (): string => [...doc.querySelectorAll<HTMLElement>('.fake-more [jslog]')].map((it) => `${it.textContent}${it.style.display === 'none' && it.matches('.J-N-JE[aria-hidden="true"]') ? ' (not)' : ''}`).join(', ');
+    const items = (): string => [...doc.querySelectorAll<HTMLElement>('.fake-more [jslog]')].filter((it) => / star$/.test(it.textContent!)).map((it) => `${it.textContent}${it.style.display === 'none' && it.matches('.J-N-JE[aria-hidden="true"]') ? ' (not)' : ''}`).join(', ');
     g.tick(2);
     g.sched.advance(100);
     more();
@@ -180,6 +180,28 @@ describe('stars on the page made for tests', () => {
       if (head() !== seen.at(-1)) seen.push(head());
     }
     expect(seen).toEqual(['T-KT', 'T-KT byM fake-blue-star', 'T-KT']);
+    g.page.dispose();
+  });
+
+  it('Add star and Remove star under More are for the email that is up as well, and the stars at the subject follow', () => {
+    const g = gmail(1);
+    g.page.messages.set(t(2), [false, false, false]);
+    g.page.visit('inbox/' + gmailLongId(t(2)));
+    g.sched.drain();
+    const { doc } = g.page;
+    const heads = (): string[] => [...doc.querySelectorAll('[role="main"] .adn .T-KT')].map((x) => x.className);
+    const byMouse = (el: Element): void => ['mousedown', 'mouseup'].forEach((type) => el.dispatchEvent(new (doc.defaultView!.MouseEvent)(type, { bubbles: true })));
+    const picks = (words: string): void => {
+      byMouse(doc.querySelector('div.aeH .nf')!);
+      g.sched.advance(100);
+      byMouse(menuItem(g.page, words)!);
+      g.sched.advance(65);
+    };
+    picks('Add star');
+    expect([heads(), g.starred()]).toEqual([['T-KT', 'T-KT', 'T-KT byM T-KT-Jp'], '3 2']);
+    g.sched.advance(3_000);
+    picks('Remove star');
+    expect([heads(), g.starred()]).toEqual([['T-KT', 'T-KT', 'T-KT'], '3']);
     g.page.dispose();
   });
 

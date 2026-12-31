@@ -84,6 +84,8 @@ const LONE: [string, () => void][] = [
   ['Report spam', () => press('9')],
   ['Report spam, with its key', () => byKey(w.gmail, '!')],
   ['Mute, under More', () => (press('More'), pick('Mute'))],
+  // (That menu takes no focus: the keys for it are pressed on its button.)
+  ['Mute, under More, with keys', () => (press('More'), pick('Mute', 'keys'))],
   ['Mute, with its key', () => byKey(w.gmail, 'm')],
   ['Snooze', () => (press('290'), pick('Tomorrow'))],
   ['Snooze, with keys alone', () => (byKey(w.gmail, 'b'), pick('Tomorrow', 'keys'))],
@@ -288,6 +290,39 @@ describe('what no key of ours does', () => {
     expect([ours(), gmails(), w.core.commands.failures.length, !!w.gmail.box.get(t(4))![what]]).toEqual(['5 4 3 2', '5 4 3 2', stays ? 1 : 0, !!stays]);
     w.core.undo();
     expect(ours()).toBe('5 4 3 2 1');
+  });
+
+  it.each<[string, 'starred' | 'unread', boolean, 'mouse' | 'keys']>([
+    ['Add star', 'starred', true, 'mouse'],
+    ['Add star', 'starred', true, 'keys'],
+    ['Remove star', 'starred', false, 'mouse'],
+    ['Remove star', 'starred', false, 'keys'],
+    ['Mark as unread', 'unread', true, 'mouse'],
+    ['Mark as unread', 'unread', true, 'keys'],
+  ])('%s under More: the email is %s: %s in our list at once, with the %s, and z takes back that and nothing older', (words, what, is, how) => {
+    for (const seed of SEEDS.slice(0, 4))
+      for (const ms of [20, 3000, 20_000]) {
+        const at = `seed ${seed}, z after ${ms} ms`;
+        world({ seed }, [5, 4, 3, 2, 1].map((n) => mail(t(n), ['A'], { unread: false, starred: what === 'starred' && !is && n === 4 })));
+        const state = (): (boolean | undefined)[] => [w.core.facts(t(4))![what], w.gmail.box.get(t(4))![what]];
+        w.core.actOn([t(1)], ARCHIVE);
+        w.sched.advance(3000);
+        read(4);
+        press('More');
+        pick(words, how);
+        w.sched.advance(1);
+        expect(w.core.facts(t(4))![what], at).toBe(is);
+        w.sched.advance(ms);
+        expect(state(), at).toEqual([is, is]);
+        w.core.undo();
+        w.sched.advance(8000);
+        w.core.close();
+        w.sched.advance(8000);
+        expect([state(), ours(), gmails(), failed()], at).toEqual([[!is, !is], '5 4 3 2', '5 4 3 2', '']);
+        w.core.undo();
+        expect(ours(), at).toBe('5 4 3 2 1');
+        w.dispose();
+      }
   });
 
   it('a key of Gmail does nothing where its keys are turned off, and neither does it here', () => {
@@ -1144,6 +1179,56 @@ describe("in a view of Gmail's own, beside our panel", () => {
       expect([isUnread(), failed()], `seed ${seed}`).toEqual([[true, true], '']);
       w.dispose();
     }
+  });
+});
+
+describe("the menu of a row's own Snooze in a view of Gmail's own", () => {
+  const inA = (n: number): Element => [...w.gmail.doc.querySelectorAll('[role="main"] tr.zA')].find((tr) => tr.querySelector('[data-thread-id]')?.getAttribute('data-thread-id') === '#' + t(n))!;
+  const stars = (n: number): boolean[] => [w.core.facts(t(n))!.starred, w.gmail.box.get(t(n))!.starred];
+  /** It opens for this one, in the list of a label. */
+  function snooze(n: number): void {
+    w.gmail.visit('label/A');
+    w.sched.advance(2000);
+    byMouse(w.gmail, inA(n).querySelector('li.brv'));
+    until(() => !!menuItem(w.gmail, 'Tomorrow'));
+  }
+
+  it.each<[string, () => void]>([
+    ['a press beside it', () => byMouse(w.gmail, w.gmail.doc.body)],
+    ['Escape', () => byKey(w.gmail, 'Escape')],
+  ])('is for that row, until it is closed with nothing picked by %s: what is picked over the next email is for that email', (_name, closes) => {
+    for (const seed of SEEDS) {
+      world({ seed });
+      snooze(5);
+      closes();
+      expect(menuItem(w.gmail, 'Tomorrow'), `seed ${seed}`).toBeNull();
+      w.gmail.visit('inbox');
+      w.sched.advance(2000);
+      read(4);
+      noticed(() => (press('More'), pick('Add star')));
+      expect([stars(4), stars(5)], `seed ${seed}`).toEqual([[true, true], [false, false]]);
+      w.sched.advance(20_000);
+      w.core.undo();
+      w.sched.advance(8000);
+      expect([stars(4), stars(5), failed()], `seed ${seed}`).toEqual([[false, false], [false, false], '']);
+      snooze(3);
+      noticed(() => pick('Tomorrow'));
+      expect(ours(), `seed ${seed}`).toBe('5 4 2 1');
+      w.dispose();
+    }
+  });
+});
+
+describe('the menu under More, opened for mail of our choosing', () => {
+  it.each<['mouse' | 'keys']>([['mouse'], ['keys']])('is for that mail and no other, with the %s: its keys go to its button, and are no end of it', (how) => {
+    world();
+    read(4);
+    press('More');
+    until(() => !!menuItem(w.gmail, 'Add star'));
+    w.engine['byHand'].about([t(3)]);
+    pick('Add star', how);
+    w.sched.advance(1);
+    expect([3, 4].map((n) => w.core.facts(t(n))!.starred)).toEqual([true, false]);
   });
 });
 
