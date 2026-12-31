@@ -8,12 +8,9 @@
 //   several kinds of star it comes off by Gmail's own key, which the engine presses in the tab;
 // - s on the email being read, and j right behind it: Gmail has the star before the next email comes up, whether or
 //   not its own keys are on, and the inbox is not read for it (how long it took from the s is printed);
-// - what is picked in Gmail's own menu under More is what z is for, also once Gmail's Undo is gone: a star comes off,
-//   and of important, which only that Undo takes back, it is said that it stays. No older mail comes back for it;
-// - picked over an open email it is for that email, also where the Snooze menu of another row was left alone before;
 // - the row under the mouse shows its buttons, also the one that comes up under it: a second click in the same place
 //   archives the next conversation. None of them, nor the star, opens an email. Snooze is among them, as in Gmail.
-import { ALL, archivedAre, b, but, calm, emailIs, heard, noEmail, open, page, press, says, ticks } from './lib/acting.mjs';
+import { ALL, archivedAre, b, but, calm, emailIs, heard, noEmail, NONE, open, page, press, says, star, starred, ticks, YELLOW } from './lib/acting.mjs';
 import { filmed } from './lib/failing.mjs';
 import { record } from './lib/frames.mjs';
 import { begun, check, clock, idOf, listen, report, sight, stageIs, times, told, until } from './lib/v2.mjs';
@@ -149,10 +146,6 @@ for (const [what, how] of [['d', () => press('d')], ['#', () => press('Shift+Dig
 }
 
 // ---- s: stars ----
-/** The star of a row of ours, and what Gmail's mailbox has. */
-const star = (n) => page.evaluate((id) => [document.querySelector(`#tidings-list [data-tidings-row="${id}"] .T-KT`).className, window.gmail.box.get(id).starred], idOf(n));
-const starred = (n, on) => until(page, ([id, want]) => window.gmail.box.get(id).starred === want, [idOf(n), on]);
-const [YELLOW, NONE] = ['T-KT T-KT-Jp', 'aXw T-KT'];
 await open({}, BUTTONS);
 await begun(page);
 // (Gmail's own keys turned off, up to the last star: one comes off by a click then.)
@@ -274,87 +267,6 @@ check('both were made in Gmail, no email came up, and no key was heard', [await 
 await page.mouse.move(2, 2);
 await page.waitForTimeout(100);
 check('with the mouse off the list no row shows its buttons', (await showing()).buttons, []);
-
-// ---- Gmail's own menu under More, for the row that is ticked, with an archive before it ----
-/** Each time as somebody comes back to it: Gmail's notice has gone. */
-const later = () => until(page, () => !document.querySelector('.b8.UC.bAp'));
-const bothOf = () => page.evaluate(() => document.querySelector('[data-tidings-notice]')?.textContent ?? '');
-for (const [words, notice, is, stays] of [
-  ['Mark as important', 'Conversation marked as important.', 'important', true],
-  ['Add star', 'Conversation starred.', 'starred', false],
-]) {
-  await open({});
-  await begun(page);
-  await press('e');
-  await says('Conversation archived.');
-  await press('x');
-  await press('.');
-  const entry = page.locator('body > .fake-more .J-N', { hasText: new RegExp(`^${words}$`) });
-  await entry.waitFor({ state: 'visible' });
-  await entry.click();
-  await says(notice);
-  await later();
-  const has = () => page.evaluate(([id, is]) => !!window.gmail.box.get(id)[is], [idOf(7), is]);
-  check(`${words}: Gmail did it`, await has(), true);
-  await press('z');
-  if (stays) await until(page, () => document.querySelector('[data-tidings-notice]')?.textContent.includes("Couldn't undo."));
-  else await until(page, (id) => !window.gmail.box.get(id).starred, idOf(7));
-  await calm();
-  check(`${words}, and z once Gmail's Undo is gone: ${stays ? 'it stays, and that is said' : 'it is taken back'}; the older archive stays`, [await has(), (await bothOf()).includes("Couldn't undo."), (await sight(page)).rows], [stays, stays, but(8)]);
-  await press('z');
-  await archivedAre();
-  check(`${words}, z z: the second is for the archive before it`, (await sight(page)).rows, ALL);
-}
-
-// ---- The same menu over an email beside our list, after the Snooze of a row in a list of Gmail's own was opened and left alone ----
-await open({ split: true });
-await begun(page);
-await press('s');
-await starred(8, true);
-await press('e');
-await archivedAre(8);
-await later();
-await page.locator('div.aeN a[href$="#starred"]').click();
-await stageIs(page, 'native');
-const snooze = page.locator(`[role="main"] tr.zA:has([data-thread-id="#${idOf(8)}"]) li.brv`);
-await snooze.waitFor({ state: 'attached' });
-await snooze.dispatchEvent('click');
-const tomorrow = page.locator('body > .brx .J-N', { hasText: 'Tomorrow' });
-await tomorrow.waitFor({ state: 'visible' });
-await press('Escape');
-await tomorrow.waitFor({ state: 'hidden' });
-await page.locator('div.aeN a[href$="#inbox"]').click();
-await stageIs(page, 'list');
-await page.locator(`#tidings-list [data-tidings-row="${idOf(7)}"] td.a4W`).click();
-await emailIs(idOf(7));
-await stageIs(page, 'read-split');
-await calm();
-/** This entry of the menu over the email. */
-const overEmail = async (words) => {
-  await page.locator('div.aeH .nf').click();
-  const entry = page.locator('body > .fake-more .J-N', { hasText: new RegExp(`^${words}$`) });
-  await entry.waitFor({ state: 'visible' });
-  await entry.click();
-};
-await overEmail('Add star');
-await says('Conversation starred.');
-await calm();
-check('Add star over an email, with the Snooze of another row left alone before it: the star is on the row of that email', await star(7), [YELLOW, true]);
-await later();
-await press('z');
-await calm();
-check("and z once Gmail's Undo is gone: it is off again, nothing is said to stay, and the older archive stays", [await star(7), await bothOf(), (await sight(page)).rows], [[NONE, false], '', but(8)]);
-await press('s');
-await starred(7, true);
-await calm();
-await overEmail('Remove star');
-await says('Conversation unstarred.');
-await calm();
-check('Remove star over an email: the star is off the row of that email', await star(7), [NONE, false]);
-await later();
-await press('z');
-await calm();
-check("and z once Gmail's Undo is gone: it is on again, and nothing is said to stay", [await star(7), await bothOf()], [[YELLOW, true], '']);
 
 report(b.errs);
 await b.close();
