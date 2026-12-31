@@ -1,7 +1,9 @@
 // "View all" of a pinned bundle, in a real browser with the extension loaded, on Gmail's page as it was seen live
 // (e2e/lib/v2.mjs). The label has 130 conversations, two of them in the inbox, and Gmail has 50 on a page.
-// - The icon in the header stands and looks as it was approved (e2e/lib/approved.mjs), at rest, with the mouse on it
-//   and lit, and so do its words.
+// - Inbox, Sent and All in the header stand and look as was approved (e2e/lib/approved.mjs), at rest, with the mouse on
+//   one and lit, and so do their words. Lit they have the background of the bundle on screen in the panel. They stay where they are
+//   as the buttons that clear the bundle go. In a narrow list only a lit one is there.
+// - ⇧v shows the conversations the user wrote in, also those the search for the label leaves out.
 // - v shows all of the label's mail, and v again the bundle. What is known of it stands there from the first frame, no frame
 //   is without rows, and none has anything of Gmail's own in it while Gmail is on its search behind our list.
 // - The next page comes in as the wheel or the keys near the end of what is there, below it: nothing in sight moves. The
@@ -56,7 +58,9 @@ const rowsAre = (n, ms) => until(page, (n) => document.querySelectorAll('#tiding
 const icons = (host = '#tidings-list > .tidings-head') => page.evaluate((h) => [...document.querySelector(h).shadowRoot.querySelectorAll('.bh-acts > button')].map((e) => e.getAttribute('aria-label')).join(', '), host);
 /** What the panel says of the bundle that is lit. */
 const lit = async () => (await panel(page)).rows.filter((r) => r.on).map((r) => `${r.name} ${r.count}`).join();
-const all = (name = 'View all') => page.locator(`#tidings-list > .tidings-head button[aria-label="${name}"]`);
+const tab = (name) => page.locator('#tidings-list > .tidings-head .bh-tab', { hasText: name });
+/** The three after the bundle's name, the lit one in brackets. */
+const tabs = () => page.evaluate(() => [...document.querySelector('#tidings-list > .tidings-head').shadowRoot.querySelectorAll('.bh-tab')].map((b) => (b.classList.contains('on') ? `[${b.textContent}]` : b.textContent)).join(' '));
 /**
  * The searches Gmail was sent to so far to read them, from the moment `asking` was called. (Not the times it was sent there to stand behind our list: that address is noted in the tab, lib/app/errand.ts.)
  * A change counts where the tab still has the address it brought. (Sent home and on to a search in one go, the tab hears of both when it has the last one. And a step of ours that the tab
@@ -76,43 +80,39 @@ const home = () => resting(page, 30_000);
 
 await b.keep(SETTINGS, { pinned: ['Work'] });
 
-// ---- the icon ----
+// ---- Inbox, Sent, All ----
 const look = () =>
   page.evaluate(() => {
-    const e = [...document.querySelector('#tidings-list > .tidings-head').shadowRoot.querySelectorAll('.bh-acts > button')].at(-1);
-    // (Its place is that in the header.)
-    const box = (x) => window.at(x, e.getRootNode().querySelector('section')).map(Math.round);
-    const pick = (s, names) => Object.fromEntries(names.map((n) => [n, s.getPropertyValue(n)]));
-    const tip = getComputedStyle(e, '::after');
-    return {
-      name: e.getAttribute('aria-label'),
-      box: box(e),
-      drawing: [box(e.querySelector('svg')), e.querySelector('path').getAttribute('d')],
-      look: pick(getComputedStyle(e), ['color', 'background-color', 'border-radius', 'cursor']),
-      words: tip.content === 'none' ? null : pick(tip, ['content', 'color', 'background-color', 'font-size', 'font-weight', 'right', 'top', 'width', 'height', 'animation-delay', 'transform']),
-      says: e.getRootNode().querySelector('.bh-new')?.textContent ?? null,
-    };
+    const root = document.querySelector('#tidings-list > .tidings-head').shadowRoot;
+    const pick = (e, names, of) => Object.fromEntries(names.map((n) => [n, getComputedStyle(e, of).getPropertyValue(n)]));
+    const line = root.querySelector('section').getBoundingClientRect();
+    return [...root.querySelectorAll('.bh-tab')].map((e) => {
+      const r = e.getBoundingClientRect();
+      const tip = getComputedStyle(e, '::after').content;
+      return { name: e.textContent, high: [r.top - line.top, r.height], look: pick(e, ['color', 'background-color', 'border-radius', 'font-size', 'font-weight', 'padding-left', 'cursor']), words: tip === 'none' ? null : tip };
+    });
   });
+const lefts = () => page.evaluate(() => [...document.querySelector('#tidings-list > .tidings-head').shadowRoot.querySelectorAll('h1, .bh-tab')].map((e) => Math.round(e.getBoundingClientRect().left)));
 await open();
 const looks = [];
-const icon = await page.locator('#tidings-list > .tidings-head .bh-acts > button').last().boundingBox();
-const [away, over] = [() => page.mouse.move(400, 700), () => page.mouse.move(icon.x + icon.width / 2, icon.y + icon.height / 2)];
+const away = () => page.mouse.move(400, 700);
 await away();
 await wait(300);
 looks.push(await look());
-await over();
+const stood = await lefts();
+await tab('All').hover();
 await wait(700);
 looks.push(await look());
-await page.mouse.down();
-await page.mouse.up();
-await until(page, () => document.querySelector('#tidings-list > .tidings-head').shadowRoot.querySelectorAll('.bh-acts > button').length === 1, null, 30_000);
-await wait(700);
-looks.push(await look());
+await tab('All').click();
+await until(page, () => !document.querySelector('#tidings-list > .tidings-head').shadowRoot.querySelector('.bh-acts'));
 await away();
 await wait(300);
 looks.push(await look());
 if (process.env.BOXES) console.log(JSON.stringify(looks, null, 1));
-for (const [i, when] of ['at rest', 'with the mouse on it', 'lit, with the mouse on it', 'lit'].entries()) check(`the icon, ${when}: it stands, looks and says what was approved`, unlike(`the icon, ${when}`, looks[i]), []);
+for (const [i, when] of ['at rest', 'with the mouse on All', 'All lit'].entries()) check(`Inbox, Sent, All, ${when}: they stand, look and say what was approved`, unlike(`Inbox, Sent, All, ${when}`, looks[i]), []);
+check('the name and the first of them stay where they are as the buttons at the end go', (await lefts()).slice(0, 2), stood.slice(0, 2));
+const marked = await page.evaluate(() => getComputedStyle(document.getElementById('tidings-panel').shadowRoot.querySelector('.bun.on')).backgroundColor);
+check('the lit one has the background of the bundle on screen in the panel', looks[2][2].look['background-color'], marked);
 
 // ---- v ----
 await open({ css: COLORS });
@@ -120,12 +120,12 @@ await open({ css: COLORS });
 const steps = () => page.evaluate(() => [navigation.currentEntry.index, history.length]);
 const [on, long] = await steps();
 await asking();
-check('the bundle', [await list(), await icons(), await lit()], [{ rows: 2, from: 131, to: 130, cursor: 131, count: '1–2 of 2', scroll: 0 }, 'Archive all, Trash all, View all', 'Work 2']);
+check('the bundle', [await list(), await icons(), await tabs(), await lit()], [{ rows: 2, from: 131, to: 130, cursor: 131, count: '1–2 of 2', scroll: 0 }, 'Archive all, Trash all', '[Inbox] Sent All', 'Work 2']);
 const eyes = await insight(page);
 await eyes.seen();
 await press('v');
 const first = await list();
-check('v: what is known of it stands there at once, with nothing said of how many there are', [first, await icons(), (await header(page)).fresh, await lit()], [{ rows: 2, from: 131, to: 130, cursor: 131, count: null, scroll: 0 }, 'Inbox only', 'All mail', 'Work 2']);
+check('v: what is known of it stands there at once, with nothing said of how many there are', [first, await icons(), (await header(page)).fresh, await tabs(), await lit()], [{ rows: 2, from: 131, to: 130, cursor: 131, count: null, scroll: 0 }, '', null, 'Inbox Sent [All]', 'Work 2']);
 await rowsAre(50);
 check('and the first page of the rest as soon as Gmail has it', await list(), { rows: 50, from: 131, to: 82, cursor: 131, count: '1–50 of 130', scroll: 0 });
 await home();
@@ -161,7 +161,7 @@ await wait(500);
 await press('u');
 await stageIs(page, 'list');
 await wait(500);
-check('u: the list is back where it was, with the cursor on it', [(await list()).cursor, (await list()).scroll, (await list()).rows, (await header(page)).fresh], [numberOf(at[0]), at[1], 100, 'All mail']);
+check('u: the list is back where it was, with the cursor on it', [(await list()).cursor, (await list()).scroll, (await list()).rows, (await header(page)).fresh], [numberOf(at[0]), at[1], 100, null]);
 await home();
 for (let i = 0; i < 70; i++) await page.keyboard.down('j');
 await page.keyboard.up('j');
@@ -174,7 +174,7 @@ await eyes.seen();
 
 // ---- back to the bundle, and the keys in the panel ----
 await press('v');
-check('v again: the bundle', [(await list()).rows, await icons(), (await header(page)).fresh], [2, 'Archive all, Trash all, View all', '2 new']);
+check('v again: the bundle', [(await list()).rows, await icons(), await tabs(), (await header(page)).fresh], [2, 'Archive all, Trash all', '[Inbox] Sent All', '2 new']);
 await press('v');
 check('and v: all that was read before, at once', (await list()).rows, 130);
 await rowsAre(130);
@@ -189,12 +189,34 @@ check('e with the keys in the panel archives what the bundle has in the inbox, a
 check('the tab is on the step of its history it was on, with that of the email ahead of it and no other', await steps(), [on, long + 1]);
 await eyes.stop();
 
+// ---- Sent ----
+await open({ mails: [...many(5), mail(1)] });
+const written = [5, 2];
+await tab('Sent').click();
+await rowsAre(written.length);
+await home();
+await wait(500);
+check('Sent: what the user wrote in, one of them not found by the search for the label', [await list(), await tabs(), await icons()], [{ rows: 2, from: written[0], to: written[1], cursor: written[0], count: '1–2 of 2', scroll: 0 }, 'Inbox [Sent] All', '']);
+await press('Shift+V');
+check('⇧v: the bundle again', [(await list()).rows, await tabs()], [2, '[Inbox] Sent All']);
+// (Beside an email there is no room for more than the name and what is on show.)
+await open({ split: true });
+const shown = () => page.evaluate(() => [...document.querySelector('#tidings-list > .tidings-head').shadowRoot.querySelectorAll('.bh-tab')].filter((b) => b.getClientRects().length).map((b) => b.textContent));
+check('with no email up all three are there', await shown(), ['Inbox', 'Sent', 'All']);
+await press('v');
+await rowsAre(50);
+await home();
+await press('Enter');
+await stageIs(page, 'read-split');
+await wait(700);
+check('beside an email only the one that is lit is', await shown(), ['All']);
+
 // ---- names ----
 for (const [label, words] of [['Big Trips/Spring & Fall', 'label:big-trips-spring-fall'], ['한글 라벨', null], ['a "b" (c)', null]]) {
   await b.keep(SETTINGS, { pinned: [label] });
   await open({ label, mails: many(6, label) });
   await asking();
-  await all().click();
+  await tab('All').click();
   await rowsAre(6, 15_000).catch(() => {});
   check(`the label ${label}`, [(await list()).rows, (await list()).count, ...(words ? [await asked()] : [])], [6, '1–6 of 6', ...(words ? [[words]] : [])]);
 }
@@ -205,10 +227,10 @@ await b.keep('prefs', { keysOff: ['viewAll'] });
 await open({ mails: many(6) });
 await press('v');
 await wait(300);
-check('v turned off does nothing', [(await list()).rows, await all().getAttribute('data-tip')], [2, 'View all']);
-await all().click();
+check('v turned off does nothing', [(await list()).rows, await tab('All').getAttribute('data-tip')], [2, 'All mail, archived too']);
+await tab('All').click();
 await rowsAre(6);
-check('and the icon does it still', await all('Inbox only').getAttribute('data-tip'), 'Back to inbox mail');
+check('and All after the name does it still', await tabs(), 'Inbox Sent [All]');
 
 report(b.errs);
 await b.close();

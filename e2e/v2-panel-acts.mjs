@@ -277,7 +277,7 @@ for (const collapsed of [false, true]) {
   check('the menu at the foot stands, looks and says what was approved', unlike('the menu', menu), []);
   check('the sheet of keys stands and looks as it was approved, and Esc closes it', [unlike('the sheet of keys', sheet), shut], [[], true]);
   if (process.env.WORDS) console.log(JSON.stringify(words));
-  check('it says the keys that work here', words.map(([w]) => w), ['Keyboard', 'Bundles panel←', 'Next, previous↑↓', 'Scroll the open emailSpace⇧Space', 'Open→', 'Collapse panel\\', 'Bundles on/off⇧\\', 'Archive bundlee', 'Trash bundled', 'View allv', 'Archive the row under the cursore', 'Delete the row under the cursord#', 'Undoz', 'Labelsl', 'Pinp', 'Refreshr', 'Esc or ? closes']);
+  check('it says the keys that work here', words.map(([w]) => w), ['Keyboard', 'Bundles panel←', 'Next, previous↑↓', 'Scroll the open emailSpace⇧Space', 'Open→', 'Collapse panel\\', 'Bundles on/off⇧\\', 'Archive bundlee', 'Trash bundled', 'View allv', 'View sent⇧v', 'Archive the row under the cursore', 'Delete the row under the cursord#', 'Undoz', 'Labelsl', 'Pinp', 'Refreshr', 'Esc or ? closes']);
   check('in the approved letters', unlike('the words of the sheet', words), []);
   check('a bundle that is pinned glides to its place, and the others make room, as it was approved', unlike('a bundle is pinned', await pinning('label:Newsletters')), []);
   await page.waitForTimeout(400);

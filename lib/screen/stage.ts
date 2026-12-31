@@ -90,7 +90,7 @@
  *   is beside it follows.
  */
 import type { Core } from '../core/core';
-import { allOf, HOME, INBOX, type ThreadId } from '../core/types';
+import { HOME, INBOX, wideOf, type ThreadId } from '../core/types';
 import { cardColor, firstOf, GLIDE_MS, installStage, leaveRow, mount, PANEL_W, panelOf, RAIL_W, setGlide, setLoads, setPanel, setStage, splitOf, stageOf, THEME, unclaimed, unmount, type Places, type Stage as Mode } from '../engine/column';
 import { copyFrame, drawNear, holdPlace, isNarrow, isSplit, narrowFrame, placeOf, reveal, sizeRows, standing, type Frame } from '../engine/copy';
 import { cleanHash, mainView } from '../engine/dom';
@@ -321,7 +321,7 @@ export class Stage {
     // rows all the same, of mail that is not in the inbox, and shows that there are none yet while it waits for them. So
     // does a bundle the user went to before Gmail had its list there: a moment after that list no row is known yet.)
     const { core } = this;
-    const some = core.rows(INBOX).length || (core.view.key === HOME && (core.waiting || core.rows().length)) || core.bundleComes || (allOf(core.view.key) !== null && core.rows().length);
+    const some = core.rows(INBOX).length || (core.view.key === HOME && (core.waiting || core.rows().length)) || core.bundleComes || (wideOf(core.view.key) !== null && core.rows().length);
     // (An email that is being read is on show whatever our list has.)
     const reading = up !== null && (up === open || (this.trail.has(up) && (stood === 'read' || stood === 'read-split')));
     if (!this.frame || (!some && !reading && !this.outlasts(stood))) {

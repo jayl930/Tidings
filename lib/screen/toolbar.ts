@@ -42,7 +42,7 @@
  * first to hear.
  */
 import type { Core } from '../core/core';
-import { allOf, HOME, type Facts, type Op, type ThreadId } from '../core/types';
+import { HOME, wideOf, type Facts, type Op, type ThreadId } from '../core/types';
 import type { GmailsAct, GmailsOwn, KeyAct, KnownAct } from '../engine/act/gmails';
 import { Bar, type BarHit, type BarLook, type BarPart } from '../engine/bar';
 import { BarMenus, gmailsMenus, type BarChoice, type BarMenuOf, type OurMenu } from '../engine/barMenu';
@@ -156,11 +156,11 @@ export class Toolbar {
     // (Of all mail of a label Gmail says how many there are, with the first page of them. Of the inbox and its bundles it
     // is known what is still to come of them, for as long as not all pages were read.)
     const all = core.allCount();
-    const more = allOf(core.view.key) !== null ? 0 : core.toCome();
+    const more = wideOf(core.view.key) !== null ? 0 : core.toCome();
     const look: BarLook = {
       parts: this.parts(ticked, beside, inbox),
       ticks: !ticked.length ? 'none' : ticked.length === rows.length ? 'all' : 'some',
-      count: core.view.key === HOME || more === null || (allOf(core.view.key) !== null && !all) ? null : rows.length,
+      count: core.view.key === HOME || more === null || (wideOf(core.view.key) !== null && !all) ? null : rows.length,
       of: all ? ('of' in all ? all.of : all.says) : more ? (typeof more === 'string' ? more : rows.length + more) : undefined,
       busy,
       quiet: beside && !inbox,

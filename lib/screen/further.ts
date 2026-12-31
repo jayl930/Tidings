@@ -13,7 +13,7 @@
  * inbox itself is looked at again (lib/app/app.ts).
  */
 import type { Core } from '../core/core';
-import { allOf } from '../core/types';
+import { wideOf } from '../core/types';
 import { standing, type Frame } from '../engine/copy';
 import type { Env } from '../engine/env';
 
@@ -43,7 +43,7 @@ export class Further {
   /** The list on screen can have more than was read of it. */
   private on(): boolean {
     const { key } = this.core.view;
-    return allOf(key) !== null || this.core.isPart(key);
+    return wideOf(key) !== null || this.core.isPart(key);
   }
 
   /** The list was scrolled: it is looked at with the next frame. */

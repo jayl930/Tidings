@@ -14,7 +14,7 @@ function place(): HTMLElement {
   return host as unknown as HTMLElement;
 }
 
-const NOTHING: HeaderAsks = { clear: () => {}, viewAll: () => {} };
+const NOTHING: HeaderAsks = { clear: () => {}, view: () => {} };
 const kinds = (host: HTMLElement): string[] => [...host.shadowRoot!.querySelector('section')!.children].map((el) => el.getAttribute('class') ?? el.tagName.toLowerCase());
 
 const inbox = (total: number, unread = 0): BundleInfo => ({ key: INBOX, kind: 'inbox', name: 'Inbox', total, unread, color: '', pinned: false, done: false });
@@ -118,35 +118,51 @@ describe('the header of the bundle on screen', () => {
     expect(down.defaultPrevented).toBe(true);
   });
 
-  it('has "View all" at the very end for a pinned bundle, also with nothing left in it. On, it is lit and alone, stays the same element, and the header says "All mail"', () => {
+  it('has Inbox, Sent and All right after the name of a pinned bundle, the one on show lit. They stay the same elements, and with one of the last two nothing is said of what is new and the bundle cannot be cleared', () => {
     const host = place();
-    let asked = 0;
-    const header = new Header(host, { ...NOTHING, viewAll: () => void asked++ });
-    const buttons = (): HTMLElement[] => [...host.shadowRoot!.querySelectorAll<HTMLElement>('.bh-acts > button')];
-    const said = () => [host.shadowRoot!.querySelector('.bh-new')?.textContent, buttons().map((b) => [b.className, b.getAttribute('aria-label'), b.getAttribute('data-tip'), b.getAttribute('aria-pressed')].join(', '))];
-    const [archive, trash] = ['bh-icon, Archive all, Archive all, ', 'bh-icon, Trash all, Trash all, '];
-    const canAll = { key: true };
-    header.render({ bundle: work, dark: false, canAll });
-    expect(said()).toEqual(['2 new', [archive, trash, 'bh-icon, View all, View all (v), false']]);
-    const button = buttons()[2]!;
+    const asked: string[] = [];
+    const header = new Header(host, { ...NOTHING, view: (part) => void asked.push(part) });
+    const tabs = (): HTMLElement[] => [...host.shadowRoot!.querySelectorAll<HTMLElement>('.bh-tab')];
+    const lit = (): string => tabs().map((b) => (b.classList.contains('on') && b.getAttribute('aria-pressed') === 'true' ? `[${b.textContent}]` : b.textContent)).join(' ');
+    const parts = { sent: '⇧v', all: 'v' };
+    header.render({ bundle: work, dark: false, parts });
+    expect([kinds(host), lit(), tabs().map((b) => b.getAttribute('data-tip'))]).toEqual([
+      ['bh-dot', 'h1', 'bh-tabs', 'bh-new', 'bh-fill', 'bh-acts'],
+      '[Inbox] Sent All',
+      ['Inbox mail', 'Conversations you wrote in (⇧v)', 'All mail, archived too (v)'],
+    ]);
+    const were = tabs();
+    const box = were[0]!.parentElement!;
     let taken = 0;
-    button.remove = () => void taken++;
-    button.click();
-    expect(asked).toBe(1);
-    header.render({ bundle: work, dark: false, canAll, all: true });
-    expect(said()).toEqual(['All mail', ['bh-icon on, Inbox only, Back to inbox mail (v), true']]);
-    // With the key turned off nothing is said of it.
-    header.render({ bundle: work, dark: false, canAll: { key: false }, all: true });
-    expect(said()[1]).toEqual(['bh-icon on, Inbox only, Back to inbox mail, true']);
-    header.render({ bundle: work, dark: false, canAll });
-    expect(said()).toEqual(['2 new', [archive, trash, 'bh-icon, View all, View all (v), false']]);
-    header.render({ bundle: { ...work, total: 0, unread: 0, done: true }, dark: false, canAll });
-    expect(said()).toEqual(['All clear', ['bh-icon, View all, View all (v), false']]);
-    expect([buttons()[0] === button, taken]).toEqual([true, 0]);
-    // Its pin taken off with all of it on screen: there is no button any more, and what is there is still all mail.
-    delete (button as Partial<HTMLElement>).remove;
-    header.render({ bundle: { ...work, pinned: false }, dark: false, canAll: null, all: true });
-    expect(said()).toEqual(['All mail', []]);
+    box.remove = () => void taken++;
+    for (const b of were) b.click();
+    expect(asked).toEqual(['inbox', 'sent', 'all']);
+    header.render({ bundle: work, dark: false, parts, part: 'sent' });
+    expect([kinds(host), lit()]).toEqual([['bh-dot', 'h1', 'bh-tabs', 'bh-fill'], 'Inbox [Sent] All']);
+    // With the keys turned off nothing is said of them.
+    header.render({ bundle: work, dark: false, parts: {}, part: 'all' });
+    expect([kinds(host), lit(), tabs()[2]!.getAttribute('data-tip')]).toEqual([['bh-dot', 'h1', 'bh-tabs', 'bh-fill'], 'Inbox Sent [All]', 'All mail, archived too']);
+    header.render({ bundle: { ...work, total: 0, unread: 0, done: true }, dark: false, parts });
+    expect([kinds(host), lit()]).toEqual([['bh-dot', 'h1', 'bh-tabs', 'bh-new', 'bh-fill'], '[Inbox] Sent All']);
+    expect([tabs().every((b, i) => b === were[i]), taken]).toEqual([true, 0]);
+    // Its pin taken off with one of them on screen: there is nothing to choose any more, and what is there is said in words.
+    delete (box as Partial<HTMLElement>).remove;
+    for (const [part, says] of [['all', 'All mail'], ['sent', 'Sent mail']] as const) {
+      header.render({ bundle: { ...work, pinned: false }, dark: false, parts: null, part });
+      expect([kinds(host), host.shadowRoot!.querySelector('.bh-new')!.textContent]).toEqual([['bh-dot', 'h1', 'bh-new', 'bh-fill'], says]);
+    }
+  });
+
+  it('leads back to the inbox with a click on the one that is lit, where there is no room for the others', () => {
+    const host = place();
+    const asked: string[] = [];
+    const header = new Header(host, { ...NOTHING, view: (part) => void asked.push(part) });
+    header.render({ bundle: work, dark: false, parts: {}, part: 'all' });
+    const tabs = [...host.shadowRoot!.querySelectorAll<HTMLElement>('.bh-tab')];
+    tabs[2]!.click();
+    for (const b of tabs.slice(0, 2)) b.style.display = 'none';
+    tabs[2]!.click();
+    expect(asked).toEqual(['all', 'inbox']);
   });
 
   it('takes its dark colours when Gmail is in a dark theme, and leaves nothing in its place when stopped', () => {

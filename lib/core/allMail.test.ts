@@ -32,9 +32,9 @@ const ids = (from: number, to: number): string[] => Array.from({ length: to - fr
 describe('"View all" of a bundle', () => {
   it('has every conversation with the label, wherever it is but in Trash, newest first. What is known of it shows until Gmail has said the rest', () => {
     const w = up();
-    expect([w.core.rows(), w.core.viewsAll]).toEqual([['a', 'c'], { on: false }]);
+    expect([w.core.rows(), w.core.viewsAll]).toEqual([['a', 'c'], { on: 'inbox' }]);
     expect(w.core.viewAll()).toBe(true);
-    expect([w.core.view.key, w.core.rows(), w.core.view.cursor, w.core.viewsAll, w.core.allCount()]).toEqual([ALL, ['a', 'c'], 'a', { on: true }, null]);
+    expect([w.core.view.key, w.core.rows(), w.core.view.cursor, w.core.viewsAll, w.core.allCount()]).toEqual([ALL, ['a', 'c'], 'a', { on: 'all' }, null]);
     w.sched.drain();
     expect([asked(w), w.core.rows(), w.core.allCount()]).toEqual([['label:work 1'], ['a', 'o1', 'c', 'o2', 'o3'], { of: 5 }]);
     expect(w.core.bundles().find((b) => b.key === WORK)?.total, 'the panel counts what is in the inbox, as ever').toBe(2);

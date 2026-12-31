@@ -34,7 +34,7 @@
  * the tab and carries nothing it does not need.
  */
 import { installStage, layFirst, mount, setStage, stageOf, unclaimed, unmount } from '../engine/column';
-import { allOf, bundleOf, HOME } from '../core/types';
+import { bundleOf, HOME, partOf } from '../core/types';
 import { isHome, pageOf } from '../engine/dom';
 import type { Env } from '../engine/env';
 import { isOtherApp } from '../engine/otherApp';
@@ -94,7 +94,7 @@ function standAsLast(door: Door, look: FirstLook, notes: Notes): boolean {
   layFirst(doc, laid, first, dark);
   drawEarly(places, {
     on,
-    bundle: list && { is: { ...list.bundle, key: bundleOf(list.key) }, all: !mail && allOf(list.key) !== null },
+    bundle: list && { is: { ...list.bundle, key: bundleOf(list.key) }, part: mail ? 'inbox' : partOf(list.key) },
     rail: laid.width === null,
     dark,
     home: { total: sum('total'), unread: sum('unread') },

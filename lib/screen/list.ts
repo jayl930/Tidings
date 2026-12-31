@@ -51,7 +51,7 @@
  *   stands is not about it.
  */
 import type { Core } from '../core/core';
-import { allOf, HOME, INBOX, labelOf, type Op, type ThreadId, type ViewKey } from '../core/types';
+import { HOME, INBOX, labelOf, wideOf, type Op, type ThreadId, type ViewKey } from '../core/types';
 import { changeAt, copyRow, drawNear, holdPlace, isNarrow, isSized, isSplit, partOf, patchRow, placeOf, reveal, showButtons, sizeRows, standing, type Frame } from '../engine/copy';
 import { CardLayer } from '../engine/cards';
 import { stageOf } from '../engine/column';
@@ -496,7 +496,7 @@ export class List {
       e.el.removeAttribute(ROW);
       this.leaving.set(id, { el: e.el, card: stoodIn.get(id) });
     }
-    const all = allOf(v.key);
+    const all = wideOf(v.key);
     hideChip(body.ownerDocument, all ?? labelOf(v.key), all !== null);
     const ticked = new Set(v.picked);
     const inbox = v.key === HOME || all !== null;
@@ -605,7 +605,7 @@ export class List {
     const none = this.known && key !== null && key !== HOME && !this.ids.length && !this.leaving.size;
     if (!body) return;
     if (!none) return this.noRows.show(body, null);
-    const empty = allOf(key) === null && !core.rows(INBOX).length ? this.source.empty() : null;
+    const empty = wideOf(key) === null && !core.rows(INBOX).length ? this.source.empty() : null;
     this.noRows.show(body, empty ?? (key === INBOX ? null : (this.source.nothing() ?? SAYS)));
   }
 

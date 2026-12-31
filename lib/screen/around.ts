@@ -25,7 +25,7 @@
 import type { Core } from '../core/core';
 import type { HomeCard } from '../core/onHome';
 import type { BundleInfo } from '../core/panel';
-import { allOf, bundleOf, HOME, INBOX, NO_LABEL, type Op, type ViewKey } from '../core/types';
+import { bundleOf, HOME, INBOX, NO_LABEL, partOf, type Op, type ViewKey } from '../core/types';
 import { firstOf, type Places, type Stage as Mode } from '../engine/column';
 import { Header } from '../widgets/header';
 import type { KeysState } from '../widgets/keysCard';
@@ -52,8 +52,8 @@ export interface PanelSource {
   drag(by: number | null): void;
   /** The whole bundle on screen is archived, or deleted. */
   clear(op: Op): void;
-  /** The key for "View all" is not turned off. */
-  allKey(): boolean;
+  /** The keys for "Sent" and "View all", but for those that are turned off. */
+  partKeys(): { sent?: string; all?: string };
   /** Whether Gmail's keyboard shortcuts are off, and the way to turn them on. */
   keys?(): KeysState;
   turnOn?(): void;
@@ -142,7 +142,7 @@ export class Around {
       turnOn: () => this.does.turnOn?.(),
       ...(this.does.old && { old: this.does.old }),
     });
-    this.header = new Header(places.head, { clear: (how) => this.does.clear({ type: how }), viewAll: () => void this.core.viewAll() });
+    this.header = new Header(places.head, { clear: (how) => this.does.clear({ type: how }), view: (part) => void this.core.viewPart(part) });
     this.bar?.into(places.band);
     this.spinner = new Spinner(places.band);
     this.skeleton = new Skeleton(places.band);
@@ -194,7 +194,7 @@ export class Around {
     // (Not before it is known that there is no note: the counts are those of the last time in a moment.)
     const short = reading ? null : (this.core.inboxShort() ?? (this.core.noteDue() || !this.core.noteSought() ? null : this.core.inboxSoFar()));
     this.panel.render({ bundles, inbox: this.core.inbox(), on: ours || focused || (mode === 'boot' && this.picked) ? bundleOf(v.key) : null, focused, rail, dark, more: this.more.state(rail, theirs), known: this.does.known(), read: this.read, keys: this.does.keys?.() ?? null, old: this.does.old?.state ?? null, grey, ahead: grey && this.core.stepped(grey[0] + grey[1]), short });
-    this.header.render({ bundle: ours ? shownBundle(this.core) : null, dark, all: allOf(v.key) !== null, canAll: this.core.viewsAll && { key: this.does.allKey() } });
+    this.header.render({ bundle: ours ? shownBundle(this.core) : null, dark, part: partOf(v.key), parts: this.core.viewsAll && this.does.partKeys() });
     this.bar?.render(mode, reading);
     this.spinner?.render({ at: reading ? (this.bar?.refreshSpot() ?? null) : null, dark });
     const home = ours && v.key === HOME;

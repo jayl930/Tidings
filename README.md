@@ -72,7 +72,8 @@ Tidings is coming to the Chrome Web Store. Until then, download `tidings-main.zi
 | Panel | e | Archive the whole bundle under the cursor, all of it, however long: its rows slide out, the bundle folds out of the panel, and the next bundle with mail rises in. Gmail's Undo / `z` brings it back |
 | Panel | d | Same, but moves the bundle's mail to Trash (for newsletters and ads). Undo / `z` brings it back |
 | List or open email | l | Labels: a box opens over the list for the mail under the cursor (no tick needed), the ticked mails, or the open email. Type to find a label, Enter adds or takes it off at once, Esc closes |
-| Pinned bundle | v | View all: every conversation with the bundle's label, archived ones too, in one list that goes on as you scroll. The header says "All mail" and hides Archive all / Trash all. v again (or the lit View all icon) goes back, and so does Esc from the list. On an open email or ticked rows, `v` stays Gmail's Move to |
+| Pinned bundle | v | View all: every conversation with the bundle's label, archived ones too, in one list that goes on as you scroll. Archive all / Trash all are hidden meanwhile. v again goes back, and so does Esc from the list. The same as All after the bundle's name. On an open email or ticked rows, `v` stays Gmail's Move to |
+| Pinned bundle | Shift+V | View sent: the conversations with the bundle's label that you wrote in, archived ones too. Again: back. The same as Sent after the bundle's name |
 | Anywhere | z | Undo the last change, one after the other. Rows that were ticked come back ticked |
 | Anywhere | The browser's Back / Forward | Back to the bundle or screen you were on before, with the cursor on the same mail, and forward again. With an email open, Back closes it |
 | Panel | r | Refresh: ask Gmail for new mail. Gmail's own refresh button above the list does the same |

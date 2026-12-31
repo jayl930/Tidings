@@ -148,13 +148,12 @@
     "words": ""
    },
    "header .bh-new": {
-    "box": ["~",83.7,"~",20.5,"~","~",10,-22.3],
+    "box": ["~",83.7,"~",20.5,"~","~",10,-24.3],
     "look": "color: rgb(142, 145, 143); backgroundColor: rgba(0, 0, 0, 0); fontSize: 13px; fontWeight: 400; fontFamily: \"Google Sans Text\", \"Google Sans\", Roboto, system-ui, -apple-system, \"Segoe UI\", sans-serif; opacity: 1; borderRadius: 0px; boxShadow: none",
     "words": "4 new"
    },
-   "header button Archive all": {"box":[844,76,36,36,144,862,0,0],"look":"=22"},
-   "header button Trash all": {"box":[882,76,36,36,106,900,2,-36],"look":"=22"},
-   "header button View all": {"box":[920,76,36,36,68,938,2,-36],"look":"=22"},
+   "header button Archive all": {"box":[882,76,36,36,106,900,0,0],"look":"=22"},
+   "header button Trash all": {"box":[920,76,36,36,68,938,2,-36],"look":"=22"},
    "toolbar Select": {"box":[156,126,40,20,828,176,0,0],"look":"=16"},
    "toolbar Refresh": {"box":[216,126,20,20,788,226,0,0],"look":"=16"},
    "toolbar More": {"box":[256,126,20,20,748,266,0,0],"look":"=16"},
