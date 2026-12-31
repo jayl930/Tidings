@@ -1721,12 +1721,12 @@
     "the style sheets for our rows stay on the page when the app is gone from it": "lib/screen/screen.test.ts 10 show > leaves nothing of ours on the page when it is stopped",
     "our rows and the divider keep their light colours in Gmail's dark theme": "lib/screen/screen.test.ts 11 s card, and is drawn where Gmail's style sheets do not reach",
     "the page still says it is in the dark when the app is gone from it": "lib/engine/column.test.ts 4 ge with everything of ours: Gmail's page as it is without us",
-    "rows out of sight are left undrawn and counted by Gmail's guess: the cursor's row is not where it is taken to be": "lib/engine/look.test.ts 4 frame they stand in says, until the height of a row is known",
-    "the chips of attachments show under the subject: such a row is twice as high as the others": "lib/engine/look.test.ts 3 of the attachments, so that every row is as high as the next",
-    "a conversation with attachments shows no clip": "lib/engine/look.test.ts 3 of the attachments, so that every row is as high as the next",
-    "the rows stand from edge to edge of the list, not 8px in": "lib/engine/look.test.ts 3 ws: no lines, rounded, inset 8px from the card on both sides",
-    "the cursor does not show on a ticked row": "lib/engine/look.test.ts 5 sor and the ticks, the cursor on a ticked row a shade deeper",
-    "the rows keep their light tints in Gmail's dark theme": "lib/engine/look.test.ts 5 or the rows in our own list and for nothing else on the page",
+    "rows out of sight are left undrawn and counted by Gmail's guess: the cursor's row is not where it is taken to be": "lib/engine/look.test.ts 2 frame they stand in says, until the height of a row is known",
+    "the chips of attachments show under the subject: such a row is twice as high as the others": "lib/engine/look.test.ts 2 of the attachments, so that every row is as high as the next",
+    "a conversation with attachments shows no clip": "lib/engine/look.test.ts 1 of the attachments, so that every row is as high as the next",
+    "the rows stand from edge to edge of the list, not 8px in": "lib/engine/look.test.ts 2 ws: no lines, rounded, inset 8px from the card on both sides",
+    "the cursor does not show on a ticked row": "lib/engine/look.test.ts 2 sor and the ticks, the cursor on a ticked row a shade deeper",
+    "the rows keep their light tints in Gmail's dark theme": "lib/engine/look.test.ts 3 they are to look the same, and for nothing else on the page",
     "an unread row has no dot before its senders": "lib/engine/look.test.ts 4 f our rows > marks unread mail with a dot before the senders",
     "the divider beside an email is a blank band as wide as Gmail has its own, without the line": "lib/engine/column.test.ts 4 wide, a 1px line in its middle, in the colour for the theme",
     "the divider keeps its light line in the dark": "lib/engine/column.test.ts 4 wide, a 1px line in its middle, in the colour for the theme",
@@ -3255,6 +3255,13 @@
     "what was chosen by hand for one run is chosen for the next": "lib/options/page.test.ts 11 had no turn, but never by itself with a filter that deletes",
     "the settings page sends the user to Gmail while its tab is still reading the filters": "lib/options/page.test.ts 9 sends the user to Gmail, and asks again when they come back",
     "back from Gmail the settings page does not ask for the filters again": "lib/options/page.test.ts 9 sends the user to Gmail, and asks again when they come back",
-    "come back to, Sort mail shows the last run for a moment": "lib/options/page.test.ts 7 h what came of it beside it, and does not run the same again"
+    "come back to, Sort mail shows the last run for a moment": "lib/options/page.test.ts 7 h what came of it beside it, and does not run the same again",
+    "Gmail does not hear that a header of ours stands over its list": "lib/screen/viewHead.test.ts 6 when the header comes and when it goes, and at no other time",
+    "Gmail is told to measure its page at every look at a view of its own": "lib/screen/viewHead.test.ts 6 when the header comes and when it goes, and at no other time",
+    "an email opened from a view of Gmail's own has the header of the view over it": "lib/screen/viewHead.test.ts 6 's own views in our look > an email opened from one has none",
+    "the header over Sent stays when another view comes": "lib/screen/viewHead.test.ts 6 t the top of their column, and nothing of it is on the inbox",
+    "the header of a view of Gmail's own stays when bundles are switched off": "lib/screen/viewHead.test.ts 6 ur look > leave nothing behind when bundles are switched off",
+    "the rows of Gmail's own views do not look as ours do": "lib/engine/look.test.ts 2 he parts of ours, and leaves to Gmail which of them it draws",
+    "the rows of Gmail's own views have the light colours in a dark theme": "lib/engine/look.test.ts 1 he parts of ours, and leaves to Gmail which of them it draws"
   }
 }

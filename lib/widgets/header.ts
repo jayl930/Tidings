@@ -29,21 +29,24 @@ export interface HeaderState {
   parts?: TabsState['keys'] | null;
 }
 
-const CSS = `${TOKENS}
-.bh {
+/** The line itself and the name on it. */
+export const HEAD_CSS = `.bh {
   display: flex; align-items: center; gap: 10px;
   min-height: 60px; padding: 16px 20px 16px 24px;
   font: 14px/1.35 var(--font); color: var(--ink);
   -webkit-font-smoothing: antialiased;
 }
+h1 {
+  margin: 0; font: 600 20px/1.2 var(--font); letter-spacing: -0.01em; min-width: 0;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}`;
+
+const CSS = `${TOKENS}
+${HEAD_CSS}
 .bh-dot { width: 10px; height: 10px; margin: 0 5px; border-radius: 50%; flex: none; background: var(--sw, var(--ink-3)); }
 /* The house is off-centre in its 17px box (2.7px in, 11.7px wide): these margins centre it in 20px. */
 .bh-home { color: var(--ink-2); flex: none; margin: 0 1.5px; }
 .bh-dot + h1, .bh-home + h1 { margin-left: 1px; }
-h1 {
-  margin: 0; font: 600 20px/1.2 var(--font); letter-spacing: -0.01em; min-width: 0;
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-}
 .bh-new { font-size: 13px; color: var(--ink-3); flex: none; padding-top: 3px; }
 .bh-fill { flex: 1; }
 ${ACTS_CSS}${TABS_CSS}`;

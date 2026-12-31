@@ -92,7 +92,8 @@ div.aeN { flex: 0 0 68px; height: calc(100vh - 64px); overflow: hidden; }
 div.aqn { flex: 0 0 0px; }
 div.aqn + div.bkK { margin-left: 16px; }
 div.bkK { flex: 1 1 auto; min-width: 0; overflow: hidden; }
-div.bkK > div.nH { height: calc(100vh - 80px); margin-bottom: 16px; background: #fff; border-radius: 16px; overflow: hidden; }
+/* (Gmail's script sizes it, from where it begins: gmail.ts.) */
+div.bkK > div.nH { height: calc(100vh - 80px - var(--gmail-above, 0px)); margin-bottom: 16px; background: #fff; border-radius: 16px; overflow: hidden; }
 div.aqk > div.nH:last-child { flex: 0 0 56px; }
 div.bkK > div.nH, div.ar4, div.ar4 > div, div.AO, div.Tm, div.aeF, div.aeF > div.nH, div.bGI { display: flex; flex-direction: column; min-height: 0; }
 div.ar4, div.ar4 > div, div.AO, div.Tm, div.aeF, div.aeF > div.nH, div.bGI { flex: 1 1 auto; }

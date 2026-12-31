@@ -10,7 +10,8 @@ import { record } from './frames.mjs';
 export const COLORS = `
 div.bkK > div.nH, div.Tm:has(h2.hP):not(:has(div.S3 h2.hP)), div.a98.iY { background: #40ff40 !important; }
 div.a3s { background: #ff00ff !important; }
-div.bkK tr.zA { background: #00ffff !important; }
+/* (Stronger than our own look of the rows of Gmail's views, lib/engine/look.ts.) */
+div.bkK.bkK.bkK.bkK.bkK.bkK tr.zA { background: #00ffff !important; transition: none !important; }
 div.J-M { background: #0000ff !important; }
 #tidings-list, #tidings-list * { background-color: #ffff00 !important; }
 #tidings-pane, #tidings-divide, #tidings-panel { background: #ffffff !important; }

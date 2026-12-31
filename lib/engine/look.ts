@@ -31,7 +31,7 @@
  * What is different where the rows stand in cards (Home) is in cards.ts.
  */
 import { CARDED, cardsCss } from './cards';
-import { HOST_ID, THEME } from './column';
+import { COLUMN, DRESSED, HOST_ID, THEME } from './column';
 import { GROWS, NEAR, ROW_HIGH, ROW_INNER, SIZED } from './copy';
 import { cursorGlideCss } from './cursorGlide';
 import { inboxName } from './dom';
@@ -40,26 +40,40 @@ const STYLE_ID = 'tidings-look';
 const CHIP_ID = 'tidings-look-chip';
 
 const L = `#${HOST_ID}`;
+/** The list of one of Gmail's own views, while it is in our look (dress.ts): Gmail's, but for how its rows look. */
+const G = `[${DRESSED}] ${COLUMN}`;
 const DARK = `html[${THEME}="dark"]`;
+
+/** The rows of the list in `of`, ours or Gmail's own. */
+const rowsCss = (of: string): string => `${of} table.F.zt { margin: 0 8px; width: calc(100% - 16px) !important; }
+${of} tr.zA { background: transparent !important; box-shadow: none !important; border-radius: 12px; transition: background-color 100ms; }
+${of} tr.zA > td { background: transparent !important; box-shadow: none !important; border: 0 !important; }
+${of} tr.zA td.PF > *, ${of} tr.zA td.PF::before { visibility: hidden !important; }
+${of} tr.zA:hover { background: var(--tidings-row-hover) !important; }
+${of} tr.zA.btb { background: var(--tidings-row-cursor) !important; }
+${of} tr.zA.x7 { background: var(--tidings-row-picked) !important; }
+/* Ticked rows next to each other join into one block; the cursor inside it is a shade deeper. */
+${of} tr.zA.x7 + tr.zA.x7 { border-top-left-radius: 0; border-top-right-radius: 0; }
+${of} tr.zA.x7:has(+ tr.zA.x7) { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+${of} tr.zA.x7.btb { background: var(--tidings-row-both) !important; }
+${of} tr.zA td.yX { position: relative; padding-left: 14px !important; }
+${of} tr.zE td.yX::before {
+  content: ""; position: absolute; left: 2px; top: 50%; width: 5px; height: 5px; margin-top: -2.5px;
+  border-radius: 50%; background: currentColor;
+}
+${of} tr.zA .y2 { color: var(--tidings-row-faint) !important; }
+${of} tr.zA .brd { display: none !important; }
+${of} tr.zA:has(.brd) td.yf img.yE { display: inline !important; visibility: visible !important; }
+`;
 
 /** The style sheet for the rows of our list. */
 export const lookCss = (): string => `
-${L} { --tidings-row-hover: #f3f4f6; --tidings-row-cursor: #eef2f7; --tidings-row-picked: #d3e3fd; --tidings-row-both: #c3d7fb; --tidings-row-faint: #80868b; }
-${DARK} ${L} { --tidings-row-hover: #ffffff14; --tidings-row-cursor: #ffffff1a; --tidings-row-picked: #a8c7fa3d; --tidings-row-both: #a8c7fa52; --tidings-row-faint: #ffffff80; }
+${L}, ${G} { --tidings-row-hover: #f3f4f6; --tidings-row-cursor: #eef2f7; --tidings-row-picked: #d3e3fd; --tidings-row-both: #c3d7fb; --tidings-row-faint: #80868b; }
+${DARK} ${L}, ${DARK}${G} { --tidings-row-hover: #ffffff14; --tidings-row-cursor: #ffffff1a; --tidings-row-picked: #a8c7fa3d; --tidings-row-both: #a8c7fa52; --tidings-row-faint: #ffffff80; }
 /* Where our list stands is ours to say (lib/screen/still.ts): the browser holds no row of it in place by itself. */
 ${L} .${SIZED}, ${L} .${SIZED} .tf { overflow-anchor: none; }
-${L} table.F.zt { margin: 0 8px; width: calc(100% - 16px) !important; }
-${L} tr.zA { content-visibility: visible !important; contain-intrinsic-height: none !important; background: transparent !important; box-shadow: none !important; border-radius: 12px; transition: background-color 100ms; }
+${rowsCss(L)}${L} tr.zA { content-visibility: visible !important; contain-intrinsic-height: none !important; }
 ${L} .${SIZED} tr.zA:not([${NEAR}]) { content-visibility: auto !important; contain-intrinsic-height: var(${ROW_INNER}) !important; height: var(${ROW_HIGH}) !important; box-sizing: border-box !important; }
-${L} tr.zA > td { background: transparent !important; box-shadow: none !important; border: 0 !important; }
-${L} tr.zA td.PF > *, ${L} tr.zA td.PF::before { visibility: hidden !important; }
-${L} tr.zA:hover { background: var(--tidings-row-hover) !important; }
-${L} tr.zA.btb { background: var(--tidings-row-cursor) !important; }
-${L} tr.zA.x7 { background: var(--tidings-row-picked) !important; }
-/* Ticked rows next to each other join into one block; the cursor inside it is a shade deeper. */
-${L} tr.zA.x7 + tr.zA.x7 { border-top-left-radius: 0; border-top-right-radius: 0; }
-${L} tr.zA.x7:has(+ tr.zA.x7) { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
-${L} tr.zA.x7.btb { background: var(--tidings-row-both) !important; }
 /* Rows that glide apart lie over each other: the card's colour stands behind each, its own tint over that. (will-change: one that stays put is drawn in the order of the rows too, not under the one above it.)
    The tint is the colour under all of it as well, though nothing of that is seen: a row at rest has nothing but it, and it comes over 100ms. With the card's colour there the mark of the cursor went out as the rows came to rest, and came back. */
 ${L} .${GROWS} table.F tr.zA { background: linear-gradient(var(--tidings-row-own, transparent) 0 0), linear-gradient(var(--tidings-row-under, transparent) 0 0), linear-gradient(var(--tidings-card, #fff) 0 0), var(--tidings-row-own, transparent) !important; transition: none; }
@@ -69,17 +83,9 @@ ${L} .${GROWS} tr.zA.btb { --tidings-row-own: var(--tidings-row-cursor); }
 ${L} .${GROWS} tr.zA.x7 { --tidings-row-own: var(--tidings-row-picked); }
 ${L} .${GROWS} tr.zA.x7.btb { --tidings-row-own: var(--tidings-row-both); }
 ${L} .${GROWS} tr.zA:not(:hover):not(.btb):not(.x7) { border-radius: 0 !important; }
-${L} tr.zA td.yX { position: relative; padding-left: 14px !important; }
-${L} tr.zE td.yX::before {
-  content: ""; position: absolute; left: 2px; top: 50%; width: 5px; height: 5px; margin-top: -2.5px;
-  border-radius: 50%; background: currentColor;
-}
-${L} tr.zA .y2 { color: var(--tidings-row-faint) !important; }
-${L} tr.zA .brd { display: none !important; }
 /* Gmail marks the words of a search in the rows it finds: nobody here has searched. */
 ${L} tr.zA span.il { background: none !important; color: inherit !important; font-weight: inherit !important; }
-${L} tr.zA:has(.brd) td.yf img.yE { display: inline !important; visibility: visible !important; }
-${cursorGlideCss(L, CARDED)}${cardsCss()}`;
+${rowsCss(G)}${cursorGlideCss(L, CARDED)}${cardsCss()}`;
 
 /** Our style sheet for the rows is on the page (once). */
 export function installLook(doc: Document): void {

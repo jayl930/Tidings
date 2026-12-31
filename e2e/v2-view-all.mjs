@@ -92,7 +92,7 @@ const look = () =>
       return { name: e.textContent, high: [r.top - line.top, r.height], look: pick(e, ['color', 'background-color', 'border-radius', 'font-size', 'font-weight', 'padding-left', 'cursor']), words: tip === 'none' ? null : tip };
     });
   });
-const lefts = () => page.evaluate(() => [...document.querySelector('#tidings-list > .tidings-head').shadowRoot.querySelectorAll('h1, .bh-tab')].map((e) => Math.round(e.getBoundingClientRect().left)));
+const lefts = () => page.evaluate(() => [...document.querySelector('#tidings-list > .tidings-head').shadowRoot.querySelectorAll('h1, .bh-tab')].map((e) => Math.round(e.getBoundingClientRect().left * 10) / 10));
 await open();
 const looks = [];
 const away = () => page.mouse.move(400, 700);
@@ -110,7 +110,7 @@ await wait(300);
 looks.push(await look());
 if (process.env.BOXES) console.log(JSON.stringify(looks, null, 1));
 for (const [i, when] of ['at rest', 'with the mouse on All', 'All lit'].entries()) check(`Inbox, Sent, All, ${when}: they stand, look and say what was approved`, unlike(`Inbox, Sent, All, ${when}`, looks[i]), []);
-check('the name and the first of them stay where they are as the buttons at the end go', (await lefts()).slice(0, 2), stood.slice(0, 2));
+check('the name and all of them stay where they are as another is lit and the buttons at the end go', await lefts(), stood);
 const marked = await page.evaluate(() => getComputedStyle(document.getElementById('tidings-panel').shadowRoot.querySelector('.bun.on')).backgroundColor);
 check('the lit one has the background of the bundle on screen in the panel', looks[2][2].look['background-color'], marked);
 

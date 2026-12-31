@@ -86,6 +86,8 @@ export const THEME = 'data-tidings-theme';
 
 /** The attribute on the page's root element that says how the panel of bundles stands. Absent: no panel. */
 export const PANEL = 'data-tidings-panel';
+/** On the root element while the list of one of Gmail's own views is on show in our look (dress.ts). */
+export const DRESSED = 'data-tidings-dressed';
 export type PanelMode = 'wide' | 'rail';
 /** The width of the panel folded to its rail, px. */
 export const RAIL_W = 64;
@@ -104,10 +106,12 @@ export const GLIDE_MS = 160;
 export const PANEL_ID = 'tidings-panel';
 export const HOST_ID = OUR_LIST;
 export const DIVIDE_ID = 'tidings-divide';
+/** The header over the list of one of Gmail's own views (dress.ts), in Gmail's column. */
+export const VIEW_HEAD_ID = 'tidings-view-head';
 export const PANE_ID = 'tidings-pane';
 const STYLE_ID = 'tidings-stage';
 
-const COLUMN = 'div.nH.bkK';
+export const COLUMN = 'div.nH.bkK';
 /** Gmail's menu, at the left of the row. */
 const MENU = '[role="navigation"]';
 
@@ -127,6 +131,11 @@ html[${STAGE}="boot"][${FIRST}="email"] ${COLUMN} > div.nH > * { visibility: hid
 ${each(['boot', 'native', 'read'], COLUMN).replace(/html\[/g, `html:not([${PANEL}])[`)} { margin-left: 16px; }
 ${each(['list', 'list-split'], COLUMN)} { flex: 0 0 0px !important; width: 0 !important; min-width: 0 !important; max-width: 0 !important; margin: 0 !important; padding: 0 !important; overflow: hidden !important; }
 html[${BEHIND}][${STAGE}="native"] ${COLUMN} > div.nH > * { visibility: hidden !important; }
+html[${DRESSED}] ${COLUMN} > div.nH { border-top-left-radius: 0 !important; border-top-right-radius: 0 !important; }
+/* (Gmail's own sheet gives the list the height the window would leave it without a header, and its end was cut off by 16px or
+   more: it is as high as the part it scrolls in. Live 2026-12-31.) */
+html[${DRESSED}] ${COLUMN} div.Tm > .aeF, html[${DRESSED}] ${COLUMN} div.Tm .aeF > .nH, html[${DRESSED}] ${COLUMN} div.Tm .aeF .bGI { height: 100% !important; }
+#${VIEW_HEAD_ID} { box-sizing: border-box; min-height: 60px; border-radius: 16px 16px 0 0; background: var(--tidings-card, #fff); }
 html[${OURS_LOADS}] body > div.vY, html[${OURS_LOADS}] body > div.vY * { visibility: hidden !important; }
 html[${STAGE}="read-split"] ${COLUMN} { flex: var(--tidings-pane-grow, 60) 0 0px !important; min-width: 344px !important; margin-left: 0 !important; }
 html[${STAGE}="read-split"] ${COLUMN} > div.nH { border-top-left-radius: 0 !important; border-bottom-left-radius: 0 !important; }

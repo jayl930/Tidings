@@ -38,6 +38,8 @@ export const TABS_CSS = `
   font: 400 13px/28px var(--font); color: var(--ink-3); cursor: pointer; white-space: nowrap;
   transition: background var(--t) var(--ease);
 }
+/* Each is as wide as with its word in the weight of the one that is lit: the others would move with it (1.4px, live 2026-12-31). */
+.bh-tab::before { content: attr(data-name); display: block; height: 0; overflow: hidden; visibility: hidden; font-weight: 500; }
 .bh-tab:hover { background: var(--bg-hover); }
 .bh-tab.on { background: var(--bg-sel); color: var(--ink); font-weight: 500; }
 .bh-tab:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
@@ -53,6 +55,7 @@ export function headerTabs(doc: Document, view: (part: Part) => void): { box: HT
   const tabs = TABS.map(({ part, name }) => {
     const b = el(doc, 'button', 'bh-tab', name);
     b.setAttribute('data-part', part);
+    b.setAttribute('data-name', name);
     b.addEventListener('click', () => view(b.classList.contains('on') && alone(b) ? 'inbox' : part));
     return b;
   });

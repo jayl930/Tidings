@@ -151,12 +151,13 @@ check('closed after going on to further emails: the row of the last one is in si
 // Something else of Gmail's: its column where it is without us.
 await page.evaluate(() => window.gmail.visit('sent'));
 await stageIs(page, 'native');
-await until(page, () => window.gmail.onShow === 'other');
+await until(page, () => window.gmail.onShow === 'other' && !!document.getElementById('tidings-view-head'));
 x = await boxes(page);
-check("on another list of Gmail's its column stands where our list stood, as it is without us but for that, the panel beside it", [x.column, x.card, x.gList, x.host, x.panelWord, x.panel], [
+// (The view's name stands over its card, as high as the header of our list: e2e/v2-gmail-views.mjs.)
+check("on another list of Gmail's its column stands where our list stood, as it is without us but for that and the header over its card, the panel beside it", [x.column, x.card, x.gList, x.host, x.panelWord, x.panel], [
   [start + PANEL, plainSent.column[1], end - start - PANEL, plainSent.column[3]],
-  [start + PANEL, plainSent.card[1], end - start - PANEL, plainSent.card[3]],
-  [start + PANEL, plainSent.gList[1], end - start - PANEL, plainSent.gList[3]],
+  [start + PANEL, plainSent.card[1] + HEAD, end - start - PANEL, plainSent.card[3] - HEAD],
+  [start + PANEL, plainSent.gList[1] + HEAD, end - start - PANEL, plainSent.gList[3] - HEAD],
   null,
   'wide',
   panelAt(PANEL),
