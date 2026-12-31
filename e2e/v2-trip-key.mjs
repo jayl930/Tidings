@@ -10,7 +10,7 @@
 // - A link in the picture of the email opens, and the picture stays as long as the button of the mouse is down on it.
 // SAY=1 says all that was seen.
 // node e2e/v2-trip-key.mjs <extension dir>
-import { asReal, film, seen } from './lib/pane.mjs';
+import { asReal, drawn, drawnUntil, film, seen } from './lib/pane.mjs';
 import { check, ELSEWHERE, fakeGmail, GMAIL, idOf, launch, mail, report, toInbox, until } from './lib/v2.mjs';
 
 /** So long the email of before stays in full (LONG_MS in lib/screen/reading.ts), and three frames to see it go pale, ms. */
@@ -69,15 +69,14 @@ for (const [what, go] of [['j', () => press('j')], ['e', () => press('e')], ['a 
     // (The key itself takes a frame or two.)
     const then = all.filter((l) => l.cursor === N - 3);
     check(`${name}: the place of the email is never empty`, then.filter((l) => l.front === 'nothing' && l.frames > 2), []);
-    // (As long as a user would bear, in all: `empty` in e2e/live/keys.js. Where one or two frames took longer and the page was not at work, the
-    // machine stood still: 473 ms once on GitHub's, 2026-12-27, where six of these side by side on another one took 17 at most.)
+    // (As long as a user would bear, in all: `empty` in e2e/live/keys.js.)
     const waits = then.filter((l) => l.pane.endsWith('about to come in'));
-    const begins = waits.reduce((ms, l) => ms + (l.frames > 2 ? l.ms : Math.min(l.ms, l.frames * 17 + l.busy)), 0);
+    const begins = waits.reduce((ms, l) => ms + drawn(l), 0);
     check(`${name}: it begins to come in at once`, begins < 100 ? 'yes' : waits, 'yes');
-    check(`${name}: the email of before is not there as if it were the next one for longer than it may`, then.filter((l) => (l.pane === `email ${N - 2}` || l.pane === `picture ${N - 2}`) && l.ms - l.busy > FULL_MS), []);
+    check(`${name}: the email of before is not there as if it were the next one for longer than it may`, then.filter((l) => (l.pane === `email ${N - 2}` || l.pane === `picture ${N - 2}`) && drawn(l) - l.busy > FULL_MS), []);
     const up = then.find((l) => l.pane.startsWith(`email ${N - 3}`));
     check(`${name}: nothing covers the next one`, then.filter((l) => l.at > up.at && l.pane.startsWith('picture')), []);
-    check(`${name}: it is there within 1.4 s`, up.at < 1400 ? 'yes' : up.at, 'yes');
+    check(`${name}: it is there within 1.4 s`, drawnUntil(all, up) < 1400 ? 'yes' : up, 'yes');
     await both();
     if (what === 'e') await until(page, (id) => !window.gmail.query('inbox').some((f) => f.id === id), idOf(N - 2), 15_000);
     check(`${name}: in the end both are in Gmail's inbox`, await page.evaluate(() => window.gmail.query('inbox').length), what === 'e' ? N - 1 : N);
