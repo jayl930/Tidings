@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { mail } from '../sim/world';
 import { DEFAULT_GROUPING } from './bundles';
-import { AWAY } from './byHand';
+import { AWAY, OTHER } from './byHand';
 import { Core } from './core';
 import { DEFAULT_PANEL } from './panel';
 import type { Port, PortEvent } from './port';
@@ -46,7 +46,7 @@ function bench() {
     /** This has happened by the time z is pressed, and is told only then. */
     before: (fn: () => void) => void (before = fn),
     /** The user does this with Gmail itself. */
-    byHand: (op: Op, ids: string[], more: { only?: true; takes?: number; stamp?: number } = {}) => {
+    byHand: (op: Op, ids: string[], more: { only?: true; takes?: number; stamp?: number; step?: number } = {}) => {
       say({ type: 'theirs', cmd: --hands, op, ids, ...more });
       return hands;
     },
@@ -543,6 +543,55 @@ describe('something with an Undo that is about no mail (a draft discarded, a mes
     expect([b.inbox().includes('t1'), b.failed(), b.asked]).toEqual([false, [[true, later]], []]);
     b.core.undo();
     expect(b.inbox()).toEqual(['t1', 't2', 't3', 't4'].filter((id) => !later.includes(id)));
+  });
+});
+
+describe('a change of mail that has no name here (a category, important or not)', () => {
+  it('shows nowhere: no row, no count and no tick is another one for it', () => {
+    const b = bench();
+    b.core.pick('t2');
+    const seen = () => JSON.stringify([b.inbox(), b.core.rows(A), b.core.view, b.rows.map((r) => b.core.facts(r.id))]);
+    const before = seen();
+    b.byHand(OTHER, [], { only: true });
+    expect([seen(), b.asked]).toEqual([before, []]);
+  });
+
+  it("is what z is for by Gmail's own Undo, and the next z is for the change before it", () => {
+    const b = bench();
+    b.ours('t1');
+    b.asked.length = 0;
+    const cmd = b.byHand(OTHER, [], { only: true });
+    b.say({ type: 'acked', cmd, undo: true });
+    b.core.undo();
+    expect([b.asked, b.inbox()]).toEqual([[`undo 3 of ${cmd}`], ['t2', 't3', 't4']]);
+    b.done();
+    b.core.undo();
+    expect([b.inbox(), b.failed()]).toEqual([['t1', 't2', 't3', 't4'], []]);
+  });
+
+  it('is not passed over once that is gone: z says that this one stays, and the next z is for the change before it', () => {
+    const b = bench();
+    b.ours('t1');
+    b.asked.length = 0;
+    const cmd = b.byHand(OTHER, [], { only: true });
+    b.say({ type: 'acked', cmd, undo: true }, { type: 'lapsed', cmd });
+    b.core.undo();
+    expect([b.inbox(), b.failed(), b.asked]).toEqual([['t2', 't3', 't4'], [[true, []]], []]);
+    b.core.undo();
+    expect(b.inbox()).toEqual(['t1', 't2', 't3', 't4']);
+  });
+
+  it('made by one press with a label: one z takes the label back and says that not all of it is, and the next z is for the change before', () => {
+    const b = bench();
+    b.ours('t1');
+    b.asked.length = 0;
+    b.say({ type: 'acked', cmd: b.byHand(OTHER, [], { only: true, step: 7 }), undo: false });
+    b.say({ type: 'acked', cmd: b.byHand({ type: 'label', label: 'B', on: true }, ['t2'], { step: 7 }), undo: false });
+    b.core.undo();
+    expect([b.core.facts('t2')!.labels, b.failed(), b.inbox()]).toEqual([['A'], [[true, []]], ['t2', 't3', 't4']]);
+    b.done();
+    b.core.undo();
+    expect(b.inbox()).toEqual(['t1', 't2', 't3', 't4']);
   });
 });
 
