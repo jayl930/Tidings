@@ -2440,6 +2440,8 @@
     "the header does not say that all mail is on screen": "lib/widgets/header.test.ts 4 lone, stays the same element, and the header says \"All mail\"",
     "the header has \"Archive all\" while all mail is on screen": "lib/widgets/header.test.ts 3 lone, stays the same element, and the header says \"All mail\"",
     "the header is not drawn again when the user goes to all mail and back": "lib/widgets/header.test.ts 5 lone, stays the same element, and the header says \"All mail\"",
+    "the header is empty after a moment with no bundle on screen": "lib/widgets/header.test.ts 2 nd its buttons again after a moment with no bundle on screen",
+    "the header has no buttons after a moment with no bundle on screen": "lib/widgets/header.test.ts 2 nd its buttons again after a moment with no bundle on screen",
     "every row of all mail shows the label's own chip": "lib/screen/viewAll.test.ts 12 he label itself, which every row has. The bundle has neither",
     "all mail does not say which of it is in the inbox": "lib/screen/viewAll.test.ts 12 he label itself, which every row has. The bundle has neither",
     "all mail of a label is not on screen while the inbox is empty": "lib/screen/viewAll.test.ts 11 the inbox. And a label with no mail at all has an empty list",
