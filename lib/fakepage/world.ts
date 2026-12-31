@@ -330,7 +330,7 @@ export interface AppWorld {
   sight(on: boolean): void;
   /** The tabs of its browser. */
   tabs: Neighbours;
-  /** The accounts our options page was opened on. */
+  /** The accounts our options page was opened on, with a word where it was on the labels. */
   options: (string | null)[];
   dispose(): void;
 }
@@ -440,7 +440,7 @@ export function appWorld(mails: readonly Facts[], o: AppWorldOptions = {}): AppW
         return () => watchers.delete(fn);
       },
       visible: () => w.shown,
-      options: (account) => void w.options.push(account),
+      options: (account, page) => void w.options.push(page ? `${account} ${page}` : account),
       clock: clockOf(sched, gmail.env.doc),
       joins: () => self,
       ...(o.offer?.rules && { rules: o.offer.rules }),

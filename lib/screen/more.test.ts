@@ -74,7 +74,7 @@ describe('the menu at the foot of the panel', () => {
     const views: GmailView[] = ['sent', 'trash'];
     const { place, did, says } = made({ views: () => views });
     expect(place.state(false, true).views).toEqual(['sent', 'trash']);
-    expect(menuOf(views)).toEqual(['starred', 'snoozed', 'imp', 'scheduled', 'drafts', 'all', 'spam', 'keys', 'settings']);
+    expect(menuOf(views)).toEqual(['starred', 'snoozed', 'imp', 'scheduled', 'drafts', 'all', 'spam', 'labels', 'keys', 'settings']);
     place.menu();
     place.choose('trash');
     expect([did, says()]).toEqual([['visit trash'], 'shut - -']);

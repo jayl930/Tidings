@@ -1653,7 +1653,7 @@ describe('the panel of bundles', () => {
       w.sched.advance(100);
       expect(foot(w)).toBe('Trash');
       click(w, panelRoot(w).querySelector('.dots')!);
-      expect([...panelRoot(w).querySelectorAll('.mi')].map((e) => e.textContent)).toEqual(['Starred', 'Snoozed', 'Important', 'Sent', 'Scheduled', 'Drafts', 'All mail', 'Spam', 'Keyboard shortcuts', 'Settings']);
+      expect([...panelRoot(w).querySelectorAll('.mi')].map((e) => e.textContent)).toEqual(['Starred', 'Snoozed', 'Important', 'Sent', 'Scheduled', 'Drafts', 'All mail', 'Spam', 'Manage labels', 'Keyboard shortcuts', 'Settings']);
       w.dispose();
     });
   });
@@ -1695,6 +1695,9 @@ describe('the panel of bundles', () => {
       expect(lit(w)).toBe('Settings');
       key(w, 'Enter');
       expect([w.options, open(w)]).toEqual([[ACCOUNT], 'nothing']);
+      dots(w);
+      click(w, [...panelRoot(w).querySelectorAll('.mi')].find((e) => e.textContent === 'Manage labels')!);
+      expect([w.options, open(w)]).toEqual([[ACCOUNT, `${ACCOUNT} labels`], 'nothing']);
       w.dispose();
     });
 

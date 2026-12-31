@@ -16,6 +16,9 @@ export interface FilterRow {
   deletes: boolean;
 }
 
+/** Where Gmail lists its filters. */
+export const FILTERS = 'settings/filters';
+
 const MATCHES = /^\s*Matches:\s*/i;
 const DO_THIS = /\s*Do this:\s*/i;
 
@@ -74,7 +77,7 @@ function filtersShown(): boolean {
 }
 
 export async function openFilters(): Promise<void> {
-  if (!/^#settings\/filters/.test(location.hash)) location.hash = '#settings/filters';
+  if (!/^#settings\/filters/.test(location.hash)) location.hash = '#' + FILTERS;
   await waitFor(filtersShown);
   // Let Gmail finish drawing every row.
   await new Promise((r) => setTimeout(r, DRAW_MS));

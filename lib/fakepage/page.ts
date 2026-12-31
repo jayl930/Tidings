@@ -807,6 +807,9 @@ export class FakePage implements Truth {
         this.visit('inbox');
       },
       touch: (el) => this.touch(el),
+      relabel: (as) => {
+        for (const [id, f] of this.box) if (f.labels.some((l) => as(l) !== l)) this.box.set(id, { ...f, labels: f.labels.map(as).filter((l) => l !== null) });
+      },
     });
     const menus = this.menuPage();
     this.listMenu = new LabelMenu(menus, () => this.tickedRows());

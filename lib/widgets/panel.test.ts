@@ -354,7 +354,7 @@ describe('the panel of bundles', () => {
     const click = (detail: number) => dots.dispatchEvent(new (host.ownerDocument.defaultView as unknown as { MouseEvent: typeof MouseEvent }).MouseEvent('click', { bubbles: true, detail }));
     click(1);
     panel.render(state(ALL, { more: { ...SHUT, open: 'menu', on: 'spam', views: ['sent', 'all'] } }));
-    expect([dots.getAttribute('aria-expanded'), items()]).toEqual(['true', ['Starred', 'Snoozed', 'Important', 'Scheduled', 'Drafts', 'Spam (on)', 'Trash', '-', 'Keyboard shortcuts', 'Settings']]);
+    expect([dots.getAttribute('aria-expanded'), items()]).toEqual(['true', ['Starred', 'Snoozed', 'Important', 'Scheduled', 'Drafts', 'Spam (on)', 'Trash', '-', 'Manage labels', 'Keyboard shortcuts', 'Settings']]);
     const menu = root(host).querySelector('.menu')!;
     panel.render(state(ALL, { more: { ...SHUT, open: 'menu', lit: 'starred', on: 'spam', views: ['sent', 'all'] } }));
     // (The same menu: a new one would come up with its motion again.)
