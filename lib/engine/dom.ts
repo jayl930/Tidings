@@ -568,9 +568,15 @@ export function muteItem(menu: HTMLElement): HTMLElement | null {
   return found.length === 1 ? found[0]! : null;
 }
 
-/** "Remove star" in that menu, where it applies: known by the number Gmail logs it under (live 2026-12-26). */
+/** "Add star" (true) or "Remove star" (false) in that menu: known by the number Gmail logs it under (live 2026-12-26). Null: any other entry. */
+export function starItem(item: Element): boolean | null {
+  const n = item.getAttribute('jslog') ?? '';
+  return n.startsWith('56746') ? true : n.startsWith('56754') ? false : null;
+}
+
+/** "Remove star", where it applies. */
 export function unstarItem(menu: HTMLElement): HTMLElement | null {
-  const found = [...menu.querySelectorAll<HTMLElement>('[role="menuitem"][jslog^="56754"]')].filter((item) => !item.classList.contains('J-N-JE') && item.getAttribute('aria-hidden') !== 'true');
+  const found = [...menu.querySelectorAll<HTMLElement>('[role="menuitem"]')].filter((item) => starItem(item) === false && !item.classList.contains('J-N-JE') && item.getAttribute('aria-hidden') !== 'true');
   return found.length === 1 ? found[0]! : null;
 }
 

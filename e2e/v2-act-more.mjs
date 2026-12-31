@@ -8,6 +8,8 @@
 //   several kinds of star it comes off by Gmail's own key, which the engine presses in the tab;
 // - s on the email being read, and j right behind it: Gmail has the star before the next email comes up, whether or
 //   not its own keys are on, and the inbox is not read for it (how long it took from the s is printed);
+// - what is picked in Gmail's own menu under More is what z is for, also once Gmail's Undo is gone: a star comes off,
+//   and of important, which only that Undo takes back, it is said that it stays. No older mail comes back for it;
 // - the row under the mouse shows its buttons, also the one that comes up under it: a second click in the same place
 //   archives the next conversation. None of them, nor the star, opens an email. Snooze is among them, as in Gmail.
 import { ALL, archivedAre, b, but, calm, emailIs, heard, noEmail, open, page, press, says, ticks } from './lib/acting.mjs';
@@ -271,6 +273,37 @@ check('both were made in Gmail, no email came up, and no key was heard', [await 
 await page.mouse.move(2, 2);
 await page.waitForTimeout(100);
 check('with the mouse off the list no row shows its buttons', (await showing()).buttons, []);
+
+// ---- Gmail's own menu under More, for the row that is ticked, with an archive before it ----
+/** Each time as somebody comes back to it: Gmail's notice has gone. */
+const later = () => until(page, () => !document.querySelector('.b8.UC.bAp'));
+const bothOf = () => page.evaluate(() => document.querySelector('[data-tidings-notice]')?.textContent ?? '');
+for (const [words, notice, is, stays] of [
+  ['Mark as important', 'Conversation marked as important.', 'important', true],
+  ['Add star', 'Conversation starred.', 'starred', false],
+]) {
+  await open({});
+  await begun(page);
+  await press('e');
+  await says('Conversation archived.');
+  await press('x');
+  await press('.');
+  const entry = page.locator('body > .fake-more .J-N', { hasText: new RegExp(`^${words}$`) });
+  await entry.waitFor({ state: 'visible' });
+  await entry.click();
+  await says(notice);
+  await later();
+  const has = () => page.evaluate(([id, is]) => !!window.gmail.box.get(id)[is], [idOf(7), is]);
+  check(`${words}: Gmail did it`, await has(), true);
+  await press('z');
+  if (stays) await until(page, () => document.querySelector('[data-tidings-notice]')?.textContent.includes("Couldn't undo."));
+  else await until(page, (id) => !window.gmail.box.get(id).starred, idOf(7));
+  await calm();
+  check(`${words}, and z once Gmail's Undo is gone: ${stays ? 'it stays, and that is said' : 'it is taken back'}; the older archive stays`, [await has(), (await bothOf()).includes("Couldn't undo."), (await sight(page)).rows], [stays, stays, but(8)]);
+  await press('z');
+  await archivedAre();
+  check(`${words}, z z: the second is for the archive before it`, (await sight(page)).rows, ALL);
+}
 
 report(b.errs);
 await b.close();

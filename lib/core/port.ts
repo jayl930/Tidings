@@ -279,7 +279,8 @@ export type PortEvent =
    * `op`: the change, as far as it is one of ours. `only`: it is none, and
    * `op` is what our list shows of it (snoozed or muted, mail leaves the
    * inbox as it does archived). No `ids`: of which mail it is, is not known
-   * (yet: said again with the same number, it is). `takes`: they pressed
+   * (yet: said again with the same number, it is). But for 'other', which
+   * never has any: it did change mail, and nothing of that shows. `takes`: they pressed
    * Gmail's own Undo for that change, a command's or one of their own (and
    * then `ids` are those it was for, and `op` puts them where they were in
    * Gmail before that change). `stamp`: where it is told a moment after the
