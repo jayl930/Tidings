@@ -53,6 +53,7 @@ import { buttonAt, dialogUp, emailIn, headOf, headStars, isList, isOn, isTicked,
 import { sends, throwsAway } from './draft';
 import type { Asked } from './inbox';
 import type { Reader, Turn } from './loop';
+import { menuAt } from './popups';
 import { isOurs } from './press';
 import { inDrafts, inTrashOrSpam } from './theirs';
 
@@ -394,7 +395,7 @@ export class ByHand {
   private typed(e: KeyboardEvent): void {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     const at = (e.composedPath()[0] ?? e.target) as Element;
-    const menu = at.closest?.(MENU) ?? null;
+    const menu = menuAt(at);
     if (menu) this.stand(menu);
     else this.boxes.clear();
     if (e.key === 'Enter' || e.key === ' ') {

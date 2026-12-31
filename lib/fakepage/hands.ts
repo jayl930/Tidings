@@ -19,6 +19,11 @@
  * in page.ts. Of the two the one that does not apply is there, and not shown.
  * How Snooze's comes and goes was seen since (round 19). How that of More is
  * hidden while it is closed was not: a scene says it (shut.ts).
+ *
+ * The menu of More takes no focus: its button has that from the press on, and
+ * hears the keys for it. Escape closes it only with the focus there (live in
+ * 1.0.511). Taken to be the same: the arrows and Enter. With the menu closed
+ * Enter and the space bar on that button open it, as on any.
  */
 import type { ThreadId } from '../core/types';
 import { asSeen, isShut, madeWithTheFirst, menuLeft, open, shut } from './shut';
@@ -78,10 +83,12 @@ class Popup {
   /** The button that opened it. Null: a key did. */
   private button: Element | null = null;
 
+  /** `onButton`: the menu takes no focus, and its button hears the keys for it. */
   constructor(
     private page: HandsPage,
     private cls: string,
     private items: [html: string, says: string | null][],
+    private onButton = false,
   ) {
     page.doc.addEventListener('mousedown', (e) => {
       // (Not at its own button: that closes it as it opened it, with the mouse going up.)
@@ -153,7 +160,11 @@ class Popup {
     this.turn++;
     if (!this.el) return;
     if (this.el.contains(this.page.doc.activeElement)) (this.page.doc.activeElement as HTMLElement).blur();
-    if (!this.anew) return shut(this.el);
+    if (!this.anew) {
+      const was = this.el.getAttribute('style');
+      shut(this.el);
+      return was === this.el.getAttribute('style') ? undefined : this.page.restyled(this.el, was);
+    }
     const { el } = this;
     this.el = null;
     this.page.after(this.page.between(3, 17), () => el.remove());
@@ -178,7 +189,9 @@ class Popup {
     const el = this.page.doc.createElement('div');
     el.className = this.anew ? 'J-M brx J-M brx-ayU' : `J-M ${this.cls} fake-wide`;
     el.setAttribute('role', 'menu');
-    el.tabIndex = 0;
+    if (!this.onButton) el.tabIndex = 0;
+    // (A browser gives the focus to nothing that has no tabindex. A document without one would.)
+    else el.focus = () => {};
     el.style.cssText = ITEM;
     el.innerHTML = this.items.map(([html]) => `<div class="J-N" role="menuitem"><div class="J-N-Jz">${html}</div></div>`).join('');
     for (const item of el.children) {
@@ -189,14 +202,19 @@ class Popup {
     let down = -1;
     el.addEventListener('mousedown', (e) => (down = at(e)));
     el.addEventListener('mouseup', (e) => down >= 0 && down === at(e) && this.pick(down));
-    el.addEventListener('keydown', (e) => {
-      const lit = [...el.children].findIndex((item) => item.classList.contains('J-N-JT'));
-      if (e.key === 'ArrowDown') this.light(Math.min(lit + 1, [...el.children].filter((item) => !item.classList.contains('J-N-JE')).length - 1));
-      else if (e.key === 'ArrowUp') this.light(Math.max(lit - 1, 0));
-      else if (e.key === 'Enter') this.pick(lit);
-      else if (e.key === 'Escape') this.shut();
-    });
+    el.addEventListener('keydown', (e) => this.key(e));
     return el;
+  }
+
+  /** A key in the menu, or on the button that has its keys. */
+  key(e: KeyboardEvent): void {
+    if (!this.up) return void ((e.key === 'Enter' || e.key === ' ') && this.press(e.currentTarget as Element));
+    const all = [...this.el!.children];
+    const lit = all.findIndex((item) => item.classList.contains('J-N-JT'));
+    if (e.key === 'ArrowDown') this.light(Math.min(lit + 1, all.filter((item) => !item.classList.contains('J-N-JE')).length - 1));
+    else if (e.key === 'ArrowUp') this.light(Math.max(lit - 1, 0));
+    else if (e.key === 'Enter') this.pick(lit);
+    else if (e.key === 'Escape') this.shut();
   }
 }
 
@@ -206,7 +224,7 @@ export class GmailsOwn {
 
   constructor(private page: HandsPage) {
     this.snooze = new Popup(page, 'brx', SNOOZE);
-    this.more = new Popup(page, 'fake-more', MORE);
+    this.more = new Popup(page, 'fake-more', MORE, true);
   }
 
   /** The buttons of a toolbar do what they say. They take the mouse going down and up on them. `there`: the toolbar is on show, for some mail. `settled`: a press on it opens a menu by now. */
@@ -214,6 +232,7 @@ export class GmailsOwn {
     for (const b of bar.querySelectorAll<HTMLElement>('[act="9"], [act="290"], [act="95"], .nf')) {
       let down = false;
       b.addEventListener('mousedown', () => (down = true));
+      if (b.matches('.nf')) b.addEventListener('keydown', (e) => there() && this.more.key(e));
       b.addEventListener('mouseup', () => {
         const pressed = down && there();
         down = false;

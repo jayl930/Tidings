@@ -93,11 +93,14 @@ function once(what: Opens, rest = 600): string | null {
     if (ms > 200) return `${what}: ${ms}ms`;
     const at = [menu.style.left, menu.style.top].join(' ');
     if (at !== (what === 'row' ? '300px 120px' : '200px 64px')) return `${what}: at ${at}`;
-    if (!menu.contains(page().activeElement)) return `${what}: it has no keys`;
+    // (More's takes no focus: its button has that, and hears the keys for it.)
+    const hears = what === 'more' ? w.engine.homeView()!.querySelector('.G-atb .nf')! : menu;
+    if (!hears.contains(page().activeElement)) return `${what}: it has no keys`;
     if (what !== 'row' && !menu.hasAttribute(PUT)) return `${what}: nothing holds it there`;
     key('Escape');
     w.sched.advance(rest);
     if (seen() || (rest >= 100 && menu.hasAttribute(PUT))) return `${what}: still open`;
+    if (rest >= 100 && page().activeElement !== page().body) return `${what}: it keeps the focus`;
     if (rest < 600) return null;
     return w.engine.gmails.busy || w.gmail.ticks().length ? `${what}: not over` : null;
   }

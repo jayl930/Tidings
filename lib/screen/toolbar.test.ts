@@ -655,6 +655,54 @@ describe('what a press on it does', () => {
     }
   });
 
+  describe("More, with the mouse, for ticked rows: Gmail's menu has its keys, though the focus is on Gmail's button and not in it", () => {
+    const more = (w: AppWorld): HTMLElement | null => [...doc(w).querySelectorAll<HTMLElement>('body > .fake-more')].find((el) => el.style.display !== 'none') ?? null;
+    const lit = (w: AppWorld): string | null | undefined => more(w)?.querySelector('.J-N-JT')?.textContent;
+    /** Where the focus is, as the user's next key goes there. */
+    const press = (w: AppWorld, k: string): void => void w.gmail.byUser(() => key(w, k, doc(w).activeElement ?? doc(w).body));
+    const opened = (): AppWorld => {
+      const w = up(box(4));
+      key(w, 'x');
+      key(w, 'j');
+      click(w, button(w, 'more'));
+      w.sched.advance(1000);
+      expect([!!more(w), doc(w).activeElement]).toEqual([true, w.app.engine.homeView()!.querySelector('.G-atb .nf')]);
+      return w;
+    };
+
+    it.each([
+      ['Escape', (w: AppWorld) => press(w, 'Escape')],
+      ['its button again', (w: AppWorld) => click(w, button(w, 'more'))],
+      ['the mouse beside it', (w: AppWorld) => click(w, band(w))],
+    ])('%s closes it: the keys are our list\'s at once, and Enter presses no button nobody sees', (_, closes) => {
+      const w = opened();
+      closes(w);
+      w.sched.advance(1);
+      expect([more(w), doc(w).activeElement === doc(w).body, ticked(w), cursor(w)]).toEqual([null, true, '4', '3']);
+      press(w, 'j');
+      expect(cursor(w)).toBe('2');
+      press(w, 'Enter');
+      w.sched.advance(4000);
+      expect([more(w), num(w.app.core.view.open), w.gmail.outOfSight]).toEqual([null, '2', []]);
+      w.dispose();
+    });
+
+    it('the arrows go through it and Enter picks: our cursor stays, the ticked mail is muted, and z brings it back', () => {
+      const w = opened();
+      const from = lit(w);
+      press(w, 'ArrowDown');
+      press(w, 'ArrowDown');
+      expect([from, lit(w), cursor(w)]).toEqual(['Mark as important', 'Mute', '3']);
+      press(w, 'Enter');
+      w.sched.advance(4000);
+      expect([more(w), shown(w), ticked(w), num(w.app.core.view.open), doc(w).activeElement === doc(w).body, gmailTicked(w)]).toEqual([null, '3 2 1', '', '', true, 0]);
+      key(w, 'z');
+      w.sched.advance(15_000);
+      expect(shown(w)).toBe('4 3 2 1');
+      w.dispose();
+    });
+  });
+
   it('does nothing to mail nobody has seen: right after the last row of a bundle went', () => {
     const w = up([mail(t(3), ['Work']), mail(t(2), ['News']), mail(t(1), ['News'])], { settings: { mode: 'all' } });
     doc(w).defaultView!.HTMLElement.prototype.animate = (() => ({ startTime: null, cancel() {} })) as unknown as HTMLElement['animate'];

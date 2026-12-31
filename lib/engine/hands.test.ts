@@ -84,6 +84,8 @@ const LONE: [string, () => void][] = [
   ['Report spam', () => press('9')],
   ['Report spam, with its key', () => byKey(w.gmail, '!')],
   ['Mute, under More', () => (press('More'), pick('Mute'))],
+  // (That menu takes no focus: the keys for it are pressed on its button.)
+  ['Mute, under More, with keys', () => (press('More'), pick('Mute', 'keys'))],
   ['Mute, with its key', () => byKey(w.gmail, 'm')],
   ['Snooze', () => (press('290'), pick('Tomorrow'))],
   ['Snooze, with keys alone', () => (byKey(w.gmail, 'b'), pick('Tomorrow', 'keys'))],
