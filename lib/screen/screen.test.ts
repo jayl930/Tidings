@@ -1511,6 +1511,8 @@ describe('the panel of bundles', () => {
       // Beside a view of Gmail's own: Gmail sizes that by script, and hears of every width, and once more when it stands.
       w.gmail.visit('sent');
       w.sched.advance(5000);
+      // (Once for the header that came over Gmail's list: viewHead.test.ts.)
+      expect(heard.splice(0)).toEqual([320]);
       mouse('pointerdown', 500);
       for (const x of [510, 530]) {
         mouse('pointermove', x);
@@ -1533,6 +1535,8 @@ describe('the panel of bundles', () => {
       expect([side(w), heard]).toEqual(['rail', []]);
       w.gmail.visit('sent');
       w.sched.advance(5000);
+      // (Once for the header that came over Gmail's list: viewHead.test.ts.)
+      expect(heard.splice(0).length).toBe(1);
       const at = w.sched.now;
       expect(key(w, '\\')).toBe(false);
       expect([stage(w), side(w), glides(w), heard]).toEqual(['native', 'wide', true, []]);
