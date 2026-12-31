@@ -15,45 +15,16 @@
 // And with Gmail's button near the window's right edge, where its menu is partly outside as it comes: the page never moves.
 import { archivedAre, b, box, calm, heard, open, page, press, ticks } from './lib/acting.mjs';
 import { barLook } from './lib/bar.mjs';
-import { check, idOf, report, sight, until } from './lib/v2.mjs';
+import { menuFrames } from './lib/menu-frames.mjs';
+import { begun, check, idOf, report, sight, until } from './lib/v2.mjs';
 
-/** From now on every frame says which menu of Gmail's is seen, where, and whether the keys are in it. */
-const watch = () =>
-  page.evaluate(() => {
-    const seen = (window.__seen = { frames: [], from: null, on: true });
-    for (const type of ['keydown', 'click']) window.addEventListener(type, () => (seen.from ??= performance.now()), { capture: true, once: true });
-    const look = () => {
-      if (!seen.on) return;
-      const menu = [...document.querySelectorAll('body > div.J-M[role="menu"]')].find((m) => {
-        const css = getComputedStyle(m);
-        return css.display !== 'none' && css.visibility !== 'hidden' && css.opacity !== '0' && m.offsetWidth > 0;
-      });
-      if (menu) {
-        const r = menu.getBoundingClientRect();
-        seen.frames.push({ at: performance.now() - seen.from, place: `${Math.round(r.left)},${Math.round(r.top)}`, keys: menu.contains(document.activeElement) || (menu.matches('.fake-more') && !!document.activeElement.closest('.G-atb .nf:not([data-tidings-bar])')) });
-      }
-      requestAnimationFrame(look);
-    };
-    requestAnimationFrame(look);
-  });
-/** What the frames said: every place the menu was seen at, whether it had the keys in all of them, and when it was seen first, ms after the key or the click. */
-const watched = () =>
-  page.evaluate(() => {
-    const { frames } = window.__seen;
-    window.__seen.on = false;
-    return { places: [...new Set(frames.map((f) => f.place))], keys: frames.length > 0 && frames.every((f) => f.keys), first: Math.round(frames[0]?.at ?? -1) };
-  });
+const { isUp, watch, drawn, watched } = await menuFrames(page);
 /** Where a menu is to be at this element of ours: right under a button, 4px under anything else. */
 const under = (sel, gap = 0) =>
   page.evaluate(([sel, gap]) => {
     const r = document.querySelector(sel).getBoundingClientRect();
     return `${Math.round(r.left)},${Math.round(r.bottom + gap)}`;
   }, [sel, gap]);
-const isUp = (on) =>
-  until(page, (on) => [...document.querySelectorAll('body > div.J-M[role="menu"]')].some((m) => {
-    const css = getComputedStyle(m);
-    return css.display !== 'none' && css.visibility !== 'hidden' && css.opacity !== '0' && m.offsetWidth > 0;
-  }) === on, on);
 /** Gmail gives the buttons of a row their place where the date is, while its class for the mouse is on the row (as in v2-act-more.mjs). */
 const BUTTONS = `
 tr.zA td.xW { flex-basis: 120px; text-align: right; } tr.zA.aqw td.xW { display: none; }
@@ -89,11 +60,11 @@ for (const [how, at, opens] of [
   await watch();
   await opens();
   await isUp(true);
-  await page.waitForTimeout(250);
-  const { places, keys, first } = await watched();
-  console.log(`     (${how}: seen after ${first} ms)`);
+  await drawn(15);
+  const { places, keys, without, first } = await watched();
+  console.log(`     (${how}: seen after ${without} frames without it, ${first} ms)`);
   // (Two rows are ticked: Gmail's button is pressed once its toolbar is done with that, act/ticks.ts.)
-  check(`${how}: the menu is seen at the button in every frame, with the keys in it, and soon`, [places, keys, first < 250], [[place], true, true]);
+  check(`${how}: the menu is seen at the button in every frame, with the keys in it, and soon`, [places, keys, without <= 14 || without], [[place], true, true]);
   if (at === 'move') {
     await page.keyboard.type('wo');
     check(`${how}: letters filter it`, await page.evaluate(() => [...document.querySelectorAll('body > .aX2 .J-N')].filter((it) => it.offsetHeight).map((it) => it.textContent)), ['Work']);
@@ -156,7 +127,7 @@ const at = await atSnooze(5);
 await watch();
 await press('b');
 await isUp(true);
-await page.waitForTimeout(250);
+await drawn(15);
 const snooze = await watched();
 console.log(`     (b: seen after ${snooze.first} ms)`);
 check("b: the menu is seen right under the place of the row's own Snooze button in every frame, with the keys in it", [snooze.places, snooze.keys], [[at], true]);
@@ -187,7 +158,7 @@ for (const n of [7, 2]) {
   await watch();
   const { x, y } = await right(n);
   await isUp(true);
-  await page.waitForTimeout(250);
+  await drawn(15);
   const { places, keys } = await watched();
   const [at] = places;
   const high = await page.evaluate(() => {
@@ -210,16 +181,16 @@ check('a right click on one of two ticked rows: the menu is for both', await tic
 await page.evaluate(() => {
   window.__left = null;
   window.addEventListener('mouseup', () => {
-    const from = performance.now();
-    const look = () => (document.querySelectorAll('#tidings-list [data-tidings-row]').length === 4 ? (window.__left = performance.now() - from) : requestAnimationFrame(look));
+    // (In frames, as with the menus: lib/menu-frames.mjs.)
+    let still = 0;
+    const look = () => (document.querySelectorAll('#tidings-list [data-tidings-row]').length === 4 ? (window.__left = still) : (still++, requestAnimationFrame(look)));
     requestAnimationFrame(look);
   }, { capture: true, once: true });
 });
 await item('Archive').click();
 await until(page, () => window.__left !== null);
-const left = await page.evaluate(() => Math.round(window.__left));
-console.log(`     (they are gone ${left} ms after it)`);
-check('Archive in it: both rows leave our list at once', left < 60, true);
+const left = await page.evaluate(() => window.__left);
+check('Archive in it: both rows leave our list at once', left <= 3 || `${left} frames still had them`, true);
 await calm();
 check('Archive in it: exactly those are archived in Gmail, and nothing is ticked', [(await box()).archived, await ticks()], [[3, 4, 6, 8].map(idOf).sort(), [[], []]]);
 await press('z');
@@ -240,7 +211,8 @@ for (const shuts of ['seen', 'class', 'visibility', 'size', 'clear', 'gone']) {
       for (const { target } of all) if (target.matches('tr.zA') && target.querySelector('.y2').textContent.trim() === '- Text' && target.classList.contains('x7')) target.querySelector('.y2').textContent += ' and more';
     }).observe(document.body, { attributes: true, attributeFilter: ['class'], subtree: true });
   });
-  await page.waitForTimeout(1500);
+  // (Until then Gmail is still being read, and that comes first.)
+  await begun(page);
   const wrong = [];
   const once = async (name, opens, wanted) => {
     await watch();
@@ -250,10 +222,10 @@ for (const shuts of ['seen', 'class', 'visibility', 'size', 'clear', 'gone']) {
     } catch (e) {
       throw Error(`${shuts}: ${name}: no menu`, { cause: e });
     }
-    await page.waitForTimeout(120);
-    const { places, keys, first } = await watched();
+    await drawn(8);
+    const { places, keys, without } = await watched();
     const should = await wanted();
-    if (places.join(' ') !== should || !keys || first > 150) wrong.push([name, places, should, keys, first]);
+    if (places.join(' ') !== should || !keys || without > 8) wrong.push([name, places, should, keys, without]);
     await press('Escape');
     await isUp(false);
   };
@@ -340,24 +312,20 @@ await calm();
 await page.evaluate(() => void (window.gmail.gmails.snooze.press = () => {}));
 await press('b');
 await page.waitForTimeout(200);
-await page.evaluate(() => {
-  window.__gaps = [];
-  let last = performance.now();
-  const frame = () => {
-    const now = performance.now();
-    window.__gaps.push(now - last);
-    last = now;
-    requestAnimationFrame(frame);
-  };
-  requestAnimationFrame(frame);
-});
+// (Told by the time the processor worked for the page, and not by the clock: a busy machine lets the page wait for 200ms at a time, whatever we do.)
+const cdp = await page.context().newCDPSession(page);
+await cdp.send('Performance.enable', { timeDomain: 'threadTicks' });
+const worked = async () => (await cdp.send('Performance.getMetrics')).metrics.find((m) => m.name === 'TaskDuration').value * 1000;
+let most = 0;
 for (const key of ['j', 'x', 'j', 'x', 'k', 'k']) {
+  const from = await worked();
   await press(key);
   await page.waitForTimeout(60);
+  most = Math.max(most, Math.round((await worked()) - from));
 }
-const longest = Math.round(await page.evaluate(() => Math.max(...window.__gaps)));
-console.log(`     (keys while no menu comes: the longest time between two frames is ${longest} ms)`);
-check('a menu that does not come keeps no key waiting', [longest < 100, (await ticks())[0].length], [true, 2]);
+await cdp.detach();
+console.log(`     (keys while no menu comes: the page works for ${most} ms at the most, a key and the 60 ms after it)`);
+check('a menu that does not come keeps no key waiting', [most < 100 || most, (await ticks())[0].length], [true, 2]);
 await page.waitForTimeout(4000);
 check('nothing is said of a menu the user has gone on from', await page.evaluate(() => /Couldn't snooze/.test(document.body.textContent)), false);
 await press('b');

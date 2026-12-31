@@ -10,7 +10,7 @@
 // - A new message in a window at the corner: its keys are Gmail's, those outside it ours, and it stays as it is.
 // - A line more in a reply does not have the browser style the page anew.
 // - Our settings page sends the tab to Gmail's labels or filters and back: the reply has its caret again, or what was selected in it,
-//   where it was; what is typed meanwhile does nothing. A message at the corner keeps its own (over the filters).
+//   where it was; what is typed meanwhile does nothing. A message at the corner keeps its own.
 // - The tab is loaded again with something unsaved: the browser asks, once. With nothing unsaved it does not.
 import { ACCOUNT, check, clickBundle, ELSEWHERE, fakeGmail, forget, GMAIL, idOf, launch, mail, report, stageIs, stages, toInbox, until } from './lib/v2.mjs';
 
@@ -286,8 +286,7 @@ await press('Escape');
 await page.evaluate(() => window.gmail.message.open());
 await type('a message');
 await press('ArrowLeft');
-// (Not over the labels: labelsDom.ts writes the address anew without its ?compose=, and the stand-in closes the message for that.)
-await trip(filters);
+await trip(labels);
 check('a message at the corner has its text and its caret as before', [await caret(), await page.evaluate(() => window.gmail.message.lost)], [['a message', 8, 'a message', 8], []]);
 
 report(b.errs);
