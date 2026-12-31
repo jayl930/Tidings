@@ -5,7 +5,7 @@
 // - sending it somewhere over the step it is on leaves the history as long as it was;
 // - a step someone else added is not ours;
 // - going back past a step of ours, also with one of the page's on top of it, goes by neither address;
-// - Gmail's open drafts ('?compose=…' in the address) go along, an attachment on show does not;
+// - neither Gmail's open messages ('?compose=…' in the address) nor an attachment on show go along;
 // - who had the tab go somewhere is known: us, the user by the browser's own means, or the page;
 // - the page's own history.state is never touched;
 // - a change of address, a change under an element, each change of one attribute and a change of size are told;
@@ -181,12 +181,12 @@ await settle();
 const D = (await state()).length;
 await ours("env.go('inbox')");
 check('the same view with a draft open is where Gmail is', await state(), { hash: 'inbox?compose=new', mine: false, length: D });
-check('a draft goes along to an email', await ours("(env.go('inbox/CCC', true), { hash: env.hash(), mine: env.mine(), length: history.length })"), { hash: 'inbox/CCC?compose=new', mine: true, length: D + 1 });
-check('and back to the list', await ours("(env.go('inbox'), { hash: env.hash(), mine: env.mine(), length: history.length })"), { hash: 'inbox?compose=new', mine: true, length: D + 1 });
+check('sent to an email, no message is asked for again', await ours("(env.go('inbox/CCC', true), { hash: env.hash(), mine: env.mine(), length: history.length })"), { hash: 'inbox/CCC', mine: true, length: D + 1 });
+check('and back to the list', await ours("(env.go('inbox'), { hash: env.hash(), mine: env.mine(), length: history.length })"), { hash: 'inbox', mine: true, length: D + 1 });
 await theirs(() => { location.replace('#inbox/CCC?projector=1&messagePartId=0.1&compose=abc%2Cdef'); });
 await settle();
-check('an attachment on show does not go along, drafts do', await ours("(env.go('inbox'), env.hash())"), 'inbox?compose=abc%2Cdef');
-// (Our own step, and a draft that was opened on it: the step below knows nothing of that draft, and would close it.)
+check('nor does what is saved, or an attachment on show', await ours("(env.go('inbox'), env.hash())"), 'inbox');
+// (Our own step, and a draft that was opened on it: the step below knows nothing of that draft.)
 await theirs(() => { location.hash = 'sent'; });
 await theirs(() => { location.hash = 'inbox'; });
 await settle();

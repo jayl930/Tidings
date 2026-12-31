@@ -67,3 +67,12 @@ export const seen = async (page) => {
     return { at: Math.round(from - all.from), ms: Math.round(to - from), frames, busy: Math.round(busy), ...now };
   });
 };
+
+/**
+ * How long one of these lines was on show as a user sees it, ms: a frame of it is 17 ms, and what the page itself held up
+ * counts. By the clock alone the machine counts too, where it stood still with the page not at work: 27 frames took 606 ms
+ * on GitHub's, 2026-12-31, and one or two of them 473 ms, 2026-12-27. (Never more than the clock says.)
+ */
+export const drawn = (l) => Math.min(l.ms, l.frames * 17 + l.busy);
+/** The same from the key or the press to this line. (The line the key came in had begun before it.) */
+export const drawnUntil = (all, line) => all.slice(0, all.indexOf(line)).reduce((ms, l) => ms + Math.max(0, Math.min(l.at + l.ms, drawn(l))), 0);

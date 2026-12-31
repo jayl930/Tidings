@@ -235,7 +235,7 @@ import { onlyInbox } from '../core/home';
 import { applyOp, CATEGORIES, inverse, isNoop } from '../core/ops';
 import type { PortEvent } from '../core/port';
 import { BY_ID, INBOX, SEARCH, type Facts, type ListKey, type Op, type ThreadId } from '../core/types';
-import { carried } from '../engine/browser';
+import { messagesIn } from '../engine/browser';
 import type { Wheel } from '../engine/env';
 import { NOTICE_FOR } from '../sim/fakeGmail';
 import type { Truth } from '../sim/truth';
@@ -766,7 +766,7 @@ export class FakePage implements Truth {
     this.views.removeAttribute('id');
     this.views.addEventListener('click', (e) => this.beside(e));
     this.replies = new ReplyBoxes({ doc, after: (ms, fn) => this.sched.after(ms, fn), touch: (el) => this.touch(el), note: (words, undone) => this.note(words, { op: { type: 'read', on: true }, ids: [], ticked: false, undone }) });
-    this.message = new MessageWindow({ doc, keys: () => this.keys, after: (ms, fn) => this.sched.after(ms, fn), at: () => this.address, write: (address) => this.tab.go(address, false, false) });
+    this.message = new MessageWindow({ doc, keys: () => this.keys, after: (ms, fn) => this.sched.after(ms, fn), at: () => this.address, write: (address) => this.tab.go(address, false, false), ours: () => this.tab.by() !== 'page' && this.tab.by() !== 'user' });
     this.paneAgain = new PaneAgain({
       after: (ms, fn) => this.sched.after(ms, fn),
       between: (lo, hi) => this.between(lo, hi),
@@ -863,12 +863,11 @@ export class FakePage implements Truth {
       go: (hash, push, theirs) => {
         // (By a door of ours all the same: an entry of our menu, pressed with an email still on its way.)
         if (theirs) this.turnedAway();
-        // (A message that is being written goes along, as in the engine's own way there: lib/engine/browser.ts.)
-        this.go(hash + carried(this.address), !!push, !theirs, true);
+        this.go(hash, !!push, !theirs, true);
       },
       mine: () => this.tab.mine(),
       rewind: () => this.tab.rewind(),
-      takeBack: (hash, step) => this.tab.takeBack(hash + carried(this.address), step),
+      takeBack: (hash, step) => this.tab.takeBack(hash, step),
       atop: () => this.tab.atop(),
       held: () => this.tab.held(),
       spare: () => this.tab.spare(),
@@ -1349,7 +1348,7 @@ export class FakePage implements Truth {
     // A window for a new message was opened or closed over what is on show, and that is all.
     const { written } = this;
     this.written = this.address;
-    if (carried(written) !== carried(this.address) && cleanHash(written) === cleanHash(this.address)) return;
+    if (messagesIn(written) !== messagesIn(this.address) && cleanHash(written) === cleanHash(this.address)) return;
     const { sentOut } = this;
     const at = cleanHash(this.address);
     this.sentOut = /^all\/./.test(at) ? this.sched.now : -Infinity;

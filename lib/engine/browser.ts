@@ -46,11 +46,14 @@
  * - A step back that is asked for here is made 1 to 2 ms later. An address
  *   written in between is lost with it, so it waits for that (`go`).
  *
- * Gmail keeps the drafts being written in its address ('?compose=…' after
- * whatever view it is on) and takes that part along wherever it goes
- * itself. It is taken along from here too, so that sending Gmail somewhere
- * never closes a draft, and a step of the history without it is not gone
- * back to.
+ * Gmail keeps the messages being written in its address ('?compose=…' after
+ * whatever view it is on), and writes that part itself. It is never written
+ * from here: read by Gmail, 'compose=new' asks for a new message, and where the
+ * view it is sent to has to be loaded, a second window came up beside the first
+ * (live 2027-01-01, up to 15 s after the first; with one press of c). Sent
+ * somewhere without it, Gmail keeps the window with every word in it, and has its
+ * part in the address again after 1 to 2 s. For the same reason a step of the
+ * history that names other messages than are open now is not gone back to.
  */
 import type { Env, Wheel } from './env';
 
@@ -66,8 +69,8 @@ interface Step {
 /** The tab's window, with a history whose steps have keys. */
 type Tab = Window & typeof globalThis & { navigation?: Partial<EventTarget> & { currentEntry?: Step | null; entries?: () => Step[] } };
 
-/** The part of an address, as written after the '#', that goes along when Gmail is sent elsewhere: its open drafts. */
-export function carried(written: string): string {
+/** The part of an address, as written after the '#', by which Gmail names the messages that are being written. */
+export function messagesIn(written: string): string {
   const at = written.indexOf('?');
   if (at < 0) return '';
   const drafts = written
@@ -98,7 +101,7 @@ export function browserEnv(win: Tab): Wheel {
   let user = false;
   /** A step back or forward that was asked for here is on its way: whether it is a way of the user's that goes on (`on`), which step it leads to, and the call that ends the wait. And what Gmail is sent to once it is made. */
   let walking: { theirs: boolean; to: number; stop(): void } | null = null;
-  let next: { hash: string; to: string; push: boolean; theirs: boolean } | null = null;
+  let next: { hash: string; push: boolean; theirs: boolean } | null = null;
   let walked: ((by: -1 | 1) => void) | null = null;
   let coming = false;
   let at = index();
@@ -121,7 +124,7 @@ export function browserEnv(win: Tab): Wheel {
     walking = null;
     const due = next;
     next = null;
-    if (due && view(written()) !== due.hash) write(due.to, due.push, due.theirs, told);
+    if (due && view(written()) !== due.hash) write(due.hash, due.push, due.theirs, told);
   };
   const walk = (by: number, theirs: boolean): void => {
     walking?.stop();
@@ -145,7 +148,7 @@ export function browserEnv(win: Tab): Wheel {
     // (Nobody here is told of that before it is known what the step shows: the browser tells of the step itself in a moment.)
     if (held.has(key() ?? '') && !isInbox(win.location.href)) {
       coming = true;
-      write('inbox' + carried(written()), false, true);
+      write('inbox', false, true);
       coming = false;
     }
     by = whose;
@@ -169,8 +172,8 @@ export function browserEnv(win: Tab): Wheel {
       if (is === null) continue;
       const below = all[is];
       if (!below?.sameDocument || !below.url || !(held.has(below.key) || isInbox(below.url))) return null;
-      // (A draft that was opened since would close: that step knows nothing of it.)
-      return carried(below.url) === carried(written()) ? is - at : null;
+      // (Gmail would open what that step names, and is not open any more.)
+      return messagesIn(below.url) === messagesIn(written()) ? is - at : null;
     }
     return null;
   };
@@ -194,15 +197,13 @@ export function browserEnv(win: Tab): Wheel {
 
   return {
     doc: win.document,
-    hash: () => next?.to ?? written(),
+    hash: () => next?.hash ?? written(),
     go(hash, push, theirs) {
-      const now = next?.to ?? written();
-      if (view(now) === hash) return;
-      const to = hash + carried(now);
+      if (view(next?.hash ?? written()) === hash) return;
       // (The next email is on the step of the one Gmail has left, or the tab's history grew by two for each: Env.go.)
       if (!theirs && (push || ours.has(key() ?? '')) && leftOne()) walk(-1, false), (push = false);
-      if (walking) next = { hash, to, push: !!push || !!next?.push, theirs: !!theirs };
-      else write(to, !!push, !!theirs);
+      if (walking) next = { hash, push: !!push || !!next?.push, theirs: !!theirs };
+      else write(hash, !!push, !!theirs);
     },
     by: () => by,
     mine: () => (next?.push ? !next.theirs : ours.has(key() ?? '')),
@@ -226,9 +227,8 @@ export function browserEnv(win: Tab): Wheel {
       if (walking || was(all[i])) return false;
       while (i >= 0 && !was(all[i])) i--;
       if (!all[i]?.sameDocument) return false;
-      const to = hash + carried(written());
       walk(i - index(), false);
-      next = { hash, to, push: false, theirs: false };
+      next = { hash, push: false, theirs: false };
       return true;
     },
     atop() {

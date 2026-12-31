@@ -1,33 +1,33 @@
 /**
- * What of Gmail's address goes along when Gmail is sent somewhere, and
- * whose a step of the tab's history is. The rest of browser.ts needs a real
+ * What of Gmail's address names the messages that are being written, that
+ * none of it is written by us, and whose a step of the tab's history is. The rest of browser.ts needs a real
  * browser: e2e/engine-env.mjs tries it in Chromium.
  */
 import { describe, expect, it } from 'vitest';
-import { browserEnv, carried } from './browser';
+import { browserEnv, messagesIn } from './browser';
 
-describe('the part of the address that goes along', () => {
+describe('the part of the address that names the messages being written', () => {
   it('is the drafts Gmail has open', () => {
-    expect(carried('inbox?compose=new')).toBe('?compose=new');
-    expect(carried('inbox/FMfcgzGwJRvf?compose=CllgCJfm%2CDmwnWrRl')).toBe('?compose=CllgCJfm%2CDmwnWrRl');
+    expect(messagesIn('inbox?compose=new')).toBe('?compose=new');
+    expect(messagesIn('inbox/FMfcgzGwJRvf?compose=CllgCJfm%2CDmwnWrRl')).toBe('?compose=CllgCJfm%2CDmwnWrRl');
   });
 
   it('is nothing when no draft is open', () => {
-    expect(carried('inbox')).toBe('');
-    expect(carried('inbox/p2')).toBe('');
-    expect(carried('')).toBe('');
-    expect(carried('inbox?')).toBe('');
+    expect(messagesIn('inbox')).toBe('');
+    expect(messagesIn('inbox/p2')).toBe('');
+    expect(messagesIn('')).toBe('');
+    expect(messagesIn('inbox?')).toBe('');
   });
 
   it('is not an attachment on show, which belongs to the email it is in', () => {
-    expect(carried('inbox/FMfcgzGwJRvf?projector=1&messagePartId=0.1')).toBe('');
-    expect(carried('inbox/FMfcgzGwJRvf?projector=1&messagePartId=0.1&compose=new')).toBe('?compose=new');
-    expect(carried('inbox?compose=new&projector=1')).toBe('?compose=new');
+    expect(messagesIn('inbox/FMfcgzGwJRvf?projector=1&messagePartId=0.1')).toBe('');
+    expect(messagesIn('inbox/FMfcgzGwJRvf?projector=1&messagePartId=0.1&compose=new')).toBe('?compose=new');
+    expect(messagesIn('inbox?compose=new&projector=1')).toBe('?compose=new');
   });
 
   it('is not something that only looks like it', () => {
-    expect(carried('search/compose=new')).toBe('');
-    expect(carried('inbox?precompose=1')).toBe('');
+    expect(messagesIn('search/compose=new')).toBe('');
+    expect(messagesIn('inbox?precompose=1')).toBe('');
   });
 });
 
@@ -282,5 +282,32 @@ describe('the steps that hold screens of ours', () => {
     const { env } = browserTab();
     expect(env.steps.recall(['k0', 'gone'])).toEqual(['k0']);
     expect(env.held()).toBe(true);
+  });
+});
+
+describe('a message is being written in a window at the corner', () => {
+  // Read by Gmail in an address it is sent to, 'compose=new' asks for another one (live 2027-01-01).
+  it('wherever Gmail is sent, it is not asked for a message again', () => {
+    const { env, all, gmails, arrive } = browserTab();
+    gmails('inbox?compose=new');
+    env.go('inbox');
+    expect(all().at(-1)).toBe('>#inbox?compose=new');
+    env.go('inbox/p2');
+    expect([all().at(-1), env.hash()]).toEqual(['>#inbox/p2', 'inbox/p2']);
+    env.go('inbox/AAA', true);
+    expect(all().at(-1)).toBe('>#inbox/AAA');
+    // Gmail goes off by itself, by a step of its own, and is taken back over it.
+    const step = env.steps.at();
+    gmails('sent?compose=new');
+    expect([env.takeBack('inbox/BBB', step), env.hash()]).toEqual([true, 'inbox/BBB']);
+    arrive();
+    expect(all().filter((s) => s.startsWith('>'))).toEqual(['>#inbox/BBB']);
+  });
+
+  it('nor by a step back to where another one was open', () => {
+    const { env, all, gmails } = browserTab();
+    gmails('inbox?compose=new');
+    env.go('inbox/AAA', true);
+    expect([env.rewind(), all().at(-1)]).toEqual([false, '>#inbox/AAA']);
   });
 });

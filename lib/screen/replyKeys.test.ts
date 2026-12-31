@@ -314,7 +314,7 @@ describe('before the window of a new message is there', () => {
     // (What the trip was for waits until they are done with the message, as with a reply.)
     w.gmail.message.small(true);
     w.sched.advance(20_000);
-    expect([w.gmail.message.to!.value, w.gmail.message.lost, inbox(w), w.app.core.failures()]).toEqual(['deed', [], '6 5 4 3 2 1', []]);
+    expect([w.gmail.message.to!.value, w.gmail.message.twice, inbox(w), w.app.core.failures()]).toEqual(['deed', [], '6 5 4 3 2 1', []]);
     expect(did(w).startsWith(was)).toBe(true);
     expect(did(w)).not.toContain('trash');
   });
