@@ -4,7 +4,7 @@
  * here (ModelTab), where it can also be looked at. In a real tab it is the
  * browser's own (e2e/v2/gmail.ts).
  */
-import { carried } from '../engine/browser';
+import { cleanHash } from '../engine/dom';
 import type { TabSteps } from '../engine/env';
 
 export interface Tab {
@@ -79,6 +79,11 @@ export class ModelTab implements Tab {
 
   go(hash: string, push: boolean, ours: boolean, door = ours): void {
     this.who = door ? 'us' : 'page';
+    // (Gmail writes the messages that are open into the address: the step is whose it was.)
+    if (!push && cleanHash(hash) === cleanHash(this.address())) {
+      this.history[this.step]!.hash = hash;
+      return this.moved();
+    }
     if (ours && (push || this.mine()) && this.leftOne()) [push, this.step] = [false, this.step - 1];
     if (push) this.add(hash, ours);
     else this.history[this.step] = { hash, ours: ours && this.history[this.step]!.ours };
@@ -126,7 +131,7 @@ export class ModelTab implements Tab {
   private come(step: number, who: 'us' | 'user'): void {
     this.step = step;
     this.who = who;
-    if (this.held() && !INBOX.test(this.address())) this.history[step] = { hash: 'inbox' + carried(this.address()), ours: false };
+    if (this.held() && !INBOX.test(this.address())) this.history[step] = { hash: 'inbox', ours: false };
   }
 
   mine(): boolean {

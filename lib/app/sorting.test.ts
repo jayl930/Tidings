@@ -256,7 +256,7 @@ describe('sorting existing mail', () => {
       expect(gmail.doc.activeElement === text).toBe(true);
     }
     const { focusNode, focusOffset } = gmail.doc.getSelection()!;
-    expect([gmail.message.lost, gmail.message.text === text, focusNode === text.firstChild, focusOffset, heard, gmail.did]).toEqual([[], true, true, 3, 0, []]);
+    expect([gmail.message.twice, gmail.message.text === text, focusNode === text.firstChild, focusOffset, heard, gmail.did]).toEqual([[], true, true, 3, 0, []]);
   });
 
   it('has the inbox read afresh where the labels were changed there, and not otherwise', async () => {

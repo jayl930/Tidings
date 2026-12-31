@@ -291,7 +291,7 @@ await trip(labels, async () => {
   await press('e');
 });
 check('what is typed on the way from a message at the corner is heard by nobody', [await page.evaluate(() => window.heard), await did()], [[], []]);
-check('a message at the corner has its text and its caret as before', [await caret(), await page.evaluate(() => window.gmail.message.lost)], [['a message', 8, 'a message', 8], []]);
+check('a message at the corner has its text and its caret as before', [await caret(), await page.evaluate(() => window.gmail.message.twice)], [['a message', 8, 'a message', 8], []]);
 
 report(b.errs);
 await b.close();

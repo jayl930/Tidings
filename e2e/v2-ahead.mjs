@@ -104,13 +104,13 @@ await until(page, () => document.documentElement.getAttribute('data-tidings-stag
 await rest(3000);
 check("a list of Gmail's own: it is there and stays, with nothing of ours in the search box", [await at(), (await state()).box], ['#starred', '']);
 
-// A message is being written in a window at the corner (lib/fakepage/message.ts: it closes if its part of the address is lost).
+// A message is being written in a window at the corner (lib/fakepage/message.ts: a second one comes if its part of the address is written along).
 await page.evaluate(() => window.gmail.visit('inbox'));
 await toInbox(page);
 await begun(page);
 await page.evaluate(() => window.gmail.message.open());
 await page.keyboard.type('half a mess');
-const written = () => page.evaluate(() => { const { text, lost } = window.gmail.message; return [text?.textContent ?? null, document.activeElement === text, lost.length]; });
+const written = () => page.evaluate(() => { const { text, twice } = window.gmail.message; return [text?.textContent ?? null, document.activeElement === text, twice.length]; });
 await pick('label:Far');
 await page.evaluate(() => window.gmail.message.text.focus());
 await rest(2000);

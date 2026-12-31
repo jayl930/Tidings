@@ -11,7 +11,7 @@
  * Gmail has not read its address by then. An address the user went to
  * themselves is never noted, and the note counts for one load.
  */
-import { carried } from '../engine/browser';
+import { messagesIn } from '../engine/browser';
 import { cleanHash } from '../engine/dom';
 
 export const ERRAND_NOTE = 'tidings-errand';
@@ -38,5 +38,5 @@ export function endErrand(store: () => Store, address: Pick<Location, 'hash' | '
     return;
   }
   const now = address.hash.replace(/^#/, '');
-  if (at !== null && cleanHash(now) === at) address.replace('#inbox' + carried(now));
+  if (at !== null && cleanHash(now) === at) address.replace('#inbox' + messagesIn(now));
 }

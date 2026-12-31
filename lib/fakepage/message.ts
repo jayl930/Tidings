@@ -5,20 +5,26 @@
  *
  * What it goes by (lib/engine/browser.ts, lib/engine/popups.ts): Gmail keeps
  * a message that is being written in its address, "?compose=new" after the
- * view it is on, and takes that part along wherever it goes itself. The
- * window is a dialog with a text in it, outside Gmail's column.
+ * view it is on. The window is a dialog with a text in it, outside Gmail's column.
  * Asked for by the user (the key c, Gmail's Compose button, the address with
  * that part) it is there after 0.1 to 1 s, and the caret stands at who it goes
  * to. That is only so where a scene says how long it takes (`comes`): without
  * it nothing asks for one but the scene itself.
  *
- * Harsher than what was seen, on purpose, where nothing is known: an address
- * without that part closes the window, and what was typed is lost (`lost`).
+ * That part, read in an address Gmail is sent to, asks for a message: where the
+ * view has to be loaded (any but the inbox's list, which it has at hand) another
+ * window comes up beside the one that is open (`twice`). An address without it
+ * leaves the window alone, and Gmail writes its part back into it a little
+ * later (live 2027-01-01, with and without Tidings).
  *
  * The window and its fields stay the same elements, with their text, wherever
  * Gmail goes. The caret does not stay in them (page.ts, `caretGoes`).
  */
+import { cleanHash } from '../engine/dom';
+
 const PART = 'compose=new';
+/** How long after Gmail was sent somewhere its part is in the address again (1-2 s). */
+const AGAIN_MS = 1_000;
 
 /** What Gmail's page is to the window. */
 export interface MessagePage {
@@ -30,12 +36,16 @@ export interface MessagePage {
   /** Gmail's address, and what writes it anew. */
   at(): string;
   write(address: string): void;
+  /** It was sent there by the engine. */
+  ours(): boolean;
 }
 
 export class MessageWindow {
-  /** The texts that were in a window as it closed by itself. */
-  readonly lost: string[] = [];
+  /** The addresses that had Gmail open another window beside the one that was open. */
+  readonly twice: string[] = [];
   private el: HTMLElement | null = null;
+  /** The view Gmail's address was at last. */
+  private on = '';
 
   /** The user can ask for one, and it is there after this long. Infinity: it never comes. */
   comes: number | null = null;
@@ -81,8 +91,14 @@ export class MessageWindow {
     el.style.cssText = 'position:fixed;right:20px;bottom:0;width:300px;height:200px;background:#fff';
     el.innerHTML = '<div class="aYF">New Message</div><div class="fake-message M9"><input class="agP" type="text" role="combobox" aria-label="To recipients"><div role="textbox" contenteditable="true" g_editable="true" aria-label="Message Body" class="Am Al editable" tabindex="1"></div></div>';
     doc.body.append(el);
-    if (!this.page.at().includes(PART)) this.page.write(`${this.page.at()}${this.page.at().includes('?') ? '&' : '?'}${PART}`);
+    this.names();
     this.text!.focus();
+  }
+
+  /** Gmail writes its part into the address. */
+  private names(): void {
+    const at = this.page.at();
+    if (this.el && !at.includes(PART)) this.page.write(`${at}${at.includes('?') ? '&' : '?'}${PART}`);
   }
 
   /** This is one of its fields. */
@@ -101,10 +117,11 @@ export class MessageWindow {
 
   /** Gmail's address is another one. */
   moved(): void {
-    if (!this.el && this.page.at().includes(PART)) return this.asked();
-    if (!this.el || this.page.at().includes(PART)) return;
-    this.lost.push(this.text!.textContent ?? '');
-    this.el.remove();
-    this.el = null;
+    const at = this.page.at();
+    const [asks, was] = [at.includes(PART), this.on];
+    this.on = cleanHash(at);
+    if (!this.el) return void (asks && this.asked());
+    if (!asks) this.page.after(AGAIN_MS, () => this.names());
+    else if (this.on !== was && this.on !== 'inbox' && this.page.ours()) this.twice.push(at);
   }
 }

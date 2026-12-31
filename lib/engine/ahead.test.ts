@@ -495,7 +495,7 @@ describe('what Gmail does while it stands there', () => {
     message.text!.textContent = 'half a message';
     message.small(true);
     goTo(w, labelView('Far'));
-    expect(watch(w, 20_000)).toEqual(['inbox?compose=new', FAR + '?compose=new']);
+    expect(watch(w, 20_000)).toEqual(['inbox?compose=new', FAR, FAR + '?compose=new']);
     expect([message.text?.textContent, ours(w), w.gmail.preload.has(t(32))]).toEqual(['half a message', true, true]);
     // An email from there, and back to the list, and to another one for which it is at its inbox.
     key(w, 'Enter');
@@ -505,7 +505,7 @@ describe('what Gmail does while it stands there', () => {
     expect(watch(w, 5000).at(-1)).toBe(FAR + '?compose=new');
     goTo(w, labelView('Near'));
     expect(watch(w, 5000).at(-1)).toBe('inbox?compose=new');
-    expect([message.text?.textContent, message.lost]).toEqual(['half a message', []]);
+    expect([message.text?.textContent, message.twice]).toEqual(['half a message', []]);
   });
 
   it('it is in front with the caret in it: Gmail stays where it is as they write, and what brings it home takes neither the caret nor a word', () => {
@@ -521,7 +521,7 @@ describe('what Gmail does while it stands there', () => {
     expect(watch(w, 20_000)).toEqual(['inbox?compose=new']);
     // They look at the list, and Gmail goes there. Then they write on.
     field.blur();
-    expect(watch(w, 3000)).toEqual(['inbox?compose=new', FAR + '?compose=new']);
+    expect(watch(w, 3000)).toEqual(['inbox?compose=new', FAR, FAR + '?compose=new']);
     // (Gmail would have the caret in it by itself there, and their next key with it.)
     expect(doc.activeElement).toBe(doc.body);
     field.dispatchEvent(new (doc.defaultView!.MouseEvent)('mousedown', { bubbles: true }));
@@ -539,7 +539,7 @@ describe('what Gmail does while it stands there', () => {
       at.add(doc.activeElement);
     }
     expect([...at]).toEqual([field]);
-    expect([w.app.core.rows()[0], gmail.address, field.isConnected, field.textContent, message.lost]).toEqual([t(99), 'inbox?compose=new', true, 'and on', []]);
+    expect([w.app.core.rows()[0], gmail.address, field.isConnected, field.textContent, message.twice]).toEqual([t(99), 'inbox?compose=new', true, 'and on', []]);
     field.blur();
     expect(watch(w, 3000).at(-1)).toBe(FAR + '?compose=new');
   });
