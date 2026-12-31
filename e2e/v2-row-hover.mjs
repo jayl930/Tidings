@@ -15,8 +15,8 @@ const MAILS = Array.from({ length: 16 }, (_, i) => mail(16 - i, { unread: i % 4 
 const CSS = `
 .Zs tr.zA td { box-sizing: content-box; }
 .Zs tr.zA td.PF { flex-basis: 4px; } .Zs tr.zA td.oZ-x3 { flex-basis: 30px; } .Zs tr.zA td.apU { flex-basis: 20px; } .Zs tr.zA td.WA { flex-basis: 0; }
-.Zs tr.zA td.yX { flex: 1 1 120px; max-width: calc(100% - 156px); }
-.Zs tr.zA:hover td.yX { max-width: calc(100% - 220px); }
+div.ae4.Zs tr.zA td.yX { flex: 1 1 120px; max-width: calc(100% - 156px); }
+div.ae4.Zs tr.zA:hover td.yX { max-width: calc(100% - 220px); }
 .Zs tr.zA td.yf { display: none; }
 .Zs tr.zA td.a4W { order: 1; }
 .Zs tr.zA td.xW { flex-basis: 102px; }
