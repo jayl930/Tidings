@@ -55,6 +55,7 @@ const SNOOZE: [html: string, says: string | null][] = [
 ];
 const MORE: [html: string, says: string | null][] = [
   ['Mark as important', null],
+  ['Mark as not important', null],
   ['<div class="vObQUe"></div>Mute', 'Conversation muted.'],
   ['Print', null],
   ['Add star', null],
@@ -65,6 +66,8 @@ const STAR_ITEMS: [words: string, jslog: string, on: boolean][] = [
   ['Add star', '56746; u014N:cOuCgd,xr6bB', true],
   ['Remove star', '56754; u014N:cOuCgd,xr6bB', false],
 ];
+/** Those two change mail with an Undo of their own. (That Gmail has them there is known; by what, and which is on show when, was not looked up: nothing in them tells.) */
+const IMPORTANCE = new Map([['Mark as important', true], ['Mark as not important', false]]);
 const starItem = (item: Element) => STAR_ITEMS.find(([words]) => item.textContent === words);
 
 /** One of Gmail's menus without a box to type in. */
@@ -166,6 +169,8 @@ class Popup {
     const star = item && !item.classList.contains('J-N-JE') ? starItem(item) : undefined;
     this.shut();
     if (star) this.page.stars(star[2], this.for);
+    const important = IMPORTANCE.get(item?.textContent ?? '');
+    if (important !== undefined) this.page.marks(important, this.for);
     if (says) this.page.leaves(says, this.for);
   }
 

@@ -13,7 +13,9 @@
  * - One that is none (`only`: snoozed, muted, moved, reported as spam) is
  *   taken back by Gmail's own Undo and by nothing else. "Move to inbox" is
  *   not the opposite of it: a label it was given would stay, and a sender
- *   reported as spam would stay reported.
+ *   reported as spam would stay reported. Nor has a change of mail an opposite
+ *   that is not known by name (OTHER: a category, important or not, a label
+ *   only some of the mail had).
  * - Where Gmail's Undo for it is gone (its notice is over, something else was
  *   told Gmail since), z changes nothing. The user is told so, and the change
  *   is off the list: the next z is about the one before it. That surprises
@@ -25,7 +27,11 @@
  *   Undo for it is on offer. After that z goes on to the change before it.
  *   Nothing in our list was ever changed by it, so whoever presses z then means
  *   the mail that went before. (That z was spent on the draft, and the mail
- *   stayed archived: live round 26.)
+ *   stayed archived: live round 26.) OTHER is none of these: it did change mail,
+ *   and z brought back older mail over it, without a word.
+ * - What one press made (`step`: Apply in the label menu) is one change. Where
+ *   a part of it is `only`, the rest is taken back all the same, and the user
+ *   is told that it is not all.
  */
 import type { Commands } from './commands';
 import type { Mail } from './mail';
@@ -44,6 +50,8 @@ export interface Theirs {
 
 /** What Gmail does with mail that no command of ours stands for, as our list shows it: the mail leaves the inbox. */
 export const AWAY: Op = { type: 'archive' };
+/** A change of mail that has no name here, and shows nowhere in our list. Told with no mail: the ticks and the cursor are to stay as well. */
+export const OTHER: Op = { type: 'other' };
 
 /** What this has of the queue. */
 type Queue = Pick<Commands, 'get' | 'enter' | 'known' | 'forget' | 'lastTold' | 'overtaken' | 'returned'>;
@@ -61,8 +69,9 @@ export function adopt(cs: Queue, mail: Mail, t: Theirs): Command {
   const only = t.only || !ids.length;
   const was = cs.get(t.cmd);
   const out = only ? ids.filter((id) => !mail.believed(id)!.inbox) : [];
-  const unnamed = !t.ids.length;
-  if (!was) return cs.enter(t.op, ids, only ? { hand: t.cmd, only: true, ...(unnamed ? { unnamed } : {}), ...(out.length ? { out } : {}) } : { hand: t.cmd, ...(t.step === undefined ? {} : { step: t.step }) }, t.stamp);
+  const unnamed = !t.ids.length && t.op.type !== 'other';
+  const step = t.step === undefined ? {} : { step: t.step };
+  if (!was) return cs.enter(t.op, ids, { hand: t.cmd, ...step, ...(only ? { only } : {}), ...(unnamed ? { unnamed } : {}), ...(out.length ? { out } : {}) }, t.stamp);
   // Its notice was there before it was known which mail it is about.
   if (!unnamed) delete was.unnamed;
   if (was.ids.length || !ids.length) return was;

@@ -32,6 +32,8 @@ export function applyOp(op: Op, f: Facts): Facts {
       return f.unread === !op.on ? f : { ...f, unread: !op.on };
     case 'star':
       return f.starred === op.on ? f : { ...f, starred: op.on, star: op.on ? (f.star ?? null) : null };
+    case 'other':
+      return f;
   }
 }
 
@@ -60,6 +62,9 @@ export function verdict(op: Op, seen: Facts): boolean | null {
       return seen.unread !== op.on;
     case 'star':
       return seen.starred === op.on;
+    case 'other':
+      // (Nor does any look show this: that Gmail said so has to do.)
+      return true;
   }
 }
 
@@ -79,6 +84,8 @@ export function aspect(op: Op): string {
       return 'read';
     case 'star':
       return 'star';
+    case 'other':
+      return 'other';
   }
 }
 
@@ -97,5 +104,7 @@ export function inverse(op: Op): Op {
       return { type: 'read', on: !op.on };
     case 'star':
       return { type: 'star', on: !op.on };
+    case 'other':
+      return op;
   }
 }

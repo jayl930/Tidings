@@ -244,7 +244,7 @@ export class Gmails implements GmailsOwn {
     inbox: Pick<Pages, 'home'> & Pick<Parts, 'parted'> & Pick<Asked, 'isBehind'>,
     behind: Away,
     private ticks: Pick<Ticks, 'exactly' | 'only' | 'stand' | 'can' | 'keep' | 'leaving'>,
-    private hands: Pick<ByHand, 'about' | 'leaving' | 'busy' | 'took' | 'picks'>,
+    private hands: Pick<ByHand, 'about' | 'leaving' | 'changing' | 'busy' | 'took' | 'picks'>,
     private menu: Pick<LabelMenu, 'taken' | 'notTheirs'>,
     /** The user is told something, in the place of Gmail's notice. */
     private say: (words: string) => void,
@@ -493,8 +493,7 @@ export class Gmails implements GmailsOwn {
     d.until = this.env.now() + (d.over ? SEEN_MS : RUN_MS);
     this.hands.about(d.ids);
     if (d.act === 'spam') this.hands.leaving(d.ids);
-    // (The mail stays where it is: of the change only that is known that there is one, for z.)
-    if (key !== null) this.hands.leaving([]);
+    if (key !== null) this.hands.changing();
     if (isOther(d.act)) d.other = button;
     if (!d.over) this.env.doc.documentElement.setAttribute(PLACING, d.act === 'row' ? '' : 'corner');
     if (key !== null) pressKey(this.env.doc, key);

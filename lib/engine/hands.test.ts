@@ -25,10 +25,12 @@ function byMouse(page: TestPage, el: Element | null | undefined, at = { clientX:
     for (const type of ['mousedown', 'mouseup', 'click']) if (el.isConnected) el.dispatchEvent(new view.MouseEvent(type, { bubbles: true, cancelable: true, ...at }));
   });
 }
+/** The number of the key a sign is on. */
+const SIGNS: Record<string, number> = { '!': 49, '=': 187, '-': 189 };
 /** The user types this, where the focus is. */
 function byKey(page: TestPage, key: string): void {
   const view = page.doc.defaultView as unknown as { KeyboardEvent: typeof KeyboardEvent };
-  const down = key === '!' ? 49 : key.length === 1 ? key.toUpperCase().charCodeAt(0) : { Enter: 13, Escape: 27, ArrowDown: 40, ArrowUp: 38 }[key]!;
+  const down = key in SIGNS ? SIGNS[key]! : key.length === 1 ? key.toUpperCase().charCodeAt(0) : { Enter: 13, Escape: 27, ArrowDown: 40, ArrowUp: 38 }[key]!;
   page.byUser(() => {
     for (const type of key.length === 1 ? ['keydown', 'keypress', 'keyup'] : ['keydown', 'keyup']) {
       const n = type === 'keypress' ? key.charCodeAt(0) : down;
@@ -264,6 +266,28 @@ describe('what no key of ours does', () => {
     w.core.undo();
     w.sched.advance(6000);
     expect([ours(), asked(), failed()]).toEqual(['5 4 3 2 1', ['undo theirs'], '']);
+  });
+
+  it.each<[string, () => void, 'starred' | 'important', string]>([
+    ['=', () => byKey(w.gmail, '='), 'important', '4'],
+    ['Mark as important under More', () => (press('More'), pick('Mark as important')), 'important', '4'],
+    ['Add star under More', () => (press('More'), pick('Add star')), 'starred', ''],
+  ])("%s, and z once Gmail's Undo for it is gone: nothing older is taken back, and where it stays that is said", (_name, does, what, stays) => {
+    world();
+    w.core.actOn([t(1)], ARCHIVE);
+    w.sched.advance(3000);
+    read(4);
+    noticed(does);
+    w.sched.advance(20_000);
+    expect([w.gmail.box.get(t(4))![what], w.gmail.opened]).toEqual([true, t(4)]);
+    w.core.undo();
+    w.sched.advance(8000);
+    // (The star at the subject may not know of one that was put on by the menu: then it comes off once the list is back.)
+    w.core.close();
+    w.sched.advance(8000);
+    expect([ours(), gmails(), w.core.commands.failures.length, !!w.gmail.box.get(t(4))![what]]).toEqual(['5 4 3 2', '5 4 3 2', stays ? 1 : 0, !!stays]);
+    w.core.undo();
+    expect(ours()).toBe('5 4 3 2 1');
   });
 
   it('a key of Gmail does nothing where its keys are turned off, and neither does it here', () => {

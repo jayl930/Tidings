@@ -46,7 +46,9 @@ export type Op =
   | { type: 'inbox'; from: 'archive' | 'trash' }
   | { type: 'label'; label: string; on: boolean }
   | { type: 'read'; on: boolean }
-  | { type: 'star'; on: boolean };
+  | { type: 'star'; on: boolean }
+  /** Something else about this mail, which we have no name for and which moves nothing in our list (its category, important or not): only that it was made is known. */
+  | { type: 'other' };
 
 /**
  * A screen of ours: 'inbox' (all of it), 'nolabel', 'label:<path>' or 'home'.
@@ -193,7 +195,7 @@ export interface Command {
   /**
    * Of which mail it is, was never known, and most likely it is of none: a
    * draft that was discarded, a message that was sent, a filter. Our list
-   * shows nothing of it.
+   * shows nothing of it. (Not one that is known to have changed mail: 'other'.)
    */
   unnamed?: true;
   /**
