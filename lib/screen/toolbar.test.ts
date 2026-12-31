@@ -691,7 +691,6 @@ describe('what a press on it does', () => {
       const w = opened();
       const from = lit(w);
       press(w, 'ArrowDown');
-      press(w, 'ArrowDown');
       expect([from, lit(w), cursor(w)]).toEqual(['Mark as important', 'Mute', '3']);
       press(w, 'Enter');
       w.sched.advance(4000);

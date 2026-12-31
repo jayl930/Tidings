@@ -136,7 +136,7 @@ describe('stars on the page made for tests', () => {
     g.page.box.set(t(3), { ...g.page.box.get(t(3))!, star: 'red-bang' });
     const { doc } = g.page;
     const more = (): void => ['mousedown', 'mouseup'].forEach((type) => doc.querySelector('[role="main"] .nf')!.dispatchEvent(new (doc.defaultView!.MouseEvent)(type, { bubbles: true })));
-    const items = (): string => [...doc.querySelectorAll<HTMLElement>('.fake-more [jslog]')].map((it) => `${it.textContent}${it.style.display === 'none' && it.matches('.J-N-JE[aria-hidden="true"]') ? ' (not)' : ''}`).join(', ');
+    const items = (): string => [...doc.querySelectorAll<HTMLElement>('.fake-more [jslog]')].filter((it) => / star$/.test(it.textContent!)).map((it) => `${it.textContent}${it.style.display === 'none' && it.matches('.J-N-JE[aria-hidden="true"]') ? ' (not)' : ''}`).join(', ');
     g.tick(2);
     g.sched.advance(100);
     more();

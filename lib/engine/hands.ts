@@ -98,18 +98,20 @@ const ITEM = '[role="menuitem"], [role="menuitemcheckbox"]';
  * opens a dialog first; Move to's items are div.J-N[act="76"] with the label's
  * path as title, and 9 Spam, 10 Trash; Mute has the icon .vObQUe under More,
  * .aDE.s1 in the right-click menu, where Archive has .aDD and Delete .aDF.
- * Mark as read and Mark as unread there have the same icon, .iA7v7d: which of
- * the two it is the mail says, where all of it is the same (`all`; null where
- * not). 'labels': it is seen at the subject what it did. Null: nothing known here.
+ * Mark as read has .tQ7uhd under More and Mark as unread .xdwIuc. In the
+ * right-click menu the two have the same, .iA7v7d: which it is the mail says,
+ * where all of it is the same (`all`; null where not). 'labels': it is seen at
+ * the subject what it did. Null: nothing known here.
  */
 function meaning(item: Element, menu: Element, all: (what: 'unread' | 'starred') => boolean | null): Op | 'away' | 'labels' | null {
   if (menu.matches('.brx')) return 'away';
   if (item.querySelector('.vObQUe, .aDE.s1')) return 'away';
   if (item.querySelector('.aDD')) return ARCHIVE;
   if (item.querySelector('.aDF')) return TRASH;
-  if (item.querySelector('.iA7v7d')) {
-    const on = all('unread');
-    return on === null ? OTHER : { type: 'read', on };
+  const read = item.querySelector('.iA7v7d, .tQ7uhd, .xdwIuc');
+  if (read) {
+    const unread = all('unread');
+    return unread === null ? OTHER : { type: 'read', on: read.matches('.iA7v7d') ? unread : read.matches('.tQ7uhd') };
   }
   const on = starItem(item);
   if (on !== null) return all('starred') === !on ? { type: 'star', on } : OTHER;

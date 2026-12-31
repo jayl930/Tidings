@@ -2939,9 +2939,9 @@ describe('a star', () => {
     b.hears('acked 6');
     b.presses.length = 0;
     // (A menu that says it in a way we do not know.)
-    b.gmail.doc.addEventListener('mousedown', () => b.gmail.doc.querySelectorAll('body > .fake-more [jslog]').forEach((it) => it.removeAttribute('jslog')));
+    b.gmail.doc.addEventListener('mousedown', () => b.gmail.doc.querySelectorAll('body > .fake-more .H9wCl').forEach((it) => it.remove()));
     const looks = b.gmail.env.after(15, function strip() {
-      b.gmail.doc.querySelectorAll('body > .fake-more [jslog]').forEach((it) => it.removeAttribute('jslog'));
+      b.gmail.doc.querySelectorAll('body > .fake-more .H9wCl').forEach((it) => it.remove());
       if (!b.presses.includes('click 3 x')) b.gmail.env.after(1, strip);
     });
     b.ask(7, UNSTAR, 3);

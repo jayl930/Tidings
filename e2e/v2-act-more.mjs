@@ -329,10 +329,14 @@ await page.locator(`#tidings-list [data-tidings-row="${idOf(7)}"] td.a4W`).click
 await emailIs(idOf(7));
 await stageIs(page, 'read-split');
 await calm();
-await page.locator('div.aeH .nf').click();
-const addStar = page.locator('body > .fake-more .J-N', { hasText: /^Add star$/ });
-await addStar.waitFor({ state: 'visible' });
-await addStar.click();
+/** This entry of the menu over the email. */
+const overEmail = async (words) => {
+  await page.locator('div.aeH .nf').click();
+  const entry = page.locator('body > .fake-more .J-N', { hasText: new RegExp(`^${words}$`) });
+  await entry.waitFor({ state: 'visible' });
+  await entry.click();
+};
+await overEmail('Add star');
 await says('Conversation starred.');
 await calm();
 check('Add star over an email, with the Snooze of another row left alone before it: the star is on the row of that email', await star(7), [YELLOW, true]);
@@ -340,6 +344,17 @@ await later();
 await press('z');
 await calm();
 check("and z once Gmail's Undo is gone: it is off again, nothing is said to stay, and the older archive stays", [await star(7), await bothOf(), (await sight(page)).rows], [[NONE, false], '', but(8)]);
+await press('s');
+await starred(7, true);
+await calm();
+await overEmail('Remove star');
+await says('Conversation unstarred.');
+await calm();
+check('Remove star over an email: the star is off the row of that email', await star(7), [NONE, false]);
+await later();
+await press('z');
+await calm();
+check("and z once Gmail's Undo is gone: it is on again, and nothing is said to stay", [await star(7), await bothOf()], [[YELLOW, true], '']);
 
 report(b.errs);
 await b.close();

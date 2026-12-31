@@ -126,7 +126,7 @@ for (const [how, closes] of [
 ]) {
   await more();
   await press('ArrowDown');
-  check(`More, the arrow down: it goes through the menu, and our cursor stays`, [await lit(), (await sight(page)).cursor], ['Mark as not important', [idOf(6)]]);
+  check(`More, the arrow down: it goes through the menu, and our cursor stays`, [await lit(), (await sight(page)).cursor], ['Mute', [idOf(6)]]);
   await closes();
   await isUp(false);
   check(`More, ${how}: nothing of Gmail's keeps the focus`, await focus(), 'the page');

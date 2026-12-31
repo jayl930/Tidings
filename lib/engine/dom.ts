@@ -568,10 +568,9 @@ export function muteItem(menu: HTMLElement): HTMLElement | null {
   return found.length === 1 ? found[0]! : null;
 }
 
-/** "Add star" (true) or "Remove star" (false) in that menu: known by the number Gmail logs it under (live 2026-12-26). Null: any other entry. */
+/** "Add star" (true) or "Remove star" (false) in that menu, over an open email and for ticked rows: known by its icon. (Not by the number Gmail logs it under, which over an email is another one, and the same for both: live in 1.0.512.) Null: any other entry. */
 export function starItem(item: Element): boolean | null {
-  const n = item.getAttribute('jslog') ?? '';
-  return n.startsWith('56746') ? true : n.startsWith('56754') ? false : null;
+  return item.querySelector('.PsK1ye') ? true : item.querySelector('.H9wCl') ? false : null;
 }
 
 /** "Remove star", where it applies. */

@@ -292,6 +292,39 @@ describe('what no key of ours does', () => {
     expect(ours()).toBe('5 4 3 2 1');
   });
 
+  it.each<[string, 'starred' | 'unread', boolean, 'mouse' | 'keys']>([
+    ['Add star', 'starred', true, 'mouse'],
+    ['Add star', 'starred', true, 'keys'],
+    ['Remove star', 'starred', false, 'mouse'],
+    ['Remove star', 'starred', false, 'keys'],
+    ['Mark as unread', 'unread', true, 'mouse'],
+    ['Mark as unread', 'unread', true, 'keys'],
+  ])('%s under More: the email is %s: %s in our list at once, with the %s, and z takes back that and nothing older', (words, what, is, how) => {
+    for (const seed of SEEDS.slice(0, 4))
+      for (const ms of [20, 3000, 20_000]) {
+        const at = `seed ${seed}, z after ${ms} ms`;
+        world({ seed }, [5, 4, 3, 2, 1].map((n) => mail(t(n), ['A'], { unread: false, starred: what === 'starred' && !is && n === 4 })));
+        const state = (): (boolean | undefined)[] => [w.core.facts(t(4))![what], w.gmail.box.get(t(4))![what]];
+        w.core.actOn([t(1)], ARCHIVE);
+        w.sched.advance(3000);
+        read(4);
+        press('More');
+        pick(words, how);
+        w.sched.advance(1);
+        expect(w.core.facts(t(4))![what], at).toBe(is);
+        w.sched.advance(ms);
+        expect(state(), at).toEqual([is, is]);
+        w.core.undo();
+        w.sched.advance(8000);
+        w.core.close();
+        w.sched.advance(8000);
+        expect([state(), ours(), gmails(), failed()], at).toEqual([[!is, !is], '5 4 3 2', '5 4 3 2', '']);
+        w.core.undo();
+        expect(ours(), at).toBe('5 4 3 2 1');
+        w.dispose();
+      }
+  });
+
   it('a key of Gmail does nothing where its keys are turned off, and neither does it here', () => {
     world();
     w.gmail.keys = false;
