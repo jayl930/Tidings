@@ -1,7 +1,7 @@
 // Changing mail (lib/app), in a real browser with the extension loaded: real keys on our own list and on an email,
 // Gmail's own buttons pressed for them by the engine, on the stand-in of the unit tests in a real tab (e2e/lib/v2.mjs,
 // e2e/lib/acting.mjs). Archive, read and unread, ticks, and taking it back; delete, stars and the buttons of a row are
-// looked at in e2e/v2-act-more.mjs.
+// looked at in e2e/v2-act-more.mjs, Gmail's own menu under More in e2e/v2-act-menu.mjs.
 // - e archives the cursor's row: it leaves our list at once, the cursor is on the row below, Gmail's mailbox
 //   has it archived a moment later, and Gmail never hears the key;
 // - z takes it back with Gmail's own Undo: the row is back where it was, the cursor on it, also when z comes

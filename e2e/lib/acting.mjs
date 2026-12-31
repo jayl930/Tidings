@@ -1,6 +1,7 @@
 // What the scripts share that change mail: e2e/v2-act.mjs (archive, read and unread, ticks, taking
-// it back) and e2e/v2-act-more.mjs (delete, stars, the buttons of a row). A tab on the stand-in of the unit tests with
-// eight conversations, the odd ones read, and what Gmail's mailbox makes of the keys.
+// it back), e2e/v2-act-more.mjs (delete, stars, the buttons of a row) and e2e/v2-act-menu.mjs (Gmail's own menu under
+// More). A tab on the stand-in of the unit tests with eight conversations, the odd ones read, and what Gmail's mailbox
+// makes of the keys.
 import { ELSEWHERE, fakeGmail, GMAIL, idOf, launch, mail, toInbox, until } from './v2.mjs';
 
 export const b = await launch(process.argv[2]);
@@ -46,3 +47,7 @@ export const emailIs = (id) => until(page, (want) => window.gmail.opened === wan
 export const noEmail = () => until(page, () => window.gmail.opened === null);
 /** The rows with a tick: ours, and Gmail's own. */
 export const ticks = () => page.evaluate(() => [[...document.querySelectorAll('#tidings-list [data-tidings-row].x7')].map((r) => r.getAttribute('data-tidings-row')), window.gmail.ticks()]);
+/** The star of a row of ours, and what Gmail's mailbox has. */
+export const star = (n) => page.evaluate((id) => [document.querySelector(`#tidings-list [data-tidings-row="${id}"] .T-KT`).className, window.gmail.box.get(id).starred], idOf(n));
+export const starred = (n, on) => until(page, ([id, want]) => window.gmail.box.get(id).starred === want, [idOf(n), on]);
+export const [YELLOW, NONE] = ['T-KT T-KT-Jp', 'aXw T-KT'];
