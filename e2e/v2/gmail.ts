@@ -167,8 +167,8 @@ window.setTimeout(() => {
   // Gmail's script sizes the card of its column from where that begins, and only when it hears of another size of the window
   // (live 2026-12-31). What stands above the card, px:
   window.addEventListener('resize', () => {
-    const card = document.querySelector('div.bkK > div.nH:not([role])');
-    if (card) document.documentElement.style.setProperty('--gmail-above', `${(card as HTMLElement).offsetTop - (card.parentElement as HTMLElement).offsetTop}px`);
+    const card = document.querySelector<HTMLElement>('div.bkK > div.nH:not([role])');
+    card?.style.setProperty('--gmail-above', `${card.offsetTop - card.parentElement!.offsetTop}px`);
   });
   if (setup.title && setup.listMs !== null) clock.after(setup.listMs ?? 1500, () => gmail.retitle(setup.title!));
   if (setup.hint) clock.after(setup.hint[1], () => gmail.hint(setup.hint![0]));
