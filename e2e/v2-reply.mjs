@@ -9,8 +9,10 @@
 //   click into it, and it is written in.
 // - A new message in a window at the corner: its keys are Gmail's, those outside it ours, and it stays as it is.
 // - A line more in a reply does not have the browser style the page anew.
+// - Our settings page sends the tab to Gmail's labels or filters and back: the reply has its caret again, or what was selected in it,
+//   where it was; what is typed meanwhile does nothing. A message at the corner keeps its own (over the filters).
 // - The tab is loaded again with something unsaved: the browser asks, once. With nothing unsaved it does not.
-import { check, clickBundle, ELSEWHERE, fakeGmail, forget, GMAIL, idOf, launch, mail, report, stageIs, stages, toInbox, until } from './lib/v2.mjs';
+import { ACCOUNT, check, clickBundle, ELSEWHERE, fakeGmail, forget, GMAIL, idOf, launch, mail, report, stageIs, stages, toInbox, until } from './lib/v2.mjs';
 
 const ext = process.argv[2];
 const b = await launch(ext);
@@ -224,6 +226,69 @@ check('a click on a bundle: the email stays while the reply under it is not save
 await stageIs(page, 'list');
 await emailIs(null);
 check('and the bundle is there then', [await saved(7), await boxes(), await page.evaluate(() => [...document.querySelectorAll('#tidings-list [data-tidings-row]')].map((r) => r.getAttribute('data-tidings-row')))], ['again', FINE, [idOf(1)]]);
+
+// ---- by way of Gmail's settings and back, for our own page ----
+await open({ split: true, account: ACCOUNT, labelList: [['Work', null]], message: 50, filters: [{ match: 'from:a', does: 'Skip Inbox', mails: 3 }] });
+await read(8);
+await reply();
+await type('one two');
+await press('Enter');
+await press('Enter');
+await type('three');
+/** Where the selection begins and where the caret is, each by the text of its line and the place in that. Null: the box has not the focus. */
+const caret = () =>
+  page.evaluate(() => {
+    const { anchorNode: a, anchorOffset, focusNode: f, focusOffset } = getSelection();
+    return document.activeElement?.matches('[contenteditable]') ? [a.textContent, anchorOffset, f.textContent, focusOffset] : null;
+  });
+/** Our page asks for the labels, and the tab is there and back. `there`: what is done as soon as Gmail shows them. */
+const options = await b.ctx.newPage();
+const labels = async () => {
+  await options.goto('about:blank');
+  await options.goto(`chrome-extension://${b.ctx.serviceWorkers()[0].url().split('/')[2]}/options.html#labels`);
+};
+/** Or for the filters, as "Sort existing mail" does. */
+const filters = () => b.ctx.serviceWorkers()[0].evaluate((account) => chrome.storage.local.set({ ['sortReq:' + account]: { at: Date.now(), kind: 'list' } }), ACCOUNT);
+async function trip(asks, there = async () => {}) {
+  await page.evaluate(() => {
+    window.old = window.gmail.replies.editor;
+    window.been = false;
+    const look = () => (window.been = /settings/.test(location.hash) && !document.querySelector('div[role="main"] h2.hP')) || setTimeout(look, 5);
+    look();
+  });
+  await asks();
+  await page.bringToFront();
+  await until(page, () => window.been);
+  await there();
+  await emailIs(idOf(8));
+  await until(page, () => window.gmail.replies.editor && window.gmail.replies.editor !== window.old);
+  await rest(600);
+}
+await rest(3000);
+await press('ArrowLeft');
+await press('ArrowLeft');
+await page.evaluate(() => document.addEventListener('keydown', (e) => window.heard?.push(e.key)));
+await trip(labels, async () => {
+  await page.evaluate(() => (window.heard = []));
+  for (const key of ['e', 'c', 'g', 'i']) await press(key);
+});
+check('back from the labels, the caret is in the reply where it was', await caret(), ['three', 3, 'three', 3]);
+check('and what was typed meanwhile was heard by nobody', [await page.evaluate(() => window.heard), await did(), await page.evaluate(() => !!window.gmail.message.text)], [[], [], false]);
+await type('X');
+check('the next letter stands there', (await boxes()).text, 'one twothrXee');
+await rest(3000);
+await press('ArrowUp');
+await press('Shift+ArrowUp');
+const [chosen, high] = [await caret(), await page.evaluate(() => document.querySelector('div.Tm').scrollTop)];
+await trip(filters);
+check('back from the filters, what was selected over an empty line is selected again, from the same end, and nothing scrolls', [await caret(), await page.evaluate(() => document.querySelector('div.Tm').scrollTop)], [chosen, high]);
+await press('Escape');
+await page.evaluate(() => window.gmail.message.open());
+await type('a message');
+await press('ArrowLeft');
+// (Not over the labels: labelsDom.ts writes the address anew without its ?compose=, and the stand-in closes the message for that.)
+await trip(filters);
+check('a message at the corner has its text and its caret as before', [await caret(), await page.evaluate(() => window.gmail.message.lost)], [['a message', 8, 'a message', 8], []]);
 
 report(b.errs);
 await b.close();
