@@ -31,7 +31,7 @@ const MAILS = Array.from({ length: N }, (_, i) => mail(N - i, { unread: (N - i) 
 await b.keep('settings:' + ACCOUNT, { pinned: ['Work', 'Bare'] });
 
 /** Gmail's own toolbar gets the room it has in a bundle: 2px over it, 16px under it, 24px beside it. */
-const ROOM = 'div[role="main"] div.G-atb { height: auto !important; padding: 2px 24px 16px !important; }';
+const ROOM = 'div[role="main"] div.G-atb { height: auto !important; padding: 2px 16px 16px 24px !important; }';
 const ROOT = { gmails: 'div[role="main"] div.G-atb', ours: '#tidings-list .tidings-bar div.G-atb' };
 const ROWS = { gmails: 'div[role="main"] tr.zA', ours: '#tidings-list [data-tidings-row]' };
 
