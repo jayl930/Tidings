@@ -909,7 +909,7 @@ export class Core {
    * keeps its tick, the change was not about it. `whole`: see `clear`.
    * `make`: what joins the commands for it.
    */
-  actOn(ids: readonly ThreadId[], op: Op, then: Then = 'next', whole = false, make = (): Command | null => this.commands.add(op, ids)): Command | null {
+  actOn(ids: readonly ThreadId[], op: Op, then: Then = 'next', whole = false, make = (): Command | null => this.commands.add(op, ids, undefined, this.view.open)): Command | null {
     return this.change(() => {
       const v = this.view;
       const { lost } = this;

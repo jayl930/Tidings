@@ -193,7 +193,7 @@ describe('Gmail sent behind our list', () => {
       // Whether Gmail wrote over our step or added one of its own: the browser's Back does not lead to what was done there.
       ways.add(s.steps().join(' '));
     }
-    expect([...ways].sort()).toEqual(['>inbox all/' + longId(t(3)) + '* all', 'inbox >inbox']);
+    expect([...ways].sort()).toEqual(['>inbox all/' + longId(t(3)) + '* all', 'inbox >inbox*']);
   });
 
   it('Gmail goes on by itself just as it was told to come back: it is told once more', () => {

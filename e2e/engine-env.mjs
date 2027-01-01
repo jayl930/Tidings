@@ -99,6 +99,14 @@ for (const [what, add] of [['our own step', () => {}], ['our own step and one th
   await settle();
   check(`and past nothing else: ${what}`, [await index(), await theirs(() => window.went), await ours('env.mine()')], [from, ['#inbox'], false]);
 }
+// (It keeps its key. The stand-in of the unit tests goes by this: lib/fakepage/tab.ts.)
+await ours("env.go('all/FFF', true)");
+await theirs(() => { location.replace('#starred'); });
+await settle();
+check('a step of ours that the page has written over is ours still, and the next way is written over it', await ours("[env.mine(), (env.go('all/GGG', !env.mine()), history.length), env.mine()]"), [true, await theirs(() => history.length), true]);
+check('and is gone back past as ever', await ours('env.rewind()'), true);
+await settle();
+check('to where the tab was before it', await index(), from);
 // The page's own step has the address of the one below ours: the address says nothing of the way back then.
 await ours("env.go('search/x', true)");
 check('on our own step nobody has added one', await ours('env.atop()'), false);
