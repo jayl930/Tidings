@@ -62,6 +62,8 @@ export class ModelTab implements Tab {
   /** The address a step was added for by the user or by Gmail: written back there by the engine (lib/engine/strays.ts), it is theirs still. */
   private meant: (string | null)[] = [null];
   private screens = new Set<string>();
+  /** How often the user, or the engine after them, has gone to another step. */
+  private walks = 0;
   /** Where the engine's last step is. None, or no more: -1. */
   private last = -1;
   private who: 'us' | 'user' | 'page' | null = null;
@@ -122,11 +124,12 @@ export class ModelTab implements Tab {
 
   /** The user goes there. (Those who have the screens hear of it first, as in the browser: lib/engine/browser.ts.) */
   private walk(by: -1 | 1, own = false): void {
-    const to = this.step + by;
-    this.come(to, 'user');
+    const walk = ++this.walks;
+    this.come(this.step + by, 'user');
     if (!own) this.walked?.(by);
-    // (Gmail hears of it once that is done, and only where the tab is in the end.)
-    if (this.step === to) this.moved();
+    // (Gmail hears of it once that is done, and only where the tab is in the end. It does so where a step was added on that
+    // way, too: Chromium tells the page all the same, 2027-01-01, e2e/engine-env.mjs.)
+    if (this.walks === walk) this.moved();
   }
 
   private come(step: number, who: 'us' | 'user'): void {

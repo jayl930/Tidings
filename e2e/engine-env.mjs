@@ -222,6 +222,16 @@ await ours('heard = 0');
 await theirs(() => history.go(-2));
 await settle();
 check('a step to the same address elsewhere in the history is told', { heard: (await ours('heard')) > 0, hash: await ours('env.hash()') }, { heard: true, hash: 'inbox' });
+// The user's Back, on which the screen that comes up gets a step of its own: the page hears of the address all the same.
+await theirs(() => { location.hash = 'inbox/p2'; });
+await settle();
+await theirs(() => { window.told = []; addEventListener('hashchange', () => window.told.push(location.hash)); });
+await ours('globalThis.stopWalk = env.steps.onWalk(() => env.steps.hold(true))');
+const wasAt = await ours('navigation.currentEntry.index');
+await page.goBack();
+await settle();
+check('the page hears of a Back on which a step was added', [await theirs(() => window.told), await ours('env.hash()'), (await ours('navigation.currentEntry.index')) - wasAt], [['#inbox'], 'inbox', 0]);
+await ours('stopWalk()');
 await ours('stopHash(); heard = 0');
 await theirs(() => { location.hash = 'starred'; });
 await settle();
