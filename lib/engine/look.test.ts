@@ -110,10 +110,10 @@ describe('the look of our rows', () => {
     expect(of(`${L} tr.zA .y2`)).toBe('color: var(--tidings-row-faint) !important;');
   });
 
-  it('marks unread mail with a dot before the senders', () => {
+  it('marks unread mail with a dot before the senders, on one line', () => {
     expect(of(`${L} tr.zA td.yX`)).toBe('position: relative; padding-left: 14px !important;');
-    // (The room for it is part of the names' own width in the narrow list: e2e/v2-row-hover.mjs.)
-    expect(of(`${L} .Zs tr.zA td.yX`)).toBe('box-sizing: border-box;');
+    // Not in the narrow rows beside an email: the names start where the subject does.
+    expect([of(`${L} .Zs tr.zA td.yX`), of(`${L} .Zs tr.zE td.yX::before`)]).toEqual(['padding-left: 0 !important;', 'content: none;']);
     const dot = of(`${L} tr.zE td.yX::before`);
     for (const part of ['content: "";', 'position: absolute;', 'left: 2px;', 'top: 50%;', 'width: 5px;', 'height: 5px;', 'margin-top: -2.5px;', 'border-radius: 50%;', 'background: currentColor;']) expect(dot).toContain(part);
     // Read mail has none.

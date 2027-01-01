@@ -2,6 +2,7 @@
 // the stand-in of the unit tests, laid out as Gmail lays its own out (e2e/lib/v2.mjs): its rows are as high as what is
 // in them, a conversation with attachments has their chips under its subject, and the rows that are out of sight are
 // left undrawn and counted by a guess (all as measured live, 2026-12-24).
+// - Beside an email an unread row has no dot: its senders begin where its subject does (the owner, 2027-01-01).
 // - Every row of ours is as high as the next one, in sight or not: 40px on one line, 80px in the narrow list
 //   beside an email. The ones out of sight are left undrawn, as Gmail's own are, but counted as exactly that
 //   high and not by a guess; the ones in sight are drawn by our own word (what is painted of them, frame by
@@ -229,6 +230,14 @@ await emailIs(idOf(N - 30));
 await stageIs(page, 'read-split');
 r = await rowsOf(OURS);
 check('beside an email every row is 80px high and stands right under the one before it, in sight or not', [sorted(r.drawn), await rowInner(), uniq(r.high), grid(r, 80), r.all], [['auto', 'visible'], '60px', [80], true, N * 80]);
+/** An unread row: whether it has the dot, and how far right of the subject its senders begin, px. */
+const unreadRow = () =>
+  page.evaluate(() => {
+    const row = document.querySelector('#tidings-list tr.zE');
+    const left = (sel) => row.querySelector(sel).getBoundingClientRect().left;
+    return [getComputedStyle(row.querySelector('td.yX'), '::before').content !== 'none', Math.round((left('td.yX .yW') - left('td.a4W .y6')) * 10) / 10];
+  });
+check('beside an email an unread row has no dot, and its senders begin where its subject does', await unreadRow(), [false, 0]);
 for (let i = 0; i < 5; i++) {
   await press('j');
   await emailIs(idOf(N - 31 - i));
@@ -241,6 +250,7 @@ await press('Escape');
 await stageIs(page, 'list');
 r = await rowsOf(OURS);
 check('closed: the rows are on one line again, each 40px', [await rowInner(), uniq(r.high), grid(r, 40), r.all], ['20px', [40], true, N * 40]);
+check('and an unread row has its dot again', (await unreadRow())[0], true);
 // The empty pane kept beside the list: narrow rows with no email up, and Gmail's other lists a key away.
 await b.keep('prefs', { hideEmptyPane: false });
 await stageIs(page, 'list-split');
