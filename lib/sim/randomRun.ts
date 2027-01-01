@@ -314,8 +314,13 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
   const { lookFor } = runner;
   runner.lookFor = (id, nothing) => (tripLooks.isLeft(id), lookFor.call(runner, id, nothing));
   const hear = gmail.emit;
+  /** Mail Gmail was told to bring back into the inbox, and whose row nobody has read since: the one that stands there may be that of before, about to go. */
+  const comingBack = new Set<ThreadId>();
   gmail.emit = (ev) => {
     const rows = ev.type === 'rows' || ev.type === 'page' || ev.type === 'news';
+    if (rows && ev.list === INBOX) for (const r of ev.rows) comingBack.delete(r.id);
+    const back = ev.type === 'told' ? core.commands.get(ev.cmd) : undefined;
+    if (back?.op.type === 'inbox') for (const id of back.ids) comingBack.add(id);
     trace.push(`    < ${rows ? `${ev.type} of ${ev.list}${ev.type === 'rows' && !ev.asked ? ' (not asked)' : ''}${ev.type === 'news' || ev.complete ? '' : ', not all'}: ${ev.rows.map((r) => r.id + (ev.list.startsWith(BY_ID) ? ` ${JSON.stringify(whole(r))}` : '')).join(' ')}` : JSON.stringify(ev)}`);
     if (ev.type === 'told') slow.delete(ev.cmd);
     if (ev.type === 'told' && byGmailAlone(ev.cmd)) byUndo(ev.cmd);
@@ -556,7 +561,7 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
       if (call.among !== undefined) {
         // Many go by way of a search that has them together: when nothing else is wanted of Gmail, and only what is not at hand.
         expect([canGather(call.op), isSearch(call.among), core.view.open], 'only what takes mail out of the inbox goes by way of a search, and not while an email is asked for').toEqual([true, true, runner.away ? up : null]);
-        expect(call.ids.length - atHand(gmail, call.op, call.ids, c.last).length, 'what is at hand needs no search').toBeGreaterThanOrEqual(FROM);
+        expect(call.ids.length - atHand(gmail, call.op, call.ids, [...(c.last ?? []), ...comingBack]).length, 'what is at hand needs no search').toBeGreaterThanOrEqual(FROM);
         gathered.times++;
         return;
       }
@@ -689,10 +694,10 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
     // (One that nobody has seen yet shows as unread, and Gmail has it as read: "mark as unread" is a change to it. Where
     // one pressed before still waits to do just that, both are right: a new one, or none. Seeds 14 and "24,paged" of lib/fakepage.
     // So they are where Gmail has made that one since the mail came up: it has it as unread by then, and there is nothing
-    // left to change. Seed "3422,paged,calm".)
+    // left to change. Seed "3422,paged,calm". The email being read Gmail marks as read whenever it has it up: to that it always is one. Seed "1246,paged".)
     const asked = (id: ThreadId) => core.commands.open().some((c) => c.op.type === 'read' && !c.op.on && c.ids.includes(id));
     const made = (id: ThreadId) => unreadSince(id, madeAt.get(id) ?? 0, gmail.did, gmail.box, (cmd) => core.commands.get(cmd)?.ids);
-    const isRead = (id: ThreadId) => op.type === 'read' && !op.on && !!core.unseen?.has(id) && ((!asked(id) && !made(id)) || core.mail.changes(id, op));
+    const isRead = (id: ThreadId) => op.type === 'read' && !op.on && (id === v.open || (!!core.unseen?.has(id) && ((!asked(id) && !made(id)) || core.mail.changes(id, op))));
     const expected = under.filter((id) => !isNoop(op, core.facts(id)!) || isRead(id));
     // What is to follow when the change takes the email being read out of the list: the next email, or the list.
     // (Not by the dice: a run is the same keys as before, whichever of the two it is.)

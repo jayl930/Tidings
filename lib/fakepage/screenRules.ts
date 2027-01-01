@@ -304,6 +304,11 @@ export function screenSight(w: PageWorld): void {
   }
 }
 
+/**
+ * The row says "Trash", as Gmail's search does of mail that was put there elsewhere, and that is so: nothing was heard of it
+ * here (`trash` is not known, which is not to say that it is not there). Seeds "1119,paged" and "1146,paged".
+ */
+const inTrash = (w: PageWorld, f: Facts): boolean => f.trash === undefined && !!w.gmail.box.get(f.id)?.trash;
 /** The chips a row of ours should have, first to last, by their titles. */
 const chipsDue = (w: PageWorld, f: Facts): string[] => [...((w.core.view.key === HOME || wideOf(w.core.view.key) !== null) && f.inbox ? ['Inbox'] : []), ...f.labels.slice().sort((a, b) => a.localeCompare(b))];
 const allChips = (row: HTMLElement): string[] => [...row.querySelectorAll('.at')].map((c) => c.getAttribute('title') ?? '?');
@@ -412,7 +417,7 @@ export function screenRules(w: PageWorld): void {
     if (!f) return fail(`${id} is in our list and the core knows nothing of it`);
     if (r.classList.contains('zE') !== f.unread || r.classList.contains('yO') === f.unread) fail(`${id} does not show as ${f.unread ? 'unread' : 'read'}`);
     if (!!r.querySelector('.T-KT.aXw') === f.starred) fail(`${id} is ${f.starred ? '' : 'not '}starred and shows otherwise`);
-    const [chips, due] = [chipsOf(r), chipsDue(w, f)].map((x) => x.join(', '));
+    const [chips, due] = [chipsOf(r).filter((c) => c !== 'Trash' || !inTrash(w, f)), chipsDue(w, f)].map((x) => x.join(', '));
     if (chips !== due) fail(`${id} shows the chips [${chips}], and should show [${due}]`);
     tabRules(w, r, id, false, fail);
     const marked = v.zone === 'list' && id === v.cursor;
