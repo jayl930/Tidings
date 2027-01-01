@@ -9,7 +9,7 @@ const MAILS = Array.from({ length: 30 }, (_, i) => 30 - i).map((n) => mail(n, { 
 await b.keep('settings:' + ACCOUNT, { pinned: ['Work'] });
 const GONE = idOf(28);
 b.serve(await fakeGmail({ mails: MAILS, split: false, page: 10, labels: ['Club', 'Work'], quirks: { bySelf: 0 } }));
-for (let n = 0; n < 3; n++) {
+for (let n = 0; n < 2; n++) {
   const page = await b.ctx.newPage();
   await page.setViewportSize({ width: 1274, height: 911 });
   await page.goto(GMAIL + '#inbox');

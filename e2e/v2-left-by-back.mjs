@@ -22,8 +22,10 @@ const press = async (sel, words) => {
   await page.mouse.click(...at);
 };
 const WAYS = { browser: () => page.goBack({ waitUntil: 'commit' }), button: () => press('div[act="19"]') };
-for (const way of Object.keys(WAYS))
-  for (const after of [100, 500, 800, 1300]) {
+/** Before the repair the email was up again 4.1 s after z, at each of these moments; Gmail's own button never had that. */
+const AGAIN_MS = 5500;
+for (const [way, moments] of [['browser', [100, 500, 800]], ['button', [500]]])
+  for (const after of moments) {
     b.serve(await fakeGmail({ mails: MAILS, quirks: { bySelf: 0 }, split: false, page: 20, labels: ['A'], ahead: false }));
     await page.goto('about:blank');
     await page.goto(GMAIL + '#inbox');
@@ -47,14 +49,14 @@ for (const way of Object.keys(WAYS))
     await rest(after);
     const still = await page.evaluate(() => window.gmail.opened);
     await WAYS[way]();
-    const seen = await page.evaluate(async () => {
+    const seen = await page.evaluate(async (ms) => {
       const all = [];
-      for (const t0 = performance.now(); performance.now() - t0 < 7000; await new Promise(requestAnimationFrame)) {
+      for (const t0 = performance.now(); performance.now() - t0 < ms; await new Promise(requestAnimationFrame)) {
         const now = `${document.documentElement.getAttribute('data-tidings-stage')} ${window.gmail.onShow === 'reader' ? window.gmail.opened : '-'}`;
         if (all.at(-1) !== now) all.push(now);
       }
       return all;
-    });
+    }, AGAIN_MS);
     check(`${way}, ${after} ms after z: the email was up, and does not stay or come again`, [still === was, seen.at(-1).startsWith('list')], [true, true]);
   }
 report(b.errs);

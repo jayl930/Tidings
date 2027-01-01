@@ -241,10 +241,11 @@ export class Steps {
     if (is && step !== list()) this.known.set(step!, { ...is, left: true });
   }
 
-  /** The step holds the screen from here on. */
+  /** The step holds the screen from here on, and with it the list an email can come up over before anyone looks again. */
   private holds(added: boolean): void {
     this.env.steps.hold(added);
-    this.young = { at: this.env.steps.at()!, since: this.env.now() };
+    this.list = this.env.steps.at();
+    this.young = { at: this.list!, since: this.env.now() };
   }
 
   /** The user went to another screen. */
