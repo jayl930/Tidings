@@ -76,11 +76,11 @@ describe('the rules', () => {
 
   it('nothing in the bar goes by the email: only the line under it comes, by the browser itself, once the email is scrolled', () => {
     // (It is the end of that motion: under an email too short to be scrolled, which has no timeline, there is none.)
-    expect(readerCss()).toContain('@keyframes tidings-line { to { border-color: #0000001f; } }');
+    expect(readerCss()).toContain('@keyframes tidings-line { 0% { border-color: transparent; } 0.002%, 100% { border-color: #0000001f; } }');
     expect(RULES.find((r) => r.selector.endsWith(' div.aeH'))!.body).toContain('border-bottom: 1px solid transparent;');
     expect(readerCss().match(/@keyframes/g)).toHaveLength(1);
     expect(body('div.Tm')).toContain('scroll-timeline: --tidings-read block');
-    expect(RULES.find((r) => r.selector.endsWith(' div.aeH'))!.body).toContain('animation-timeline: --tidings-read; animation-range: 0px 1px;');
+    expect(RULES.find((r) => r.selector.endsWith(' div.aeH'))!.body).toContain('animation: tidings-line linear forwards; animation-timeline: --tidings-read;');
     expect(RULES.some((r) => r.body.includes('timeline-scope: --tidings-read'))).toBe(true);
   });
 
