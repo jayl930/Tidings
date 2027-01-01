@@ -344,9 +344,9 @@ export class Core {
     return this.home.unsure();
   }
 
-  /** What Gmail was told up to the number `to` of the counter its server knows of by now, and with it a search (OnHome.learn). Left unsaid: it knows of everything at once. */
-  sent(to: number): void {
-    this.change(() => (this.home.sentTo = to));
+  /** What Gmail was told up to the number `to` of the counter its server knows of by now, and with it a search (Mail.unheard). Left unsaid: it knows of everything at once. */
+  served(to: number): void {
+    this.change(() => (this.mail.served = to));
   }
 
   /** It is not known yet what is on Home, and it shows nothing meanwhile (see `await`). */

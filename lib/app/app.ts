@@ -92,6 +92,7 @@ import { LongRest } from './longRest';
 import { OldMail, type Rules } from './oldMail';
 import { Owed } from './owed';
 import { OwedNotes } from './owedNotes';
+import { Served } from './served';
 import { DEFAULT_PREFS, Stored, type Kept, type Prefs } from './stored';
 import { Steps } from './steps';
 import type { Tabs } from './tabs';
@@ -781,6 +782,7 @@ export function startApp(env: Wheel, outside: Outside, kept: Kept, byHand = fals
     if (core.rows().length || open || guest || key !== last?.key) notes.view.keep({ key, cursor: open ?? guest ?? cursor ?? core.waitsFor, bundle: shownBundle(core), ...(down === null ? {} : { down }) });
   };
   core.watch(() => noteView());
+  const served = new Served(env, core);
   const home = new HomeSearch(env, core, runner, () => stored.settingsKnown());
   const elsewhere = new Elsewhere(env, core, runner, () => engine.numbers, () => stored.settings().hidden);
   const { now } = outside.clock;
@@ -946,6 +948,7 @@ export function startApp(env: Wheel, outside: Outside, kept: Kept, byHand = fals
     early?.();
     home.stop();
     elsewhere.stop();
+    served.stop();
     shortcuts.stop();
     old.leave();
     note.stop();

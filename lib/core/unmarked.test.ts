@@ -124,7 +124,7 @@ describe('Home where no row says what is important', () => {
 
   it('learns nothing from a search about mail Gmail was told to change so short before that its server may not know', () => {
     const { c, search, does } = core();
-    c.sent(c.mail.now());
+    c.served(c.mail.now());
     search(FOUND);
     // The star goes, and the search still finds the mail for it, though its row shows none.
     does('s1', star(false));
@@ -141,7 +141,7 @@ describe('Home where no row says what is important', () => {
     expect(cards(c), 'neither that s1 is important, nor that m1 is not any more').toEqual(['Important: m1 m2']);
     expect(c.homeUnsure, 'another search would say no more').toBe(false);
     // Once its server has it, a search is to be gone by again.
-    c.sent(told);
+    c.served(told);
     expect(c.homeUnsure).toBe(true);
     search([plain('s1'), ROWS[3]!]);
     expect(cards(c)).toEqual(['Important: s1 m2']);

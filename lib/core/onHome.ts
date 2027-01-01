@@ -27,7 +27,7 @@
  * Nothing is learned from a search that may not know of what the user has
  * just done: Gmail tells its server of a change later, over a minute at
  * times, and may well find the mail for the star that was only just taken
- * off (`sentTo`). Nor is one asked for before it can know of that.
+ * off (`Mail.unheard`). Nor is one asked for before it can know of that.
  *
  * While Home is on screen a row stays where it is, in its card, whatever
  * becomes of it: its star taken off, marked read, archived (decided by the
@@ -90,8 +90,6 @@ export class OnHome {
   private marks = new Map<ThreadId, boolean>();
   /** The mail the last search could speak for, whatever it said. */
   private judged = new Set<ThreadId>();
-  /** What Gmail was told up to here (the counter's value) its server knows of by now, and so does a search. */
-  sentTo = Infinity;
   /** The rows on screen, each with the place of its card. Null: Home is not on screen, or is to be worked out anew. */
   private held: Map<ThreadId, number> | null = null;
   /** The user asked for a refresh or set other sections, and what Gmail says to it is not all in yet. */
@@ -177,7 +175,7 @@ export class OnHome {
 
   /** The search found this one, or did not. */
   private judge(f: Facts, found: boolean): void {
-    if (this.mail.toldSince(f.id, this.sentTo)) return;
+    if (this.mail.unheard(f.id)) return;
     this.judged.add(f.id);
     const important = f.important === null ? importanceBy(this.plan, f, found) : null;
     if (important !== null) this.marks.set(f.id, important);
@@ -206,7 +204,7 @@ export class OnHome {
   unsure(): boolean {
     this.sections();
     return this.mail.all().some((id) => {
-      if (this.mail.toldSince(id, this.sentTo)) return false;
+      if (this.mail.unheard(id)) return false;
       if (this.judged.has(id) && !this.mail.toldSince(id, this.found!.stamp)) return false;
       const f = this.facts(id)!;
       return f.inbox && f.important === null && mayBeIn(this.plan, f);

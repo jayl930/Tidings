@@ -5,6 +5,7 @@
  */
 import { startApp, startScreen, type App, type Screen } from '../app/app';
 import { Elsewhere } from '../app/elsewhere';
+import { Served } from '../app/served';
 import { ERRAND_NOTE } from '../app/errand';
 import type { Clock } from '../app/labelLog';
 import { browserClock } from '../app/outside';
@@ -118,6 +119,8 @@ export interface PageWorld {
   /** The user sets something about the bundles or about Home. */
   set(change: Partial<PanelSettings>): void;
   /** The page is let go of. */
+  /** From now on Gmail's server knows of what Gmail is told only later (lib/app/served.ts). */
+  serves(): void;
   dispose(): void;
 }
 
@@ -168,7 +171,8 @@ function divide(gmail: TestPage, o: Pick<PageWorldOptions, 'divided' | 'categori
 }
 
 /** `mails` newest first. Gmail is loading, and nothing has been asked of it yet: `runner.refresh()` starts the first read. */
-export function pageWorld(mails: readonly Facts[], o: PageWorldOptions = {}): PageWorld {
+/** `serves` false: whoever calls this says when that begins (PageWorld.serves). Its clock runs for two minutes, and a start that waits until nothing runs would wait for that. */
+export function pageWorld(mails: readonly Facts[], o: PageWorldOptions = {}, serves = true): PageWorld {
   const sched = new Sched();
   const grouping = o.grouping ?? DEFAULT_GROUPING;
   const gmail = new TestPage(sched, rng(o.seed ?? 1), { ...NO_QUIRKS, ...o.quirks }, grouping, o.page, o.at);
@@ -249,6 +253,7 @@ export function pageWorld(mails: readonly Facts[], o: PageWorldOptions = {}): Pa
   const now = (): number => DAY + day * 86_400_000 + sched.now;
   const owed = o.owes ? new Owed(core, runner, (id) => engine.lastMessage(id), new OwedNotes(() => store, 'u0', new Neighbours(sched).join(), now), { now, after: gmail.env.after }, () => engine.arrivesOn, (id) => lastUp(gmail.doc, id)) : null;
   if (owed) core.watch(() => owed.look());
+  let served: Served | null = null;
   const elsewhere = o.numbers ? new Elsewhere(gmail.env, core, runner, () => engine.numbers, () => settings.hidden) : null;
   gmail.emit = (ev) => {
     runner.handle(ev);
@@ -270,14 +275,17 @@ export function pageWorld(mails: readonly Facts[], o: PageWorldOptions = {}): Pa
     kept,
     prefs: { ...DEFAULT_PREFS, ...o.prefs },
     set: (change) => setSettings(() => change),
+    serves: () => void (served ??= new Served(gmail.env, core)),
     dispose: () => {
       engine.stop();
       elsewhere?.stop();
+      served?.stop();
       noted?.stop();
       w.screen?.stop();
       gmail.dispose();
     },
   };
+  if (serves) w.serves();
   gmail.start();
   // (A run is over before real Gmail's would say anything.)
   if (elsewhere) gmail.numbers.start(5_000);
@@ -310,9 +318,10 @@ export function pageWorld(mails: readonly Facts[], o: PageWorldOptions = {}): Pa
 
 /** A world where the inbox has been read and everything has come to rest. */
 export function pageStarted(mails: readonly Facts[], o: PageWorldOptions = {}): PageWorld {
-  const w = pageWorld(mails, o);
+  const w = pageWorld(mails, o, false);
   w.runner.refresh();
   w.sched.drain();
+  w.serves();
   return w;
 }
 
