@@ -84,9 +84,9 @@ kbd { font: 500 11px/1 var(--font-num); border: 1px solid var(--line); border-ra
 @keyframes rise { from { opacity: 0; transform: translateY(6px); } }
 .sheet h2 { margin: 0 0 8px; font-size: 13.5px; font-weight: 600; }
 .sheet dl { margin: 0; display: flex; flex-direction: column; gap: 7px; }
-/* Keys too wide to leave a name 100px go under it, at the right. */
+/* Keys too wide to leave a name 80px go under it, at the right. (None are: every name is short enough for its keys to stand beside it, the owner's pick, 2027-01-01.) */
 .sheet .kr { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 10px; }
-.sheet dt { color: var(--ink-2); flex: 1 1 100px; min-width: 100px; }
+.sheet dt { color: var(--ink-2); flex: 1 1 80px; min-width: 80px; }
 .sheet dd { margin: 0 0 0 auto; display: flex; gap: 3px; justify-content: flex-end; flex: none; }
 .sheet .close { margin-top: 10px; font-size: 11.5px; color: var(--ink-3); }
 `;

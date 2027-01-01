@@ -24,8 +24,8 @@ const settles = async () => {
 /** Each key that can be turned off: what the page calls it, the key, and what takes back what it did. First those pressed in a list, then those in the panel. */
 const KEYS = [
   ['Collapse panel', '\\', '\\'],
-  ['Archive the row under the cursor', 'e', 'z'],
-  ['Delete the row under the cursor', 'd', 'z'],
+  ['Archive row', 'e', 'z'],
+  ['Delete row', 'd', 'z'],
   ['Labels', 'l', 'Escape'],
   ['Archive bundle', 'e', 'z'],
   ['Trash bundle', 'd', 'z'],
