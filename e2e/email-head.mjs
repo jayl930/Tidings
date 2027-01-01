@@ -4,6 +4,7 @@
 //   also in a narrow pane. (The box the buttons are in once reached over the chips, and its
 //   empty part took the click: live 2026-12-22.) The x takes that label off in Gmail and leaves the email up.
 // - So does a click on each of the buttons and icons, also with the email scrolled under them.
+// - The bar has a line under it while the email is scrolled, and none at rest or under an email too short to scroll.
 // - An email wider than its pane keeps them in sight, and Gmail's Reply bar, which sticks to the bottom of the pane,
 //   does not come over them, but lies over what is in the head of a message (its buttons have a z-index of 1: live 2026-12-23).
 import { check, ELSEWHERE, fakeGmail, GMAIL, idOf, launch, mail, report, stageIs, toInbox, until } from './lib/v2.mjs';
@@ -64,8 +65,19 @@ for (const [how, has, width] of [
     document.querySelector('div[role="main"] h2.hP').closest('div.Tm').scrollTop = y;
     await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
   }, y);
+  /** The colour of the line under the bar. */
+  const line = () => page.evaluate(() => getComputedStyle(document.querySelector('div.nH.bkK div.aeH')).borderBottomColor);
+  const [CLEAR, LINE] = ['rgba(0, 0, 0, 0)', 'rgba(0, 0, 0, 0.12)'];
+  const rest = await line();
   await scrolled(200);
   check(`${how}: nor with the email scrolled under them`, await covered(BUTTON), []);
+  check(`${how}: the bar has a line under it once the email is scrolled, and none at rest`, [rest, await line()], [CLEAR, LINE]);
+  await scrolled(0);
+  // (An email too short to be scrolled had the line all the time: live 2027-01-01.)
+  const short = await page.addStyleTag({ content: 'div.a3s { min-height: 0 !important; }' });
+  await scrolled(0);
+  check(`${how}: nor under an email too short to be scrolled`, await line(), CLEAR);
+  await short.evaluate((el) => el.remove());
   await scrolled(0);
 
   // With the mouse: on a chip, which Gmail has the click of, and on the x of the last label.

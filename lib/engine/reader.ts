@@ -85,14 +85,17 @@ const LESS = 22;
 /** One line of chips, with the space Gmail has over it: kept without any, for they can come after the text. */
 const CHIPS_LINE = 24;
 
-/** The rules for the reader beside our list. None of them holds at any other stage. */
+/**
+ * The rules for the reader beside our list. None of them holds at any other stage.
+ * (The line under the bar is the end of its motion, not the bar's own: an email too short to be scrolled has no timeline, and no line.)
+ */
 export const readerCss = (): string => `
-@keyframes tidings-line { from { border-color: transparent; } }
+@keyframes tidings-line { to { border-color: #0000001f; } }
 ${R} > div.nH { position: relative; timeline-scope: --tidings-read; }
 ${R}:has(> ${STILLS}) { position: relative !important; }
 ${R} ${SCROLLER} { box-sizing: border-box !important; border-top: ${HIGH} solid #fff !important; scroll-timeline: --tidings-read block; overscroll-behavior-y: none; will-change: scroll-position; }
 ${R} div[role="main"]:has(h2.hP) { box-sizing: border-box; padding-left: var(--tidings-inset, 0px) !important; }
-${R} ${BAR} { position: absolute !important; z-index: 1; top: 0; left: 0; right: 0; box-sizing: border-box !important; width: auto !important; height: ${HIGH} !important; min-height: 0 !important; margin: 0 !important; padding: ${(BAR_HIGH - BUTTON) / 2}px ${OWN}px 0 clamp(${PAD}px, calc(100% - ${OWN + LEAST}px), ${START}px) !important; display: flex !important; align-items: flex-start; border-bottom: 1px solid #0000001f; animation: tidings-line linear both; animation-timeline: --tidings-read; animation-range: 0px 1px; }
+${R} ${BAR} { position: absolute !important; z-index: 1; top: 0; left: 0; right: 0; box-sizing: border-box !important; width: auto !important; height: ${HIGH} !important; min-height: 0 !important; margin: 0 !important; padding: ${(BAR_HIGH - BUTTON) / 2}px ${OWN}px 0 clamp(${PAD}px, calc(100% - ${OWN + LEAST}px), ${START}px) !important; display: flex !important; align-items: flex-start; border-bottom: 1px solid transparent; animation: tidings-line linear both; animation-timeline: --tidings-read; animation-range: 0px 1px; }
 ${R} ${BAR} > * { flex: 1 1 0; min-width: 0; }
 ${R} ${BAR} .G-atb { width: auto !important; height: auto !important; min-height: 0 !important; margin: 0 !important; padding: 0 !important; border: 0 !important; background: none !important; box-shadow: none !important; }
 ${R} ${BAR} .G-atb > :not([gh="mtb"]):not(:has([gh="mtb"])), ${R} ${BAR} .G-Ni:has([act="19"]) { display: none !important; }
