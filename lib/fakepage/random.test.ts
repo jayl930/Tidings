@@ -41,6 +41,7 @@
  * do (else three of four).
  */
 import { describe, expect, it } from 'vitest';
+import type { ViewKey } from '../core/types';
 import { HOST_ID, PANEL, PANEL_ID, stageOf } from '../engine/column';
 import { labelMenu, notice } from '../engine/dom';
 import { STILL_ID } from '../engine/emailStill';
@@ -155,14 +156,11 @@ const page = (quirks: Quirks, { divided, reload = false, clicks = false, ahead =
     const gmail = w.gmail as TestPage;
     return gmail.opened !== null && (w.core.view.open ?? w.core.view.guest) === gmail.opened && w.runner.showing() === gmail.opened && !gmail.leaving && !/^inbox(\/p\d+)?$/.test(gmail.address);
   },
-  // The button over the email, or the browser's Back where that leads to the list. (Where Gmail was told a moment ago of
-  // a change that makes it leave the email by itself, it is the button: that the browser's Back is not Gmail leaving
-  // nobody can tell, should Gmail not have taken the press.)
+  // The button over the email, or the browser's Back where that leads to the list.
   back(w) {
     const gmail = w.gmail as TestPage;
     const button = readersButton(gmail, '19');
-    const told = w.core.commands.open().some((c) => c.state === 'sent' && c.ids.includes(gmail.opened!));
-    if (button && (told || w.sched.now % 2)) mouse(gmail, button);
+    if (button && w.sched.now % 2) mouse(gmail, button);
     else gmail.back();
   },
   theirs: (w) => ((w as PageWorld).engine.atHome() ? null : (w.gmail as TestPage).address),
@@ -299,7 +297,11 @@ const page = (quirks: Quirks, { divided, reload = false, clicks = false, ahead =
     const gmail = w.gmail as TestPage;
     const pw = w as PageWorld;
     const roll = dice();
-    const visit = (hash: string): void => (gmail.visit(hash), w.sched.advance(0));
+    const visit = (hash: string): void => {
+      gmail.visit(hash);
+      went.set(gmail, { step: gmail.tab.steps.at()!, key: w.core.view.key, way: w.core.passage });
+      w.sched.advance(0);
+    };
     if (roll < 0.3) {
       pw.engine.freshen();
       return 'the user comes back to the tab';
@@ -362,7 +364,23 @@ const page = (quirks: Quirks, { divided, reload = false, clicks = false, ahead =
 
 /** What the browser's Back would show in a run, and what the step below is where it is none of the user's. */
 const had = new WeakMap<TestPage, Set<string>>();
-function backs({ gmail, core, runner }: PageWorld): void {
+/** The step of the tab's history the user went to last by themselves, and our screen then, or where that went by itself since. */
+const went = new WeakMap<TestPage, { step: string; key: ViewKey; way: PageWorld['core']['passage'] }>();
+/**
+ * The step below is that one, at the address they went to, and they have gone to no other screen of ours since: an email opened
+ * before that view was in has it below, and Back undoes what they went to last (lib/app/steps.ts). Seeds "1760,paged", "9014,paged".
+ */
+function wentBelow({ gmail, core }: PageWorld): boolean {
+  const last = went.get(gmail);
+  if (last && core.passage !== last.way) {
+    if (core.passage?.from === last.key) last.key = core.passage.to;
+    last.way = core.passage;
+  }
+  const { tab, history, step } = gmail;
+  return !!last && last.step === tab.steps.below() && last.key === core.view.key && history[step - 1]!.hash === tab.madeFor(step - 1);
+}
+function backs(w: PageWorld): void {
+  const { gmail, core, runner } = w;
   if (!had.has(gmail)) had.set(gmail, new Set());
   const theirs = had.get(gmail)!;
   // (Up, or asked for: the user can go on before it is there.)
@@ -370,7 +388,8 @@ function backs({ gmail, core, runner }: PageWorld): void {
   const { tab, history, step } = gmail;
   const to = tab.sentTo(step - 1);
   const wrong = to !== null && !theirs.has(to.replace(/^.*\//, ''));
-  if (wrong || !gmail.backLeadsToList()) throw new Error(`the browser's Back would lead to ${history[step - 1]?.hash ?? 'nothing'}, which is not the user's: ${steps(gmail)}`);
+  const below = wentBelow(w);
+  if (wrong || !(gmail.backLeadsToList() || below)) throw new Error(`the browser's Back would lead to ${history[step - 1]?.hash ?? 'nothing'}, which is not the user's: ${steps(gmail)}`);
 }
 /** The tab's history, for a message. */
 const steps = ({ tab, history, step }: TestPage): string => history.map((h, i) => `${h.ours ? 'ours ' : ''}${tab.holds(i) ? 'a screen ' : ''}${h.hash}${i === step ? ' <' : ''}`).join(', ');

@@ -1281,12 +1281,17 @@ export class FakePage implements Truth {
 
   /**
    * Gmail writes another preview into a row of the list on show: the same
-   * conversation, with nothing changed that anyone goes by.
+   * conversation, with nothing changed that anyone goes by. `anew`: in a row
+   * made anew in its place.
    */
-  reword(id: ThreadId, text: string): void {
+  reword(id: ThreadId, text: string, anew = false): void {
     const v = this.list();
-    const preview = v?.trs.get(id)?.querySelector('.y2');
-    if (!v || !preview) return;
+    const was = v?.trs.get(id);
+    if (!v || !was) return;
+    const row = anew ? (was.cloneNode(true) as HTMLElement) : was;
+    if (anew) was.replaceWith(row), v.trs.set(id, row);
+    const preview = row.querySelector('.y2');
+    if (!preview) return;
     preview.textContent = ' - ' + text;
     this.touch(v.el);
   }
@@ -1915,7 +1920,8 @@ export class FakePage implements Truth {
     const f = this.box.get(id);
     if (!f) return;
     // (An email that is not in the inbox is read under '#all/<id>' too: only who asked for it tells the two apart.)
-    const behind = (afar || late) && this.wanted !== id;
+    // (Nor is the one it has on show already, loaded once more as it was sent back there, another one for that the user has gone on from it.)
+    const behind = (afar || late) && this.wanted !== id && this.opened !== id;
     const el = (this.reader = this.doc.createElement('div'));
     el.className = 'nH';
     const old = behind && this.chance(this.quirks.oldChips) ? this.before.get(id) : undefined;
@@ -3395,6 +3401,8 @@ export class FakePage implements Truth {
     if (op.type === 'read' && op.on && this.users) for (const id of o.ids) this.readNow(id);
     const others = changed.filter((id) => to(id).type !== op.type);
     if (others.length) this.noted(to(others[0]!), others);
+    // (Of mail that was deleted for good meanwhile that is not true, and nobody can know until the inbox is read.)
+    for (const id of o.ids) if (!this.box.has(id)) this.behind.set(id, false);
     // (Also with nothing to bring back: Gmail says all the same that it did.)
     if (!others.length || others.length < changed.length) this.noted(op, changed.filter((id) => !others.includes(id)));
     const cmd = this.users ? 0 : this.cmd;
