@@ -71,6 +71,14 @@ const press = async (...keys) => {
 for (let i = 0; i < 3; i++) await page.evaluate(() => window.page.core.move(1));
 await press('l');
 await same('as it opens');
+check(
+  'what is typed begins where the names of the labels do (the owner, 2027-01-01)',
+  await page.evaluate(() => {
+    const root = document.getElementById('tidings-picker').shadowRoot;
+    return root.querySelector('.lp-h input').getBoundingClientRect().left - root.querySelector('.lp-n').getBoundingClientRect().left;
+  }),
+  0,
+);
 await press('ArrowDown', 'ArrowDown');
 await same('two rows down');
 await page.keyboard.type('ac');
