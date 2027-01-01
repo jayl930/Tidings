@@ -159,7 +159,7 @@ export interface Command {
    * presses that Undo themselves, it is no change for these: byHand.ts.)
    */
   already?: ThreadId[];
-  /** Those that still had to be changed and were left for later when `asked` went: Gmail was not told about them yet. */
+  /** Those that were left for later when `asked` went: Gmail was not told about them then, and its answer is not about them. Some may be that way already. */
   later: ThreadId[];
   /** The command this one takes back. */
   undoes?: number;

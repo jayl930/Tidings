@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { mail } from '../sim/world';
 import { DEFAULT_GROUPING, inView } from './bundles';
+import { adopt } from './byHand';
 import { Commands, MAX_READS, MAX_TRIES, MEND_TRIES } from './commands';
 import { Mail } from './mail';
 import { byId, INBOX, type Command, type Facts, type Op, type ThreadId } from './types';
@@ -714,6 +715,55 @@ describe('a command that goes in parts', () => {
     cs.acked(c);
     expect(c.state).toBe('done');
     expect(cs.next(always)).toEqual([back, ['t1', 't2'], []]);
+  });
+
+  it('mail that was that way already is not called done by an answer about the rest: back in the inbox meanwhile, it is archived after all', () => {
+    const { m, cs } = setup();
+    const c = cs.add(ARCHIVE, ['t1', 't2'])!;
+    // The user deletes the first with Gmail's own button, before Gmail is told of the archive.
+    cs.acked(adopt(cs, m, { cmd: -1, op: { type: 'trash' }, ids: ['t1'] }));
+    const [next, ids, later] = cs.next(always)!;
+    expect([next, ids, later]).toEqual([c, ['t2'], ['t1']]);
+    cs.start(c, ids, later);
+    // And takes that back with Gmail's Undo while the rest is on its way.
+    cs.acked(adopt(cs, m, { cmd: -2, op: { type: 'inbox', from: 'trash' }, ids: ['t1'], takes: -1 }));
+    cs.told(c);
+    cs.acked(c);
+    expect([c.state, c.proven]).toEqual(['queued', ['t2']]);
+    expect(cs.next(always)).toEqual([c, ['t1'], []]);
+  });
+
+  it('with nothing left to do for it that one is done without Gmail, and z while the rest is on its way leaves it where it was put', () => {
+    for (const z of [false, true]) {
+      const { m, cs, rows } = setup();
+      const c = cs.add(ARCHIVE, ['t1', 't2'])!;
+      // (Archived on the phone.)
+      cs.evidence(m.observe(INBOX, m.tick(), rows.slice(1), true, true));
+      const [, ids, later] = cs.next(always)!;
+      cs.start(c, ids, later);
+      cs.told(c);
+      const back = z ? cs.undo() : null;
+      cs.acked(c);
+      if (z) expect([back!.ids, c.state, m.shown('t1')!.inbox]).toEqual([['t2'], 'done', false]);
+      else expect(cs.next(always)).toEqual([c, [], []]);
+    }
+  });
+
+  it('z on a second try takes back also what the first may have done, and is not told of again', () => {
+    const { m, cs, rows } = setup();
+    const c = cs.add(ARCHIVE, ['t1', 't2'])!;
+    cs.start(c, ['t1', 't2']);
+    cs.told(c);
+    cs.check(c);
+    // Gmail has not done it for the second. Of the first no look says anything.
+    cs.evidence(m.observe(INBOX, m.tick(), [rows[1]!], false, true));
+    expect(c.state).toBe('queued');
+    const [, ids, later] = cs.next((_, all) => all.filter((id) => id === 't2'))!;
+    expect([ids, later]).toEqual([['t2'], ['t1']]);
+    cs.start(c, ids, later);
+    cs.told(c);
+    expect(cs.undo()!.ids).toEqual(['t1', 't2']);
+    expect(m.list(INBOX)).toEqual(['t1', 't2', 't3']);
   });
 
   it('what cannot be done for one conversation is given up for that one: the others stay changed, the notice is about the one, and z takes the others back', () => {
