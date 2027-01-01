@@ -752,6 +752,11 @@ export class GmailPort implements Port {
     return this.strays.mayCome;
   }
 
+  /** The user pressed the browser's Back or Forward: an email that is left for it is not one Gmail leaves by itself (as with its own Back button: hands.ts). */
+  walked(): void {
+    this.byHand.stays();
+  }
+
   /** Gmail is being sent to an email or back to its list: what its reader shows is about to change, and a key of Gmail's would act on one email or the other. */
   get moving(): boolean {
     return this.job?.type === 'open' || this.job?.type === 'close';
