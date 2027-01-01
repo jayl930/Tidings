@@ -59,7 +59,8 @@ export const MORE_CSS = `
 .foot .dots { width: 28px; height: 28px; margin-left: auto; }
 .dots.open { background: var(--bg-hover); color: var(--ink); }
 .menu {
-  position: absolute; left: 12px; bottom: 46px; z-index: 3; min-width: 176px;
+  /* Over its button, and as far right as the rows of the panel go (the owner's pick, 2027-01-01). */
+  position: absolute; right: 10px; bottom: 46px; z-index: 3; min-width: 176px;
   background: var(--bg); border-radius: 12px; box-shadow: var(--shadow); padding: 6px;
   animation: rise 160ms var(--ease);
 }
