@@ -155,6 +155,7 @@ const opened = async (shot) => {
   await page.mouse.click(...(await at('.foot .dots')));
   await page.waitForTimeout(300);
   const menu = await look('.menu');
+  const ends = await page.evaluate(() => ['.menu', '.bun', '.foot .dots'].map((sel) => { const r = document.getElementById('tidings-panel').shadowRoot.querySelector(sel).getBoundingClientRect(); return [Math.round(r.left), Math.round(r.right)]; }));
   if (shot) await page.screenshot({ path: `${shot}-menu.png`, clip: { x: 56, y: 480, width: 420, height: 320 } });
   await page.mouse.click(...(await at('.mi', 8)));
   await page.waitForTimeout(300);
@@ -167,7 +168,7 @@ const opened = async (shot) => {
   await page.keyboard.press('Escape');
   await page.waitForTimeout(100);
   const shut = await page.evaluate(() => !document.getElementById('tidings-panel').shadowRoot.querySelector('.sheet, .menu'));
-  return { menu, sheet: { left: sheet.box[0], width: sheet.box[2], bottom: Math.round((sheet.box[1] + sheet.box[3]) * 10) / 10, back: sheet.back, round: sheet.round, shadow: sheet.shadow }, words, shut };
+  return { menu, ends, sheet: { left: sheet.box[0], width: sheet.box[2], bottom: Math.round((sheet.box[1] + sheet.box[3]) * 10) / 10, back: sheet.back, round: sheet.round, shadow: sheet.shadow }, words, shut };
 };
 /** Where the middle of an element in a panel is, for the mouse. */
 const middle = (sel) => page.evaluate((s) => {
@@ -273,8 +274,9 @@ for (const collapsed of [false, true]) {
     check('(and it was there)', names.map((n) => n?.[0] ?? null), ['Work · 5', 'Newsletters · 3', null]);
     continue;
   }
-  const { menu, sheet, words, shut } = await opened(shot);
+  const { menu, ends, sheet, words, shut } = await opened(shot);
   check('the menu at the foot stands, looks and says what was approved', unlike('the menu', menu), []);
+  check('the menu ends where the rows of the panel end, its button is under it, and its entries, drawings and line stand 6, 13 and 10px into it', [ends[0][1], ends[0][0] <= ends[2][0], [...new Set(menu.parts.map(([says, box], i) => `${says ? 'entry' : menu.parts[i - 1]?.[0] && box[2] === 18 ? 'drawing' : 'line'} ${Math.round(box[0] - menu.box[0])}`))].sort()], [ends[1][1], true, ['drawing 13', 'entry 6', 'line 10']]);
   check('the sheet of keys stands and looks as it was approved, and Esc closes it', [unlike('the sheet of keys', sheet), shut], [[], true]);
   if (process.env.WORDS) console.log(JSON.stringify(words));
   check('it says the keys that work here', words.map(([w]) => w), ['Keyboard', 'Bundles panel←', 'Next, previous↑↓', 'Scroll emailSpace⇧Space', 'Open→', 'Collapse panel\\', 'Bundles on/off⇧\\', 'Archive bundlee', 'Trash bundled', 'View allv', 'View sent⇧v', 'Archive rowe', 'Delete rowd#', 'Undoz', 'Labelsl', 'Pinp', 'Refreshr', 'Esc or ? closes']);
