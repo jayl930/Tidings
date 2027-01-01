@@ -86,7 +86,8 @@ export class ModelTab implements Tab {
     }
     if (ours && (push || this.mine()) && this.leftOne()) [push, this.step] = [false, this.step - 1];
     if (push) this.add(hash, ours);
-    else this.history[this.step] = { hash, ours: ours && this.history[this.step]!.ours };
+    // (Written over by Gmail the step is ours still, as in the browser, where it keeps its key: e2e/engine-env.mjs.)
+    else this.history[this.step]!.hash = hash;
     if (push && !ours) this.meant[this.step] = hash;
     this.byUs[this.step] = ours && this.meant[this.step] !== hash;
     this.moved();
