@@ -84,10 +84,14 @@ export class Commands {
    * on screen from now on. Null when it would change nothing. What takes a
    * change back (`undoes`) is also for a conversation Gmail may have made
    * that change to without our knowing: there it changes nothing on screen,
-   * and Gmail is told all the same.
+   * and Gmail is told all the same. `reading`: the email that is open. Gmail
+   * marks it as read whenever it has it up, and may be away from it just now:
+   * to that one "mark as unread" always is a change, whatever its row says.
+   * (The key did nothing, the email stayed, and was read.)
    */
-  add(op: Op, ids: readonly ThreadId[], undoes?: number): Command | null {
-    const targets = ids.filter((id) => this.mail.changes(id, op) || (undoes !== undefined && this.mail.doubted(id, op)));
+  add(op: Op, ids: readonly ThreadId[], undoes?: number, reading: ThreadId | null = null): Command | null {
+    const isOpen = (id: ThreadId): boolean => id === reading && op.type === 'read' && !op.on;
+    const targets = ids.filter((id) => this.mail.changes(id, op) || (undoes !== undefined && this.mail.doubted(id, op)) || isOpen(id));
     if (!targets.length) return null;
     const c = this.join(op, targets, undoes === undefined ? {} : { undoes });
     if (undoes === undefined) this.undoable.push(c.id);
