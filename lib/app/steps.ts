@@ -108,6 +108,8 @@ interface Place {
   away(): boolean;
   /** The email Gmail has on show (GmailPort.showing). */
   showing(): ThreadId | null;
+  /** The user went to another step by the browser's own means (GmailPort.walked). */
+  walked(): void;
 }
 
 export class Steps {
@@ -299,6 +301,7 @@ export class Steps {
   /** The user came to another step, by the browser's Back or Forward. Nobody has heard of the address yet. */
   private walked(by: -1 | 1): void {
     const { env, core } = this;
+    this.place.walked();
     const is = this.now;
     const { key, open, guest } = core.view;
     const due = this.returns;

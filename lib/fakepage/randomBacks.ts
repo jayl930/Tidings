@@ -32,13 +32,18 @@ const TRIP_MS = 1200;
 /** So long they look at what is there, in so many steps, ms. */
 const LOOKS = { ms: 900, step: 30 };
 
-/** The screen that was on show on each step of the tab's history as they were last on it with no email up, by what the step is known by. */
+/**
+ * The screen that was on show on each step of the tab's history as they were last on it with no email up, by what the step is known by.
+ * For the step of an email: the one that was up over (seed 3, ",paged,backs": back to it from Gmail's Starred, with our screen on another list since).
+ */
 const shown = new WeakMap<PageWorld, Map<string, ViewKey>>();
 function lookAt(w: PageWorld): Map<string, ViewKey> {
   const known = shown.get(w) ?? new Map<string, ViewKey>();
   shown.set(w, known);
   const { key, open, guest } = w.core.view;
-  if (w.engine.atHome() && open === null && guest === null) known.set((w.gmail as TestPage).tab.steps.at()!, key);
+  const at = (w.gmail as TestPage).tab.steps.at()!;
+  const up = open !== null && w.runner.showing() === open && !known.has(at);
+  if (w.engine.atHome() && ((open === null && guest === null) || up)) known.set(at, key);
   return known;
 }
 

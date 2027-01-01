@@ -453,7 +453,7 @@ export class Inbox implements Pages, Parts, Found, Asked {
     if (page !== 1) return this.furtherPage(view, rows);
     // (One whose sections have all gone but one is in parts still, for as long as its view stands.)
     this.parted = partedIn(view) ?? (this.home?.view === view ? this.parted : null);
-    return this.parted ? this.part(view, rows, { reworded, strange }) : this.firstPage(view, rows, scanning);
+    return this.parted ? this.part(view, rows, { reworded, strange }) : this.firstPage(view, rows, scanning, reworded);
   }
 
   /** This is the conversation's row from here on. */
@@ -483,7 +483,7 @@ export class Inbox implements Pages, Parts, Found, Asked {
   }
 
   /** The first page as it stands. The very first time: as Gmail has it, on our screen before anything is asked of Gmail. */
-  private firstPage(view: HTMLElement, rows: Row[], scanning: boolean): Drawn {
+  private firstPage(view: HTMLElement, rows: Row[], scanning: boolean, reworded: ReadonlySet<ThreadId>): Drawn {
     this.emptied = !rows.length && (this.emptied || (!!this.home?.rows.length && !this.home.whole));
     // (Should it turn out to have more parts later, when mail comes into another: the screen has had it from here on.)
     this.begun = true;
@@ -504,10 +504,11 @@ export class Inbox implements Pages, Parts, Found, Asked {
     const missed = (id: ThreadId): boolean => !this.returning.has(id);
     const gone = this.left(view, rows, whole, { gone: d.gone.filter(missed), lost: d.lost.filter(missed) });
     const news = this.newsOf(d.news, home.rows, rows);
+    const fresh = news.filter((r) => !this.repeats(r, home.rows, rows, reworded));
     for (const r of news) this.returning.delete(r.id);
     if (d.changed || news.length || of || (whole && !home.whole)) {
       this.loop.say({ type: 'page', list: INBOX, stamp: home.stamp, rows: facts(rows), complete: whole, ...(of && { of }) });
-      if (news.length) this.loop.say({ type: 'news', list: INBOX, rows: facts(news) });
+      if (fresh.length) this.loop.say({ type: 'news', list: INBOX, rows: facts(fresh) });
     }
     this.home = { view, rows, stamp: home.stamp, whole };
     if (gone.length) this.loop.say({ type: 'gone', ids: gone });
@@ -569,6 +570,7 @@ export class Inbox implements Pages, Parts, Found, Asked {
     let odd = left.length > gone.length && (d.gone.some((id) => !gone.includes(id)) || rows.length < home.rows.length);
     const up = risen(home.rows, rows);
     for (const r of news) {
+      if (this.repeats(r, home.rows, rows, reworded)) continue;
       const back = this.returning.delete(r.id);
       const known = back || (this.all ? this.all.has(r.id) : home.rows.some((old) => old.id === r.id));
       if (!known) {
@@ -596,6 +598,15 @@ export class Inbox implements Pages, Parts, Found, Asked {
     if (this.ready || !home?.rows.length) return;
     this.begun = true;
     this.loop.say({ type: 'page', list: INBOX, stamp: home.stamp, rows: facts(asOne(home.rows)), complete: false });
+  }
+
+  /**
+   * Gmail drew the row anew where it stood, and it says word for word what it said (`stands`). That is as old as the
+   * list: mail archived on the phone, of which a search had told us, was back in our list by it until the next Refresh.
+   */
+  private repeats(row: Row, was: readonly Row[], now: readonly Row[], reworded: ReadonlySet<ThreadId>): boolean {
+    const old = was.find((r) => r.id === row.id);
+    return !!old && !this.returning.has(row.id) && !reworded.has(row.id) && same(old.facts, row.facts) && stands(row, was, now);
   }
 
   /** All that is new in this row is a star that was made in Gmail's reader. */
@@ -779,7 +790,12 @@ export class Inbox implements Pages, Parts, Found, Asked {
     this.emptied = false;
     this.behind.clear();
     this.then.clear();
-    for (const [id, at] of this.returning) if (at < since) this.returning.delete(id);
+    for (const [id, at] of this.returning) {
+      if (at >= since) continue;
+      this.returning.delete(id);
+      // (With no row here it is on a further page, or Gmail has it no more, whatever it said: its count tells, `count`.)
+      if (!this.parted) this.all?.add(id);
+    }
     this.starring.clear();
   }
 

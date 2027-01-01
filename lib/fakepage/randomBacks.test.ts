@@ -117,6 +117,31 @@ describe("the browser's Back to where all mail of a label was on show, from an e
   });
 });
 
+// (Seed 3, ",paged,backs".)
+describe("the browser's Back out of Gmail's Starred to the email they went there from, with our screen on another list since", () => {
+  const comes = (): void => {
+    onWork();
+    page.visit('inbox/' + gmailLongId(t(2)));
+    w.sched.advance(3000);
+    expect([w.core.view.key, w.core.view.open, pressBack(w, () => 1)]).toEqual([INBOX, t(2), undefined]);
+    page.visit('starred');
+    w.sched.advance(3000);
+    w.core.view.key = WORK;
+    w.core.open(t(3));
+  };
+
+  it('leads to the list that email was up over, and that is right', () => {
+    comes();
+    expect(press()).toMatch(/, to inbox$/);
+  });
+
+  it('and is wrong where it leads to the one our screen is on', () => {
+    comes();
+    leadsTo(WORK);
+    expect(press).toThrow('it was opened from inbox, and our screen is on label:Work');
+  });
+});
+
 // (Seed 52, ",paged,backs", and 65: it was asked for with a view of Gmail's own on show.)
 it('an email that was never up can be what Back leads to', () => {
   onWork();

@@ -245,10 +245,26 @@ describe('a label is put on and taken off', () => {
       const news = since.flatMap((e) => (e.type === 'news' ? [e.rows.map((f) => f.id)] : []));
       expect(news.flat(), `seed ${seed}`).not.toContain(t(2));
       expect(since.filter((e) => e.type === 'gone'), `seed ${seed}`).toEqual([{ type: 'gone', ids: [t(2)] }]);
-      if (since.slice(0, since.findIndex((e) => e.type === 'gone')).some((e) => e.type === 'news')) between++;
+      if (since.slice(0, since.findIndex((e) => e.type === 'gone')).some((e) => e.type === 'page')) between++; // (Gmail drew its list anew in between: told as 'page'. It is no 'news' any more, for every row says what it said: lib/app/redrawn.test.ts.)
       s.dispose();
     }
     expect(between).toBeGreaterThan(5);
+  });
+
+  it('nor is it one where Gmail draws that row anew with another preview in it', () => {
+    let stood = 0;
+    for (let seed = 1; seed <= 20; seed++) {
+      const s = scene([mail(t(3)), mail(t(2)), mail(t(1))], { seed });
+      s.ask({ type: 'archive' }, 2);
+      s.end();
+      const from = s.said.length;
+      if (s.gmail.rowEl(t(2))) stood++;
+      s.gmail.reword(t(2), 'other words', true);
+      s.rest();
+      expect(s.said.slice(from).flatMap((e) => (e.type === 'news' ? e.rows.map((f) => f.id) : [])), `seed ${seed}`).not.toContain(t(2));
+      s.dispose();
+    }
+    expect(stood).toBeGreaterThan(5);
   });
 
   it('and once it was told to bring such a row back, that one drawn anew is the mail being there again', () => {
