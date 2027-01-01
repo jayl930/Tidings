@@ -6,7 +6,8 @@
 // - Whether Gmail's own reader starts an email 46px from the column's edge or 72px, where the split layout's pane has
 //   it: both were seen live.
 // - Scrolled, and from one email to the next, the bar with the buttons and Gmail's own icons stays as it is (A: the owner,
-//   2026-12-29): the subject stands under it, on two lines at most.
+//   2026-12-29): the subject stands under it, on two lines at most, its first line level with the buttons over our list
+//   (the owner, 2027-01-01).
 // - A window that changes its width while an email is up leaves everything in its place.
 // - An email that comes after another is laid out as if it had come up first.
 // - So is one that comes up because the one before was archived, while the rows of our list close up (v2-motion.mjs
@@ -179,7 +180,7 @@ const pressed = () => page.evaluate(() => {
     subject: document.querySelector('div[role="main"] h2.hP').getBoundingClientRect().top - card.top,
   };
 });
-const lines = (n) => ({ many: 12, lines: Array.from({ length: n }, (_, i) => 30 + 40 * i), others: 0, out: 0, bar: 20 + 40 * n, subject: 28 + 40 * n });
+const lines = (n) => ({ many: 12, lines: Array.from({ length: n }, (_, i) => 30 + 40 * i), others: 0, out: 0, bar: 20 + 40 * n, subject: 18 + 40 * n });
 // Too narrow for one line however close they stand: the bar is higher by the others.
 for (const [width, n] of [[1000, 2], [860, 3]]) {
   await page.setViewportSize({ width, height: 800 });
