@@ -72,12 +72,20 @@ for (const [how, has, width] of [
   await scrolled(200);
   check(`${how}: nor with the email scrolled under them`, await covered(BUTTON), []);
   check(`${how}: the bar has a line under it once the email is scrolled, and none at rest`, [rest, await line()], [CLEAR, LINE]);
+  await scrolled(1e6);
+  check(`${how}: the line is there at the email's end as well`, await line(), LINE);
   await scrolled(0);
   // (An email too short to be scrolled had the line all the time: live 2027-01-01.)
   const short = await page.addStyleTag({ content: 'div.a3s { min-height: 0 !important; }' });
   await scrolled(0);
   check(`${how}: nor under an email too short to be scrolled`, await line(), CLEAR);
   await short.evaluate((el) => el.remove());
+  // (Nor did it go when a scrolled email gave way to a short one: the motion kept its last place as its timeline went. Live 2027-01-01.)
+  await scrolled(30);
+  const shorter = await page.addStyleTag({ content: 'div.a3s { min-height: 0 !important; }' });
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+  check(`${how}: nor under a short one that comes where a scrolled one was`, await line(), CLEAR);
+  await shorter.evaluate((el) => el.remove());
   await scrolled(0);
 
   // With the mouse: on a chip, which Gmail has the click of, and on the x of the last label.
