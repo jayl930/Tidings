@@ -80,8 +80,8 @@ const END = 14;
 const OWN = 3 * 36 + END + 12;
 /** The least width all the buttons take (oneLine.ts). */
 const LEAST = 293;
-/** So much of the 20px Gmail has over a subject goes: the bar has space of its own. */
-const LESS = 12;
+/** The 20px Gmail has over a subject go, and 2px more: the middle of its first line (28px) is 12px under the bar, where the middle of the buttons over our list is. */
+const LESS = 22;
 /** One line of chips, with the space Gmail has over it: kept without any, for they can come after the text. */
 const CHIPS_LINE = 24;
 

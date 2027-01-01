@@ -2,6 +2,8 @@
 // panel, the dot and name of the bundle on screen, the buttons for the whole bundle, Gmail's buttons over an email beside
 // the list and its own at their right end. (The header over the list was 2px higher than the rest: the owner saw it,
 // 2026-12-30.) With the panel open and folded, in a wide and a narrow window, and with no email up.
+// The line under it is one too: the first line of an email's subject is level with the buttons over our list (it stood
+// 10px under them: the owner saw it, 2027-01-01).
 import { begun, check, clickBundle, ELSEWHERE, fakeGmail, GMAIL, idOf, launch, mail, report, stageIs, toInbox, until } from './lib/v2.mjs';
 
 const b = await launch(process.argv[2]);
@@ -33,6 +35,16 @@ const row = () =>
       }
     return { off, there: Object.entries(kinds).filter(([, els]) => els.length).map(([kind]) => kind).join(' ') };
   });
+/** How far the middle of the subject's first line is under the middle of the buttons over our list, px: but for what a second line of the email's buttons makes their bar higher by. */
+const second = () =>
+  page.evaluate(() => {
+    const mid = (r) => r.top + r.height / 2;
+    const button = [...document.querySelectorAll('#tidings-list .T-I')].find((el) => el.getClientRects().length);
+    const h2 = document.querySelector('div.nH.bkK div[role="main"] h2.hP');
+    const top = h2.getBoundingClientRect().top;
+    const more = document.querySelector('div.nH.bkK div.aeH').getBoundingClientRect().height - 60;
+    return Math.round((top + parseFloat(getComputedStyle(h2).lineHeight) / 2 - more - mid(button.getBoundingClientRect())) * 10) / 10;
+  });
 const panelIs = () => page.evaluate(() => document.documentElement.getAttribute('data-tidings-panel'));
 const HEAD = 'arrow dot name bundle';
 
@@ -55,6 +67,7 @@ for (const width of [1800, 1000]) {
   await stageIs(page, 'read-split');
   await until(page, () => !document.querySelector('div.nH.bkK div.AO').getAnimations().length);
   check(`${width}: beside an email`, await row(), { off: [], there: `${HEAD} email right` });
+  check(`${width}: the subject is level with the buttons over our list`, await second(), 0);
   const was = await panelIs();
   await page.keyboard.press('\\');
   await page.waitForTimeout(600);
