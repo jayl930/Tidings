@@ -232,7 +232,8 @@ export class Commands {
         // It waited for another try, or for its next part: Gmail may have done part of it.
       } else if (c.later.length) {
         this.mail.drop(c.id, c.later);
-        c.ids = c.ids.filter((id) => !c.later.includes(id));
+        // (On an earlier try it may have been told of them, and have done it.)
+        c.ids = c.ids.filter((id) => !c.later.includes(id) || this.mail.doubted(id, c.op));
         c.later = [];
       }
       const back = this.add(inverse(c.op), c.ids, c.id);
@@ -261,8 +262,8 @@ export class Commands {
 
   /**
    * The command to tell Gmail next, with the conversations to tell it
-   * about (none: it is done without Gmail), and those that are left for
-   * later. `now` says which of those that are still to be changed Gmail can
+   * about (none: it is done without Gmail), and those of its others that
+   * are left for later: Gmail's answer says nothing of them. `now` says which of those that are still to be changed Gmail can
    * be told about right now, in one go; a command that cannot go keeps the
    * later ones for its conversations waiting, the others pass it. (Null: it
    * could go, and is kept back. Then only a change to the same thing waits
@@ -284,7 +285,8 @@ export class Commands {
       if (c.state === 'queued' && !this.lone(c) && ![...c.ids, ...same].some((x) => held.has(x))) {
         const ids = this.targets(c);
         part = ids.length ? now(c, ids) : ids;
-        if (!ids.length || part?.length) return [c, part ?? [], ids.filter((id) => !part?.includes(id))];
+        // (Also what is that way already without this: nobody has shown that it stays so, and Gmail is not told of it now.)
+        if (!ids.length || part?.length) return [c, part ?? [], ids.length ? c.ids.filter((id) => !part!.includes(id) && !c.proven.includes(id)) : []];
       }
       for (const x of part ? c.ids : same) held.add(x);
     }

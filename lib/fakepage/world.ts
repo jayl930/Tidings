@@ -118,9 +118,9 @@ export interface PageWorld {
   kept: TestKept | null;
   /** The user sets something about the bundles or about Home. */
   set(change: Partial<PanelSettings>): void;
-  /** The page is let go of. */
   /** From now on Gmail's server knows of what Gmail is told only later (lib/app/served.ts). */
   serves(): void;
+  /** The page is let go of. */
   dispose(): void;
 }
 
@@ -170,8 +170,11 @@ function divide(gmail: TestPage, o: Pick<PageWorldOptions, 'divided' | 'categori
   for (const [id, name] of Object.entries(o.categories ?? {})) gmail.category.set(id, name);
 }
 
-/** `mails` newest first. Gmail is loading, and nothing has been asked of it yet: `runner.refresh()` starts the first read. */
-/** `serves` false: whoever calls this says when that begins (PageWorld.serves). Its clock runs for two minutes, and a start that waits until nothing runs would wait for that. */
+/**
+ * `mails` newest first. Gmail is loading, and nothing has been asked of it yet: `runner.refresh()` starts the first read.
+ * `serves` false: whoever calls this says when that begins (PageWorld.serves). Its clock runs for two minutes, and a
+ * start that waits until nothing runs would wait for that.
+ */
 export function pageWorld(mails: readonly Facts[], o: PageWorldOptions = {}, serves = true): PageWorld {
   const sched = new Sched();
   const grouping = o.grouping ?? DEFAULT_GROUPING;

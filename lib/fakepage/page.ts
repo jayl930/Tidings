@@ -1309,7 +1309,7 @@ export class FakePage implements Truth {
 
   /** The conversations whose rows are ticked, in whichever list of Gmail's is in the page. */
   ticks(): ThreadId[] {
-    return [this.home, this.aside].flatMap((v) => (v ? v.order.filter((id) => v.ticked.has(id)) : []));
+    return [...new Set([this.home, this.aside, this.list()])].flatMap((v) => (v ? v.order.filter((id) => v.ticked.has(id)) : []));
   }
 
   /** Gmail gave a sign that it made this command whole: its notice, every one of its rows in a list on show, or it left the email by itself. */
@@ -3472,6 +3472,8 @@ export class FakePage implements Truth {
       this.refreshing = false;
       // The notice goes with the list still on show: whoever pressed knows the list is fresh.
       if (this.list() === v) this.fresh(v);
+      // (A star put on or taken off meanwhile stands in its row 0.2 s later, whenever in the Refresh it was pressed: 26 of 26, live 2027-01-01. Of rows that come or go nothing is known.)
+      if (this.list() === v) this.patch(v, [...this.acted].filter((id) => v.trs.has(id) && this.listed(this.box.get(id))));
       if (this.chance(this.quirks.redraw)) this.sched.after(this.between(20, 200), () => this.list() === v && this.redraw(v));
     });
   }
