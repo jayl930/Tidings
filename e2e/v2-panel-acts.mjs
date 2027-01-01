@@ -439,6 +439,9 @@ await b.keep('prefs', {});
 await open();
 await page.mouse.click(...(await inPanel('.foot .dots')));
 const litIs = (name) => until(page, (want) => (document.getElementById('tidings-panel').shadowRoot.querySelector('.mi.lit')?.textContent ?? null) === want, name);
+// (Opened with the mouse no entry is lit: the first arrow down is the first one.)
+await press('ArrowDown');
+await litIs('Starred');
 await press('ArrowDown');
 await litIs('Snoozed');
 await press('ArrowUp');

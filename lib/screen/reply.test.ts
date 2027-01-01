@@ -791,6 +791,7 @@ describe("in a view of Gmail's own", () => {
       'the More menu',
       (w) => {
         mouse(w, panel(w).querySelector('.dots')!);
+        key(w, 'ArrowDown');
         key(w, 'Enter');
       },
       'starred',

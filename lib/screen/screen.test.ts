@@ -1670,9 +1670,9 @@ describe('the panel of bundles', () => {
       for (const k of ['j', 'e', 'x', '/', 'c', '\\']) expect(key(w, k), k).toBe(false);
       expect([shown(w), cursorAt(w), side(w), open(w)]).toEqual(['6 5 4 3 2 1', '6', 'wide', 'menu']);
       key(w, 'ArrowDown');
-      expect(lit(w)).toBe('Snoozed');
+      expect(lit(w)).toBe('Starred');
       key(w, 'ArrowUp', { held: 1 });
-      expect(lit(w)).toBe('Settings');
+      expect(lit(w)).toBe('Keyboard shortcuts');
       expect(key(w, 'Escape')).toBe(false);
       expect(open(w)).toBe('nothing');
       key(w, 'j');
@@ -1684,6 +1684,9 @@ describe('the panel of bundles', () => {
       const w = up(MAILS);
       const steps = w.gmail.history.length;
       dots(w);
+      // (With no entry lit Enter does nothing, and is not Gmail's either.)
+      expect([key(w, 'Enter'), open(w)]).toEqual([false, 'menu']);
+      key(w, 'ArrowDown');
       key(w, 'Enter');
       expect(open(w)).toBe('nothing');
       w.sched.advance(5000);
@@ -1712,7 +1715,7 @@ describe('the panel of bundles', () => {
       key(w, 'ArrowDown');
       key(w, 'Enter');
       w.sched.advance(5000);
-      expect([w.gmail.address, stage(w), w.gmail.opened, w.app.core.view.open]).toEqual(['snoozed', 'native', null, null]);
+      expect([w.gmail.address, stage(w), w.gmail.opened, w.app.core.view.open]).toEqual(['starred', 'native', null, null]);
       click(w, bundleRow(w, WORK));
       w.sched.advance(5000);
       expect([w.gmail.address, stage(w), panel(w)]).toEqual(['inbox', 'list', 'Home: - [Work:3] News:2 None:1']);
