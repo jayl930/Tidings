@@ -8,15 +8,18 @@ const t = (n: number): ThreadId => 'thread-f:' + n;
 /** What we have of the mail, and what Gmail's menu says. */
 function menu(mails: Facts[], inbox: number | null, labels: Record<string, number> = {}, hidden: string[] = []) {
   const box = new Map(mails.map((f) => [f.id, f]));
-  const numbers = new Numbers({ all: () => [...box.keys()], shown: (id) => box.get(id) }, () => hidden);
+  const unheard = new Set<ThreadId>();
+  const numbers = new Numbers({ all: () => [...box.keys()], shown: (id) => box.get(id), unheard: (id) => unheard.has(id) }, () => hidden);
   const m = {
     numbers,
+    /** Gmail's server may not know of the last change to these. */
+    unheard,
     says: { inbox, labels: new Map(Object.entries(labels)) } as Said,
     set: (n: number, more: Partial<Facts>) => void box.set(t(n), { ...(box.get(t(n)) ?? conversation(t(n))), ...more }),
     /** Gmail's menu says something else. */
     menu: (inbox: number | null, labels: Record<string, number> = {}) => void (m.says = { inbox, labels: new Map(Object.entries(labels)) }),
     asks: () => numbers.asks(m.says)?.labels ?? null,
-    answers: (labels: string[], rows: Facts[], complete = true) => numbers.answered({ labels }, m.says, rows, complete, () => true),
+    answers: (labels: string[], rows: Facts[], complete = true) => numbers.answered({ labels }, m.says, rows, complete),
   };
   numbers.settle(m.says);
   return m;
@@ -91,7 +94,7 @@ describe("what the numbers in Gmail's menu tell", () => {
     expect(m.asks()).toBeNull();
   });
 
-  it('the whole inbox is read when the search lacks mail we show under that label, but not for mail it says nothing sure of', () => {
+  it('the whole inbox is read when the search lacks mail we show under that label, but not for mail it may have as it was before', () => {
     const m = menu([unread(1, 'Work'), unread(2, 'Work')], 2, { Work: 2 });
     m.menu(2, { Work: 1 });
     expect(m.asks()).toEqual(['Work']);
@@ -103,7 +106,8 @@ describe("what the numbers in Gmail's menu tell", () => {
     const own = menu([unread(1, 'Work'), unread(2, 'Work')], 2, { Work: 2 });
     own.menu(2, { Work: 1 });
     own.asks();
-    own.numbers.answered({ labels: ['Work'] }, own.says, [unread(1, 'Work')], true, (id) => id !== t(2));
+    own.unheard.add(t(2));
+    own.answers(['Work'], [unread(1, 'Work')]);
     expect(own.asks()).toBeNull();
     // Nor where it has more than it shows.
     own.menu(2, { Work: 0 });

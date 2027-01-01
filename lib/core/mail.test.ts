@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { mail } from '../sim/world';
 import { DEFAULT_GROUPING, inView } from './bundles';
 import { Mail } from './mail';
-import { byId, INBOX, labelView, type Facts, type Op } from './types';
+import { byId, INBOX, labelView, searchOf, type Facts, type Op } from './types';
 
 const ARCHIVE: Op = { type: 'archive' };
 const A = labelView('A');
@@ -95,6 +95,50 @@ describe('old news', () => {
     m.observe(INBOX, later, [{ ...rows[0]!, unread: false }, rows[1]!, rows[2]!], true);
     m.observe(INBOX, stamp, rows, true);
     expect(m.shown('t1')!.unread).toBe(false);
+  });
+});
+
+describe("a search, and a change Gmail's server may not know of yet", () => {
+  const FOUND = searchOf('in:inbox label:a');
+  const was = mail('t1', ['A']);
+  /** What is done to t1, how the search has it from before, and how it is. */
+  const CHANGES: [string, Op, Partial<Facts>][] = [
+    ['archived', ARCHIVE, { inbox: false }],
+    ['given a label', { type: 'label', label: 'B', on: true }, { labels: ['A', 'B'] }],
+    ['given a star', { type: 'star', on: true }, { starred: true }],
+    ['read', { type: 'read', on: true }, { unread: false }],
+  ];
+
+  it.each(CHANGES)('mail that was %s stays so, and a search that knows of it later is believed again', (_, op, is) => {
+    const { m } = inbox();
+    m.served = m.now();
+    m.change(1, op, ['t1']);
+    const told = m.told(1);
+    // Gmail's own list knows at once.
+    m.observe(INBOX, m.tick(), 'inbox' in is ? [mail('t2', ['A']), mail('t3')] : [{ ...was, ...is }, mail('t2', ['A']), mail('t3')], true, true);
+    expect(m.observe(FOUND, m.tick(), [was, mail('t2', ['A'])], true, true)).toEqual([]);
+    expect(m.shown('t1')).toMatchObject(is);
+    m.served = told;
+    // (Changed back on the phone since, say.)
+    m.observe(FOUND, m.tick(), [was], false, true);
+    expect(m.shown('t1')).toMatchObject({ inbox: true, labels: ['A'], starred: false, unread: true });
+  });
+
+  it('mail that was brought back is not put out again, and a change made on the phone is seen at once', () => {
+    const { m } = inbox();
+    m.served = m.now();
+    m.change(1, ARCHIVE, ['t1']);
+    m.told(1);
+    m.observe(INBOX, m.tick(), [mail('t2', ['A']), mail('t3')], true, true);
+    m.change(2, { type: 'inbox', from: 'archive' }, ['t1']);
+    m.told(2);
+    m.observe(INBOX, m.tick(), [was, mail('t2', ['A']), mail('t3')], true, true);
+    m.observe(searchOf('label:a'), m.tick(), [{ ...was, inbox: false }], true, true);
+    expect(m.list(INBOX)).toEqual(['t1', 't2', 't3']);
+    m.observe(INBOX, m.tick(), [{ ...was, starred: true }, mail('t2', ['A']), mail('t3')], true, true);
+    expect(m.shown('t1')!.starred).toBe(true);
+    m.observe(INBOX, m.tick(), [mail('t2', ['A']), mail('t3')], true, true);
+    expect(m.list(INBOX)).toEqual(['t2', 't3']);
   });
 });
 

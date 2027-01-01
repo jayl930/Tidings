@@ -15,21 +15,15 @@
  * - The runner makes the search last of all, and ends it at once when the user
  *   wants anything of Gmail (Runner.check). It is made another time then.
  *
- * OUR OWN CHANGES. A search was asked for before the user pressed e, and comes
- * after it: the change waits still, and stands on top of whatever a row says
- * (lib/core/mail.ts). But one Gmail was told of already is another matter. A
- * search goes by what Gmail's server knows, and that hears of a change later,
- * over a minute at times (told.ts): mail archived a moment ago is found "in the
- * inbox", and would be back in our list. So what a search says of mail that Gmail
- * was told something of in the last HELD_MS is not gone by at all.
+ * Our own changes are nothing of this: what a search says of mail that Gmail was
+ * told something of a moment ago is not gone by (lib/core/mail.ts, `unheard`).
  */
 import type { Core } from '../core/core';
 import { Numbers, type Ask, type Said } from '../core/numbers';
 import type { PortEvent } from '../core/port';
 import type { Runner } from '../core/runner';
-import { INBOX, type ThreadId } from '../core/types';
+import { INBOX } from '../core/types';
 import type { Env } from '../engine/env';
-import { HELD_MS } from './told';
 
 /** Between two readings for the numbers, at the least. */
 export const PACE_MS = 60_000;
@@ -37,8 +31,6 @@ export const PACE_MS = 60_000;
 export const SETTLE_MS = 1_500;
 /** Something else is being done: looked at again after this. */
 export const AGAIN_MS = 1_000;
-/** What Gmail was told is noted no closer together than this. */
-const NOTE_MS = 5_000;
 
 export class Elsewhere {
   private numbers: Numbers;
@@ -48,8 +40,6 @@ export class Elsewhere {
   /** The user did nothing for a moment: what they did before is in Gmail's numbers by then. */
   private quiet: (() => void) | null = null;
   private last = -Infinity;
-  /** How far the core's counter had come, and when. */
-  private marks: { to: number; at: number }[] = [];
   private unwatch: () => void;
 
   /** `says`: what Gmail's menu says now. */
@@ -62,7 +52,6 @@ export class Elsewhere {
   ) {
     this.numbers = new Numbers(core.mail, hidden);
     this.unwatch = core.watch(() => {
-      this.mark();
       this.quiet?.();
       this.quiet = env.after(SETTLE_MS, () => {
         this.quiet = null;
@@ -119,32 +108,13 @@ export class Elsewhere {
   }
 
   private search(ask: Ask): void {
-    const to = this.served();
-    const sure = (id: ThreadId): boolean => !this.core.mail.toldSince(id, to);
-    this.runner.check(this.numbers.search(ask.labels), sure, (came, cut) => {
+    this.runner.check(this.numbers.search(ask.labels), (came, cut) => {
       if (cut) this.numbers.cut(ask);
-      else if (came) this.numbers.answered(ask, this.says(), came.rows, came.complete, sure);
+      else if (came) this.numbers.answered(ask, this.says(), came.rows, came.complete);
       else this.numbers.failed(ask, this.says());
       // (There may be more to it than that search has shown, or it is to be made again.)
       this.due ??= 'compare';
       this.wait(PACE_MS);
     });
-  }
-
-  // ---- what Gmail's server knows of ----
-
-  private mark(): void {
-    const now = this.env.now();
-    const to = this.core.mail.now();
-    const last = this.marks.at(-1);
-    if (last && (last.to === to || now - last.at < NOTE_MS)) return;
-    this.marks.push({ to, at: now });
-    while (this.marks.length > 1 && now - this.marks[1]!.at >= HELD_MS) this.marks.shift();
-  }
-
-  /** What Gmail was told up to this number of the counter its server has heard of by now. */
-  private served(): number {
-    const now = this.env.now();
-    return this.marks.findLast((m) => now - m.at >= HELD_MS)?.to ?? 0;
   }
 }

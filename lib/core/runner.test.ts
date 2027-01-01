@@ -1357,9 +1357,9 @@ describe('nothing is asked of Gmail twice at once', () => {
 describe('a search for what may have been changed elsewhere', () => {
   const WORK = 'search:in:inbox label:a';
   const searched = (w: World, from = 0) => made(w, 'read', from).filter((r) => r.list === WORK).length;
-  const checking = (w: World, sure = (_: string) => true) => {
+  const checking = (w: World) => {
     const over: { ids: string[] | null; cut: boolean }[] = [];
-    w.runner.check(WORK, sure, (came, cut) => over.push({ ids: came && came.rows.map((f) => f.id), cut }));
+    w.runner.check(WORK, (came, cut) => over.push({ ids: came && came.rows.map((f) => f.id), cut }));
     return over;
   };
 
@@ -1371,14 +1371,6 @@ describe('a search for what may have been changed elsewhere', () => {
     w.sched.drain();
     expect([over, w.runner.idle()]).toEqual([[{ ids: ['t1', 't2', 't4'], cut: false }], true]);
     expect(w.core.facts('t4')!.unread).toBe(false);
-  });
-
-  it('what it says of mail it cannot know of is not gone by', () => {
-    const w = started([...['t1', 't2', 't3'].map((id) => mail(id)), mail('t4', ['A']), mail('t5', ['A'])], { page: 3 });
-    for (const id of ['t4', 't5']) w.gmail.elsewhere(id, { type: 'read', on: true });
-    checking(w, (id) => id !== 't4');
-    w.sched.drain();
-    expect(['t4', 't5'].map((id) => w.core.facts(id)!.unread)).toEqual([true, false]);
   });
 
   it('waits for everything that is still to be done', () => {

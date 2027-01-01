@@ -78,7 +78,7 @@ export class Numbers {
 
   /** `hidden`: labels that are never bundles. */
   constructor(
-    private mail: Pick<Mail, 'all' | 'shown'>,
+    private mail: Pick<Mail, 'all' | 'shown' | 'unheard'>,
     private hidden: () => readonly string[] = () => [],
   ) {}
 
@@ -131,8 +131,8 @@ export class Numbers {
     this.tried(ask, -1);
   }
 
-  /** The search for these labels has shown these conversations (already in what is known of the mail). `complete`: it finds no others. `sure`: what a search says of this one is to be gone by. */
-  answered({ labels }: Ask, said: Said, rows: readonly Facts[], complete: boolean, sure: (id: ThreadId) => boolean): void {
+  /** The search for these labels has shown these conversations (already in what is known of the mail). `complete`: it finds no others. */
+  answered({ labels }: Ask, said: Said, rows: readonly Facts[], complete: boolean): void {
     const now = this.lines(said);
     for (const label of labels) {
       const line = now.get(label);
@@ -143,7 +143,7 @@ export class Numbers {
     const found = new Set(rows.map((f) => f.id));
     this.all = complete && this.mail.all().some((id) => {
       const f = this.mail.shown(id)!;
-      return f.inbox && !found.has(id) && f.labels.some((l) => labels.includes(l)) && sure(id);
+      return f.inbox && !found.has(id) && f.labels.some((l) => labels.includes(l)) && !this.mail.unheard(id);
     });
   }
 

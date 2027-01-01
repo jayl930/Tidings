@@ -176,10 +176,9 @@ export const LOOKS = 4;
 /** Of a change to more mail than this that Gmail never answered none is looked at on a trip: each is a visit of its own, with the picture of the email on show. */
 export const SETTLES = 3;
 
-/** A search nobody waits for. `sure`: what it says of this one is to be gone by. `over` is told what came of it: nothing, where it could not be made or (`cut`) something else was wanted. */
+/** A search nobody waits for. `over` is told what came of it: nothing, where it could not be made or (`cut`) something else was wanted. */
 interface Check {
   list: ListKey;
-  sure: (id: ThreadId) => boolean;
   over: (came: { rows: readonly Facts[]; complete: boolean } | null, cut: boolean) => void;
 }
 
@@ -321,8 +320,8 @@ export class Runner {
   }
 
   /** This search is to be made when there is nothing else to do for Gmail: mail may have been changed elsewhere. */
-  check(list: ListKey, sure: Check['sure'], over: Check['over']): void {
-    this.toCheck = { list, sure, over };
+  check(list: ListKey, over: Check['over']): void {
+    this.toCheck = { list, over };
     this.pump();
   }
 
@@ -606,7 +605,7 @@ export class Runner {
   private checked(check: Check, { list, stamp, rows, complete }: Extract<PortEvent, { type: 'rows' }>, hurried: boolean): void {
     this.reading = null;
     const came = rows.length > 0 || complete;
-    if (came) this.core.loaded(list, stamp, rows.filter((f) => check.sure(f.id)), complete);
+    if (came) this.core.loaded(list, stamp, rows, complete);
     this.busy = false;
     check.over(came ? { rows, complete } : null, !came && hurried);
     this.pump();

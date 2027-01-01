@@ -116,6 +116,9 @@ export class Mail {
   /** What was seen up to here may not be so any more, of any mail (`shaken`). */
   private shakenAt = 0;
 
+  /** What Gmail was told up to here its server knows of by now, and so does a search (Core.served). */
+  served = Infinity;
+
   /** `inView(view, facts)`: the conversation belongs on that screen of ours. */
   constructor(private inView: (view: ViewKey, f: Facts) => boolean) {}
 
@@ -309,6 +312,11 @@ export class Mail {
     return (this.recs.get(id)?.toldAt ?? 0) > stamp;
   }
 
+  /** Gmail was told of a change of the user's to it that its server may not know of yet: a search may have it as it was before. */
+  unheard(id: ThreadId): boolean {
+    return this.toldSince(id, this.served);
+  }
+
   /** It has come up in the inbox, or into it, since the request with the number `stamp`: it got a new message, or is new. */
   roseSince(id: ThreadId, stamp: number): boolean {
     return (this.rose.get(id) ?? -1) >= stamp;
@@ -418,7 +426,9 @@ export class Mail {
    * the mail as it was asked for, and its chips are at times older still. (z
    * z: the mail was back in Gmail's list, and gone from ours for 0.9s by what
    * its head said. Seed "3477,paged" of lib/fakepage.) What a search
-   * finds says nothing of the order the inbox is in (see fitOrder). `after`:
+   * finds says nothing of the order the inbox is in (see fitOrder), and nothing
+   * at all of mail that Gmail's server may not know the last change to
+   * (`unheard`): archived a moment ago, it is found in the inbox. `after`:
    * what they stand below, for a further page of a search.
    * Returns what the rows prove about the commands Gmail was told of.
    */
@@ -435,6 +445,7 @@ export class Mail {
     }
     for (const f of rows) {
       present.add(f.id);
+      if (isSearch(list) && this.unheard(f.id)) continue;
       const r = list.startsWith(BY_ID) ? this.recs.get(f.id) : undefined;
       if (!r) this.see(f, stamp, asOf, out);
       else if (r.rowAt > stamp) continue;
