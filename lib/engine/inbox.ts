@@ -790,7 +790,12 @@ export class Inbox implements Pages, Parts, Found, Asked {
     this.emptied = false;
     this.behind.clear();
     this.then.clear();
-    for (const [id, at] of this.returning) if (at < since) this.returning.delete(id);
+    for (const [id, at] of this.returning) {
+      if (at >= since) continue;
+      this.returning.delete(id);
+      // (With no row here it is on a further page, or Gmail has it no more, whatever it said: its count tells, `count`.)
+      if (!this.parted) this.all?.add(id);
+    }
     this.starring.clear();
   }
 
