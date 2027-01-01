@@ -3,7 +3,7 @@
  * Gmail's own style sheet draws them first; the rules here give them the
  * approved look: soft rows without lines, rounded and inset 8px from the card,
  * the cursor and the ticks as a tint on the whole row, a dot before the senders
- * of unread mail, Gmail's clip where it lists the attachments. Everything known
+ * of unread mail (on one line; none in the narrow rows beside an email), Gmail's clip where it lists the attachments. Everything known
  * about Gmail's markup for that is here. CSS only: nothing here runs per row.
  *
  * Two things go beyond the colours (measured live, 2026-12-24):
@@ -57,8 +57,9 @@ ${of} tr.zA.x7 + tr.zA.x7 { border-top-left-radius: 0; border-top-right-radius: 
 ${of} tr.zA.x7:has(+ tr.zA.x7) { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
 ${of} tr.zA.x7.btb { background: var(--tidings-row-both) !important; }
 ${of} tr.zA td.yX { position: relative; padding-left: 14px !important; }
-/* (Beside an email Gmail reckons the names' width to a pixel: with the room for the dot on top of it the row's buttons, under the mouse, found no place on the line and made the row higher, live 2026-12-31.) */
-${of} .Zs tr.zA td.yX { box-sizing: border-box; }
+/* Beside an email the names start where the subject does, as in Gmail, and unread mail is told by its bold letters alone (the owner, 2027-01-01). */
+${of} .Zs tr.zA td.yX { padding-left: 0 !important; }
+${of} .Zs tr.zE td.yX::before { content: none; }
 ${of} tr.zE td.yX::before {
   content: ""; position: absolute; left: 2px; top: 50%; width: 5px; height: 5px; margin-top: -2.5px;
   border-radius: 50%; background: currentColor;
