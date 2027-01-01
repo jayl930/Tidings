@@ -91,7 +91,8 @@ const CSS = `${TOKENS}
   animation: lp-in 140ms var(--ease);
 }
 @keyframes lp-in { from { opacity: 0; transform: translateY(-4px) scale(0.985); } }
-.lp-h { display: flex; align-items: center; gap: 14px; height: 52px; padding: 0 20px; border-bottom: 1px solid var(--line); color: var(--ink-2); }
+/* (6px after the drawing, 18px wide: the words begin where the names under them do, after a square of 10px and 14px.) */
+.lp-h { display: flex; align-items: center; gap: 6px; height: 52px; padding: 0 20px; border-bottom: 1px solid var(--line); color: var(--ink-2); }
 .lp-h input {
   flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; padding: 0;
   font: 16px var(--font); color: var(--ink);
