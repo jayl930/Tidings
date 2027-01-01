@@ -110,14 +110,15 @@ select.field { padding-right: 28px; appearance: none; cursor: pointer;
   background-repeat: no-repeat; background-position: right 11px center; }
 
 /* ---- lists (pinned, hidden, Home) ---- */
-.items { list-style: none; margin: 0 0 8px; padding: 0; }
-.items li { display: flex; align-items: center; gap: 10px; height: 40px; padding: 0 4px 0 8px; border-radius: 999px; font-size: 14px; }
+/* What stands in a row begins and ends on the lines of the headings and of the plain rows' switches: the row itself reaches 8px past them, for the mouse over it. */
+.items { list-style: none; margin: 0 -8px 8px; padding: 0; }
+.items li { display: flex; align-items: center; gap: 10px; height: 40px; padding: 0 8px; border-radius: 999px; font-size: 14px; }
 .items li:hover { background: var(--hover); }
 .items li.dragging { background: var(--sel); }
 .items .grip { color: var(--ink-3); cursor: grab; display: grid; }
 .items .path { color: var(--ink-3); font-size: 12px; }
 .vi { flex: none; }
-.items .switch { margin: 0 4px; }
+.items .switch { margin: 0 0 0 4px; }
 .items.views li { padding-left: 34px; }
 .items.views li.off { color: var(--ink-3); }
 h3.of { display: flex; align-items: center; justify-content: space-between; }
@@ -129,9 +130,9 @@ h3.of { display: flex; align-items: center; justify-content: space-between; }
 .add { margin: 4px 0 0; }
 .add .field { min-width: 240px; }
 
-.homehead { display: flex; gap: 10px; padding: 0 8px; margin: 8px 0 4px; font-size: 12px; color: var(--ink-3); }
+.homehead { display: flex; gap: 10px; padding: 0 12px; margin: 8px 0 4px; font-size: 12px; color: var(--ink-3); }
 .homehead span:first-child { width: 180px; }
-.items.home li { height: 48px; padding: 0 4px 0 0; }
+.items.home li { height: 48px; }
 .items.home li:hover { background: none; }
 .items.home .name { width: 180px; flex: none; }
 .examples { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 2px 0 16px 190px; font-size: 12.5px; color: var(--ink-3); }
