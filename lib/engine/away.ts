@@ -141,6 +141,11 @@ interface Out {
 
 interface Way extends Trip {
   view: HTMLElement | null;
+  /**
+   * What Gmail has up from the trip before, which it was sent on from. It can be this very email, by another address:
+   * Gmail builds that anew 0.03 to 0.24 s later, always (9 of 9, live 2027-01-01), and nothing is told in the old one.
+   */
+  old: HTMLElement | null;
   left: boolean;
   late: boolean;
   over: boolean;
@@ -219,7 +224,11 @@ export class Away {
    * it is for, the only one that goes on meanwhile. `makes`: what Gmail makes
    * of that address by itself. `ms`: how long it gets to show it.
    */
-  go(to: string, whose: object, { makes = null, ms = OPEN_MS }: Out = {}): Trip {
+  go(to: string, whose: object, out: Out = {}): Trip {
+    return this.out(to, whose, out, null);
+  }
+
+  private out(to: string, whose: object, { makes = null, ms = OPEN_MS }: Out, old: HTMLElement | null): Trip {
     if (this.way) throw new Error('Gmail was sent behind our list twice at once');
     const { env } = this.loop;
     // (The user went to our screen a moment ago, by a step of theirs, with nothing on it any different: no look has told of
@@ -227,7 +236,7 @@ export class Away {
     if (!this.isOurStep()) this.leaves();
     this.calm();
     this.rest = null;
-    const way: Way = (this.way = { view: null, left: false, late: false, over: false, to, past: new Set(), makes, whose, stay: null, since: env.now(), came: to.startsWith('all/'), told: null, hop: null, lent: null, stop: () => {} });
+    const way: Way = (this.way = { view: null, old, left: false, late: false, over: false, to, past: new Set(), makes, whose, stay: null, since: env.now(), came: to.startsWith('all/'), told: null, hop: null, lent: null, stop: () => {} });
     this.limit(way, ms);
     this.letGo = holdCaret(env);
     this.box.hold();
@@ -255,8 +264,9 @@ export class Away {
   onTo(to: string, whose: object, o: Out = {}): Trip | null {
     const way = this.way;
     if (!way?.stay || way.over || way.late || way.to === to || this.box.isBusy() || !this.isOver(way) || !this.isLater(way)) return null;
+    const old = way.view ?? way.old;
     this.end(way);
-    return this.go(to, whose, o);
+    return this.out(to, whose, o, old);
   }
 
   /** It is over there, but Gmail may not heed it yet if it is sent on: in a moment it can be, and is not to come back before that. */
@@ -343,7 +353,7 @@ export class Away {
   fetch(): void {
     if (this.way) return;
     this.calm();
-    const way: Way = (this.way = { view: null, left: true, late: false, over: true, to: this.at, past: new Set(), makes: null, whose: this, stay: null, since: 0, came: true, told: null, hop: null, lent: null, stop: () => {} });
+    const way: Way = (this.way = { view: null, old: null, left: true, late: false, over: true, to: this.at, past: new Set(), makes: null, whose: this, stay: null, since: 0, came: true, told: null, hop: null, lent: null, stop: () => {} });
     this.limit(way, BACK_MS);
     this.letGo = holdCaret(this.loop.env);
     this.box.hold();
@@ -511,7 +521,7 @@ export class Away {
     const ours = isOurs(way, at) && !this.isTheirs();
     if (at !== way.told) way.told = null;
     if (!way.over) {
-      way.view = ours && view && view !== this.home() && (!isList(view) || isOurs(way, first) || way.past.has(first ?? '')) ? view : null;
+      way.view = ours && view && view !== this.home() && view !== way.old && (!isList(view) || isOurs(way, first) || way.past.has(first ?? '')) ? view : null;
       way.left ||= ours && at !== way.to;
       way.came ||= !!way.view;
       if (way.stay?.still && way.view) way.stop();
