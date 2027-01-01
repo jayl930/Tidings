@@ -39,7 +39,9 @@
  *   ones from here. A press with the mouse takes no focus, so the keys stay
  *   with the list.
  * - Its place and its room are those of the approved look: 2px of air above the
- *   20px of an icon, 16px under it, 24px at either side.
+ *   20px of an icon, 16px under it, 24px at its left (the first button over
+ *   the rows' tick boxes) and Gmail's own 16px at its right (the last button
+ *   ends where the rows' dates do: the owner's pick, 2027-01-01).
  * - At the right stand Gmail's count and the buttons it has there: the one
  *   for the split layout, the one for the input tools, and an arrow beside
  *   each (live 2026-12-25). They are Gmail's to work: a press on ours is a
@@ -132,6 +134,8 @@ const SOME: readonly string[] = ['T-Jo', 'J-J5-Ji', 'T-Jo-ayH'];
 /** The parts Gmail may have no use for in this account, or for these rows: whether they are on show is Gmail's to say. */
 const GMAILS_SAY: ReadonlySet<BarPart> = new Set<BarPart>(['spam', 'snooze', 'tasks', 'move', 'other', 'aside']);
 
+/** The room right of the last button, as in Gmail's own toolbar, px. */
+const END = 16;
 const L = `#${HOST_ID} .${BAR}`;
 
 /** The style sheet for the toolbar over our list. */
@@ -139,7 +143,7 @@ export const barCss = (): string => `
 ${L} { position: absolute; inset: 0; height: ${BAND_H}px; --tidings-bar-icon: #444746; }
 html[${THEME}="dark"] ${L} { --tidings-bar-icon: #c4c7c5; }
 ${L} > div { display: block !important; height: auto !important; min-height: 0 !important; overflow: visible !important; }
-${L} .G-atb { box-sizing: border-box !important; width: auto !important; height: auto !important; min-height: 0 !important; padding: 2px 24px 16px !important; }
+${L} .G-atb { box-sizing: border-box !important; width: auto !important; height: auto !important; min-height: 0 !important; padding: 2px ${END}px 16px 24px !important; }
 ${L} [hidden] { display: none !important; }
 ${L}[data-tidings-tight] .G-atb { padding-right: 8px !important; }
 ${L}[data-tidings-tight] .Cq .G-Ni + .G-Ni { margin-left: calc(-1 * var(--tidings-bar-side)) !important; }
@@ -516,7 +520,7 @@ export class Bar {
       this.stand(fit);
       const at = this.el.querySelector('.Cr')?.getBoundingClientRect();
       // (Where there is no room for it the buttons push it over the edge.)
-      if (at?.width ? over(fit, at.left) <= 0 && at.right <= end - 23.5 : over(fit, end - 24) <= 0) return fit;
+      if (at?.width ? over(fit, at.left) <= 0 && at.right <= end - (END - 0.5) : over(fit, end - END) <= 0) return fit;
     }
     const out: BarPart[] = [];
     for (const part of [null, ...LEAST]) {

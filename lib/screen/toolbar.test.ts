@@ -82,7 +82,7 @@ describe("the toolbar over our list, a copy of Gmail's", () => {
     const w = up(box(3));
     expect(parts(w)).toBe('select refresh more aside arrow aside arrow');
     expect([says(w), count(w)]).toEqual(['false', '1–3 of 3']);
-    expect(barCss()).toContain('padding: 2px 24px 16px !important');
+    expect(barCss()).toContain('padding: 2px 16px 16px 24px !important');
     w.dispose();
   });
 

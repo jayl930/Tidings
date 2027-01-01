@@ -30,7 +30,7 @@ const N = 12;
 const MAILS = Array.from({ length: N }, (_, i) => mail(N - i, { unread: (N - i) % 3 === 0, starred: (N - i) % 5 === 0, labels: ['Work'] }));
 
 /** Gmail's own toolbar gets the room it has in a bundle: 2px over it, 16px under it, 24px beside it. */
-const ROOM = 'div[role="main"] div.G-atb { height: auto !important; padding: 2px 24px 16px !important; }';
+const ROOM = 'div[role="main"] div.G-atb { height: auto !important; padding: 2px 16px 16px 24px !important; }';
 
 /** Gmail's page, with us ('ours'), or without ('gmails') and with its own toolbar as wide as ours is: the window is smaller by the panel and the gap beside it. `bundle`: in the bundle Work, or on the whole inbox. */
 async function open(mode, dark, bundle, setup = {}, size = SIZE[mode]) {
@@ -376,7 +376,7 @@ for (const width of [1280, 1100]) {
   }, ROOT.ours);
   // (This is the whole inbox: what stands at the right stays, as far as there is room. In a bundle it goes: e2e/v2-band.mjs.)
   const end = Math.floor((await places('ours')).band[2]);
-  check(`${wide}: an email is read beside the list`, reading, [['Select', 24], ['Refresh', 84], ...ASIDE.map((name, i) => [name, end - 188 + 44 * i])]);
+  check(`${wide}: an email is read beside the list`, reading, [['Select', 24], ['Refresh', 84], ...ASIDE.map((name, i) => [name, end - 180 + 44 * i])]);
 }
 
 report(b.errs);
