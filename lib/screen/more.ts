@@ -29,7 +29,7 @@ export class MorePlace {
   open: MoreState['open'] = null;
   /** The entry of the menu the keys are on. */
   private at = 0;
-  /** They were used in it: until then nothing shows where they are. */
+  /** They were used in it: until then they are on none. */
   private keyed = false;
 
   constructor(private does: MoreSource) {}
@@ -55,9 +55,14 @@ export class MorePlace {
     return menuOf(this.views());
   }
 
-  /** The keys go `by` entries on in the menu, round from the last to the first. */
+  /** The entry the keys are on, as it is drawn. Null: none yet. */
+  private lit(): MenuId | null {
+    return this.open === 'menu' && this.keyed ? this.entries()[this.at]! : null;
+  }
+
+  /** The keys go `by` entries on in the menu, round from the last to the first. On none yet they come in at its top, or going up at its end. */
   step(by: number): void {
-    this.to(this.at + by);
+    this.to(this.keyed || by < 0 ? this.at + by : by - 1);
   }
 
   /** The keys go to the entry `i` of the menu, counted from the first, or from the end (-1: the last). */
@@ -68,8 +73,9 @@ export class MorePlace {
     this.does.changed();
   }
 
-  /** What an entry says is done: the one the keys are on, or the one that was clicked, in the menu or at the foot. */
-  choose(id: MenuId = this.entries()[this.at]!): void {
+  /** What an entry says is done: the one the keys are on, if they are on one, or the one that was clicked, in the menu or at the foot. */
+  choose(id = this.lit()): void {
+    if (!id) return;
     this.set(id === 'keys' ? 'sheet' : null);
     if (id === 'settings') this.does.options();
     else if (id === 'labels') this.does.options('labels');
@@ -82,7 +88,7 @@ export class MorePlace {
     const off = this.does.off();
     return {
       open: this.open,
-      lit: this.open === 'menu' && this.keyed ? this.entries()[this.at]! : null,
+      lit: this.lit(),
       on: theirs ? viewAt(this.does.at()) : null,
       views: this.views(),
       rows: OURS.filter((r) => !r.off || !off.includes(r.off)).map(({ what, keys }) => ({ what, keys })),

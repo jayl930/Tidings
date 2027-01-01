@@ -31,6 +31,8 @@ describe('the menu at the foot of the panel', () => {
     place.menu();
     expect(says()).toBe('menu - drafts');
     place.step(1);
+    expect(says()).toBe('menu starred drafts');
+    place.step(1);
     expect(says()).toBe('menu snoozed drafts');
     place.step(-2);
     expect(says()).toBe('menu settings drafts');
@@ -42,9 +44,11 @@ describe('the menu at the foot of the panel', () => {
     expect(says()).toBe('menu starred drafts');
     place.menu();
     expect(says()).toBe('shut - drafts');
-    // Opened again it starts from its first entry.
+    // Opened again the keys are on none of its entries: up is the last one.
     place.menu();
     expect(says()).toBe('menu - drafts');
+    place.step(-1);
+    expect(says()).toBe('menu settings drafts');
     // Opened with a key it shows that at once.
     place.menu();
     place.menu(true);
@@ -56,6 +60,10 @@ describe('the menu at the foot of the panel', () => {
   it('does what the entry says, and is closed by it', () => {
     const { place, did, says } = made();
     place.menu();
+    // The keys are on no entry yet: there is nothing to do.
+    place.choose();
+    expect([did, says()]).toEqual([[], 'menu - -']);
+    place.step(1);
     place.choose();
     expect([did, says()]).toEqual([['visit starred'], 'shut - -']);
     place.menu();
