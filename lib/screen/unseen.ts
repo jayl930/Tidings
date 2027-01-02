@@ -34,7 +34,7 @@ import type { ThreadId } from '../core/types';
 import type { Env } from '../engine/env';
 import { typing } from '../engine/popups';
 import { isOurs } from '../engine/press';
-import { CARD } from '../engine/reader';
+import { BACK, CARD } from '../engine/reader';
 import { keyOf } from './key';
 
 /** So long an email is on show before it counts as read, ms. */
@@ -43,8 +43,6 @@ export const SEEN_MS = 300;
 const ABOUT = /^[rafslbvnpi ]$|^Page(Up|Down)$/;
 /** And where it is up alone, with no list beside it to go through. */
 const ALONE = /^Arrow(Up|Down)$/;
-/** Gmail's button that leads back to the list. It is in the same card as the email. */
-const BACK = '[act="19"]';
 const HANDS = ['keydown', 'mousedown', 'wheel', 'touchmove'] as const;
 
 /** What this goes by. */
