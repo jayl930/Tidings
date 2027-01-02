@@ -7,7 +7,7 @@
 import { Window } from 'happy-dom';
 import { describe, expect, it } from 'vitest';
 import type { Facts } from '../core/types';
-import { changeAt, copyFrame, copyRow, drawNear, GLIDES, holdPlace, isNarrow, isSized, isSplit, narrowFrame, NEAR, partOf, patchRow, placeOf, reveal, ROW_HIGH, ROW_INNER, showButtons, SIZED, sizeRows } from './copy';
+import { changeAt, copyFrame, copyRow, drawNear, GLIDES, holdPlace, isNarrow, isSized, isSplit, narrowFrame, NEAR, partOf, patchRow, placeOf, reveal, ROW_ALIGN, ROW_HIGH, ROW_INNER, showButtons, SIZED, sizeRows } from './copy';
 import { FIRST } from './places';
 
 function page(body: string): Document {
@@ -443,6 +443,18 @@ describe('which rows of our list are drawn', () => {
     sizeRows(s.frame);
     expect(s.counted()).toBe('60px');
     expect(s.reads).toEqual([true]);
+  });
+
+  it('reads with it where in its line a row puts what stands in it, for the cells to be told outright (look.ts)', () => {
+    const s = scene(30);
+    expect(s.frame.root.style.getPropertyValue(ROW_ALIGN)).toBe('');
+    s.rows[0]!.style.setProperty('vertical-align', 'middle');
+    sizeRows(s.frame);
+    expect(s.frame.root.style.getPropertyValue(ROW_ALIGN)).toBe('middle');
+    // Whatever the row has: it is the row's own that its cells took.
+    s.rows[0]!.style.setProperty('vertical-align', 'top');
+    sizeRows(s.frame);
+    expect(s.frame.root.style.getPropertyValue(ROW_ALIGN)).toBe('top');
   });
 
   it('draws no other row for that, however long our list is', () => {

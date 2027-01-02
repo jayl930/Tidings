@@ -32,7 +32,7 @@
  */
 import { CARDED, cardsCss } from './cards';
 import { COLUMN, DRESSED, HOST_ID, THEME } from './column';
-import { GROWS, NEAR, ROW_HIGH, ROW_INNER, SIZED } from './copy';
+import { GROWS, NEAR, ROW_ALIGN, ROW_HIGH, ROW_INNER, SIZED } from './copy';
 import { cursorGlideCss } from './cursorGlide';
 import { inboxName } from './dom';
 
@@ -77,6 +77,12 @@ ${DARK} ${L}, ${DARK}${G} { --tidings-row-hover: #ffffff14; --tidings-row-cursor
 ${L} .${SIZED}, ${L} .${SIZED} .tf { overflow-anchor: none; }
 ${rowsCss(L)}${L} tr.zA { content-visibility: visible !important; contain-intrinsic-height: none !important; }
 ${L} .${SIZED} tr.zA:not([${NEAR}]) { content-visibility: auto !important; contain-intrinsic-height: var(${ROW_INNER}) !important; height: var(${ROW_HIGH}) !important; box-sizing: border-box !important; }
+/* The browser's own sheet has a cell take its vertical-align from its row by name (td { vertical-align: inherit }), and a row
+   whose cells do that has every one of them styled anew whenever anything of its own style changes: nine cells for the one row
+   at each frame of a glide, at each step of the cursor, under the mouse (tried in Chromium, 2027-01-02: 10 elements a frame
+   for a row that glides, 1 so). Here the cells are told what the row has (sizeRows), so nothing is taken by name, and it looks
+   the same. (:where: below every rule of Gmail's for a cell. Until a row was read it is taken by name as before.) */
+:where(${L} tr.zA) > td { vertical-align: var(${ROW_ALIGN}, inherit); }
 /* Rows that glide apart lie over each other: the card's colour stands behind each, its own tint over that. (will-change: one that stays put is drawn in the order of the rows too, not under the one above it.)
    The tint is the colour under all of it as well, though nothing of that is seen: a row at rest has nothing but it, and it comes over 100ms. With the card's colour there the mark of the cursor went out as the rows came to rest, and came back. */
 ${L} .${GROWS} table.F tr.zA { background: linear-gradient(var(--tidings-row-own, transparent) 0 0), linear-gradient(var(--tidings-row-under, transparent) 0 0), linear-gradient(var(--tidings-card, #fff) 0 0), var(--tidings-row-own, transparent) !important; transition: none; }
