@@ -57,7 +57,7 @@ function lost(w: AppWorld): boolean {
 
 describe('an email Gmail was sent on from comes up over the one the user has', () => {
   // (Of 260 such ways tried, one in 17 came to this.)
-  it.each([[54, 265, 263], [28, 332, 222], [40, 374, 289]])('they see theirs all the while, by a picture of it, and then itself (seed %d, e after %d ms, Enter after %d)', (seed, gap, enter) => {
+  it.each([[54, 265, 263], [28, 332, 222], [40, 332, 222]])('they see theirs all the while, by a picture of it, and then itself (seed %d, e after %d ms, Enter after %d)', (seed, gap, enter) => {
     const w = gone(seed, gap, enter);
     expect(lost(w)).toBe(true);
     let ms = 0;

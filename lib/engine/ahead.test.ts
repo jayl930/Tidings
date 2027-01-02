@@ -56,11 +56,21 @@ const ours = (w: AppWorld): boolean => ['list', 'list-split'].includes(stageOf(w
 const inbox = (n: number): string => 'inbox/' + gmailLongId(t(n));
 
 describe('where Gmail stands while the user looks at a list', () => {
-  it('a bundle whose mail is on a further page: at its search, a moment after the click, and it stays', () => {
+  it('where no frame comes to say that ours is painted, it goes all the same', () => {
     const w = tab();
+    w.gmail.env.frame = () => () => {};
     goTo(w, labelView('Far'));
     expect(watch(w, SOON_MS - 10)).toEqual(['inbox']);
     expect(watch(w, 30)).toEqual(['inbox', FAR]);
+  });
+
+  it('a bundle whose mail is on a further page: at its search, in the step after our list of it was painted, and it stays', () => {
+    const w = tab();
+    goTo(w, labelView('Far'));
+    let there = '';
+    w.gmail.env.frame(() => (there = w.gmail.address));
+    while (!there) w.sched.advance(1);
+    expect([there, w.gmail.address]).toEqual(['inbox', FAR]);
     expect(watch(w, 60_000)).toEqual([FAR]);
     expect([ours(w), w.app.core.view.key, w.app.engine.atHome()]).toEqual([true, labelView('Far'), true]);
     expect(w.gmail.preload.has(t(32))).toBe(true);
@@ -199,7 +209,7 @@ describe('where Gmail stands while the user looks at a list', () => {
   it('an email that is opened right after the click goes first: from the inbox, or from the way to the search', () => {
     const w = tab();
     goTo(w, labelView('Far'));
-    w.sched.advance(SOON_MS - 20);
+    w.sched.advance(10);
     key(w, 'Enter');
     expect(watch(w, 3000)).toEqual(['inbox', inbox(32)]);
     const v = tab();

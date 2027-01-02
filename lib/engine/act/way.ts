@@ -86,6 +86,8 @@ export interface Tools {
   rests: Rests;
   /** The last message of a conversation, as far as Gmail has shown it. */
   last(id: ThreadId): string | null;
+  /** Gmail's own keys are known to be turned off (shortcuts.ts). */
+  keysOff(): boolean;
   /** The user has taken Gmail somewhere themselves since then (strays.ts): what was on its way there is broken off, and Gmail refused nothing. */
   taken(since: number): boolean;
 }

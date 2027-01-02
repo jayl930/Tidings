@@ -267,6 +267,8 @@ export interface Clock {
   after(ms: number, fn: () => void): void;
   /** `fn` runs before whatever else is due at this very moment (Sched.next). Left out: a browser's own clock has no such thing, and what is in the page there is told by the browser itself. */
   next?(fn: () => void): void;
+  /** These run at the end of each thing that happens (Sched.ends). Left out: as above. */
+  readonly ends?: Set<() => void>;
 }
 
 /** A change Gmail's Undo is offered for. `binned`: those that Move to Inbox took out of Trash. Undone, they are back there. */
@@ -888,6 +890,24 @@ export class FakePage implements Truth {
         const w = { node, fn, due: false };
         this.watchers.add(w);
         return () => this.watchers.delete(w);
+      },
+      // (Told by the page's own document too: nobody here has to say what of a menu another one is.)
+      popups: (els, fn) => {
+        let heard = false;
+        const { ends } = this.sched;
+        const seen = new doc.defaultView!.MutationObserver(() => (ends ? void (heard = true) : fn()));
+        seen.observe(doc.body, { childList: true });
+        for (const el of els) seen.observe(el, { childList: true, subtree: true, attributes: true, characterData: true });
+        const tell = (): void => {
+          if (!seen.takeRecords().length && !heard) return;
+          heard = false;
+          this.told(() => ends!.has(tell) && fn());
+        };
+        ends?.add(tell);
+        return () => {
+          ends?.delete(tell);
+          seen.disconnect();
+        };
       },
       // (What changed is told by the page's own document, as in a browser. When it is told is as for `watch`.)
       follow: (node, fn) => {
@@ -1654,6 +1674,8 @@ export class FakePage implements Truth {
 
   /** How long Gmail takes to show another app of its own, ms. A scene may change it. */
   appAfter = 150;
+  /** It takes the place of what holds the views of its mail, and does not stand in there. (How Chat does it nobody has looked at. There is no way back from it here.) */
+  appInstead = false;
   /** Meet, as Gmail shows it: in the column of its mail, with no view of its mail on show and none of them marked as such (live, 2026-12-21). */
   private meet: HTMLElement | null = null;
 
@@ -1667,9 +1689,11 @@ export class FakePage implements Truth {
     this.bar.innerHTML = '';
     meet.className = 'meet';
     meet.textContent = 'Meet';
-    this.views.append(meet);
+    const { parentElement } = this.views;
+    if (this.appInstead) this.views.replaceWith(meet);
+    else this.views.append(meet);
     this.shown = 'other';
-    this.touch(this.views);
+    this.touch(this.appInstead ? parentElement! : this.views);
   }
 
   /**
@@ -2132,6 +2156,8 @@ export class FakePage implements Truth {
     const were = new Map<HTMLElement, [pane: string, bar: string]>();
     /** The email that is to come up in it: of several asked for quickly it is the last. */
     const asked = new Map<HTMLElement, ThreadId>();
+    /** When the star that was clicked last shows it. */
+    let starred = 0;
     const paneOf = (list: HTMLElement): Element | null => list.querySelector('.Nr.Nm > .Nu.S3');
     return new OwnLists({
       doc: this.doc,
@@ -2164,6 +2190,20 @@ export class FakePage implements Truth {
         this.telling = 0;
         this.does(op, ids, ids.length > 1);
         this.telling = was;
+      },
+      star: (id, shows) => {
+        const f = this.box.get(id);
+        if (!f || this.chance(this.quirks.dropped)) return;
+        const is = f.starred ? this.turned(f) : applyOp({ type: 'star', on: true }, f);
+        if (is.starred) this.starAt.set(id, this.sched.now);
+        this.box.set(id, is);
+        if (is.starred !== f.starred) this.noted({ type: 'star', on: is.starred }, [id]);
+        // (Its row in the inbox says so once that is on show.)
+        this.acted.add(id);
+        this.actedHome.add(id);
+        // (Clicked twice within a moment it shows the one and then the other.)
+        starred = Math.max(this.sched.now + this.between(...STAR_MS), starred + 1);
+        this.sched.after(starred - this.sched.now, () => shows(starClass(is.starred, is)));
       },
       snooze: (id, button) => this.gmails.snooze.press(button, [id]),
       touch: (el) => this.touch(el),

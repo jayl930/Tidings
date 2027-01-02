@@ -108,6 +108,21 @@ describe('the mark of a draft on our row', () => {
     expect([ours(w, 3), w.gmail.replies.saved.has(t(3))]).toEqual([PLAIN, false]);
   });
 
+  it("nor does the Undo of a change that Gmail told of right after its notice for the draft", () => {
+    const w = up([3], { split: true });
+    w.gmail.keys = true;
+    open(w, 3);
+    discard(w);
+    while (!undoLink(doc(w))) w.sched.advance(1);
+    w.sched.advance(50);
+    // (What Gmail says of a change made in another tab, or by another of its ways, which took less time than one of ours.)
+    (w.gmail as unknown as { note(words: string, undo: object): void }).note('Conversation archived.', { op: { type: 'archive' }, ids: [], ticked: false });
+    w.sched.advance(1000);
+    press(w, undoLink(doc(w))!);
+    w.sched.advance(3000);
+    expect([ours(w, 3), w.gmail.replies.saved.has(t(3))]).toEqual([PLAIN, false]);
+  });
+
   it('comes as a reply is saved for the first time, and goes with that one again', () => {
     const w = up([], { split: true });
     open(w, 3);

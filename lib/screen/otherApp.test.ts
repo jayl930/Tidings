@@ -70,6 +70,18 @@ describe("another app of Gmail's", () => {
     w.dispose();
   });
 
+  it.each([false, true])('has it in the very step in which Gmail shows it (in place of what holds its mail: %s)', (instead) => {
+    const w = up(box(5));
+    w.gmail.appInstead = instead;
+    w.gmail.visit('calls');
+    for (let ms = 0; !doc(w).querySelector('.meet'); ms++) {
+      expect([ms < GIVE_WAY_MS, sight(w)]).toEqual([true, LIST]);
+      w.sched.advance(1);
+    }
+    expect(sight(w)).toBe(NOTHING);
+    w.dispose();
+  });
+
   it('has it soon also where nothing on the page tells that it is there', () => {
     const w = up(box(5));
     w.gmail.appAfter = 60_000;

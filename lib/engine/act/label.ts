@@ -77,7 +77,7 @@ function work(job: Act, button: HTMLElement, tools: Tools): void {
   // It closed after the press: Gmail took that for the whole of it.
   if (s.presses && !menu.up()) return told();
   if (loop.late()) return giveUp(job, tools);
-  if (now < s.next) return menu.soon();
+  if (now < s.next) return menu.soon(s.next - now);
   const up = menu.open(button, job.ids);
   if (!up) return;
   const item = labelItem(up, label);
@@ -86,8 +86,9 @@ function work(job: Act, button: HTMLElement, tools: Tools): void {
     if (s.sought === null && box) {
       s.sought = now;
       write(box, label);
-    } else if (now - (s.sought ?? 0) > FIND_MS) return giveUp(job, tools);
-    return menu.soon();
+    }
+    const left = (s.sought ?? 0) + FIND_MS - now;
+    return left > 0 ? menu.soon(left) : giveUp(job, tools);
   }
   if (itemCheck(item) !== (on ? 'on' : 'off')) {
     if (s.presses >= PRESSES) return giveUp(job, tools);
@@ -106,7 +107,7 @@ function work(job: Act, button: HTMLElement, tools: Tools): void {
   if (++s.stale > STALE_TIMES) return giveUp(job, tools);
   Object.assign(s, fresh, { next: now + STALE_MS });
   menu.again();
-  menu.soon();
+  menu.soon(STALE_MS);
 }
 
 /** Its Apply, now that a label was pressed: the one thing without a number that was not there before. */

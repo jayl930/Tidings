@@ -43,15 +43,18 @@ const FOLDS = '[aria-expanded]:not([aria-haspopup]), .ajR';
 const REPLY = '.M9';
 
 /** How the email stands: the messages as they follow each other, and what there is to say of each. */
-interface Stands {
+interface Stands<T> {
   messages: string[];
-  is: Map<string, string | number>;
+  is: Map<string, T>;
 }
+type Is = string | number;
+/** As it stands now: each thing is looked at when it is asked for. (That takes the style of all it stands in, and mostly nothing is to be known of it: this is asked at every key.) */
+type Now = Stands<() => Is>;
 
 export class Unfolded {
   private head: Element | null = null;
   /** As it stood before the user's hand was on it. */
-  private was: Stands = { messages: [], is: new Map() };
+  private was: Stands<Is> = { messages: [], is: new Map() };
 
   /** `up`: the email that is up. */
   constructor(
@@ -64,7 +67,7 @@ export class Unfolded {
     const head = this.current();
     if (!head) return;
     const now = this.stands(head);
-    for (const [what, is] of now.is) if (!this.was.is.has(what)) this.was.is.set(what, is);
+    for (const [what, is] of now.is) if (!this.was.is.has(what)) this.was.is.set(what, is());
     this.was.messages = now.messages;
   }
 
@@ -77,9 +80,11 @@ export class Unfolded {
     const last = now.messages.at(-1);
     const known = now.messages.findLastIndex((id) => was.messages.includes(id));
     if (now.messages.some((id, i) => i < known && !was.messages.includes(id))) return true;
-    return [...now.is].some(([what, is]) => {
+    return [...now.is].some(([what, look]) => {
       const before = was.is.get(what);
-      if (before === undefined || before === is || (what === last && is === 'open')) return false;
+      if (before === undefined) return false;
+      const is = look();
+      if (before === is || (what === last && is === 'open')) return false;
       return typeof is === 'number' ? is > Number(before) : true;
     });
   }
@@ -101,17 +106,17 @@ export class Unfolded {
     return head;
   }
 
-  private stands(head: Element): Stands {
+  private stands(head: Element): Now {
     const view = head.closest('div[role="main"]')!;
-    const is: Stands['is'] = new Map();
+    const is: Now['is'] = new Map();
     const messages: string[] = [];
     for (const el of view.querySelectorAll<HTMLElement>(MESSAGE)) {
       const id = el.getAttribute('data-legacy-message-id')!;
       const text = el.querySelector<HTMLElement>(TEXT);
       messages.push(id);
-      is.set(id, !this.drawn(el, view) ? 'away' : text && this.drawn(text, el) ? 'open' : 'folded');
-      if (text) is.set(`${id} pictures`, text.querySelectorAll('img[src]').length);
-      [...el.querySelectorAll(FOLDS)].filter((x) => !x.closest(REPLY)).forEach((x, n) => is.set(`${id} ${n}`, x.getAttribute('aria-expanded') ?? x.getAttribute('aria-label') ?? x.getAttribute('data-tooltip') ?? ''));
+      is.set(id, () => (!this.drawn(el, view) ? 'away' : text && this.drawn(text, el) ? 'open' : 'folded'));
+      if (text) is.set(`${id} pictures`, () => text.querySelectorAll('img[src]').length);
+      [...el.querySelectorAll(FOLDS)].filter((x) => !x.closest(REPLY)).forEach((x, n) => is.set(`${id} ${n}`, () => x.getAttribute('aria-expanded') ?? x.getAttribute('aria-label') ?? x.getAttribute('data-tooltip') ?? ''));
     }
     return { messages, is };
   }

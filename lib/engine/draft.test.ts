@@ -334,6 +334,25 @@ describe('a box with nothing written in it', () => {
     expect(draft.may(view(), 'change')).toBe('yes');
   });
 
+  it("that is gone holds a change no longer once Gmail's notice about it is up: another than the one that was up before", () => {
+    const notice = (words: string): void => {
+      doc.querySelector('.b8.UC')?.remove();
+      doc.body.insertAdjacentHTML('beforeend', `<div class="b8 UC bAp"><div class="vh"><span class="aT"><span class="bAq">${words}</span><span class="bAo"><span id="link_undo">Undo</span></span></span></div></div>`);
+    };
+    notice('Conversation archived');
+    ask('f');
+    later(120);
+    draw('<br><div class="gmail_quote">Forwarded message</div>');
+    draft.tend(view());
+    expect(draft.may(view(), 'change')).toBe('soon');
+    box()!.remove();
+    later(30);
+    expect(draft.may(view(), 'change')).toBe('soon');
+    // No time goes by from here on.
+    notice('Draft discarded');
+    expect(draft.may(view(), 'change')).toBe('yes');
+  });
+
   it('is one with nothing in it but what Gmail puts there: a signature, the email that is forwarded', () => {
     ask('f');
     later(120);

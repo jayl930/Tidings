@@ -47,6 +47,8 @@ export interface ListsPage {
   facts(id: ThreadId): Facts | undefined;
   /** Gmail moves these conversations to Trash, archives them, or marks them read or unread. */
   change(op: Op, ids: ThreadId[]): void;
+  /** The star of this one is clicked. `shows`: its row says so, by the marks of the star. */
+  star(id: ThreadId, shows: (marks: string) => void): void;
   /** Snooze's menu opens at the button of this one's row. */
   snooze(id: ThreadId, button: Element): void;
   touch(el: HTMLElement): void;
@@ -94,6 +96,8 @@ export class OwnLists {
       const tr = at?.closest?.('tr.zA');
       if (!tr) return;
       if (at!.closest('[role="checkbox"]')) return this.tick(el, tr);
+      const star = at!.closest('td.apU .T-KT');
+      if (star) this.page.star(idOf(tr), (marks) => ((star.className = marks), this.page.touch(el)));
       if (at!.closest('li.bru')) this.gone(el, [tr]);
       if (at!.closest('li.brq')) this.page.change({ type: 'archive' }, [idOf(tr)]);
       const snooze = at!.closest('li.brv');

@@ -406,8 +406,11 @@ describe('Gmail sent behind our list', () => {
     s.away.backAfter(trip, () => needed);
     s.sched.advance(3000);
     expect(s.gmail.address).toBe('all/' + longId(t(3)));
+    // (Whatever ends the need for it has Gmail looked at: its notice here.)
     needed = false;
-    expect(s.until(() => s.gmail.address === 'inbox')).toBeLessThan(60);
+    (s.gmail as unknown as { note(words: string, undo: null): void }).note('Done.', null);
+    s.sched.advance(0);
+    expect(s.gmail.address).toBe('inbox');
     s.sched.drain();
     expect(s.isHome()).toBe(true);
   });

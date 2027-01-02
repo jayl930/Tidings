@@ -26,9 +26,10 @@ const num = (id: string | null): string => (id ?? '').replace('thread-f:', '');
 /** A Home the inbox says all of: Gmail is never sent to a search for it. */
 const NO_SEARCH = [{ id: 'important', name: 'Important', query: 'is:important in:inbox' }];
 
-/** The app on a page whose inbox has been read, at rest, with nothing reaching Gmail's list by itself. */
-function up(mails: readonly Facts[], o: AppWorldOptions = {}): AppWorld {
+/** The app on a page whose inbox has been read, at rest, with nothing reaching Gmail's list by itself. `keys`: Gmail's own are turned on, which our screen finds out as it starts (lib/engine/shortcuts.ts). */
+function up(mails: readonly Facts[], o: AppWorldOptions = {}, keys = false): AppWorld {
   const w = appWorld(mails, { ...o, quirks: { bySelf: 0, ...o.quirks } });
+  w.gmail.keys = keys;
   w.sched.advance(10_000);
   return w;
 }
@@ -3175,8 +3176,7 @@ describe('the key that stars', () => {
   it('s with an email up is about that email and never reaches Gmail, whose own keys may be on: the row shows it at once, and Gmail has it while the email is still up', () => {
     for (const split of [false, true]) {
       const at = split ? 'split' : 'full';
-      const w = up(box(4), { split });
-      w.gmail.keys = true;
+      const w = up(box(4), { split }, true);
       key(w, 'j');
       key(w, 'Enter');
       // Also while the email is still coming up.
@@ -3195,8 +3195,7 @@ describe('the key that stars', () => {
   });
 
   it("the key the engine presses for Gmail, to take off a star that a click would not, is not one of the user's: our own keys let it pass, and it is about the row it is meant for", () => {
-    const w = up(box(4).map((f) => ({ ...f, ...STARRED, star: 'blue-star' })));
-    w.gmail.keys = true;
+    const w = up(box(4).map((f) => ({ ...f, ...STARRED, star: 'blue-star' })), {}, true);
     w.gmail.kinds = 4;
     key(w, 'j');
     key(w, 's');
@@ -3208,8 +3207,7 @@ describe('the key that stars', () => {
   });
 
   it("a user who still holds s down as the engine presses that key for Gmail does not take it from it: Gmail hears all of the engine's key, and nothing of the user's", () => {
-    const w = up(box(3).map((f) => ({ ...f, ...STARRED, star: 'blue-star' })));
-    w.gmail.keys = true;
+    const w = up(box(3).map((f) => ({ ...f, ...STARRED, star: 'blue-star' })), {}, true);
     w.gmail.kinds = 4;
     // (A Gmail on which each press brings the next kind: so there is more than one key of the engine's to hear.)
     w.gmail.sKey = 'round';

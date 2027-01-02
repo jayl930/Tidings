@@ -16,7 +16,7 @@ import { BAR_MS, ROW_MS } from './act/byId';
 import { FRESH_MS } from './act/reader';
 import { HEAD_MS } from './act/star';
 import { HEARD_MS } from './answers';
-import { ANSWER_MS, HOLD_MS, PEEK_MS } from './away';
+import { ANSWER_MS, HOLD_MS } from './away';
 import { mainView } from './dom';
 import { GmailPort, OPEN_MS, START_MS } from './gmailPort';
 import { longId } from './token';
@@ -570,12 +570,29 @@ describe('a change to one conversation by its id', () => {
           else if (seed % 3 === 1) s.engine.open(t(7));
           while (s.gmail.address === 'all/' + longId(t(2))) s.sched.advance(1);
           const took = s.sched.now - at;
-          expect(took >= HOLD_MS && took <= HOLD_MS + Math.max(PEEK_MS, wait), `seed ${seed}, ${op.type}, ${wait}ms: ${took}ms`).toBe(true);
+          // (Let go of: at that very moment. Else once Gmail has answered, which it does within 20ms after it here.)
+          expect(took >= HOLD_MS && took <= (Math.max(HOLD_MS + (seed % 3 === 0 ? 0 : 20), wait)), `seed ${seed}, ${op.type}, ${wait}ms: ${took}ms`).toBe(true);
           s.sched.advance(4000);
           expect(s.gmail.address, `seed ${seed}, ${op.type}, ${wait}ms`).toBe(seed % 3 === 1 ? 'inbox/' + longId(t(7)) : 'inbox');
         }
       }
     }
+  });
+
+  it('Gmail is kept there until it has answered, and is not looked at for that every few ms: what it answers tells of itself', () => {
+    const s = scene({ quirks: { noNotice: 1 } });
+    s.gmail.labels = ['A', 'B'];
+    s.act(7, { type: 'label', label: 'B', on: true }, 1);
+    s.hears('told 7');
+    s.pass(200);
+    const engine = s.engine as unknown as { step(): void };
+    const step = engine.step.bind(s.engine);
+    let looks = 0;
+    engine.step = () => (looks++, step());
+    s.pass(1000);
+    expect(s.gmail.address).toBe('all/' + longId(t(1)));
+    // (10 of those are the loop's own: LOOK_MS.)
+    expect(looks).toBeLessThanOrEqual(15);
   });
 
   it('a star is put on and taken off, for mail on another page and for mail that is not in the inbox: made, answered, and taken back the same way', () => {
@@ -650,20 +667,27 @@ describe('a change to one conversation by its id', () => {
   });
 
   it('Gmail does not take the press: it is given its time, and is back', () => {
-    const s = scene({ quirks: { dropped: 1 } });
-    s.act(7, BACK, 2);
-    expect(s.hears('silent 7')).toBeGreaterThan(HEARD_MS);
-    s.pass(1000);
-    expect([s.isHome(), s.more().slice(-3)]).toEqual([true, ['told 7', 'slow', 'silent 7']]);
-    // Something else waits for Gmail: that is not kept waiting for an answer that takes 0.1s where one comes.
-    s.act(8, BACK, 2);
-    s.hears('told 8');
-    s.engine.open(t(7));
-    let ms = 0;
-    for (const there = s.gmail.address; s.gmail.address === there; ms++) s.sched.advance(1);
-    expect(ms).toBeLessThan(ANSWER_MS + 150);
-    s.sched.advance(2000);
-    expect(s.engine.showing()).toBe(t(7));
+    for (const seed of SEEDS) {
+      const s = scene({ seed, quirks: { dropped: 1 } });
+      s.act(7, BACK, 2);
+      expect(s.hears('silent 7')).toBeGreaterThan(HEARD_MS);
+      s.pass(1000);
+      expect([s.isHome(), s.more().slice(-3)]).toEqual([true, ['told 7', 'slow', 'silent 7']]);
+      // Something else waits for Gmail: that is not kept waiting for an answer that takes 0.1s where one comes.
+      s.act(8, BACK, 2);
+      s.hears('told 8');
+      // (The look the engine takes every LOOK_MS is put off: in the moment the time is over it would come anyway.)
+      const engine = s.engine as unknown as { poll: (() => void) | null };
+      engine.poll?.();
+      engine.poll = null;
+      let ms = 30;
+      s.pass(ms);
+      s.engine.open(t(7));
+      for (const there = s.gmail.address; s.gmail.address === there; ms++) s.sched.advance(1);
+      expect([seed, ms]).toEqual([seed, ANSWER_MS]);
+      s.sched.advance(2000);
+      expect(s.engine.showing()).toBe(t(7));
+    }
   });
 
   it('another email is asked for before Gmail has gone on from there by itself: it gets there by its inbox, for its own step and ours would cross', () => {

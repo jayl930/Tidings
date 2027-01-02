@@ -308,6 +308,19 @@ await theirs(() => { document.getElementById('notice').className = 'vY'; });
 await settle();
 check('not once stopped', await ours('was.length'), 2);
 
+await ours("globalThis.ups = 0; globalThis.stopPopups = env.popups([document.getElementById('notice')], () => ups++)");
+await theirs(() => void document.body.append(document.createElement('div')));
+await settle();
+await theirs(() => document.getElementById('notice').setAttribute('data-z', '1'));
+await settle();
+await theirs(() => document.body.lastElementChild.setAttribute('data-z', '1'));
+await settle();
+check('what comes right under body is told, and what changes on one that was named, nothing else', await ours('ups'), 2);
+await ours('stopPopups()');
+await theirs(() => document.body.lastElementChild.remove());
+await settle();
+check('not once stopped', await ours('ups'), 2);
+
 // ---- time ----
 check(
   'a wait runs once its time is up, and not when it was taken back',

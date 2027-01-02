@@ -60,7 +60,7 @@ const rest = (w: AppWorld): unknown[] => [w.gmail.ticks(), w.gmail.outOfSight, w
 const REST = [[], [], false, 0, false, false];
 
 /** So many ms after the key for the menu the user goes on: with it, as the button is pressed, as the menu comes, while it is there unseen. */
-const LATER = [0, 5, 11, 13, 20, 28, 40];
+const LATER = [0, 5, 8, 11, 13, 20, 28, 40];
 /** Until its menu is seen, ms: nothing calls it off from there on. */
 function comes(w: Watched, k: string): number {
   key(w, k);

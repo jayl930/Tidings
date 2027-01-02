@@ -742,7 +742,6 @@ export function startApp(env: Wheel, outside: Outside, kept: Kept, byHand = fals
         elsewhere.heard(ev);
         screen!.update();
       });
-      title.look();
     },
     () => core.mail.tick(),
   );
@@ -907,6 +906,10 @@ export function startApp(env: Wheel, outside: Outside, kept: Kept, byHand = fals
     engine.stop();
     screen?.stop();
     owed.stop();
+  };
+  engine.onLooked = () => {
+    title.look();
+    shortcuts.look();
   };
   whole(() => {
     engine.start(!byHand);

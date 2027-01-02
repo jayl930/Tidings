@@ -69,6 +69,12 @@ export interface Env {
    */
   follow(node: Node, fn: (changes: readonly Change[]) => void): { latest(): readonly Change[]; stop(): void };
   /**
+   * `fn` runs after something came or went right under body, or changed on or
+   * in one of `els`: told as for `watch`, and nothing else on the page is
+   * watched for it. Returns the call that stops it.
+   */
+  popups(els: readonly Element[], fn: () => void): () => void;
+  /**
    * `fn` runs for every change of one attribute of `node`, with the value
    * it had before: each change is told, also one that was undone again
    * before anyone could have looked. Returns the call that stops it.

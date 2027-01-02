@@ -83,14 +83,15 @@ describe('the still picture of an email', () => {
     expect(p.stills().length).toBe(1);
   });
 
-  it('is asked again by itself whether Gmail is done, where the email was up all the while', () => {
+  it('stays until Gmail is said to be done, where the email was up all the while, and nobody is asked once it is gone', () => {
     const p = page();
-    let done = false;
-    p.picture.put({ by: 'undo', of: A, done: () => done }, p.picture.keep(A)!);
+    const done = { now: false, stopped: 0, is: () => done.now, stop: () => void done.stopped++ };
+    p.picture.put({ by: 'undo', of: A, done }, p.picture.keep(A)!);
+    p.picture.again();
     p.sched.advance(500);
-    expect(p.stills().length).toBe(1);
-    done = true;
-    p.sched.advance(20);
-    expect(p.stills().length).toBe(0);
+    expect([p.stills().length, done.stopped]).toEqual([1, 0]);
+    done.now = true;
+    p.picture.again();
+    expect([p.stills().length, done.stopped]).toEqual([0, 1]);
   });
 });

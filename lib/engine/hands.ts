@@ -57,7 +57,7 @@ import { menuAt } from './popups';
 import { isOurs } from './press';
 import { inDrafts, inTrashOrSpam } from './theirs';
 
-/** A star shows what a click made of it at once in the reader, and within this in a row (0.07-0.3s live). */
+/** A star shows what a click made of it at once in the reader, and within this in a row (0.07-0.3s live). After that the click did nothing. */
 export const STAR_MS = 400;
 
 type LabelOp = Extract<Op, { type: 'label' }>;
@@ -76,6 +76,14 @@ interface Doing extends Deed {
   soon?: true;
   /** Gmail's Undo for it came before the labels at the subject were other ones: it is told already, and which label it was comes later. */
   told?: Told;
+}
+
+/** A click on a star that has not shown yet. `on`: what it makes of it. `tell`: as what the user did, once. */
+interface Starred {
+  id: ThreadId;
+  on: boolean;
+  tell(): Told;
+  stop(): void;
 }
 
 const ARCHIVE: Op = { type: 'archive' };
@@ -167,6 +175,8 @@ export class ByHand {
   private doing: Doing | null = null;
   /** An entry they picked in a menu that nothing here knows. Most are no change to mail (Print): it counts as nothing but what an Undo that comes on offer may be for. */
   private maybe: Doing | null = null;
+  /** Oldest first. */
+  private stars: Starred[] = [];
   /** What was last told, when, and the mail Gmail may still leave by itself for it. `again`: it was pressed twice, and Gmail may give its Undo twice. */
   private did: { told: Told; ids: readonly ThreadId[]; at: number; again: boolean } | null = null;
   /** The button or the item the mouse went down on: only there does it do something as it goes up. */
@@ -215,6 +225,7 @@ export class ByHand {
 
   stop(): void {
     for (const s of this.stops.splice(0)) s();
+    for (const s of this.stars.splice(0)) s.stop();
     this.place?.stop();
     this.place = this.doing = this.maybe = this.did = this.z = this.down = this.menuFor = null;
   }
@@ -380,16 +391,16 @@ export class ByHand {
       const id = readRows(view, systemNames(loop.env.doc)).find((r) => r.el === tr)?.id;
       if (id === undefined) return;
       const act = buttonAt(at);
-      const star = at.closest('td.apU') && starOf(tr);
+      const star = at.closest('td.apU');
       if (act) this.made(act === 'archive' ? ARCHIVE : act === 'trash' ? TRASH : { type: 'read', on: act === 'read' }, [id]);
-      else if (star) this.starred(id, [star]);
+      else if (star) this.starred(id, view, () => [starOf(tr)].filter((s) => s !== null));
       else if (at.closest('li.bqX')) this.menuFor = [id];
       return;
     }
     const id = emailIn(view);
     if (id === null || !view.contains(at)) return;
     if (at.closest('.hO')) this.unlabelled(id, at);
-    else if (headStars(view).some((star) => star.contains(at))) this.starred(id, headStars(view));
+    else if (headStars(view).some((star) => star.contains(at))) this.starred(id, view, () => headStars(view));
   }
 
   /** Something that is written, and no mail (see above). (That a message was sent Gmail says once it is, which takes as long as it takes.) */
@@ -577,20 +588,40 @@ export class ByHand {
     this.soon();
   }
 
-  /** A star was clicked: what it is after that is what the user did. (Not every click takes one off: act/star.ts.) */
-  private starred(id: ThreadId, stars: readonly HTMLElement[]): void {
+  /**
+   * A star was clicked: what it is after that is what the user did. (Not every click takes one off: act/star.ts.)
+   * Of several clicks on one, each is known by the star turning once more.
+   */
+  private starred(id: ThreadId, view: HTMLElement, find: () => readonly HTMLElement[]): void {
     const { loop, inbox, answers, tick } = this.parts;
     this.maybe = null;
-    const was = stars.some(isOn);
     const stamp = tick();
-    const look = (last: boolean): void => {
-      const on = stars.some(isOn);
-      if (on === was) return last ? undefined : void loop.env.after(STAR_MS, () => look(true));
-      inbox.starredUnseen(id, on);
-      answers.saw(answers.byHand({ op: { type: 'star', on }, ids: [id], stamp }, { quiet: true }), [id]);
+    const was = this.stars.findLast((s) => s.id === id)?.on ?? find().some(isOn);
+    let told: Told | null = null;
+    const look = (): void => {
+      const stars = find();
+      // (None for a moment: Gmail builds the email anew.)
+      if (!stars.length || stars.some(isOn) === was || this.stars.find((s) => s.id === id) !== me) return;
+      end();
+      answers.saw(me.tell(), [id]);
       loop.settle();
     };
-    loop.env.after(0, () => look(false));
+    const stops = [loop.env.watch(view, look), loop.env.after(STAR_MS, () => end())];
+    const me: Starred = {
+      id,
+      on: !was,
+      tell() {
+        if (told) return told;
+        inbox.starredUnseen(id, me.on);
+        return (told = answers.byHand({ op: { type: 'star', on: me.on }, ids: [id], stamp }, { quiet: true }));
+      },
+      stop: () => stops.forEach((stop) => stop()),
+    };
+    const end = (): void => {
+      me.stop();
+      this.stars = this.stars.filter((s) => s !== me);
+    };
+    this.stars.push(me);
   }
 
   /**
@@ -609,9 +640,10 @@ export class ByHand {
    */
   admit(): boolean {
     const { loop, answers } = this.parts;
+    for (const s of this.stars) s.tell();
     // (An entry nothing here knows is waited for only as long as Gmail takes when it is not slow: z a second after Print is for the change before.)
     const d = this.doing ?? (answers.begun() ? this.maybe : null);
-    if (!d) return false;
+    if (!d) return this.stars.length > 0;
     this.doing = null;
     if (d === this.maybe) this.maybe = null;
     const known: Deed = d.label === undefined ? barely(d) : { op: d.label, ids: d.ids };

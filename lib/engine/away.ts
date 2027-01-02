@@ -109,8 +109,6 @@ import { Owed } from './whichList';
 
 /** For this long after it is over, a list that is not the inbox's may still come on show under its address, and Gmail may still give the focus to what it had opened. */
 export const STRAY_MS = 2_000;
-/** While an answer is waited for there that does not tell itself (Gmail's notice), Gmail is looked at this often. */
-export const PEEK_MS = 20;
 /** How long after Gmail's own keys for its list of all mail (g a) its address is taken to change by them. It does within the key. */
 const GO_MS = 1_000;
 /** After a change that makes Gmail leave an email by itself it is not told to go anywhere for so long, unless it has left by then. */
@@ -179,7 +177,8 @@ export class Away {
   private wary: (() => void) | null = null;
   /** Lets go of the caret. `own`: what Gmail opened is the user's, and gets the focus. */
   private letGo: ((own: boolean) => void) | null = null;
-  private peek: (() => void) | null = null;
+  /** The next of its moments, while Gmail is kept there. */
+  private next: (() => void) | null = null;
   /** When the user last pressed Gmail's own keys for its list of all mail. */
   private toAll = -Infinity;
   /** The addresses of the lists Gmail was sent to for us. */
@@ -208,7 +207,7 @@ export class Away {
   stop(): void {
     const way = this.way;
     // (As soon as Gmail heeds it.)
-    if (way && this.isHeld(way)) this.loop.env.after(HOLD_MS, () => isOurs(way, this.at) && this.send(way));
+    if (way && this.isHeld(way)) this.loop.env.after(way.stay!.since + HOLD_MS - this.loop.env.now(), () => isOurs(way, this.at) && this.send(way));
     else if (way && isOurs(way, this.at)) this.send(way);
     if (way) this.end(way);
     this.calm();
@@ -273,7 +272,7 @@ export class Away {
   soonOn(): boolean {
     const way = this.way;
     if (!way?.stay || way.over || way.late || this.box.isBusy() || !this.isOver(way) || this.isLater(way)) return false;
-    this.looks();
+    this.looks(way);
     return true;
   }
 
@@ -291,12 +290,12 @@ export class Away {
     return this.loop.env.now() - stay!.since >= HOLD_MS;
   }
 
-  /** Gmail is looked at again shortly. */
-  private looks(): void {
-    this.peek ??= this.loop.env.after(PEEK_MS, () => {
-      this.peek = null;
-      this.loop.settle();
-    });
+  /** Gmail is looked at again once it may be told to go on, or has had its time to answer. (What it answers, in its notice, its rows or its address, has it looked at in that very step.) */
+  private looks({ stay }: Way): void {
+    const since = this.loop.env.now() - stay!.since;
+    const ms = [HOLD_MS, ANSWER_MS].find((at) => at > since);
+    this.next?.();
+    this.next = ms === undefined ? null : this.loop.env.after(ms - since, () => this.loop.settle());
   }
 
   /**
@@ -559,7 +558,7 @@ export class Away {
     if (!way.over) {
       if (!way.stay) return;
       if (this.isDue(way, waited)) return this.back(way);
-      return way.stay.still ? undefined : this.looks();
+      return this.looks(way);
     }
     if (way.late) {
       // Gmail does not come back. When its inbox does, it is read.
@@ -614,8 +613,8 @@ export class Away {
     way.view = null;
     if (!way.came) this.owed.left(way.to, way.since);
     this.way = null;
-    this.peek?.();
-    this.peek = null;
+    this.next?.();
+    this.next = null;
     this.beware();
   }
 

@@ -125,7 +125,27 @@ describe('the picture of an email that Gmail builds anew', () => {
     u.sched.advance(100);
     expect(u.picture.on).toBe(true);
     u.email.append(again);
-    u.sched.advance(STANDS_MS + 50);
+    u.changed();
+    u.sched.advance(STANDS_MS - 1);
+    expect(u.picture.on).toBe(true);
+    u.sched.advance(1);
+    expect(u.picture.on).toBe(false);
+    u.rebuilt.stop();
+  });
+
+  it('goes only so long after the last time the email was built anew', () => {
+    const u = undone();
+    const anew = (): void => {
+      const message = u.email.querySelector('.adn')!;
+      message.replaceWith(message.cloneNode(true));
+      u.changed();
+    };
+    anew();
+    u.sched.advance(STANDS_MS - 10);
+    anew();
+    u.sched.advance(STANDS_MS - 1);
+    expect(u.picture.on).toBe(true);
+    u.sched.advance(1);
     expect(u.picture.on).toBe(false);
     u.rebuilt.stop();
   });

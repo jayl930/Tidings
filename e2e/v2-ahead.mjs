@@ -47,7 +47,8 @@ await until(page, (to) => location.hash === to, FAR);
 await rest(5000);
 let all = await seen(page);
 const went = all.find((l) => l.address.startsWith('search'));
-check('Gmail is sent there with the click, a moment after our list is drawn', went.at >= 40 && went.at < 400 ? 'yes' : went.at, 'yes');
+const drawnFirst = all[all.indexOf(went) - 1];
+check('Gmail is sent there with the click, and not before our list of it was painted', [drawnFirst.address, drawnFirst.cursor === went.cursor, went.at < 400 ? 'yes' : went.at], ['inbox', true, 'yes']);
 check('and stays', all.slice(all.indexOf(went)).filter((l) => !l.address.startsWith('search')), []);
 check('our list is what is on show in every frame', [...new Set(all.map((l) => l.stage))], ['list']);
 check("with an empty search box, the bundle's name over it", await state().then(({ steps: n, ...s }) => s), { stage: 'list', box: '', name: 'Far' });
@@ -111,8 +112,9 @@ await begun(page);
 await page.evaluate(() => window.gmail.message.open());
 await page.keyboard.type('half a mess');
 const written = () => page.evaluate(() => { const { text, twice } = window.gmail.message; return [text?.textContent ?? null, document.activeElement === text, twice.length]; });
+// (The caret is in it again right after the click: Gmail leaves as soon as our list is painted.)
+await page.evaluate(() => addEventListener('click', () => setTimeout(() => window.gmail.message.text.focus()), { once: true, capture: true }));
 await pick('label:Far');
-await page.evaluate(() => window.gmail.message.text.focus());
 await rest(2000);
 await page.keyboard.press('End'); // (Given the focus by a script the caret is at the start.)
 await page.keyboard.type('age');

@@ -24,8 +24,6 @@ export const isOtherApp = (hash: string): boolean => /^(calls|chat|rooms|spaces)
 
 /** For this long at most our screen stays, once Gmail's address says another app, for want of a sign that it is on show, ms. */
 export const GIVE_WAY_MS = 500;
-/** How often that sign is looked for meanwhile, ms. */
-const LOOK_MS = 30;
 
 /** Mail is on show; it still is, with Gmail's address at another app already; another app is; the mail is on its way back. */
 export type AppNow = 'mail' | 'leaving' | 'other' | 'coming';
@@ -56,7 +54,10 @@ export class OtherApp {
     // (A tab opened there never had any mail on show.)
     const still = this.now !== 'other' && this.now !== 'coming' && !!view && view === this.view && env.now() - this.since < GIVE_WAY_MS;
     this.now = still ? 'leaving' : 'other';
-    if (still) this.wait = env.after(LOOK_MS, this.changed);
+    if (still) {
+      const stops = [env.watch(env.doc.body, () => mainView(env.doc) !== view && this.changed()), env.after(this.since + GIVE_WAY_MS - env.now(), this.changed)];
+      this.wait = () => stops.forEach((stop) => stop());
+    }
     return this.now;
   }
 

@@ -20,7 +20,8 @@
  * - Gmail's keys are turned off unless the user turned them on in its
  *   settings. A key does nothing then, and Gmail shows no cursor.
  *
- * So a star comes off by the key, and by a click where the key is of no use.
+ * So a star comes off by the key, and by a click where the key is of no use: at
+ * once where that is known, and else once the key had its time.
  * Mostly that is one press. Where a click only brought the next kind the star is
  * not clicked through all of them: "Remove star" in the menu under More takes
  * it off whatever it is (starMenu.ts). Only where that is not to be had the clicks
@@ -118,7 +119,7 @@ function rest(job: Act, ids: readonly ThreadId[], { loop, rests }: Tools): void 
  * of the inbox tells.
  */
 export const takeOff: Way = (job, view, change, tools) => {
-  const { loop, inbox, ticks, answers, offInRow, rests, menu } = tools;
+  const { loop, inbox, ticks, answers, offInRow, rests, menu, keysOff } = tools;
   const now = loop.env.now();
   const refuse = (): void => loop.over(refused(job));
   const rows = rowsOf(job, view);
@@ -145,7 +146,8 @@ export const takeOff: Way = (job, view, change, tools) => {
     if (what === 'key' || what === 'click') job.pressed = true;
     return at;
   };
-  const deaf = !!at?.deaf;
+  // (Known to be turned off, or found to be at a row before this one.)
+  const deaf = !!at?.deaf || keysOff();
   let t = at?.id === row.id ? at : did('tick', deaf ? 0 : CURSOR_MS, deaf);
   const star = starOf(row.el)!;
   if (t.did === 'key' || t.did === 'click') {
@@ -246,7 +248,7 @@ function awaits(job: Act, tools: Tools): void {
  * next.
  */
 export const inReader: Way = (job, view, change, tools) => {
-  const { loop, inbox, answers, offInRow, rests } = tools;
+  const { loop, inbox, answers, offInRow, rests, keysOff } = tools;
   const id = job.ids[0]!;
   const now = loop.env.now();
   if (!trying.has(job) && bare(view)) return awaits(job, tools);
@@ -291,9 +293,9 @@ export const inReader: Way = (job, view, change, tools) => {
     // The star is on a message that is not drawn. The key would put one more on.
     if (!wanted && !on().length) return notInReader(job, tools);
     if (!wanted && rests.left(id, now)) return rest(job, [id], tools);
-    t = { since: now, turns: new Turns(), faces: [], at: now, row: inRow, clicked: null };
+    t = { since: now, turns: new Turns(), faces: [], at: -Infinity, row: inRow, clicked: null };
     trying.set(job, t);
-    press(t);
+    if (!keysOff()) press(t);
   }
   const { clicked, turns } = t;
   /** The star the key was about: it is the one that has changed since. */

@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { gmailLongId } from '../fakepage/page';
 import { mouseDown, type } from '../fakepage/userHand';
 import { letGo, num, t, watchedTab } from '../fakepage/watchedTab';
+import { LONG_MS } from '../app/longRest';
 import { appWorld, gmailRests } from '../fakepage/world';
 import { mail } from '../sim/world';
 import { STAGE } from './column';
@@ -118,7 +119,7 @@ describe('a list nobody asked for', () => {
   }, 30_000);
 
   it('Gmail leaves on its way to mail that is to be unread again, and that comes up twice for it: it is unread in the end, and the user is at the email they opened', () => {
-    for (const seed of [1, 2, 3, 4, 5, 6]) {
+    for (const seed of [1, 2, 3, 4, 5, 6, 8, 9, 12]) {
       const s = watchedTab(seed, 1);
       s.to(4);
       s.seen();
@@ -131,7 +132,10 @@ describe('a list nobody asked for', () => {
       s.pass(100);
       wanders(s, 'all');
       s.pass(15_000);
-      expect([s.seen().saw, s.at(2), num(s.core.view.open), ...[4, 3].map((n) => s.unread(n))], `seed ${seed}`).toEqual(['2', true, '2', [true, true], [true, true]]);
+      expect([s.seen().saw, s.at(2), num(s.core.view.open)], `seed ${seed}`).toEqual(['2', true, '2']);
+      // (It can come up once more after it was made unread. No trip is made for that alone before a long rest: "Mail nobody has seen", lib/core/runner.ts.)
+      s.pass(LONG_MS);
+      expect([s.seen().saw, s.at(2), num(s.core.view.open), ...[4, 3].map((n) => s.unread(n))], `seed ${seed}, rested`).toEqual(['2', true, '2', [true, true], [true, true]]);
     }
   }, 30_000);
 

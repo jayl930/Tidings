@@ -12,8 +12,9 @@
  * - The colours are looked at once Gmail's script is through with its page,
  *   before that is painted: ours is in the new ones in the frame in which
  *   Gmail is. But once a frame at most: a tab that loads gets dozens of
- *   style sheets. And twice more a while later: a style sheet that Gmail
- *   loads for it is not there at once.
+ *   style sheets. And as a style sheet that Gmail loads for it is in, which
+ *   the browser tells of its link (`load`). Of one that another style sheet
+ *   brings in nobody is told: for that they are looked at twice more.
  * - Our own style sheets stand in that head too, and one of them changes
  *   with every bundle that comes on screen. They say nothing of Gmail's
  *   theme, and looking all the same would have the page styled once more in
@@ -83,7 +84,10 @@ export function onTheme(env: Env, fn: () => void): () => void {
     drop();
     later = LOOK_AGAIN_MS.map((ms) => env.after(ms, fn));
   };
-  const stops = [env.watch(doc.head, changed), env.attr(doc.body, 'class', changed), drop, () => frame?.()];
+  const loaded = (e: Event): void => void ((e.target as Element).matches(`link:not([id^="${OURS}"])`) && look());
+  // (It does not go up the page: it is heard on its way down.)
+  doc.head.addEventListener('load', loaded, true);
+  const stops = [env.watch(doc.head, changed), env.attr(doc.body, 'class', changed), () => doc.head.removeEventListener('load', loaded, true), drop, () => frame?.()];
   return () => stops.forEach((stop) => stop());
 }
 

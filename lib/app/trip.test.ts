@@ -460,6 +460,52 @@ describe('what waits because an email is up', () => {
     }
   });
 
+  it('until then a change to the page has that one reason asked for, and nothing else', () => {
+    const w = broughtBack();
+    click(w, HEAD);
+    folds(w, true);
+    w.sched.advance(8000);
+    const { doc } = w.gmail;
+    const real = doc.getSelection.bind(doc);
+    let asked = 0;
+    doc.getSelection = () => (asked++, real());
+    for (let i = 0; i < 20; i++) {
+      touched(w);
+      w.sched.advance(1);
+    }
+    expect([asked, inbox(w)]).toEqual([0, '4 3 2 1']);
+    // (Another one has come meanwhile: that is what it waits for then.)
+    real()!.selectAllChildren(doc.querySelector(HEAD)!);
+    folds(w, false);
+    touched(w);
+    w.sched.advance(3000);
+    expect([asked > 0, inbox(w)]).toEqual([true, '4 3 2 1']);
+    real()!.removeAllRanges();
+    doc.dispatchEvent(new (doc.defaultView!.Event)('selectionchange') as unknown as Event);
+    w.sched.advance(3000);
+    expect(inbox(w)).toBe(ALL);
+  });
+
+  it('how the messages stand is looked at with the first key in an email, and with the next ones only for what has come since', () => {
+    const w = broughtBack();
+    const win = w.gmail.doc.defaultView!;
+    const real = win.getComputedStyle.bind(win);
+    let looks = 0;
+    win.getComputedStyle = ((...a: Parameters<typeof real>) => ((looks += Number(a[0].matches('[data-legacy-message-id]'))), real(...a))) as typeof win.getComputedStyle;
+    const at = (k: string): number => {
+      looks = 0;
+      key(w, k);
+      return looks;
+    };
+    at('n');
+    expect(at('n')).toBe(0);
+    const message = w.gmail.doc.querySelector('div[role="main"] [data-legacy-message-id]')!;
+    const next = message.cloneNode(true) as Element;
+    next.setAttribute('data-legacy-message-id', 'new');
+    message.after(next);
+    expect([at('n') > 0, at('n')]).toEqual([true, 0]);
+  });
+
   it('nor where the email has the page to itself', () => {
     const w = tab(MAILS, { split: false });
     w.app.core.actOn([t(6)], { type: 'archive' });

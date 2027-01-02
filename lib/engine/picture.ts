@@ -26,8 +26,14 @@ export interface Asks {
   of: ThreadId;
   /** It stands there so long at most, ms. */
   most?: number;
-  /** Gmail is done with the email. (Up is not enough for one it builds anew: that is up all the while.) */
-  done?: () => boolean;
+  /** Whether Gmail is done with the email. (Up is not enough for one it builds anew: that is up all the while.) */
+  done?: Done;
+}
+
+/** Whoever says so runs `again` once it is. */
+export interface Done {
+  is(): boolean;
+  stop(): void;
 }
 
 /** What it goes by. */
@@ -38,17 +44,13 @@ export interface Reader {
   up(): ThreadId | null;
 }
 
-/** Gmail is not done with the email: it is asked again after this long, ms. */
-const LOOK_MS = 15;
-
 export class Picture {
   private still: EmailStill;
   private its: Asks | null = null;
   /** The email of the one that is on its way out. */
   private last: ThreadId | null = null;
-  /** The end of its time, and the next look. */
+  /** The end of its time. */
   private end: (() => void) | null = null;
-  private next: (() => void) | null = null;
 
   /** `again`: how things stand is to be looked at again, and with that whether it can go (`look`). */
   constructor(
@@ -108,18 +110,10 @@ export class Picture {
 
   private has(asks: Asks, parts: HTMLElement[] = []): HTMLElement[] {
     this.ends();
-    if (!this.still.on) return parts;
+    if (!this.still.on) return asks.done?.stop(), parts;
     this.its = asks;
     if (asks.most !== undefined) this.end = this.env.after(asks.most, () => (this.drop(), this.again()));
-    if (asks.done) this.soon();
     return parts;
-  }
-
-  private soon(): void {
-    this.next ??= this.env.after(LOOK_MS, () => {
-      this.next = null;
-      this.again();
-    });
   }
 
   /** It goes, if it can by now. True: it is gone. */
@@ -130,11 +124,7 @@ export class Picture {
     if (open === null || (its.of !== open && its.by !== 'step')) return this.drop(), true;
     if (its.of !== open) return false;
     if (this.at.up() !== open) return this.still.waits(), false;
-    if (its.done && !its.done()) {
-      this.still.waits();
-      this.soon();
-      return false;
-    }
+    if (its.done && !its.done.is()) return this.still.waits(), false;
     if (!this.still.gives()) return false;
     this.drop();
     return true;
@@ -160,8 +150,8 @@ export class Picture {
 
   private ends(): void {
     this.end?.();
-    this.next?.();
-    this.end = this.next = this.its = null;
+    this.its?.done?.stop();
+    this.end = this.its = null;
   }
 
   drop(): void {

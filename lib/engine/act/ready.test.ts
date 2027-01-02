@@ -182,7 +182,8 @@ describe('a button', () => {
     w.sched.advance(OFF_MS - 1);
     expect(ready.can(b, from)).toBe(false);
     w.sched.advance(1);
-    expect([ready.can(b, from), looks()]).toEqual([true, 0]);
+    // (Whoever wants to press it gets to look at that very moment.)
+    expect([ready.can(b, from), looks()]).toEqual([true, 1]);
   });
 
   it.each(['aria-disabled', 'class'] as const)('that says so by its %s: whoever wants it looks in the moment it says otherwise, also where it did not yet as it was asked first', (by) => {

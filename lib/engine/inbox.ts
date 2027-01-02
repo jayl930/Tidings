@@ -201,17 +201,36 @@ export function diff(was: readonly Row[], now: readonly Row[]): { news: Row[]; g
 }
 
 /**
- * Gmail drew the row anew where it stood, and it is the same as before:
- * Gmail draws its whole list anew 0.9s after a label (Q262). Mail that is
- * new in its conversation would have put it on top, or made it unread.
+ * The conversations whose row stands where it stood, going by the others, and has
+ * not become unread: drawn anew like that it says nothing new. Gmail draws its
+ * whole list anew 0.9s after a label (Q262). Mail that is new in its conversation
+ * would have put it on top, or made it unread.
  */
-export function stands(row: Row, was: readonly Row[], now: readonly Row[]): boolean {
-  const old = was.findIndex((r) => r.id === row.id);
-  if (old < 0 || (row.facts.unread && !was[old]!.facts.unread)) return false;
-  const above = new Set(now.slice(0, now.indexOf(row)).map((r) => r.id));
-  const below = new Set(now.slice(now.indexOf(row) + 1).map((r) => r.id));
-  return !was.slice(0, old).some((r) => below.has(r.id)) && !was.slice(old + 1).some((r) => above.has(r.id));
+export function unmoved(was: readonly Row[], now: readonly Row[]): Set<ThreadId> {
+  const before = new Map(was.map((r, i) => [r.id, i]));
+  const both = now.filter((r) => before.has(r.id));
+  const at = both.map((r) => before.get(r.id)!);
+  const out = new Set<ThreadId>();
+  // (None that stood below it is above it now, and from the end up none that stood above it is below.)
+  let most = -1;
+  both.forEach((r, i) => {
+    if (at[i]! > most && !(r.facts.unread && !was[at[i]!]!.facts.unread)) out.add(r.id);
+    most = Math.max(most, at[i]!);
+  });
+  let least = Infinity;
+  for (let i = both.length - 1; i >= 0; i--) {
+    if (at[i]! > least) out.delete(both[i]!.id);
+    least = Math.min(least, at[i]!);
+  }
+  return out;
 }
+
+/** Two readings of its list, for what is asked of each row: how it was, and whether it stands where it stood. */
+interface Before {
+  was: ReadonlyMap<ThreadId, Row>;
+  unmoved: ReadonlySet<ThreadId>;
+}
+const since = (was: readonly Row[], now: readonly Row[]): Before => ({ was: new Map(was.map((r) => [r.id, r])), unmoved: unmoved(was, now) });
 
 /** The rows that stand above one they stood below. */
 function risen(was: readonly Row[], now: readonly Row[]): Set<ThreadId> {
@@ -290,7 +309,7 @@ export class Inbox implements Pages, Parts, Found, Asked {
    * Gmail was told through its reader the list was not even on show: back
    * on show it is behind. The row tells nothing until Gmail has taken it
    * out, put it somewhere else, or loaded the list afresh. (Drawn anew
-   * where it stood, it is behind as before: `stands`.)
+   * where it stood, it is behind as before: `unmoved`.)
    */
   private behind = new Map<ThreadId, HTMLElement>();
   /**
@@ -500,11 +519,12 @@ export class Inbox implements Pages, Parts, Found, Asked {
     }
     // (Which of the rows that left the page's end were taken out is for `left` to say.)
     const d = diff(home.rows, rows);
-    d.news = d.news.filter((r) => !this.onlyStarred(r, home.rows));
+    const before = since(home.rows, rows);
+    d.news = d.news.filter((r) => !this.onlyStarred(r, before));
     const missed = (id: ThreadId): boolean => !this.returning.has(id);
     const gone = this.left(view, rows, whole, { gone: d.gone.filter(missed), lost: d.lost.filter(missed) });
-    const news = this.newsOf(d.news, home.rows, rows);
-    const fresh = news.filter((r) => !this.repeats(r, home.rows, rows, reworded));
+    const news = this.newsOf(d.news, before, rows);
+    const fresh = news.filter((r) => !this.repeats(r, before, reworded));
     for (const r of news) this.returning.delete(r.id);
     if (d.changed || news.length || of || (whole && !home.whole)) {
       this.loop.say({ type: 'page', list: INBOX, stamp: home.stamp, rows: facts(rows), complete: whole, ...(of && { of }) });
@@ -521,22 +541,24 @@ export class Inbox implements Pages, Parts, Found, Asked {
   }
 
   /** What is news of the rows Gmail drew anew, going by what it was told. */
-  private newsOf(drawn: readonly Row[], was: readonly Row[], rows: readonly Row[]): Row[] {
-    const others = rows.filter((r) => this.stayed.has(r.id) && this.behind.get(r.id) === r.el && this.behind.delete(r.id) && !same(this.then.get(r.id)!, r.facts));
+  private newsOf(drawn: readonly Row[], before: Before, rows: readonly Row[]): Row[] {
+    const others = new Set(rows.filter((r) => this.stayed.has(r.id) && this.behind.get(r.id) === r.el && this.behind.delete(r.id) && !same(this.then.get(r.id)!, r.facts)));
     this.stayed.clear();
+    const at = new Map(rows.map((r) => [r.id, r]));
+    const anew = new Set(drawn);
     // A row that still stands as it stood when Gmail was told to take its conversation out is not news, whatever it says.
     for (const [id, el] of this.behind) {
-      const now = rows.find((r) => r.id === id);
+      const now = at.get(id);
       if (now?.el === el) continue;
       // (Told to bring it back meanwhile, Gmail did just that when it draws the row anew.)
-      if (now && !this.returning.has(id) && stands(now, was, rows)) this.behind.set(id, now.el);
+      if (now && !this.returning.has(id) && before.unmoved.has(id)) this.behind.set(id, now.el);
       else this.behind.delete(id);
     }
     for (const [id, { el, on }] of this.starring) {
-      const now = rows.find((r) => r.id === id);
+      const now = at.get(id);
       if (now?.el !== el || now.facts.starred === on) this.starring.delete(id);
     }
-    return rows.filter((r) => others.includes(r) || (drawn.includes(r) && !this.behind.has(r.id)));
+    return rows.filter((r) => others.has(r) || (anew.has(r) && !this.behind.has(r.id)));
   }
 
   /**
@@ -564,15 +586,16 @@ export class Inbox implements Pages, Parts, Found, Asked {
     const d = diff(home.rows, rows);
     const left = [...d.gone, ...d.lost].filter((id) => !this.returning.has(id));
     const gone = left.filter((id) => this.behind.has(id));
-    const drawn = d.news.filter((r) => !this.onlyStarred(r, home.rows));
-    const news = this.newsOf(drawn, home.rows, rows);
+    const before = since(home.rows, rows);
+    const drawn = d.news.filter((r) => !this.onlyStarred(r, before));
+    const news = this.newsOf(drawn, before, rows);
     // Nobody here took it out, and no new row pushed it off the end.
     let odd = left.length > gone.length && (d.gone.some((id) => !gone.includes(id)) || rows.length < home.rows.length);
     const up = risen(home.rows, rows);
     for (const r of news) {
-      if (this.repeats(r, home.rows, rows, reworded)) continue;
+      if (this.repeats(r, before, reworded)) continue;
       const back = this.returning.delete(r.id);
-      const known = back || (this.all ? this.all.has(r.id) : home.rows.some((old) => old.id === r.id));
+      const known = back || (this.all ? this.all.has(r.id) : before.was.has(r.id));
       if (!known) {
         odd ||= !this.wondered.has(r.id);
         this.wondered.add(r.id);
@@ -601,17 +624,17 @@ export class Inbox implements Pages, Parts, Found, Asked {
   }
 
   /**
-   * Gmail drew the row anew where it stood, and it says word for word what it said (`stands`). That is as old as the
+   * Gmail drew the row anew where it stood, and it says word for word what it said (`unmoved`). That is as old as the
    * list: mail archived on the phone, of which a search had told us, was back in our list by it until the next Refresh.
    */
-  private repeats(row: Row, was: readonly Row[], now: readonly Row[], reworded: ReadonlySet<ThreadId>): boolean {
-    const old = was.find((r) => r.id === row.id);
-    return !!old && !this.returning.has(row.id) && !reworded.has(row.id) && same(old.facts, row.facts) && stands(row, was, now);
+  private repeats(row: Row, { was, unmoved }: Before, reworded: ReadonlySet<ThreadId>): boolean {
+    const old = was.get(row.id);
+    return !!old && !this.returning.has(row.id) && !reworded.has(row.id) && same(old.facts, row.facts) && unmoved.has(row.id);
   }
 
   /** All that is new in this row is a star that was made in Gmail's reader. */
-  private onlyStarred(row: Row, was: readonly Row[]): boolean {
-    const old = was.find((r) => r.id === row.id);
+  private onlyStarred(row: Row, { was }: Before): boolean {
+    const old = was.get(row.id);
     return !!old && this.starring.get(row.id)?.el === row.el && same({ ...old.facts, starred: row.facts.starred }, row.facts);
   }
 

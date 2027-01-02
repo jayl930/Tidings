@@ -37,6 +37,9 @@ interface Followed {
   from: number;
   /** Since when it was seen to say that it cannot be pressed. Null: it never did. */
   off: number | null;
+  /** When its time is up, and the end of waiting for that. */
+  due: number;
+  wait: () => void;
   stop: () => void;
 }
 
@@ -61,6 +64,7 @@ export class Ready {
     const at = this.at!;
     const can = isOff(button) ? now - (at.off ??= now) >= OFF_MS : at.off !== null || now - from >= quiet;
     if (can) this.stop();
+    else this.wake(at, at.off !== null ? at.off + OFF_MS : from + quiet);
     return can;
   }
 
@@ -72,15 +76,27 @@ export class Ready {
 
   private follow(button: HTMLElement, from: number): void {
     this.stop();
-    const at: Followed = { button, from, off: null, stop: () => {} };
+    const at: Followed = { button, from, off: null, due: Infinity, wait: () => {}, stop: () => {} };
     const said = (): void => {
       if (this.at !== at) return;
-      if (isOff(button)) at.off ??= this.env.now();
+      if (isOff(button)) this.wake(at, (at.off ??= this.env.now()) + OFF_MS);
       else if (at.off !== null) this.look();
     };
     // (Gmail writes both. Which of them comes first is nothing to go by: `isOff` asks for the two of them.)
     const stops = [this.env.attr(button, 'aria-disabled', said), this.env.attr(button, 'class', said)];
-    at.stop = () => stops.forEach((stop) => stop());
+    at.stop = () => [...stops, at.wait].forEach((stop) => stop());
     this.at = at;
+  }
+
+  /** Whoever wants to press it looks again when its time is up, where it has said nothing until then. */
+  private wake(at: Followed, due: number): void {
+    const ms = due - this.env.now();
+    if (due === at.due) return;
+    at.wait();
+    at.due = due;
+    at.wait = this.env.after(Math.max(0, ms), () => {
+      at.due = Infinity;
+      if (this.at === at) this.look();
+    });
   }
 }

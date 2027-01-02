@@ -20,10 +20,7 @@
 import { BEHIND } from './column';
 import { inboxName, pageOf } from './dom';
 import type { Env } from './env';
-import { inboxSays } from './numbers';
-
-/** While Gmail is behind our list it is looked at this often: for the number in its menu, and whether it is back. */
-export const COUNT_MS = 250;
+import { inboxSays, menuOf } from './numbers';
 
 /**
  * The number of unread mail as Gmail writes it into the tab's title
@@ -43,25 +40,25 @@ export class Title {
   private inbox: string | null = null;
   /** What Gmail wrote while it was behind our list, and what stands there in its place. Null: the title is Gmail's own. */
   private over: { gmails: string; ours: string } | null = null;
-  private again: (() => void) | null = null;
+  /** Gmail's menu, followed for the number in it while Gmail is behind our list. */
+  private menu: { el: Element; stop(): void } | null = null;
 
   constructor(private env: Env) {}
 
-  /** The title is made to say what the user sees. Asked whenever something was written into it, or the engine had something to say. */
+  /** The title is made to say what the user sees. Asked whenever something was written into it, and after each look the engine has had at Gmail. */
   look(): void {
     const { doc } = this.env;
     const name = inboxName(doc);
     const gmails = this.over && doc.title === this.over.ours ? this.over.gmails : doc.title;
     this.over = null;
-    this.again?.();
-    this.again = null;
+    const behind = doc.documentElement.hasAttribute(BEHIND);
+    this.follow(behind ? menuOf(doc) : null);
     if (unreadIn(gmails, name) !== null) this.inbox = gmails;
-    if (!doc.documentElement.hasAttribute(BEHIND)) {
+    if (!behind) {
       // (On the way back to the inbox Gmail is about to write its title: until then the one that stands there is right.)
       if (pageOf(this.env.hash()) === null) this.write(gmails);
       return;
     }
-    this.again = this.env.after(COUNT_MS, () => this.look());
     if (this.inbox === null) return;
     const n = inboxSays(doc);
     const ours = n === null ? this.inbox : name + (n && ` (${n})`) + this.inbox.slice(name.length).replace(/^\s*\([\d.,\s]+\)/, '');
@@ -70,8 +67,13 @@ export class Title {
   }
 
   stop(): void {
-    this.again?.();
-    this.again = null;
+    this.follow(null);
+  }
+
+  private follow(el: Element | null): void {
+    if (el === (this.menu?.el ?? null)) return;
+    this.menu?.stop();
+    this.menu = el && { el, stop: this.env.watch(el, () => this.look()) };
   }
 
   private write(title: string): void {
