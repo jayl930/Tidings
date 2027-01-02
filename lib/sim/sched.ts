@@ -49,6 +49,9 @@ export class Sched {
    */
   onMoment: (() => void) | null = null;
 
+  /** These run at the end of each thing that happens, before the next one: a page that is watched says then what it changed. */
+  readonly ends = new Set<() => void>();
+
   /** `fn` runs `ms` from now. */
   after(ms: number, fn: () => void): void {
     this.due.push({ at: this.now + ms, seq: ++this.seq, fn });
@@ -84,6 +87,8 @@ export class Sched {
   advance(ms: number): void {
     if (++this.moves > MOVES) throw new Error(`the clock was moved on ${MOVES} times: what is waited for never comes`);
     const end = this.now + ms;
+    // (What a scene did itself since the clock was moved on last.)
+    for (const fn of [...this.ends]) fn();
     let left = AT_ONCE;
     for (let d = this.take(end); d; d = this.take(end)) {
       // (One thing brings the next, and no time passes: a tab would stand still for ever, and a test took all the memory there is.)
@@ -92,6 +97,7 @@ export class Sched {
       if (d.at > this.now) this.onMoment?.();
       this.now = d.at;
       d.fn();
+      for (const fn of [...this.ends]) fn();
     }
     if (end > this.now) this.onMoment?.();
     this.now = end;
@@ -99,11 +105,13 @@ export class Sched {
 
   /** Time runs until nothing is left to happen. */
   drain(limit = 100_000): void {
+    for (const fn of [...this.ends]) fn();
     for (let d = this.take(Infinity); d; d = this.take(Infinity)) {
       if (!limit--) throw new Error('the model of Gmail never comes to rest');
       if (d.at > this.now) this.onMoment?.();
       this.now = d.at;
       d.fn();
+      for (const fn of [...this.ends]) fn();
     }
     this.onMoment?.();
   }

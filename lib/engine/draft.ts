@@ -44,6 +44,7 @@
  */
 import { emailIn } from './dom';
 import type { Change, Env } from './env';
+import { isNewNotice, noticeUp, type NoticeUp } from './notice';
 import { popupUp } from './popups';
 import { focused, isOurs, letterOf, pick } from './press';
 
@@ -62,7 +63,7 @@ export const GONE_MS = 1_000;
 /**
  * Gmail says in a notice that it discarded a box with text in it, 52 to 72ms
  * after the press (live round 14): one that has only what Gmail wrote there,
- * say. That is up by then. An empty box goes without a word, after 31ms.
+ * say. This is the most that is waited for that. An empty box goes without a word, after 31ms.
  */
 export const SAID_MS = 400;
 /** For so long a file that was put to a reply counts as not saved. */
@@ -207,8 +208,8 @@ export class Draft {
   private refused = -Infinity;
   /** An Escape was taken as it went down: its going up is too. */
   private took = false;
-  /** Discard was pressed. `told`: Gmail gives a notice of it. */
-  private dropped: { box: HTMLElement; at: number; told: boolean } | null = null;
+  /** Discard was pressed. `told`: Gmail gives a notice of it, another than `was`. */
+  private dropped: { box: HTMLElement; at: number; told: boolean; was: NoticeUp | null } | null = null;
   private stops: (() => void)[] = [];
 
   /** `settle`: a look at Gmail, now. */
@@ -333,7 +334,7 @@ export class Draft {
     }
     // (A change gets a notice of Gmail's with an Undo in it. One that is about the box must not be taken for that: it
     // is up before Gmail is told of the change.)
-    if (this.dropped && now - this.dropped.at < (this.dropped.box.isConnected ? GONE_MS : why === 'change' && this.dropped.told ? SAID_MS : 0)) return 'soon';
+    if (this.dropped && now - this.dropped.at < (this.dropped.box.isConnected ? GONE_MS : why === 'change' && this.dropped.told && !isNewNotice(this.dropped.was, noticeUp(this.env.doc)) ? SAID_MS : 0)) return 'soon';
     this.dropped = null;
     return 'yes';
   }
@@ -343,7 +344,7 @@ export class Draft {
     const button = hasWords(box.querySelector(EDITOR)!) ? null : box.querySelector(DISCARD);
     if (!button) return false;
     const told = !isBlank(textOf(box));
-    this.dropped = { box, at: this.env.now(), told };
+    this.dropped = { box, at: this.env.now(), told, was: noticeUp(this.env.doc) };
     pick(button);
     if (told) this.said(SAID_MS);
     return true;

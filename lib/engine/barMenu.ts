@@ -53,10 +53,11 @@
  * until Gmail has closed it.
  */
 import { bare } from './bare';
-import { Came, inView } from './came';
+import { Came, inView, SURE_MS } from './came';
 import { THEME } from './column';
 import { isTicked, listToolbar, mainView, rowEls } from './dom';
 import type { Env } from './env';
+import { MenuWatch } from './menuWatch';
 import { keepFocus, pick, press as down } from './press';
 
 export type BarMenuOf = 'select' | 'more';
@@ -88,11 +89,11 @@ const LIT = 'J-N-JT';
 const TOOL_LIT = 'd-Na-N-JW';
 const lit = (it: Element, on: boolean): void => void it.classList.toggle(it.matches(TOOL) ? TOOL_LIT : LIT, on);
 
-/** So long Gmail gets to bring its menu, ms, and so often it is looked for. */
+/** So long Gmail gets to bring its menu, ms. */
 export const MENU_MS = 400;
-const LOOK_MS = 10;
-/** So long Gmail gets to be back at its list after an email was closed. */
+/** So long Gmail gets to be back at its list after an email was closed, and so often it is looked for. */
 export const LISTED_MS = 3_000;
+const LIST_LOOK_MS = 10;
 
 const ENGLISH: Record<BarMenuOf, readonly (readonly [BarChoice | null, string])[]> = {
   select: [['all', 'All'], ['none', 'None'], ['read', 'Read'], ['unread', 'Unread'], ['starred', 'Starred'], ['unstarred', 'Unstarred']],
@@ -259,12 +260,14 @@ export class BarMenus {
   onceListed(then: () => void, off: () => boolean): void {
     this.forget();
     const till = this.env.now() + LISTED_MS;
+    // (Not at the engine's look that sees the list come: a Refresh that is due is pressed in the same moment, after that, and
+    // closes a menu on its way.)
     const look = (): void => {
       this.listed = null;
       const view = this.view();
       if (view && mainView(this.env.doc) === view) return then();
       if (off() || this.env.now() >= till) return;
-      this.listed = this.env.after(LOOK_MS, look);
+      this.listed = this.env.after(LIST_LOOK_MS, look);
     };
     look();
   }
@@ -319,7 +322,6 @@ export class BarMenus {
     this.its.get(button)?.removeAttribute(SHUT);
     const came = new Came(() => menus(doc), true);
     const from = this.env.now();
-    let look: (() => void) | null = null;
     let menu: HTMLElement | undefined;
     let wanted = true;
     const seen = (): void => {
@@ -327,27 +329,17 @@ export class BarMenus {
       back();
     };
     const end = (): void => {
-      look?.();
+      watch.stop();
       this.peeking = this.waits = null;
       // (Its button closes it as it opened it. One in which something was picked is closed already.)
       if (menu ? came.open(menu) : wanted) press(button);
       if (menu) this.shut(menu, came);
       seen();
     };
-    root.setAttribute(PEEK, '');
-    press(button);
-    if (wrong()) {
-      seen();
-      return then();
-    }
-    this.peeking = end;
-    this.waits = () => (wanted = false);
     const see = (): void => {
-      menu = came.menu(this.its.get(button) ?? null, this.env.now() - from) ?? undefined;
-      if (!menu && this.env.now() - from < MENU_MS) {
-        look = this.env.after(LOOK_MS, see);
-        return;
-      }
+      const ms = this.env.now() - from;
+      menu = came.menu(this.its.get(button) ?? null, ms) ?? undefined;
+      if (!menu && ms < MENU_MS) return watch.soon((ms < SURE_MS ? SURE_MS : MENU_MS) - ms);
       if (menu) this.its.set(button, menu);
       if (menu && wanted) read(menu);
       end();
@@ -356,7 +348,18 @@ export class BarMenus {
       if (wanted) then();
       next?.();
     };
-    look = this.env.after(LOOK_MS, see);
+    // (Some of its menus stand in the toolbar itself. And one may come within the press.)
+    const watch = new MenuWatch(this.env, see, () => [button.closest('div.G-atb') ?? button]);
+    root.setAttribute(PEEK, '');
+    watch.soon(SURE_MS);
+    press(button);
+    if (wrong()) {
+      watch.stop();
+      seen();
+      return then();
+    }
+    this.peeking = end;
+    this.waits = () => (wanted = false);
   }
 
   /** Gmail closed it, or does so within a moment: until then nobody sees it. (One that stands there after that is taken off as Gmail takes off its label menu.) */

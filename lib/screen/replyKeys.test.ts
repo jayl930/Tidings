@@ -550,7 +550,9 @@ describe("before Gmail's menu Move to is there", () => {
   it('Escape calls the menu off, and the keys are ours', () => {
     const w = ticked();
     key(w, 'v');
-    types(w, 'wo', 5);
+    // (Before it is up: it was there 10ms after the v.)
+    types(w, 'wo', 2);
+    expect(box(w)).toBe(null);
     key(w, 'Escape');
     key(w, 'j');
     w.sched.advance(4000);

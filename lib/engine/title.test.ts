@@ -5,36 +5,40 @@
  */
 import { Window } from 'happy-dom';
 import { describe, expect, it } from 'vitest';
-import { Sched } from '../sim/sched';
 import { BEHIND } from './column';
 import type { Env } from './env';
-import { COUNT_MS, Title } from './title';
+import { Title } from './title';
 
 function tab(menu: string | null = '3', name = 'Inbox') {
-  const sched = new Sched();
+  /** Who follows Gmail's menu. */
+  const heeds = new Set<() => void>();
   const doc = new Window().document as unknown as Document;
   let hash = 'inbox';
   doc.body.innerHTML = `<div class="aeN"><div class="TO"><a class="J-Ke n0" href="https://mail.google.com/mail/u/0/#inbox">${name}</a>${menu === null ? '' : `<div class="bsU">${menu}</div>`}</div></div>`;
-  const after = (ms: number, fn: () => void): (() => void) => {
-    let on = true;
-    sched.after(ms, () => on && fn());
-    return () => void (on = false);
+  const watch = (el: Element, fn: () => void): (() => void) => {
+    expect(el.className).toBe('aeN');
+    heeds.add(fn);
+    return () => void heeds.delete(fn);
   };
-  const title = new Title({ doc, hash: () => hash, after } as unknown as Env);
+  const title = new Title({ doc, hash: () => hash, watch } as unknown as Env);
   return {
-    sched,
+    heeds,
     says: () => doc.title,
     /** Gmail writes a title. */
     gmail(text: string) {
       doc.title = text;
       title.look();
     },
-    /** Gmail is sent behind our list, or is not any more. The next look at it is a moment later. */
+    /** Gmail is sent behind our list, or is not any more. The engine looks at it then. */
     behind(on: boolean, to = hash) {
       doc.documentElement.toggleAttribute(BEHIND, on);
       hash = to;
+      title.look();
     },
-    menu: (count: string) => void (doc.querySelector('.bsU')!.textContent = count),
+    menu(count: string) {
+      doc.querySelector('.bsU')!.textContent = count;
+      for (const fn of [...heeds]) fn();
+    },
     title,
   };
 }
@@ -44,7 +48,6 @@ describe("the tab's title", () => {
     const t = tab();
     for (const text of ['Inbox (3) - someone@example.com - Gmail', 'Plan - someone@example.com - Gmail', 'Sent - someone@example.com - Gmail']) {
       t.gmail(text);
-      t.sched.advance(1000);
       expect(t.says()).toBe(text);
     }
   });
@@ -56,18 +59,15 @@ describe("the tab's title", () => {
     t.gmail('검색결과 (9) - someone@example.com - Gmail');
     expect(t.says()).toBe('받은편지함 (3) - someone@example.com - Gmail');
     t.menu('1,204');
-    t.sched.advance(COUNT_MS);
     expect(t.says()).toBe('받은편지함 (1,204) - someone@example.com - Gmail');
     t.menu('');
-    t.sched.advance(COUNT_MS);
     expect(t.says()).toBe('받은편지함 - someone@example.com - Gmail');
     t.menu('2');
-    t.sched.advance(COUNT_MS);
     expect(t.says()).toBe('받은편지함 (2) - someone@example.com - Gmail');
+    expect(t.heeds.size).toBe(1);
     // Back at the inbox it stands until Gmail has written its own.
     t.behind(false, 'inbox');
-    t.sched.advance(COUNT_MS * 4);
-    expect(t.says()).toBe('받은편지함 (2) - someone@example.com - Gmail');
+    expect([t.says(), t.heeds.size]).toEqual(['받은편지함 (2) - someone@example.com - Gmail', 0]);
     t.gmail('받은편지함 (5) - someone@example.com - Gmail');
     expect(t.says()).toBe('받은편지함 (5) - someone@example.com - Gmail');
   });
@@ -79,7 +79,6 @@ describe("the tab's title", () => {
     t.gmail('Plan - someone@example.com - Gmail');
     expect(t.says()).toBe('Inbox (3) - someone@example.com - Gmail');
     t.behind(false);
-    t.sched.advance(COUNT_MS);
     expect(t.says()).toBe('Plan - someone@example.com - Gmail');
   });
 
@@ -103,7 +102,6 @@ describe("the tab's title", () => {
     t.gmail('Search results - someone@example.com - Gmail');
     t.title.stop();
     t.menu('4');
-    t.sched.advance(COUNT_MS * 4);
     expect(t.says()).toBe('Inbox (3) - someone@example.com - Gmail');
   });
 });

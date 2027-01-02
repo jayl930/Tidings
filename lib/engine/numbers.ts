@@ -17,6 +17,9 @@ const LABEL = '#label/';
 const written = (link: Element): string => link.closest('.TO')?.querySelector('.bsU')?.textContent?.trim() ?? '';
 const numberOn = (link: Element): number => Number(written(link).replace(/\D/g, ''));
 
+/** The menu itself. */
+export const menuOf = (doc: Document): Element | null => doc.querySelector('.aeN');
+
 const inboxLine = (doc: Document): Element | null => doc.querySelector('.TO a.J-Ke[href$="#inbox"]');
 
 /** The number beside the inbox, as it is written there. Empty when nothing is unread, null when the menu does not say. */

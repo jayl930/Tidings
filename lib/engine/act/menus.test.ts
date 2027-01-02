@@ -155,6 +155,37 @@ describe("each of Gmail's menus after each other one, and after itself", () => {
       });
 });
 
+describe('a menu on its way', () => {
+  /** At how many moments one of Gmail's stood there, and nothing was done about it yet. */
+  function waited(does: () => void): number {
+    let n = 0;
+    w.sched.onMoment = () => void (page().documentElement.matches(`[${PLACING}], [data-tidings-peek]`) && menusOf(page()).some((m) => !m.hasAttribute(OUR_MENU) && !isShut(m)) && n++);
+    does();
+    w.sched.advance(1000);
+    w.sched.onMoment = null;
+    return n;
+  }
+
+  it('is seen to in the very step in which it comes, and nobody listens for one any more after that', () => {
+    for (const seed of [1, 2, 3]) {
+      world('display', false, seed);
+      for (const what of ['snooze', 'move', 'more', 'row'] as const) {
+        expect(waited(() => (what === 'row' ? w.engine.gmails.rowMenu(t(2), [t(2)], { x: 300, y: 120 }) : w.engine.gmails.run(what, [t(2)], place(200, 40)))), `${what}, seed ${seed}`).toBe(0);
+        expect([!!seen(), w.sched.ends.size], `${what}, seed ${seed}`).toEqual([true, 0]);
+        key('Escape');
+        w.sched.advance(1000);
+      }
+      let up = 0;
+      expect(waited(() => bars.open('select', place(100, 40), () => up++)), `select, seed ${seed}`).toBe(0);
+      expect(waited(() => bars.openTheirs(w.engine.homeView()!.querySelector<HTMLElement>('.G-atb .fake-tools')!, place(900, 40), () => up++)), `tools, seed ${seed}`).toBe(0);
+      expect([up, w.sched.ends.size], `seed ${seed}`).toEqual([2, 0]);
+      bars.stop();
+      w.dispose();
+    }
+    world('display', false);
+  });
+});
+
 describe('a press that brings no menu', () => {
   it('is made again with the same rows ticked, twice at the most, and then the user is told', () => {
     world('display', false);
@@ -187,7 +218,15 @@ describe('a press that brings no menu', () => {
       w.engine.homeView()!.querySelector('[act="290"]')!.setAttribute('aria-expanded', 'true');
     };
     w.engine.gmails.run('snooze', [t(3)], place(200, 40));
-    w.sched.advance(6000);
+    w.sched.advance(200);
+    // (Nor is Gmail's page read over and over for it: 10 of these looks are the engine's own, one every LOOK_MS.)
+    const engine = w.engine as unknown as { step(): void };
+    const step = engine.step.bind(engine);
+    let looks = 0;
+    engine.step = () => (looks++, step());
+    w.sched.advance(1000);
+    expect([presses, looks > 14 ? looks : 'few']).toEqual([1, 'few']);
+    w.sched.advance(5000);
     expect(presses).toBe(1);
   });
 });

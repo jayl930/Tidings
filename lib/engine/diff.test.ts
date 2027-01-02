@@ -4,9 +4,10 @@
  * the page alone can tell.
  */
 import { describe, expect, it } from 'vitest';
+import { rng } from '../sim/sched';
 import type { Facts } from '../core/types';
 import type { Row } from './dom';
-import { diff, stands } from './inbox';
+import { diff, unmoved } from './inbox';
 
 /** A row of Gmail's own: the element stands for the `tr` it is. */
 const row = (n: number, more: Partial<Facts> = {}, el: object = {}): Row => {
@@ -106,18 +107,32 @@ describe('a row Gmail draws anew', () => {
 
   it('is the one that stood there, where the whole page is drawn anew around it, and also where rows above and below it left or came', () => {
     const now = [row(1), row(2, { unread: true }), row(3)];
-    for (const r of now) expect(stands(r, [a, b, c], now), r.id).toBe(true);
+    expect([...unmoved([a, b, c], now)]).toEqual(['t1', 't2', 't3']);
     // (Its label is on it now, and it was read meanwhile.)
     const changed = row(2, { labels: ['A'] });
-    expect(stands(changed, [a, b, c], [row(9), changed])).toBe(true);
+    expect(unmoved([a, b, c], [row(9), changed]).has(changed.id)).toBe(true);
   });
 
   it('is there again, with something new in it, where it came up in the list or turned unread', () => {
     const top = row(3);
-    expect(stands(top, [a, b, c], [top, again(a), again(b)])).toBe(false);
+    expect(unmoved([a, b, c], [top, again(a), again(b)]).has(top.id)).toBe(false);
     const down = row(1);
-    expect(stands(down, [a, b, c], [again(b), down, again(c)])).toBe(false);
+    expect(unmoved([a, b, c], [again(b), down, again(c)]).has(down.id)).toBe(false);
     const unread = row(3, { unread: true });
-    expect(stands(unread, [a, b, c], [again(a), again(b), unread])).toBe(false);
+    expect(unmoved([a, b, c], [again(a), again(b), unread]).has(unread.id)).toBe(false);
+  });
+
+  it('is told by every other row that was there before, wherever in the list', () => {
+    const rand = rng(7);
+    const some = (): Row[] => Array.from({ length: 8 }, (_, i) => row(i, { unread: rand() < 0.3 })).filter(() => rand() < 0.8).sort(() => (rand() < 0.85 ? 0 : rand() - 0.5));
+    for (let n = 0; n < 500; n++) {
+      const [was, now] = [some(), some()];
+      const at = (rows: readonly Row[], r: Row): number => rows.findIndex((x) => x.id === r.id);
+      const stay = now.filter((r) => {
+        const old = was[at(was, r)];
+        return !!old && !(r.facts.unread && !old.facts.unread) && now.every((x) => at(was, x) < 0 || at(now, x) < at(now, r) === at(was, x) < at(was, r));
+      });
+      expect([...unmoved(was, now)].sort(), `${n}: ${names(was)} ${names(now)}`).toEqual(names(stay).sort());
+    }
   });
 });

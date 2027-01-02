@@ -127,7 +127,7 @@ describe('what the tab shows while Gmail is somewhere behind our list', () => {
     s.w.gmail.menuSays('1,204');
     s.w.wake();
     // (At its inbox Gmail's own title is left as it is.)
-    expect(watched(s.w, 6000).names).toEqual(['Inbox (1)', 'Inbox (1,204)', 'Inbox (1)', 'Inbox (1,204)']);
+    expect(watched(s.w, 6000).names).toEqual(['Inbox (1,204)', 'Inbox (1)', 'Inbox (1,204)']);
   });
 
   it('is the name of the email that was looked up there once the user reads it', () => {

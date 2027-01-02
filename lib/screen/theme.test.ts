@@ -118,7 +118,7 @@ describe("Gmail's theme changed with the tab open", () => {
     (w.gmail as unknown as { set(at: Element, name: string, value: string): void }).set(doc(w).body, 'class', 'night');
     w.sched.advance(FRAME);
     expect(themes(w)).toBe('dark dark dark');
-    // A linked sheet that is not in yet when Gmail asks for it: nobody is told when it comes.
+    // One that a style sheet brings in itself: nobody is told when it comes.
     w.gmail.theme(DARK);
     w.sched.advance(FRAME);
     sheet().textContent = LIGHT;
@@ -126,6 +126,26 @@ describe("Gmail's theme changed with the tab open", () => {
     expect(themes(w)).toBe('dark dark dark');
     w.sched.advance(LOOK_AGAIN_MS[0]!);
     expect(themes(w)).toBe('light light light');
+    w.dispose();
+  });
+
+  it('is told by a linked style sheet as soon as that is in, however long it takes, and not by one of ours', () => {
+    const w = up(box(4));
+    const link = (id: string): HTMLElement => {
+      const el = doc(w).createElement('link');
+      el.id = id;
+      doc(w).head.append(el);
+      (w.gmail as unknown as { touch(el: Node): void }).touch(doc(w).head);
+      return el;
+    };
+    const load = (el: Element): void => void el.dispatchEvent(new (doc(w).defaultView as unknown as typeof globalThis).Event('load'));
+    const [gmails, ours] = [link('gmails'), link('tidings-ours')];
+    w.sched.advance(LOOK_AGAIN_MS[1]! * 2);
+    doc(w).querySelector('style.theme')!.textContent = DARK;
+    load(ours);
+    expect(themes(w)).toBe('light light light');
+    load(gmails);
+    expect(themes(w)).toBe('dark dark dark');
     w.dispose();
   });
 

@@ -281,6 +281,12 @@ export function browserEnv(win: Tab): Wheel {
       seen.observe(node, { childList: true, subtree: true, attributes: true, characterData: true });
       return () => seen.disconnect();
     },
+    popups(els, fn) {
+      const seen = new win.MutationObserver(() => fn());
+      seen.observe(win.document.body, { childList: true });
+      for (const el of els) seen.observe(el, { childList: true, subtree: true, attributes: true, characterData: true });
+      return () => seen.disconnect();
+    },
     follow(node, fn) {
       let on = true;
       const seen = new win.MutationObserver((changes) => fn(changes));

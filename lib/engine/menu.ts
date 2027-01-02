@@ -81,6 +81,7 @@ import { AWAY, filterBox, itemCheck, LABEL_MENU, labelButtonAt, labelButtons, la
 import type { Env } from './env';
 import { enter, escape, isOurs, press } from './press';
 import { Ready } from './act/ready';
+import { MenuWatch } from './menuWatch';
 
 /** The attribute on the page's root element while Gmail's label menu is ours: "hidden", or "shut" for the step in which it is closed. */
 export const VEIL = 'data-tidings-menu';
@@ -113,8 +114,6 @@ export const OTHER_MS = 250;
 export const AGAIN_MS = 1_500;
 /** After the user's key for Move to, and after their mouse, a menu of Gmail's may be on its way for this long. */
 export const THEIRS_MS = 60;
-/** How often it is looked for while it is on its way. */
-export const PEEK_MS = 15;
 /** How long Gmail gets to close it by itself after a label was picked in it. */
 export const CLOSE_MS = 300;
 
@@ -188,7 +187,8 @@ export class LabelMenu {
   private hand = -Infinity;
   /** The end of waiting for the user to close a label menu of their own. */
   private waits: (() => void) | null = null;
-  private peek: { at: number; stop: () => void } | null = null;
+  /** While something is waited for. (Its buttons say whether it is open, and the reader's stands in none of the views that are watched.) */
+  private watch: MenuWatch;
   private unlisten: (() => void) | null = null;
   /** Whether its button can be pressed. */
   private ready: Ready;
@@ -199,6 +199,7 @@ export class LabelMenu {
     private look: () => void,
   ) {
     this.ready = new Ready(env, look);
+    this.watch = new MenuWatch(env, look, () => labelButtons(env.doc));
   }
 
   /** To be called before anything else here: our style sheet is on the page, and we hear what the user does. */
@@ -261,8 +262,7 @@ export class LabelMenu {
     this.theirs = null;
     this.waits?.();
     this.waits = null;
-    this.peek?.stop();
-    this.peek = null;
+    this.watch.stop();
     this.unlisten?.();
     this.unlisten = null;
     this.quiet(false);
@@ -286,8 +286,9 @@ export class LabelMenu {
    */
   taken(): boolean {
     const { doc } = this.env;
-    if (this.env.now() - this.hand < THEIRS_MS) {
-      this.soon();
+    const since = this.env.now() - this.hand;
+    if (since < THEIRS_MS) {
+      this.soon(THEIRS_MS - since);
       return true;
     }
     if (moveMenu(doc)?.contains(doc.activeElement)) return true;
@@ -316,8 +317,12 @@ export class LabelMenu {
     if (this.at && (this.at.button !== button || this.at.mail !== mail)) this.leave();
     const menu = this.up();
     if (menu) return menu;
-    if (this.due() && this.ready.can(button, 0)) this.push(button, mail);
-    this.soon();
+    if (this.due() <= 0 && this.ready.can(button, 0)) {
+      // (It may come within the press.)
+      this.soon();
+      this.push(button, mail);
+    }
+    this.soon(this.next());
     return null;
   }
 
@@ -347,16 +352,9 @@ export class LabelMenu {
     this.hand = -Infinity;
   }
 
-  /** Look again very soon, not only when the time for that has come. */
-  soon(ms = PEEK_MS): void {
-    const at = this.env.now() + ms;
-    if (this.peek && this.peek.at <= at) return;
-    this.peek?.stop();
-    const stop = this.env.after(ms, () => {
-      this.peek = null;
-      this.look();
-    });
-    this.peek = { at, stop };
+  /** Look again as soon as a menu or its button says something else, and in `ms` at the latest. */
+  soon(ms?: number): void {
+    this.watch.soon(ms);
   }
 
   // ---- for the loop ----
@@ -399,18 +397,25 @@ export class LabelMenu {
     return menu;
   }
 
-  /** No menu is up: the button is to be pressed now, for the first time or once more. */
-  private due(): boolean {
+  /** No menu is up: in so long the button is to be pressed, for the first time or once more. 0 or less: now. */
+  private due(): number {
     const { at } = this;
-    if (!at || at.menu) return true;
+    if (!at || at.menu) return 0;
     const ms = this.env.now() - at.since;
     const says = menuSays(at.button);
-    if (says === null) return ms >= AGAIN_MS;
-    if (says === 'closed') return ms >= LOST_MS * 2 ** Math.max(0, at.tries - 2);
+    if (says === null) return AGAIN_MS - ms;
+    if (says === 'closed') return LOST_MS * 2 ** Math.max(0, at.tries - 2) - ms;
     // It is on its way. Or it is one that stands there, and nothing shows that it was drawn anew.
     const old = labelMenus(this.env.doc).filter((m) => stands(m) && at.before.get(m));
     const own = this.its.get(at.button);
-    return old.length > 0 && ms >= (own && old.includes(own) ? DRAWN_MS : OTHER_MS) * 2 ** (at.tries - 1);
+    return old.length ? (own && old.includes(own) ? DRAWN_MS : OTHER_MS) * 2 ** (at.tries - 1) - ms : Infinity;
+  }
+
+  /** In so long there is something to be done about it, should nothing tell of it before: what stands there counts as drawn for the press (`come`), or the button is pressed again. */
+  private next(): number {
+    const { at } = this;
+    if (!at) return Infinity;
+    return Math.min(...[DRAWN_MS - (this.env.now() - at.since), this.due()].filter((ms) => ms > 0), Infinity);
   }
 
   private push(button: HTMLElement, mail: string): void {
@@ -488,7 +493,7 @@ export class LabelMenu {
     const now = this.env.now();
     if (p.lent !== null) {
       if (menuSays(p.button) === 'open') return this.show(menu);
-      if (now - p.lent < THEIRS_MS) return this.soon();
+      if (now - p.lent < THEIRS_MS) return this.soon(p.lent + THEIRS_MS - now);
       p.lent = null;
       menu.setAttribute(AWAY, '');
     }
@@ -529,8 +534,8 @@ export class LabelMenu {
       this.shut(menu, p);
       p.lent = this.env.now();
       menu.removeAttribute(AWAY);
-    }
-    if (this.put.size) this.soon();
+      this.soon(THEIRS_MS);
+    } else if (this.put.size) this.soon();
   }
 
   /**
@@ -553,7 +558,7 @@ export class LabelMenu {
       if (this.use || this.put.has(menu) || menuSays(button) === 'open') return;
       this.its.set(button, menu);
       this.away(menu, button);
-      this.soon();
+      this.soon(0);
     };
     const stops = [this.env.attr(menu, 'style', () => stands(menu) || away())];
     const rid = e.type === 'keydown' ? (e as KeyboardEvent).key === 'Escape' && !(e as KeyboardEvent).isComposing : !e.composedPath().includes(menu) && !labelButtonAt(e.target as Element | null);
@@ -577,14 +582,15 @@ export class LabelMenu {
     if (this.theirs.met) return;
     if (this.use) this.lift();
     const sure = [...this.put].filter(([m, p]) => this.its.get(button) === m || (stands(m) && p.closed && !same(p.closed, saysOf(m))));
-    const guess = !labelMenu(doc) && this.env.now() - this.theirs.since >= DRAWN_MS;
+    const left = this.theirs.since + DRAWN_MS - this.env.now();
+    const guess = !labelMenu(doc) && left <= 0;
     for (const [m] of sure.length || !guess ? sure : this.put) {
       this.show(m);
       // (Gmail gave its filter box the focus while that could not take it.)
       if (stands(m)) enter(filterBox(m)!);
     }
     this.theirs.met = sure.length > 0 || !!labelMenu(doc);
-    if (!this.theirs.met) this.soon();
+    if (!this.theirs.met) this.soon(left > 0 ? left : undefined);
   }
 
   private veil(how: string | null): void {

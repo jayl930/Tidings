@@ -35,7 +35,7 @@ import { isOurs, letterOf } from './press';
 
 /** A box that was discarded is gone by then, and Gmail's notice of it is up (31ms and 52 to 72ms after the press, live round 14). */
 const GOES_MS = 1_000;
-/** So long after the box went the notice that is up is the one about it. */
+/** So long after the box went no notice about it comes any more. */
 const NOTED_MS = 400;
 
 interface Known {
@@ -107,6 +107,7 @@ export class DraftMark {
       // (The email may have been left instead, which throws nothing away.)
       if (this.id === pressed.id && !boxes.length) this.away(pressed.id, pressed.offer);
     }
+    if (this.gone && !this.gone.link) this.gone.link = this.noted(this.gone);
     const saved = boxes.some((box) => {
       const { says } = lineOf(box);
       return !!says && !SAVING.test(says);
@@ -221,10 +222,14 @@ export class DraftMark {
     this.set(id, false);
     const gone = (this.gone = { id, at: this.env.now(), before, link: null as Element | null });
     this.env.after(NOTED_MS, () => {
-      const link = undoLink(this.env.doc);
-      if (link !== gone.before) gone.link = link;
-      else if (this.gone === gone) this.gone = null;
+      if (!gone.link && this.gone === gone) this.gone = null;
     });
+  }
+
+  /** The first Undo that comes on offer once the box went is the one for it. (The one of a change made right after that came next.) */
+  private noted({ before }: { before: Element | null }): Element | null {
+    const link = undoLink(this.env.doc);
+    return link === before ? null : link;
   }
 
   /** This Undo of Gmail's was pressed. */

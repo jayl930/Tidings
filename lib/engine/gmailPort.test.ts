@@ -2626,6 +2626,17 @@ describe('a star', () => {
       }
     });
 
+    it("is clicked in its head at once where Gmail's keys are known to be turned off, and no key is pressed for it", () => {
+      for (const op of [STAR, UNSTAR]) {
+        const b = up(op, { keys: false });
+        b.engine.keysOff = () => true;
+        b.ask(7, op, 3);
+        b.sched.advance(1);
+        expect([b.more(), b.presses, b.did()]).toEqual([['told 7', 'acked 7'], ['click message 1'], made(op)]);
+        b.end();
+      }
+    });
+
     it('that Gmail does not take there is given up within a second, and asked for again it is made in the row, once Gmail was sent back to its list for it', () => {
       for (const op of [STAR, UNSTAR]) {
         const b = up(op, { quirks: { dropped: 1 } });
@@ -2808,6 +2819,22 @@ describe('a star', () => {
     }
   });
 
+  it("comes off by a click at once where Gmail's keys are known to be turned off: its row is not ticked for the cursor", () => {
+    for (const ns of [[3], [5, 3, 2]]) {
+      const b = ready(box(6).map((f) => ({ ...f, starred: true })), { keys: false });
+      b.engine.keysOff = () => true;
+      const from = b.sched.now;
+      b.ask(7, UNSTAR, ...ns);
+      b.sched.advance(1);
+      expect(b.presses).toEqual([`click ${ns[0]}`]);
+      b.hears('acked 7');
+      expect(b.presses).toEqual(ns.map((n) => `click ${n}`));
+      expect(b.sched.now - from).toBeLessThan(ns.length * 100 + 50);
+      expect(b.clean()).toBe(true);
+      b.end();
+    }
+  });
+
   it("comes off by a click where Gmail's keys are turned off: its cursor is waited for once, not for every row", () => {
     for (const ns of [[3], [5, 3, 2]]) {
       for (let seed = 1; seed <= 10; seed++) {
@@ -2939,17 +2966,12 @@ describe('a star', () => {
     b.hears('acked 6');
     b.presses.length = 0;
     // (A menu that says it in a way we do not know.)
-    b.gmail.doc.addEventListener('mousedown', () => b.gmail.doc.querySelectorAll('body > .fake-more .H9wCl').forEach((it) => it.remove()));
-    const looks = b.gmail.env.after(15, function strip() {
-      b.gmail.doc.querySelectorAll('body > .fake-more .H9wCl').forEach((it) => it.remove());
-      if (!b.presses.includes('click 3 x')) b.gmail.env.after(1, strip);
-    });
+    const strip = (): void => b.gmail.doc.querySelectorAll('body > .fake-more .H9wCl').forEach((it) => it.remove());
+    b.sched.ends.add(strip);
     b.ask(7, UNSTAR, 3);
     b.hears('acked 7', 5_000);
-    b.presses.push('click 3 x');
-    looks();
     b.sched.drain();
-    expect([b.presses.slice(0, -1), b.starred(), b.gmail.ticks()]).toEqual([['click 3', 'click 3', 'click 3'], '', []]);
+    expect([b.presses, b.starred(), b.gmail.ticks()]).toEqual([['click 3', 'click 3', 'click 3'], '', []]);
     expect([b.gmail.doc.documentElement.hasAttribute('data-tidings-unseen'), b.gmail.doc.querySelector<HTMLElement>('body > .fake-more')!.style.display]).toEqual([false, 'none']);
     b.end();
   });

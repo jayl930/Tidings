@@ -36,7 +36,7 @@ import { byHand, HANDS, isDown } from './emailPlace';
 import type { Taken } from './emailStill';
 import type { Env } from './env';
 import { boxOf, lineAt } from './line';
-import type { Picture } from './picture';
+import type { Done, Picture } from './picture';
 import { isOurs } from './press';
 import { CARD, edgeOf, scrollerOf, shownOff, textHere } from './reader';
 
@@ -75,6 +75,8 @@ export class Rebuilt {
   private texts: HTMLElement[] = [];
   private line: Node | null = null;
   private top = 0;
+  /** What Gmail builds it anew in. */
+  private around: Element | null = null;
   /** The user's last hand that scrolls, or what still came of it, and whether that leads down alone. */
   private handed = -Infinity;
   private down = false;
@@ -104,7 +106,7 @@ export class Rebuilt {
     const { env, doc } = this;
     doc.addEventListener('scroll', this.scrolled, { capture: true, passive: true });
     this.stops.push(
-      env.watch(el.closest(CARD)!.parentElement!, () => this.look()),
+      env.watch((this.around = el.closest(CARD)!.parentElement!), () => this.look()),
       env.sizes(this.texts, () => this.look()),
       env.after(DUE_MS, () => this.drop()),
       () => doc.removeEventListener('scroll', this.scrolled, { capture: true }),
@@ -165,16 +167,33 @@ export class Rebuilt {
     if (id !== null && taken && (!picture.on || picture.of === id)) picture.put({ by: 'undo', of: id, most: GONE_MS, done: this.stands(texts) }, taken);
   }
 
-  /** Whether the texts have been there again for long enough, all of them, asked anew each time. */
-  private stands(texts: HTMLElement[]): () => boolean {
-    let last = this.env.now();
-    return () => {
-      const now = this.env.now();
-      const is = [...(scrollerOf(this.doc)?.querySelectorAll<HTMLElement>(TEXT) ?? [])];
-      if (!is.length || is.length !== texts.length || !whole(texts)) last = now;
-      texts = is;
-      return now - last >= STANDS_MS;
+  /** Whether the texts have been there again for long enough, all of them. */
+  private stands(texts: HTMLElement[]): Done {
+    const { env } = this;
+    let is = false;
+    let wait: (() => void) | null = null;
+    let unsize: (() => void) | null = null;
+    const look = (): void => {
+      const now = [...(scrollerOf(this.doc)?.querySelectorAll<HTMLElement>(TEXT) ?? [])];
+      const same = now.length === texts.length && now.every((el, i) => el === texts[i]);
+      texts = now;
+      if (!same || !unsize) {
+        unsize?.();
+        unsize = env.sizes(texts, look);
+      }
+      const there = texts.length > 0 && whole(texts);
+      if (there && same && (is || wait)) return;
+      wait?.();
+      is = false;
+      wait = !there ? null : env.after(STANDS_MS, () => {
+        wait = null;
+        is = true;
+        this.picture.again();
+      });
     };
+    const unwatch = env.watch(this.around!, look);
+    look();
+    return { is: () => is, stop: () => [unwatch, unsize, wait].forEach((stop) => stop?.()) };
   }
 
   /** Nothing of it is there any more, and nothing is waited for. */

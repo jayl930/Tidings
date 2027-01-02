@@ -42,9 +42,9 @@
  * - Which menu came of the press ../came.ts tells. Where none did, and Gmail's
  *   button does not say that it is open, the button is pressed again, twice at
  *   the most, and with exactly the same rows ticked.
- * - A look at it is taken as it gets the focus, and every few hundredths of a
- *   second. Until it comes it is only looked for: Gmail's page is not read for that,
- *   and no key of the user's waits for it.
+ * - A look at it is taken as it gets the focus, and as soon as a menu of Gmail's
+ *   comes or changes (../menuWatch.ts). Until then Gmail's page is not read for it, and no key
+ *   of the user's waits for it.
  * - The keys are the menu's as soon as it is up. Gmail gives it the focus, Move
  *   to within the press (press.ts: pressToOpen). Where Gmail gave it to nothing
  *   in it, it gets it here: in a menu without the focus no key does anything,
@@ -106,11 +106,12 @@ import type { Away } from '../away';
 import { filterBox, gmailsButton, menusOf, menuSays, muteItem, readRows, snoozeOf, systemNames, dialogUp, type OtherAct, type Where } from '../dom';
 import { BAR } from '../bar';
 import { placeOfButton } from '../copy';
-import { Came, isOf, type MenuKind } from '../came';
+import { Came, isOf, SURE_MS, type MenuKind } from '../came';
 import type { Door } from '../env';
 import type { ByHand } from '../hands';
 import { HEARD_MS } from '../answers';
-import { PEEK_MS, PLACING, PUT, type LabelMenu } from '../menu';
+import { PLACING, PUT, type LabelMenu } from '../menu';
+import { MenuWatch } from '../menuWatch';
 import { enter, escape, focused, keepFocus, pick, press, pressKey, pressToOpen, rightClick, type Spot } from '../press';
 import type { Asked, Pages, Parts } from '../inbox';
 import type { Loop, Upkeep } from '../loop';
@@ -229,8 +230,8 @@ export class Gmails implements GmailsOwn {
   private doing: Doing | null = null;
   /** What was asked for since, and has to wait for that. */
   private queue: Doing[] = [];
-  /** The next look, while one is asked for. */
-  private peek: (() => void) | null = null;
+  /** While its menu is waited for, or its button. */
+  private watch: MenuWatch;
   /** Hears what the user does next. */
   private later: Later;
   /** Who keeps what is typed behind the key for Move to, or its button, until that menu has its box (lib/screen/replyKeys.ts). */
@@ -255,9 +256,10 @@ export class Gmails implements GmailsOwn {
     const { env } = loop;
     this.env = env;
     this.look = () => loop.settle();
+    this.watch = new MenuWatch(env, this.look);
     this.far = new Far(loop, inbox, behind);
     this.shut = new Closed(env);
-    this.later = new Later(env, { heard: (e) => this.shut.heard(e, !!this.doing?.before && !this.doing.over), next: (closes) => this.next(closes), unseen: () => this.unseen(), keeps: (e) => !!this.typing?.keeps(e), focused: () => void (this.doing?.before && !this.isUp(this.doing) && this.soon(0)) });
+    this.later = new Later(env, { heard: (e) => this.shut.heard(e, !!this.doing?.before && !this.doing.over), next: (closes) => this.next(closes), unseen: () => this.unseen(), keeps: (e) => !!this.typing?.keeps(e), focused: () => void (this.doing?.before && !this.isUp(this.doing) && this.watch.soon(0)) });
   }
 
   /** What is known of where the mail stands: set by whoever has the core. */
@@ -322,8 +324,7 @@ export class Gmails implements GmailsOwn {
     d.off = this.keep(d);
     d.until = this.env.now() + (d.nextBy === null ? OFF_MS : Math.max(0, d.nextBy - this.env.now()));
     // (It may be there already, and not seen yet.)
-    this.calledOff(d);
-    this.soon();
+    if (!this.calledOff(d)) this.soon(d.until);
   }
 
   /** The user sees its menu. */
@@ -396,8 +397,7 @@ export class Gmails implements GmailsOwn {
     d?.free();
     // (It may just have been closed, and what is asked for next came before that was seen.)
     if (d?.menu) this.shut.away(d.menu);
-    this.peek?.();
-    this.peek = null;
+    this.watch.stop();
     this.shown();
     // (Last: the browser tells of the new address in this very call, and whoever looks at Gmail then is to find nothing under way.)
     this.far.back();
@@ -445,7 +445,7 @@ export class Gmails implements GmailsOwn {
     // (What brings one of them back goes first.)
     if (!d.begun && this.env.now() < d.until && this.far.owed(d.ids)) return false;
     if (d.off) {
-      if (!this.calledOff(d)) this.soon();
+      if (!this.calledOff(d)) this.soon(d.until);
       return true;
     }
     // Gmail was sent to their list.
@@ -457,24 +457,25 @@ export class Gmails implements GmailsOwn {
     // (The user has taken Gmail somewhere else meanwhile.)
     if (w.at !== 'list') return this.fail(d, d.before ? 0 : d.ids.length);
     if (d.before) return this.pressed(d, w.view);
-    const here = new Set(readRows(w.view, systemNames(this.env.doc)).map((r) => r.id));
+    const rows = readRows(w.view, systemNames(this.env.doc));
+    const here = new Set(rows.map((r) => r.id));
     if (!d.ids.every((id) => here.has(id))) {
       // (A Refresh that is on its way would come to nothing. And Gmail is sent out from the first page alone.)
       if (w.page !== 1 || this.loop.freshening()) {
         if (w.page !== 1) this.env.go('us', 'inbox');
         if (this.env.now() < d.until) return d.begun;
       } else if (!d.begun && this.env.now() - (d.missed ??= this.env.now()) < ROW_MS && this.far.nearing(d.ids, here)) {
-        this.soon();
+        this.soon(d.missed + ROW_MS);
         return true;
       } else if (this.far.go(d.ids, d)) return (d.begun = d.far = true);
     }
-    return this.at(d, w.view, w.view);
+    return this.at(d, w.view, w.view, rows);
   }
 
   /** Gmail has them on show, or as many of them as it can: they are ticked and the button is pressed. `list`: the part of the view with the rows. */
-  private at(d: Doing, view: HTMLElement, list: HTMLElement): boolean {
+  private at(d: Doing, view: HTMLElement, list: HTMLElement, all = readRows(list, systemNames(this.env.doc))): boolean {
     if (d.before) return this.pressed(d, list);
-    const rows = readRows(list, systemNames(this.env.doc)).filter((r) => d.ids.includes(r.id));
+    const rows = all.filter((r) => d.ids.includes(r.id));
     const left = d.ids.length - rows.length;
     // (Never the menu of another row than the one that was pressed.)
     if (d.on !== null && !rows.some((r) => r.id === d.on)) return this.fail(d, d.ids.length);
@@ -493,8 +494,8 @@ export class Gmails implements GmailsOwn {
     const can = !!button && (key !== null || d.act === 'row' || this.ticks.can(button, d.act === 'mute' || isMenu(d.act) ? rows.length : 1));
     if (!button || !can || !stand) {
       if (this.env.now() >= d.until) return this.fail(d, d.ids.length);
-      // (Gmail needs a moment to show the button for a tick, and nothing tells that it did.)
-      this.soon();
+      // (Gmail needs a moment to show the button for a tick: its toolbar stands in the view that is watched.)
+      this.soon(d.until);
       return true;
     }
     d.before = new Came(() => menusOf(this.env.doc));
@@ -510,16 +511,16 @@ export class Gmails implements GmailsOwn {
     if (!d.over && d.act !== 'row') d.hangs = button;
     if (!d.over) this.env.doc.documentElement.setAttribute(PLACING, d.act === 'row' ? '' : 'corner');
     if (key !== null) pressKey(this.env.doc, key);
-    else if (d.over || d.act === 'mute') press(button);
+    else if (d.over) press(button);
     else if (d.act === 'row') {
       rightClick(button, d.at as Spot);
       return this.pressed(d, list);
     } else {
-      pressToOpen(button);
+      if (d.act === 'mute') press(button);
+      else pressToOpen(button);
       // (Its menu may be up by now, and is seen from the next frame on.)
       return this.pressed(d, list);
     }
-    if (!d.over) this.soon();
     return true;
   }
 
@@ -567,7 +568,7 @@ export class Gmails implements GmailsOwn {
           return this.pressed(d, list);
         }
       }
-      this.soon();
+      this.soon(d.until, d.nextBy, d.since + SURE_MS, d.button && AGAIN_MS[d.again] ? d.since + AGAIN_MS[d.again]! : null);
       return true;
     }
     if (d.act === 'mute') {
@@ -587,7 +588,7 @@ export class Gmails implements GmailsOwn {
       if (first && d.on !== null && !this.ticks.only(list, d.ids)) return this.unfit(d, d.menu);
       if (!d.seenBy) this.came(d, d.menu);
       this.put(d, d.menu);
-      if (!this.ticks.keep(list, d.ids)) this.soon();
+      this.ticks.keep(list, d.ids);
     } else {
       // It is closed: something was picked in it, or nothing.
       d.free();
@@ -657,21 +658,10 @@ export class Gmails implements GmailsOwn {
     return d.before!.menu(kindOf(d), d.nextBy === null ? this.env.now() - d.since : 0);
   }
 
-  /** The menu comes in 15 to 40ms, and nothing tells that it did. */
-  private soon(ms = PEEK_MS): void {
-    if (!ms) this.peek = (this.peek?.(), null);
-    this.peek ??= this.env.after(ms, () => {
-      this.peek = null;
-      if (this.still()) this.soon();
-      else this.look();
-    });
-  }
-
-  /** It has not come yet, and there is nothing else to be done about that now. (To look at all of Gmail's page for it every few hundredths of a second made the user's keys wait: an x took 370ms, live round 18.) */
-  private still(): boolean {
-    const d = this.doing;
+  /** It is looked at again as soon as a menu of Gmail's comes or changes, or a dialog, and at the next of these moments at the latest. */
+  private soon(...at: (number | null)[]): void {
     const now = this.env.now();
-    return !!d?.before && !d.off && !d.over && !d.menu && d.nextBy === null && now < d.until && now < d.since + ((d.button && AGAIN_MS[d.again]) ?? Infinity) && !dialogUp(this.env.doc) && !this.come(d);
+    this.watch.soon(Math.min(...at.filter((ms) => ms !== null && ms > now).map((ms) => ms! - now)));
   }
 
   /** Where the user pressed, as that stands now, or stood when it was on the page last. (Of a row: where its own button for this stands.) */

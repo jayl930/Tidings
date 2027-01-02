@@ -867,6 +867,69 @@ describe('at the email itself', () => {
   });
 });
 
+describe("the star of a row in a list of Gmail's own", () => {
+  const star = (n: number): Element => [...w.gmail.doc.querySelectorAll('[role="main"] tr.zA')].find((tr) => tr.querySelector('[data-thread-id]')?.getAttribute('data-thread-id') === '#' + t(n))!.querySelector('.T-KT')!;
+  const click = (n: number): void => byMouse(w.gmail, star(n));
+  const shows = (n: number): boolean => !star(n).classList.contains('aXw');
+  const stars = (n: number): boolean[] => [w.core.facts(t(n))!.starred, w.gmail.box.get(t(n))!.starred];
+  function inA(o: PageWorldOptions = {}): void {
+    world(o);
+    w.gmail.visit('label/A');
+    w.sched.advance(2000);
+  }
+
+  it('is known here in the step in which it shows', () => {
+    for (const seed of SEEDS) {
+      inA({ seed });
+      click(3);
+      expect(stars(3), `seed ${seed}`).toEqual([false, true]);
+      until(() => shows(3), 100);
+      expect(stars(3), `seed ${seed}`).toEqual([true, true]);
+      w.dispose();
+    }
+  });
+
+  it('z behind the click takes it off, whether it shows by then or not, and not the change before', () => {
+    for (const seed of SEEDS)
+      for (const ms of [200, 20, 1]) {
+        inA({ seed });
+        w.core.actOn([t(1)], { type: 'read', on: false });
+        w.sched.advance(6000);
+        click(3);
+        w.sched.advance(ms);
+        w.core.undo();
+        expect(w.core.facts(t(3))!.starred, `seed ${seed}, ${ms}`).toBe(false);
+        // (Nothing is asked of Gmail while they have that list up.)
+        w.gmail.visit('inbox');
+        w.sched.advance(12_000);
+        expect([stars(3), w.core.facts(t(1))!.unread, failed()], `seed ${seed}, ${ms}`).toEqual([[false, false], true, '']);
+        w.dispose();
+      }
+  });
+
+  it('clicked on and off again within a moment, it is as it was, whether the first click shows by then or not', () => {
+    for (const seed of SEEDS)
+      for (const ms of [5, 40, 100]) {
+        inA({ seed });
+        // (The list changes in between for the star of another one.)
+        click(1);
+        click(3);
+        w.sched.advance(ms);
+        click(3);
+        w.sched.advance(3000);
+        expect([stars(3), stars(1)], `seed ${seed}, ${ms}`).toEqual([[false, false], [true, true]]);
+        w.dispose();
+      }
+  });
+
+  it('a click Gmail does not take is no change', () => {
+    inA({ quirks: { dropped: 1 } });
+    click(3);
+    w.sched.advance(3000);
+    expect([stars(3), w.core.undo()]).toEqual([[false, false], null]);
+  });
+});
+
 describe("z, where Gmail's Undo is not there for the change", () => {
   it('its notice is over: nothing is changed, it is said, and the next z takes back the one before', () => {
     for (const seed of SEEDS) {

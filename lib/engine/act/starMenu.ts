@@ -46,14 +46,15 @@ export function removeStar(job: Act, view: HTMLElement, rows: readonly Row[], { 
   const a = asking.get(job) ?? { until: now + MENU_MS, came: null, none: false };
   asking.set(job, a);
   if (a.none) return 'none';
-  const wait = (): 'wait' => (menu.soon(), 'wait');
   if (!a.came) {
     if (now >= a.until) return (a.none = true), 'none';
+    // (Also where its menu comes within the press.)
+    menu.soon(a.until - now);
     job.ticking = true;
     // (The button is pressed only a moment after the rows were ticked: act/label.ts says why.)
     const stand = ticks.stand(view, rows);
     const button = ticks.exactly(view, rows) && gmailsButton(view, 'more');
-    if (!button || !ticks.can(button, rows.length) || !stand || menu.taken()) return wait();
+    if (!button || !ticks.can(button, rows.length) || !stand || menu.taken()) return 'wait';
     const came = (a.came = new Came(() => menusOf(doc), true));
     a.until = now + MENU_MS;
     doc.documentElement.setAttribute(UNSEEN, '');
@@ -67,11 +68,11 @@ export function removeStar(job: Act, view: HTMLElement, rows: readonly Row[], { 
       doc.documentElement.removeAttribute(UNSEEN);
       loop.settle();
     });
-    return wait();
+    return 'wait';
   }
   const up = a.came.menu(null, 0);
   const item = up && unstarItem(up);
-  if (!item || !ticks.stand(view, rows)) return wait();
+  if (!item || !ticks.stand(view, rows)) return menu.soon(), 'wait';
   a.none = true;
   pick(item);
   if (!a.came.open(up)) doc.documentElement.removeAttribute(UNSEEN);

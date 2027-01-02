@@ -107,6 +107,27 @@ describe('the card that says that the keyboard shortcuts are off', () => {
     expect([s.w.gmail.opened, s.js, !!s.card()]).toEqual([null, ['inbox'], true]);
   });
 
+  it('an empty inbox is not looked at while nothing happens in it, and the first mail in it is enough', () => {
+    const w = (world = appWorld([]));
+    w.sched.advance(20_000);
+    const { engine } = w.app;
+    const resting = engine.resting.bind(engine);
+    let looks = 0;
+    engine.resting = () => (looks++, resting());
+    w.sched.advance(30_000);
+    expect(looks).toBe(0);
+    const card = (): Element | null => w.gmail.doc.getElementById('tidings-panel')!.shadowRoot!.querySelector('.keys-off');
+    w.gmail.arrive(m(1));
+    for (let ms = 0; !resting()?.querySelector('tr.zA'); ms++) {
+      expect(ms).toBeLessThan(200_000);
+      w.sched.advance(1);
+    }
+    w.sched.advance(2000);
+    expect(card()).toBeNull();
+    w.sched.advance(700);
+    expect(card()).not.toBeNull();
+  });
+
   it('turns them on in the settings of Gmail when its button is pressed, and is gone', () => {
     const s = start(false);
     s.settled();

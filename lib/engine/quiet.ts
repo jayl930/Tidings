@@ -71,8 +71,8 @@ export class Quiet {
   /** When something was last pressed in an email. (Another one that is up since is not left before that long either: REST_MS in lib/screen/stay.ts.) */
   private clicked = -Infinity;
   private mouse = '';
-  /** It was asked whether the email may be left, and it was not to be. */
-  private refused = false;
+  /** It was asked whether the email may be left, and it was not to be: whether what kept it is so still. Null: it may. */
+  private kept: (() => boolean) | null = null;
   /** What is listened to since. */
   private heeds: (() => void)[] = [];
   private unfolded: Unfolded;
@@ -165,30 +165,38 @@ export class Quiet {
     this.tell(on, ends);
   }
 
-  /** The email that is up is not to be left, also not for a moment. */
-  private get busy(): boolean {
+  /**
+   * The email that is up is not to be left, also not for a moment: the first thing that keeps it, asked anew at each
+   * call. Until that is over nothing else has to be asked: the page changes all the time. Null: nothing does.
+   */
+  private busy(): (() => boolean) | null {
     const { doc } = this.env;
-    const up = this.at.up();
-    const card = [...doc.querySelectorAll<HTMLElement>(CARD)];
-    if (up === null || !card.length || card.some((el) => boxesIn(el).length)) return true;
+    const cards = (): HTMLElement[] => [...doc.querySelectorAll<HTMLElement>(CARD)];
+    const first = (...all: (() => boolean)[]): (() => boolean) | null => all.find((is) => is()) ?? null;
+    const gone = first(() => this.at.up() === null, () => !doc.querySelector(CARD), () => cards().some((el) => boxesIn(el).length > 0));
     // (Nobody sees it.)
-    if (!this.seen) return false;
-    if (this.held || !this.at.beside() || popupUp(doc) || doc.activeElement?.closest(WRITTEN_IN)) return true;
-    const text = doc.getSelection();
-    return (!!text && !text.isCollapsed) || card.some((el) => el.querySelector('iframe')) || this.unfolded.any;
+    if (gone || !this.seen) return gone;
+    return first(
+      () => this.held || !this.at.beside(),
+      () => popupUp(doc),
+      () => !!doc.activeElement?.closest(WRITTEN_IN),
+      () => doc.getSelection()?.isCollapsed === false,
+      () => cards().some((el) => el.querySelector('iframe')),
+      () => this.unfolded.any,
+    );
   }
 
   /** Gmail would leave it now. False: it may. It is said once more that it is quiet as soon as that has changed by itself (`look`): an email is not in its place yet in the moment it comes up. */
   refuses(): boolean {
     this.deaf();
-    if (this.busy) this.heed();
+    this.kept = this.busy();
+    if (this.kept) this.heed();
     else this.unfolded.forget();
-    return this.refused;
+    return this.kept !== null;
   }
 
   /** It is asked again as soon as the page changes, or what is selected, or where the caret is. (What the user does themselves has it asked again anyway, once it is quiet after that.) */
   private heed(): void {
-    this.refused = true;
     const { doc } = this.env;
     // (The caret is still there while its going is told.)
     const later = (): void => void this.env.after(0, () => this.look());
@@ -200,13 +208,13 @@ export class Quiet {
   }
 
   private deaf(): void {
-    this.refused = false;
+    this.kept = null;
     for (const s of this.heeds.splice(0)) s();
   }
 
-  /** To be called whenever the screen was laid out. */
+  /** To be called whenever the screen was laid out. (What else may have come to keep it meanwhile is found as it is asked again: `refuses`.) */
   look(): void {
-    if (!this.refused || !this.on || this.busy) return;
+    if (!this.on || !this.kept || this.kept()) return;
     this.deaf();
     // (Not from inside of that.)
     this.env.after(0, () => this.on && this.tell(true, false));

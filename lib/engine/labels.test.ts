@@ -198,6 +198,23 @@ describe('a label is put on and taken off', () => {
     }
   });
 
+  it('in the very step in which the menu comes: over the list, and in the reader, whose toolbar stands in none of the views', () => {
+    for (const reads of [false, true]) {
+      for (let seed = 1; seed <= 6; seed++) {
+        const s = scene([mail(t(2)), mail(t(1), ['A'])], { seed });
+        if (reads) s.open(2);
+        s.ask(label('A'), 2);
+        let stood = 0;
+        s.sched.onMoment = () => void (!s.said.some((e) => e.type === 'told') && standing(s.doc).length && stood++);
+        expect([s.end(), stood], `${reads}, seed ${seed}`).toEqual(['told', 0]);
+        s.sched.onMoment = null;
+        s.rest();
+        expect([s.labels(), s.sched.ends.size]).toEqual(['2: A, 1: A', 0]);
+        s.dispose();
+      }
+    }
+  });
+
   it('on the email in the reader, with the menu of its own toolbar', () => {
     const s = scene([mail(t(3)), mail(t(2)), mail(t(1), ['A'])]);
     s.open(2);
@@ -213,7 +230,7 @@ describe('a label is put on and taken off', () => {
   });
 
   it("on an email the user leaves with Gmail's own Back meanwhile: the reading is over from that moment on, and the label goes on in the list", () => {
-    for (const ms of [5, 15, 25]) {
+    for (const ms of [5, 10, 15]) {
       const s = scene([mail(t(2)), mail(t(1))], { labels: ['A'] });
       s.open(2);
       const from = s.said.length;
@@ -477,7 +494,8 @@ describe("the user's focus, and what is seen", () => {
       for (let ms = 0; ms < 60; ms += 5) {
         if (s.gmail.ticks().length) box().click();
         s.pass(5);
-        if (standing(s.doc).length) came++;
+        // (Ours is done with it in the step in which it comes: it stands there no longer than that.)
+        if (s.doc.querySelector('body > div.J-M.aX1')) came++;
       }
       expect(s.end()).toBe('told');
       s.rest();

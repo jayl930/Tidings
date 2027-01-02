@@ -30,15 +30,15 @@ export const TRY_MS = 600;
 /** The settings get this long to come, and their "Save Changes" to be ready. */
 export const SETTINGS_MS = 8_000;
 export const SAVE_MS = 3_000;
-/** It is looked at this often meanwhile. */
-const LOOK_MS = 100;
-/** And this often while there is no list to look at. */
-const IDLE_MS = 500;
 
 export class Shortcuts {
   /** 'off': they are. 'turning': they are being turned on. Null: they are on, or nobody knows yet. */
   says: 'off' | 'turning' | null = null;
   private wait: (() => void) | null = null;
+  /** They are looked for. */
+  private seeks = false;
+  /** The list that gets its time to show a cursor. Null: there is none with a row to put it on. */
+  private at: HTMLElement | null = null;
 
   /** `list`: the inbox's list, while Gmail has it on show and nothing to do for us. `changed` runs when `says` is another. */
   constructor(
@@ -49,34 +49,40 @@ export class Shortcuts {
 
   /** They are looked for, as soon as there is a list to look at. */
   start(): void {
-    this.seek(null, 0, false);
+    this.seeks = true;
+    this.look();
   }
 
   stop(): void {
     this.wait?.();
-    this.wait = null;
+    this.wait = this.at = null;
+    this.seeks = false;
   }
 
-  /** `at`: the list that was there at the last look. `since`: when it was first seen, or j was pressed in it (`tried`). */
-  private seek(at: HTMLElement | null, since: number, tried: boolean): void {
-    const { env } = this;
+  /** Asked after each look the engine has had at Gmail. */
+  look(): void {
+    if (!this.seeks) return;
     const list = this.list();
-    const now = env.now();
-    if (!list || !rowEls(list).length) {
-      this.wait = env.after(IDLE_MS, () => this.seek(null, 0, false));
-      return;
-    }
-    if (cursorShows(list)) return this.set(null);
-    if (list !== at) {
-      since = now;
-      tried = false;
-    } else if (now - since >= (tried ? TRY_MS : CURSOR_MS)) {
-      if (tried) return this.set('off');
-      pressKey(env.doc, 'j');
-      since = now;
-      tried = true;
-    }
-    this.wait = env.after(LOOK_MS, () => this.seek(list, since, tried));
+    const at = list && rowEls(list).length ? list : null;
+    if (at && cursorShows(at)) return this.set(null);
+    if (at === this.at) return;
+    this.wait?.();
+    this.wait = null;
+    this.at = at;
+    if (!at) return;
+    this.still(CURSOR_MS, () => {
+      pressKey(this.env.doc, 'j');
+      this.still(TRY_MS, () => this.set('off'));
+    });
+  }
+
+  /** `then` runs where that list has shown no cursor for `ms`, and is there all that time. */
+  private still(ms: number, then: () => void): void {
+    const { at } = this;
+    this.wait = this.env.after(ms, () => {
+      this.look();
+      if (this.seeks && at === this.at) then();
+    });
   }
 
   /** The user pressed the button. */
@@ -98,12 +104,17 @@ export class Shortcuts {
     });
   }
 
-  /** `then` gets what `find` finds, `late` runs when that is nothing for `ms`. */
+  /** `then` gets what `find` finds as soon as it is on the page, `late` runs when that is not within `ms`. */
   private until<T>(find: () => T | null, ms: number, late: () => void, then: (found: T) => void): void {
-    const found = find();
-    if (found) return then(found);
-    if (ms <= 0) return late();
-    this.wait = this.env.after(LOOK_MS, () => this.until(find, ms - LOOK_MS, late, then));
+    const look = (): void => {
+      const found = find();
+      if (!found) return;
+      this.stop();
+      then(found);
+    };
+    const stops = [this.env.watch(this.env.doc.body, look), this.env.after(ms, late)];
+    this.wait = () => stops.forEach((stop) => stop());
+    look();
   }
 
   private set(says: Shortcuts['says']): void {

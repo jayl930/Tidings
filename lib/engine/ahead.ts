@@ -18,8 +18,8 @@
  * list: with an email up Gmail loads nothing. Who clicks a bundle opens a mail
  * of it a second later, or goes down with j first. So (live round 25: with Gmail leaving half a second after the last
  * key the mail was up in 0.6 to 1 s, and with it leaving 70 ms after the click in 0.3):
- * - For a screen the user has just come to it goes at once, which is a moment
- *   after ours is drawn (SOON_MS), whatever keys they press meanwhile. One that
+ * - For a screen the user has just come to it goes at once, which is as soon
+ *   as ours is painted (`draw`), whatever keys they press meanwhile. One that
  *   opens an email has Gmail go to that instead, from wherever it is by then.
  * - A bundle they step over in the panel is not one they have come to before
  *   they stay on it (STEP_MS).
@@ -111,7 +111,7 @@ import { popupUp, typing } from './popups';
 import { isOurs } from './press';
 import { searchHash, SEARCH_MS } from './search';
 
-/** So long after the user came to a screen Gmail is told to leave: ours is painted by then, and nothing Gmail does at that keeps it from that. */
+/** So long after the user came to a screen Gmail is told to leave at the latest. Before that it is once ours is painted, which nothing Gmail does keeps it from then. */
 export const SOON_MS = 50;
 /** So long they stay on a bundle in the panel that they do not only step over. */
 export const STEP_MS = 200;
@@ -166,6 +166,9 @@ export class Ahead {
   private dueAt = -Infinity;
   /** The screen the user is on, and since when. `fresh`: they have only moved on it since, and Gmail was not sent anywhere for it yet. */
   private screen: (OnScreen & { at: number; fresh: boolean }) | null = null;
+  /** What was due since then is painted. And the end of the wait for that. */
+  private drawn = false;
+  private draws: (() => void) | null = null;
   /** The user has done something in this tab, and when they last did more than move. */
   private touched = false;
   private handAt = -Infinity;
@@ -202,6 +205,7 @@ export class Ahead {
     for (const s of this.stops.splice(0)) s();
     this.timer?.stop();
     this.timer = null;
+    this.draws?.();
     if (this.at) this.tells(null);
     this.at = null;
   }
@@ -222,7 +226,22 @@ export class Ahead {
     if (!this.on) return;
     if (!this.due) this.dueAt = now;
     this.due = true;
+    this.draw();
     this.wait(Math.max(SOON_MS, this.from() - now));
+  }
+
+  /** Gmail is looked at once the browser has painted what we draw in this step: right after the next frame. */
+  private draw(): void {
+    const { env } = this.loop;
+    this.draws?.();
+    this.drawn = false;
+    this.draws = env.frame(() => {
+      this.draws = env.after(0, () => {
+        this.draws = null;
+        this.drawn = true;
+        this.loop.settle();
+      });
+    });
   }
 
   /** The tab is looked at, or it is out of sight. */
@@ -329,10 +348,11 @@ export class Ahead {
   /** From when on Gmail may leave for what is looked at: see "When" at the top of this file. */
   private from(): number {
     const { screen } = this;
+    const soon = this.drawn ? 0 : SOON_MS;
     // (Not free so far: whether it is by now is looked at soon.)
     if (!this.touched) return this.begun === null ? -Infinity : this.begun + FIRST_MS;
-    if (screen?.fresh) return screen.at + (screen.steps ? STEP_MS : SOON_MS);
-    return Math.max(this.handAt + REST_MS, this.dueAt + SOON_MS);
+    if (screen?.fresh) return screen.at + (screen.steps ? STEP_MS : soon);
+    return Math.max(this.handAt + REST_MS, this.dueAt + soon);
   }
 
   /** It is after that. False: it is looked at again then. */
