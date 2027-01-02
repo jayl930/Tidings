@@ -138,9 +138,9 @@ export function browserEnv(win: Tab): Wheel {
     const from = at;
     at = index();
     const ourWay = how === 'traverse' && !!walking && !walking.theirs;
-    const whose = going || ourWay ? 'us' : user || how === 'traverse' ? 'user' : 'page';
     // (Gmail's own code can go back in the history, too, as it leaves an email: the user has pressed no Back then.)
     const theirs = user || !!walking?.theirs;
+    const whose = going || ourWay ? 'us' : theirs ? 'user' : 'page';
     by = whose;
     user = false;
     if (how !== 'traverse') return;

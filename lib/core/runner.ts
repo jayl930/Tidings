@@ -169,6 +169,7 @@ import type { Core } from './core';
 import { canGather, FROM, GATHERS, searchFor } from './gather';
 import { isSearch } from './home';
 import type { Picks, Port, PortEvent } from './port';
+import { SENT_MAIL } from './sentMail';
 import { byId, HOME, INBOX, type Command, type Facts, type ListKey, type Op, type ThreadId } from './types';
 
 /** How often a conversation is looked at that does not come up, before that is left at that. A change Gmail was told of and never answered is given up then, and the user told so: that has to be right. */
@@ -620,6 +621,7 @@ export class Runner {
       return ev.type === 'silent' ? job.silent() : undefined;
     }
     if (ev.type !== 'told' && ev.type !== 'refused') return;
+    if (ev.type === 'told') this.core.update(() => this.core.mail.toldOf(ev.ids ?? []));
     this.busy = false;
     this.paging = null;
     if (ev.type === 'told') job.over('told', ev.ids ?? []);
@@ -691,7 +693,7 @@ export class Runner {
     if (this.shows !== up) return this.open(up);
     if (reading) return commands.labelsOwed(up).length ? this.lookAt(up, true) : this.setOut(up);
     const all = commands.open().length ? null : this.core.allDue();
-    if (all) return this.readAll(all);
+    if (all && !isLong(all)) return this.readAll(all);
     if (this.held) return;
     const first = commands.open().length ? null : this.core.bundleDue();
     if (first) return this.readFirst(first);
@@ -701,7 +703,7 @@ export class Runner {
     if (this.look.length) return this.lookAt(this.look.shift()!);
     if (this.fresh || this.hunts()) return this.read(INBOX);
     if (this.seekHome() || commands.open().length) return;
-    if (!this.toCheck) return this.toPage && up === null ? this.goPage(this.toPage) : undefined;
+    if (!this.toCheck) return all && this.calm && !this.unseen ? this.readAll(all) : this.toPage && up === null ? this.goPage(this.toPage) : undefined;
     this.busy = true;
     this.reading = { wanted: up, hurried: false, here: false, check: this.toCheck };
     this.toCheck = null;
@@ -834,7 +836,8 @@ export class Runner {
     if (r.check && (this.core.commands.open().length || this.fresh || this.seek)) return this.cutShort(r);
     if (this.toGather()) return this.cutShort(r);
     const free = this.up === null && !this.core.commands.open().length;
-    const all = free ? this.core.allDue() : null;
+    const due = free ? this.core.allDue() : null;
+    const all = due && !isLong(due) ? due : null;
     const first = free && !this.held ? this.core.bundleDue() : null;
     // (Also where they have cleared that bundle: what they do goes first, and the rest of it comes with the inbox.)
     const other = r.first && (this.core.view.key !== r.first.key || (free && first?.list !== r.first.list));
@@ -1025,5 +1028,8 @@ export class Runner {
     this.port.read(all.list, this.core.mail.tick(), all.page);
   }
 }
+
+/** All sent mail may be read to its end with nothing in it for the user (sentMail.ts): what else is due goes between two pages of it, and a page of it only while the user looks at the tab and touches nothing (`quiet`), as with a trip. */
+const isLong = (all: Asking): boolean => all.list === SENT_MAIL && all.page > 1;
 
 const sameIds = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((id) => b.includes(id));

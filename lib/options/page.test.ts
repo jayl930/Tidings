@@ -3,6 +3,7 @@
 import { h, render } from 'preact';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FREE_MS } from '../app/sorting';
+import { Locks } from '../fakepage/locks';
 import { LIST_MS } from '../sort/protocol';
 
 const kept = await vi.hoisted(async () => (await import('../fakepage/extensionStorage')).extensionStorage());
@@ -37,7 +38,10 @@ const press = async (account: string | null) => {
   await rest();
 };
 
-beforeEach(() => kept.clear());
+beforeEach(() => {
+  kept.clear();
+  Object.defineProperty(navigator, 'locks', { configurable: true, value: new Locks().of({}) });
+});
 afterEach(() => {
   render(null, document.body);
   vi.useRealTimers();
@@ -335,9 +339,13 @@ describe('Sort mail', () => {
     { id: 'b', match: 'from:b', action: 'Apply label "B"', deletes: false },
     { id: 'x', match: 'from:x', action: 'Delete it', deletes: true },
   ];
-  const reqs = () => kept.values.get(`local:sortReq:${ME}`) as { kind: string; ids?: string[] } | undefined;
-  /** The tab answers with the filters it read, and tells how a run stands. */
-  const lists = async (filters = FILTERS) => (await kept.storage.setItem(`local:filters:${ME}`, { at: Date.now(), filters }), await rest());
+  const reqs = () => kept.values.get(`local:sortReq:${ME}`) as { kind: string; at: number; ids?: string[] } | undefined;
+  /** The tab answers with the filters it read, as soon as it is asked, and tells how a run stands. */
+  const lists = async (filters = FILTERS) => {
+    while (reqs()?.kind !== 'list') await rest();
+    await kept.storage.setItem(`local:filters:${ME}`, { at: Date.now(), filters });
+    await rest();
+  };
   const job = async (state: string, ...how: [string, string, number?][]) =>
     (await kept.storage.setItem(`local:sortJob:${ME}`, { at: Date.now(), state, items: how.map(([id, status, count]) => ({ id, status, count, ...(status === 'failed' && { note: 'Gmail did not answer.' }) })) }), await rest());
   /** Each filter as it stands: what is said at its right end, and how its switch is. */
@@ -355,7 +363,7 @@ describe('Sort mail', () => {
 
   it('has every switch back after a run, with what came of it beside it, and does not run the same again', async () => {
     await start(1);
-    expect([reqs(), stand()]).toEqual([{ kind: 'run', at: expect.any(Number), ids: ['a'] }, ['|on', '|off', '|off']]);
+    expect([reqs(), stand()]).toEqual([{ kind: 'run', at: expect.any(Number), until: expect.any(Number), ids: ['a'] }, ['|on', '|off', '|off']]);
     await job('running', ['a', 'running']);
     expect([stand(), button()]).toEqual([['Sorting|', 'Off|', 'Off|'], '']);
     await job('done', ['a', 'done', 1284]);
@@ -374,6 +382,14 @@ describe('Sort mail', () => {
     await rest();
     eye.disconnect();
     expect([seen, said('.empty')]).toEqual([[], ['Reading your filters from Gmail…']]);
+  });
+
+  it('asks for a run once, however often the button is pressed before it begins', async () => {
+    await start();
+    $('.btn.filled')!.click();
+    await rest();
+    await job('running', ['a', 'running'], ['b', 'waiting']);
+    expect(writes(`local:sortReq:${ME}`)).toBe(2);
   });
 
   it('goes on with what failed or had no turn, but never by itself with a filter that deletes', async () => {

@@ -30,8 +30,8 @@
  * Not so for the whole inbox. Its end is never near, and Gmail would leave its
  * first page in every tab, the moment the cursor is on the second row.
  */
-import { queryFor } from './allMail';
-import { bundleSearch, under } from './bundleFirst';
+import { queryFor, under } from './allMail';
+import { bundleSearch } from './bundleFirst';
 import type { Core } from './core';
 import type { PanelSettings } from './panel';
 import type { Runner } from './runner';

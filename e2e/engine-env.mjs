@@ -180,6 +180,10 @@ await page.click('#plain');
 check('a link the page leaves to the browser: the user', await by(), ['user', 'drafts']);
 await page.click('#own');
 check("a link the page's own code follows: the page (the hand on it tells)", await by(), ['page', 'spam']);
+await theirs(() => { document.getElementById('own').onclick = (e) => { e.preventDefault(); history.back(); }; });
+await page.click('#own');
+check("the page's own code goes back: the page", await by(), ['page', 'drafts']);
+await page.goForward();
 await ours("stopBy(); env.go('inbox')");
 check('sent back: us', await by(), ['us', 'inbox']);
 

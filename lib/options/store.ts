@@ -12,8 +12,9 @@ import { asPrefs, asSettings, Stored, type Prefs } from '../app/stored';
 import { CATEGORIES } from '../core/ops';
 import type { PanelSettings } from '../core/panel';
 import { browserKept } from './browserKept';
-import { labelReqKey, labelsKey, renamed, within, type Label, type LabelAnswer, type LabelReq } from '../labels/protocol';
-import { jobKey, listKey, reqKey, STALE_MS, type FilterList, type SortJob, type SortReq } from '../sort/protocol';
+import { FREE_MS } from '../app/sorting';
+import { ELSE_MS, labelReqKey, labelsKey, type Label, type LabelAnswer, type LabelReq } from '../labels/protocol';
+import { jobKey, LIST_MS, listKey, reqKey, STALE_MS, type FilterList, type SortJob, type SortReq } from '../sort/protocol';
 
 export const account = signal<string | null>(null);
 export const settings = signal<PanelSettings>(asSettings(null));
@@ -49,7 +50,7 @@ export async function selectAccount(a: string) {
     });
     s.use(a);
   });
-  const [l, n] = await Promise.all([storage.getItem<LabelChange[]>(lKey(a)), storage.getItem<unknown>(nKey(a))]);
+  const [l, n, answer] = await Promise.all([storage.getItem<LabelChange[]>(lKey(a)), storage.getItem<unknown>(nKey(a)), storage.getItem<LabelAnswer>(labelsKey(a))]);
   // (Another one was named meanwhile.)
   if (wanted !== a) return its.stop();
   stored?.stop();
@@ -61,8 +62,8 @@ export async function selectAccount(a: string) {
   log.value = l ?? [];
   // (The filters and the run on show were the account's before.)
   filterList.value = sortJob.value = null;
-  labels.value = null;
-  unwatch = [storage.watch<LabelChange[]>(lKey(a), (v) => (log.value = v ?? [])), storage.watch<unknown>(nKey(a), (v) => (note.value = v))];
+  labels.value = answer?.labels ?? null;
+  unwatch = [storage.watch<LabelChange[]>(lKey(a), (v) => (log.value = v ?? [])), storage.watch<LabelAnswer>(labelsKey(a), (v) => v?.labels && (labels.value = v.labels)), storage.watch<unknown>(nKey(a), (v) => (note.value = v))];
 }
 
 function show(s: Stored) {
@@ -153,10 +154,42 @@ export async function importSettings(text: string): Promise<string | null> {
   return kept ? null : 'Chrome could not save these settings.';
 }
 
+/** (What is in the label log stays: how much of it is kept is no matter of this.) */
 export function resetSettings() {
-  const { width, collapsed } = prefs.peek();
+  const { width, collapsed, logMax } = prefs.peek();
   setSettings(asSettings(null));
-  setPrefs({ ...asPrefs(null), width, collapsed });
+  setPrefs({ ...asPrefs(null), width, collapsed, logMax });
+}
+
+/* ---------- what a tab of Gmail is asked for ---------- */
+
+/** The longest a tab of Gmail takes to answer: it is through with what it does for us, and then reads what it is asked for. After that there is none that would. */
+const ASK_MS = FREE_MS + LIST_MS;
+/** So long it takes at most to change a label, once it is there. */
+const CHANGE_MS = 45_000;
+
+type Asked<R> = R extends unknown ? Omit<R, 'at' | 'until'> : never;
+
+/** This account's tab of Gmail is asked for `what`, and has `ms` to answer (`is`: that is the answer). Null: there is none that did. One request at a time stands there, from whatever page of ours: the browser's locks see to that. */
+const ask = async <R, A>(key: `local:${string}`, what: Asked<R>, answers: `local:${string}`, is: (v: A, at: number) => boolean, ms = ASK_MS): Promise<A | null> =>
+  await navigator.locks.request(
+    key,
+    () =>
+      new Promise<A | null>((done) => {
+        const at = Date.now();
+        const over = (v: A | null): void => (stop(), clearTimeout(timer), done(v));
+        const stop = storage.watch<A>(answers, (v) => v && is(v, at) && over(v));
+        const timer = setTimeout(() => over(null), ms);
+        void storage.setItem(key, { ...what, at, until: at + ms });
+      }),
+  );
+
+/** What was asked for and is not answered yet. Who asks for the same meanwhile hears of that. */
+const open = new Map<string, Promise<unknown>>();
+function once<A>(what: string, asks: () => Promise<A>): Promise<A> {
+  const its = (open.get(what) as Promise<A> | undefined) ?? asks().finally(() => open.delete(what));
+  open.set(what, its);
+  return its;
 }
 
 /* ---------- Sort existing mail (lib/sort) ---------- */
@@ -165,21 +198,22 @@ export const filterList = signal<FilterList | null>(null);
 export const sortJob = signal<SortJob | null>(null);
 let unwatchSort: Array<() => void> = [];
 
-/** Ask this account's Gmail tab to read its filters, and follow its answers. */
-export async function watchSort() {
+/** Ask this account's Gmail tab to read its filters, and follow its answers. False: there is none that answers. */
+export async function watchSort(): Promise<boolean> {
   const a = account.peek();
   unwatchSortState();
-  if (!a) return;
+  if (!a) return true;
   const mine = (unwatchSort = [
     storage.watch<FilterList>(listKey(a), (v) => (filterList.value = v)),
     storage.watch<SortJob>(jobKey(a), (v) => (sortJob.value = v)),
   ]);
   const [l, j] = await Promise.all([storage.getItem<FilterList>(listKey(a)), storage.getItem<SortJob>(jobKey(a))]);
   // (Left, or asked again, meanwhile.)
-  if (unwatchSort !== mine) return;
+  if (unwatchSort !== mine) return true;
   filterList.value = l;
   sortJob.value = j;
-  if (j?.state !== 'running' || Date.now() - j.at > STALE_MS) void storage.setItem<SortReq>(reqKey(a), { kind: 'list', at: Date.now() });
+  if (j?.state === 'running' && Date.now() - j.at <= STALE_MS) return true;
+  return !!(await once(listKey(a), () => ask<SortReq, FilterList>(reqKey(a), { kind: 'list' }, listKey(a), (v, at) => v.at >= at)));
 }
 
 export function unwatchSortState() {
@@ -189,62 +223,23 @@ export function unwatchSortState() {
 
 export function runSort(ids: string[]) {
   const a = account.peek();
-  if (a) void storage.setItem<SortReq>(reqKey(a), { kind: 'run', at: Date.now(), ids });
+  if (a) void once(jobKey(a), () => ask<SortReq, SortJob>(reqKey(a), { kind: 'run', ids }, jobKey(a), (v, at) => v.at >= at));
 }
 
 export function stopSort() {
   const a = account.peek();
-  if (a) void storage.setItem<SortReq>(reqKey(a), { kind: 'stop', at: Date.now() });
+  if (a) void storage.setItem<SortReq>(reqKey(a), { kind: 'stop', at: Date.now(), until: 0 });
 }
 
 /* ---------- the labels (lib/labels) ---------- */
 
-/** As Gmail had them when a tab of it last answered. Null: that is not known yet. */
+/** As Gmail had them when a tab of it last said so. Null: none did yet. */
 export const labels = signal<Label[] | null>(null);
 
-/** One thing at a time: a tab that is at one does not hear of the next. */
-let before: Promise<unknown> = Promise.resolve();
-
-type Asked = LabelReq extends infer R ? (R extends LabelReq ? Omit<R, 'at'> : never) : never;
-
-/** This account's Gmail tab is asked, and has `ms` to answer. Null: there is none that did. */
-export function askLabels(what: Asked, ms: number): Promise<LabelAnswer | null> {
+/** A tab of Gmail is asked for the labels, or to change one. */
+export async function askLabels(what: Asked<LabelReq>): Promise<LabelAnswer | null> {
   const a = account.peek();
-  if (!a) return Promise.resolve(null);
-  const answer = before.then(
-    () =>
-      new Promise<LabelAnswer | null>((done) => {
-        const at = Date.now();
-        const over = (v: LabelAnswer | null): void => {
-          stop();
-          clearTimeout(timer);
-          if (v?.labels && account.peek() === a) labels.value = v.labels;
-          if (v && account.peek() === a) follow(what, v);
-          done(v);
-        };
-        const stop = storage.watch<LabelAnswer>(labelsKey(a), (v) => v?.to === at && over(v));
-        const timer = setTimeout(() => over(null), ms);
-        void storage.setItem<LabelReq>(labelReqKey(a), { ...what, at });
-      }),
-  );
-  before = answer;
-  return answer;
-}
-
-/** The bundles that are pinned or hidden go by their labels' names: they go along with those. */
-function follow(what: Asked, came: LabelAnswer): void {
-  const { pinned, hidden } = settings.peek();
-  const all = (as: (l: readonly string[]) => string[]): void => {
-    const next = { pinned: as(pinned), hidden: as(hidden) };
-    if (JSON.stringify(next) !== JSON.stringify({ pinned, hidden })) setSettings(next);
-  };
-  if (what.kind === 'save' && came.saved && what.from !== null) all((l) => l.map((p) => renamed(p, what.from!, what.path)));
-  if (what.kind === 'remove' && !came.error) all((l) => l.filter((p) => !within(p, what.all[0]!)));
-}
-
-/** The labels as they were when the page last heard of them, until a tab says how they are now. */
-export async function lastLabels(): Promise<void> {
-  const a = account.peek();
-  const kept = a ? await storage.getItem<LabelAnswer>(labelsKey(a)) : null;
-  if (account.peek() === a && !labels.peek() && kept?.labels) labels.value = kept.labels;
+  if (!a) return null;
+  const asks = (ms: number) => ask<LabelReq, LabelAnswer>(labelReqKey(a), what, labelsKey(a), (v, at) => v.to === at, ELSE_MS + ms);
+  return what.kind === 'list' ? once(labelsKey(a), () => asks(ASK_MS)) : asks(FREE_MS + CHANGE_MS);
 }

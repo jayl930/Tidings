@@ -403,7 +403,7 @@ export class GmailPort implements Port {
     this.hush = new Hush(env, (cmd) => this.unasked(cmd));
     this.answers.onTold = (cmd, undone) => this.hush.told(cmd, undone);
     this.ticks = new Ticks(env, this.inbox, this.answers, this.settle);
-    this.byHand = new ByHand({ loop, inbox: this.inbox, ticks: this.ticks, answers: this.answers, working: () => this.settling, tick, unknown: () => this.glance.want(), keysOff: () => this.keysOff() });
+    this.byHand = new ByHand({ loop, inbox: this.inbox, ticks: this.ticks, answers: this.answers, working: () => this.settling, tick, unknown: () => this.glance.want(), keysOff: () => this.keysOff(), went: (since) => this.strays.went(since) });
     this.menu = new LabelMenu(env, this.settle);
     this.labels = new Labels(env, this.menu, this.ticks, this.inbox, this.settle);
     this.behind = new Away(loop, () => this.inbox.home?.view ?? null, () => this.onLeave?.());
@@ -752,11 +752,6 @@ export class GmailPort implements Port {
     return this.strays.mayCome;
   }
 
-  /** The user pressed the browser's Back or Forward: an email that is left for it is not one Gmail leaves by itself (as with its own Back button: hands.ts). */
-  walked(): void {
-    this.byHand.stays();
-  }
-
   /** Gmail is being sent to an email or back to its list: what its reader shows is about to change, and a key of Gmail's would act on one email or the other. */
   get moving(): boolean {
     return this.job?.type === 'open' || this.job?.type === 'close';
@@ -1044,7 +1039,6 @@ export class GmailPort implements Port {
     const at = cleanHash(this.env.hash());
     if (this.behind.isLeft()) this.behind.fetch();
     if (at === 'all' && this.outside && !this.behind.on && !this.behind.isTheirs()) {
-      this.behind.fetch();
       if (this.job?.type === 'open' && this.job.sent) {
         // (Asked for one of the inbox, Gmail does not come here for that one: the user left the one that was up still, see `lingers`.)
         if (!this.job.apart) this.say({ type: 'left' });
@@ -1052,6 +1046,8 @@ export class GmailPort implements Port {
       }
       // The user left it, unless Gmail was told something that makes it leave (`leaves`, in answers.ts).
       else if (!this.job && this.shown !== null && !this.answers.isParting()) this.leave();
+      // (Only now: it is no list the user went to any more once Gmail is sent home from it.)
+      this.behind.fetch();
     }
     this.outside = !this.behind.on && ((at.startsWith('all/') && this.opened()) || this.lingers(at));
   }
@@ -1079,7 +1075,6 @@ export class GmailPort implements Port {
       this.sight = sight;
       this.upAt = this.env.now();
       this.looked = true;
-      if (sight !== null) this.byHand.stays();
       if (sight !== null) this.ahead.up(sight);
     }
     return w;

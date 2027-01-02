@@ -150,10 +150,12 @@ export class InboxNote {
     this.said = said;
     const key = noteKey(this.account);
     const write = (labels: string[] | null): void => this.kept.write(key, { at: this.now(), rows, ...(labels && { labels }) }, () => {});
-    if (this.names?.due) {
-      this.names.due = false;
-      return write(this.names.all);
+    const { names } = this;
+    if (names?.due) {
+      names.due = false;
+      return write(names.all);
     }
-    this.kept.read(key, (value) => value !== undefined && !this.over && write(notedLabels(value)));
+    // (Too late once there are other rows or labels to write, or were.)
+    this.kept.read(key, (value) => value !== undefined && !this.over && said === this.said && names === this.names && write(notedLabels(value)));
   }
 }

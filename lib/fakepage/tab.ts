@@ -125,14 +125,14 @@ export class ModelTab implements Tab {
   /** The user goes there. (Those who have the screens hear of it first, as in the browser: lib/engine/browser.ts.) */
   private walk(by: -1 | 1, own = false): void {
     const walk = ++this.walks;
-    this.come(this.step + by, 'user');
+    this.come(this.step + by, own ? 'page' : 'user');
     if (!own) this.walked?.(by);
     // (Gmail hears of it once that is done, and only where the tab is in the end. It does so where a step was added on that
     // way, too: Chromium tells the page all the same, 2027-01-01, e2e/engine-env.mjs.)
     if (this.walks === walk) this.moved();
   }
 
-  private come(step: number, who: 'us' | 'user'): void {
+  private come(step: number, who: 'us' | 'user' | 'page'): void {
     this.step = step;
     this.who = who;
     if (this.held() && !INBOX.test(this.address())) this.history[step] = { hash: 'inbox', ours: false };

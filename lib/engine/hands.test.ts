@@ -426,21 +426,53 @@ describe('what no key of ours does', () => {
     }
   });
 
-  it.each(['!', 'm'])("%s where Gmail's keys are known to be off, and the browser's Back right after it: the user left the email, and it was neither reported nor muted", (key) => {
-    for (const known of [true, false]) {
-      world();
-      w.gmail.keys = false;
-      if (known) w.engine.keysOff = () => true;
-      read(4);
-      byKey(w.gmail, key);
-      w.gmail.byUser(() => w.gmail.browserBack());
-      w.sched.advance(300);
-      // (Not known yet, it is taken for the key: Gmail leaves an email so as well when it has done it.)
-      expect([known, ours()]).toEqual([known, known ? '5 4 3 2 1' : '5 3 2 1']);
-      w.sched.advance(6000);
-      expect(gmails()).toBe('5 4 3 2 1');
-      w.dispose();
+  it.each(['!', 'm'])("%s where Gmail's keys are off, and the browser's Back right after it: the user left the email, and it was neither reported nor muted", (key) => {
+    world();
+    w.gmail.keys = false;
+    read(4);
+    byKey(w.gmail, key);
+    w.gmail.byUser(() => w.gmail.browserBack());
+    for (let ms = 0; ms < 6000; ms += 50) {
+      w.sched.advance(50);
+      expect(ours(), `${ms} ms`).toBe('5 4 3 2 1');
     }
+    expect(gmails()).toBe('5 4 3 2 1');
+  });
+
+  it.each(['!', 'm'])("%s where Gmail's keys are known to be off, and z right after it: that is about the change before", (key) => {
+    world();
+    w.gmail.keys = false;
+    w.engine.keysOff = () => true;
+    w.core.actOn([t(1)], { type: 'archive' });
+    w.sched.advance(6000);
+    read(4);
+    byKey(w.gmail, key);
+    w.core.undo();
+    expect(ours()).toBe('5 4 3 2 1');
+  });
+
+  it.each<[string, () => void]>([
+    ['Archive', () => press('7')],
+    ['Mark as unread', () => press('2')],
+    ['a star', () => byMouse(w.gmail, w.gmail.doc.querySelector('[data-star]'))],
+  ])('Print, and %s right after it: z is about that, and the next z about the change before', (_name, does) => {
+    world();
+    w.core.actOn([t(1)], { type: 'archive' });
+    w.sched.advance(6000);
+    read(4);
+    const is = (): boolean[] => [w.core.facts(t(4))!].flatMap((f) => [f.inbox, f.unread, f.starred]);
+    const was = is();
+    press('More');
+    pick('Print');
+    w.sched.advance(150);
+    does();
+    w.sched.advance(150);
+    expect(is()).not.toEqual(was);
+    w.core.undo();
+    expect([is(), ours()]).toEqual([was, '5 4 3 2']);
+    w.sched.advance(6000);
+    w.core.undo();
+    expect([is(), ours()]).toEqual([was, '5 4 3 2 1']);
   });
 });
 
@@ -579,6 +611,7 @@ describe('at the email itself', () => {
   it.each<[string, () => void]>([
     ["the browser's Back", () => w.gmail.back()],
     ["Gmail's own Inbox", () => w.gmail.visit('inbox')],
+    ['Gmail itself, for something else', () => w.gmail.back(true)],
   ])('the x of a label, z right behind it, and %s: the email is left, and does not come up again', (_name, leave) => {
     for (const seed of SEEDS) {
       world({ seed });

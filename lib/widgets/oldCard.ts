@@ -49,9 +49,15 @@ export const OLD_CSS = `
 const number = (n: number): string => n.toLocaleString('en-US');
 const emails = (n: number): string => (n === 1 ? '1 email' : `${number(n)} emails`);
 
+/** What makes it another card. The numbers change in the one that stands: under the mouse, and with the focus in it. */
+const shape = (s: OldState): string => JSON.stringify(s.is === 'offer' ? { ...s, of: 0 } : s.is === 'moving' ? { is: s.is, back: s.back } : s);
+
 export class OldCard {
   private card: HTMLElement;
-  private said = '';
+  private stands = '';
+  /** The sentence with the number in it, and what shows how far that is. */
+  private count!: HTMLElement;
+  private far!: HTMLElement;
 
   /** `foot`: the card stands before it. */
   constructor(
@@ -63,29 +69,44 @@ export class OldCard {
   }
 
   render(state: OldState | null): void {
-    if (!state) return void (this.card.remove(), (this.said = ''));
-    const say = JSON.stringify(state);
-    if (say !== this.said) this.card.replaceChildren(...this.parts(state));
-    this.said = say;
+    if (!state) return void (this.card.remove(), (this.stands = ''));
+    const is = shape(state);
+    if (is !== this.stands) this.card.replaceChildren(...this.parts(state));
+    this.stands = is;
+    this.fill(state);
     if (!this.card.isConnected) this.foot.before(this.card);
+  }
+
+  private fill(s: OldState): void {
+    if (s.is === 'offer') {
+      const count = s.of === undefined ? 'Counting…' : s.of === null ? 'There are many.' : `About ${emails(s.of)}.`;
+      this.says(`${count} They stay in All Mail and in search. Starred ones stay here.`);
+    } else if (s.is === 'moving') {
+      const far = s.of === null ? `${number(s.n)} so far.` : `${number(s.n)} of about ${number(s.of)}.`;
+      this.says(`${far} ${s.rests ? 'Goes on when no email is open.' : 'You can keep working.'}`);
+      this.far.parentElement!.hidden = s.of === null;
+      this.far.style.width = `${Math.min(100, Math.round((s.n / Math.max(1, s.of ?? 1)) * 100))}%`;
+    }
+  }
+
+  private says(words: string): void {
+    if (this.count.textContent !== words) this.count.textContent = words;
   }
 
   private parts(s: OldState): HTMLElement[] {
     const { asks } = this;
+    this.count = this.words('');
     switch (s.is) {
       case 'offer': {
-        const count = s.of === undefined ? 'Counting…' : s.of === null ? 'There are many.' : `About ${emails(s.of)}.`;
         const rules = s.rules === null ? [] : [this.tick('Apply my label rules first', s.rules)];
         const failed = s.failed ? [this.words("Not all of your label rules could be applied. Nothing was archived yet.")] : [];
-        return [this.title('Archive old mail?'), ...failed, this.words('Emails in your inbox older than'), this.choice(s.age), this.words(`${count} They stay in All Mail and in search. Starred ones stay here.`), ...rules, this.row(this.button('Archive', () => asks.start(), 'go'), this.button('Not now', () => asks.close()))];
+        return [this.title('Archive old mail?'), ...failed, this.words('Emails in your inbox older than'), this.choice(s.age), this.count, ...rules, this.row(this.button('Archive', () => asks.start(), 'go'), this.button('Not now', () => asks.close()))];
       }
       case 'rules':
         return [this.title('Applying your label rules'), this.words("Gmail's filter settings are open for this. Please leave them open.")];
-      case 'moving': {
-        const far = s.of === null ? `${number(s.n)} so far.` : `${number(s.n)} of about ${number(s.of)}.`;
-        const bar = s.of === null ? [] : [this.bar(s.n / Math.max(1, s.of))];
-        return [this.title(s.back ? 'Putting old mail back' : 'Archiving old mail'), ...bar, this.words(`${far} ${s.rests ? 'Goes on when no email is open.' : 'You can keep working.'}`), this.row(this.button('Stop', () => asks.stop()))];
-      }
+      case 'moving':
+        this.far = el(this.foot.ownerDocument, 'i');
+        return [this.title(s.back ? 'Putting old mail back' : 'Archiving old mail'), el(this.foot.ownerDocument, 'div', 'far', this.far), this.count, this.row(this.button('Stop', () => asks.stop()))];
       case 'done': {
         const did = `${emails(s.n)} ${s.back ? 'back in the inbox' : 'archived'}`;
         const left = s.left ? [this.words(s.back ? 'The others are in All Mail.' : 'The others are still in your inbox.')] : [];
@@ -113,12 +134,6 @@ export class OldCard {
     b.type = 'button';
     b.addEventListener('click', does);
     return b;
-  }
-
-  private bar(part: number): HTMLElement {
-    const i = el(this.foot.ownerDocument, 'i');
-    i.style.width = `${Math.min(100, Math.round(part * 100))}%`;
-    return el(this.foot.ownerDocument, 'div', 'far', i);
   }
 
   private choice(age: Age): HTMLElement {

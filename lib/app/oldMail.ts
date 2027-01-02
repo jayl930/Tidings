@@ -13,14 +13,21 @@
  *   what is archived: that is not told again.
  * - The core is told only of what it knows. The rest was never on our screen.
  * - Undo puts back exactly what was archived, by its ids, for as long as the tab
- *   is there. What the label rules did stays.
- * - The offer is over once it was answered and done. Where the tab goes in the
- *   middle of it, it is made again for what is left.
+ *   is there. What the label rules did stays. Gmail is asked for that mail by the
+ *   minutes it came in, some of it at a time: so it takes as long as there is mail
+ *   to put back, however much else is archived. A search takes such a time in
+ *   seconds (Gmail's guide to its API says so; its search box was not tried). What
+ *   is not found that way, as mail that was imported with an older date, is looked
+ *   for among all old mail after that, page by page.
+ * - The offer is over once it was answered and done, in all tabs. Where the tab goes
+ *   in the middle of it, it is made again for what is left.
+ * - One thing is done at a time (`job`). What the user asks for takes the place of
+ *   the count, also while that is with Gmail: its answer is nobody's then.
  */
 import type { Core } from '../core/core';
 import type { FoundPage, FoundRow } from '../core/port';
 import type { PageJob, Runner } from '../core/runner';
-import { INBOX, searchOf, type ThreadId } from '../core/types';
+import { INBOX, searchOf, type Op, type ThreadId } from '../core/types';
 import type { Env } from '../engine/env';
 import type { Age, OldAsks, OldState } from '../widgets/oldCard';
 import { fields, type Kept } from './item';
@@ -31,6 +38,10 @@ export const LEAST = 50;
 export const AGAIN_MS = 1_000;
 /** So often in a row a page may come to nothing. */
 export const TRIES = 5;
+/** So many are put back with one search: with more of them it has over 1500 characters, and a filter of Gmail's may have no more than that. */
+export const TOGETHER = 40;
+/** And each is looked for so near the time its number says, in seconds. */
+const NEAR_S = 60;
 const DAY_MS = 86_400_000;
 const DAYS: Record<Age, number> = { '30d': 30, '90d': 90, '1y': 365 };
 
@@ -40,35 +51,43 @@ export const offerKey = (account: string): string => 'sync:oldmail:' + account;
 export const cameAt = (last: string): number => parseInt(last.slice(0, -5), 16);
 
 /** Applies the user's label rules to the mail that is there. True: it was done. */
-export type Rules = (account: string) => Promise<boolean>;
+export type Rules = () => Promise<boolean>;
 
-/** What is being done: from which page on, whether anything went since the first, and how often in a row it came to nothing. */
-interface Going {
-  back: boolean;
+/** The mail that came in at these times, and hardly any other. */
+const around = (times: readonly number[]): string => `{${times.map((ms) => Math.round(ms / 1000)).map((s) => `(after:${s - NEAR_S} before:${s + NEAR_S})`).join(' ')}}`;
+
+/** What is being done: the old mail is counted, archived, or put back. */
+interface Job {
+  is: 'count' | 'archive' | 'back';
+  /** The page that is next, whether anything went since the first, and how often in a row it came to nothing. */
   page: number;
   any: boolean;
   tries: number;
+  /** A page is with Gmail, and the job is to end after it. */
+  out: boolean;
+  ends: boolean;
+  /** What is put back with the search of this moment (none: all old mail is gone through), and what comes after that. */
+  some: ThreadId[];
+  later: ThreadId[];
 }
 
 export class OldMail implements OldAsks {
   state: OldState | null = null;
   private account: string | null = null;
   private older: Age = '30d';
-  /** So many there are. Null: many. Undefined: Gmail is being asked. */
+  /** So many there are. Null: many. Undefined: nobody knows yet. */
   private of: number | null | undefined = undefined;
   private withRules = true;
   private ruled = false;
-  /** Gmail is to be asked how many there are. */
-  private asks = false;
-  private going: Going | null = null;
-  /** A page is with Gmail, and the job is to end after it. */
-  private out = false;
-  private ends = false;
+  private job: Job | null = null;
+  /** When the last message came of each that was picked. */
+  private came = new Map<ThreadId, number>();
   /** What was archived. Of the others Gmail did not say whether it did. */
   private moved = new Set<ThreadId>();
   private doubted = new Set<ThreadId>();
   private put = new Set<ThreadId>();
   private timer: (() => void) | null = null;
+  private unwatch: (() => void) | null = null;
   private stopped = false;
 
   /** `rules`: null where they cannot be applied. `clock`: the time of day. */
@@ -84,21 +103,28 @@ export class OldMail implements OldAsks {
 
   use(account: string): void {
     this.account = account;
+    this.unwatch = this.kept.watch(offerKey(account), (v) => {
+      // (In another tab. What this one is in the middle of goes on.)
+      if (!fields(v).answered || (this.state && this.state.is !== 'offer')) return;
+      this.leave();
+      this.show(null);
+    });
     this.kept.read(offerKey(account), (v) => {
-      if (this.stopped || v === undefined || fields(v).answered) return;
-      this.asks = true;
-      this.wait(0);
+      if (this.stopped) return;
+      if (v === undefined || fields(v).answered) this.unwatch!();
+      else this.begin('count');
     });
   }
 
   leave(): void {
     this.stopped = true;
+    this.unwatch?.();
     this.timer?.();
   }
 
   /** It takes mail out of the inbox at this time, or puts it back. */
   get works(): boolean {
-    return this.going !== null;
+    return this.job !== null && this.job.is !== 'count';
   }
 
   // ---- what the user asks ----
@@ -106,9 +132,8 @@ export class OldMail implements OldAsks {
   age(age: Age): void {
     this.older = age;
     this.of = undefined;
-    this.asks = true;
     this.offer();
-    if (!this.out) this.wait(0);
+    this.begin('count');
   }
 
   rules(on: boolean): void {
@@ -118,29 +143,33 @@ export class OldMail implements OldAsks {
 
   start(): void {
     const rules = this.withRules ? this.rulesOf() : null;
-    if (!rules || this.account === null) return this.go(false);
+    if (!rules) return this.begin('archive');
+    this.job = null;
     this.show({ is: 'rules' });
-    void rules(this.account)
+    void rules()
       .catch(() => false)
       .then((done) => {
         if (this.stopped) return;
         this.ruled = done;
-        if (done) return this.go(false);
+        if (done) return this.begin('archive');
         this.withRules = false;
         this.offer(true);
+        if (this.of === undefined) this.begin('count');
       });
   }
 
   stop(): void {
-    if (this.out) this.ends = true;
-    else this.finish(true);
+    const job = this.job!;
+    if (job.out) job.ends = true;
+    else this.finish(job, true);
   }
 
   undo(): void {
-    this.go(true);
+    this.begin('back');
   }
 
   close(): void {
+    this.job = null;
     this.answered();
     this.show(null);
   }
@@ -152,7 +181,8 @@ export class OldMail implements OldAsks {
     this.changed();
   }
 
-  private offer(failed = false): void {
+  /** `failed`: that is said until the user starts it once more. */
+  private offer(failed = this.state?.is === 'offer' && this.state.failed): void {
     this.show({ is: 'offer', age: this.older, of: this.of, rules: this.rulesOf() ? this.withRules : null, failed });
   }
 
@@ -160,10 +190,16 @@ export class OldMail implements OldAsks {
     if (this.account !== null) this.kept.write(offerKey(this.account), { answered: true }, () => {});
   }
 
-  private go(back: boolean): void {
-    this.going = { back, page: 1, any: false, tries: 0 };
-    this.asks = this.ends = false;
+  private begin(is: Job['is']): void {
+    this.job = { is, page: 1, any: false, tries: 0, out: false, ends: false, some: [], later: is === 'back' ? [...this.archived] : [] };
+    this.further(this.job);
     this.wait(0);
+  }
+
+  /** The next ones are looked for. */
+  private further(job: Job): void {
+    job.page = 1;
+    job.some = job.later.splice(0, TOGETHER);
   }
 
   private wait(ms: number): void {
@@ -175,88 +211,103 @@ export class OldMail implements OldAsks {
   }
 
   private look(): void {
-    const { core, going } = this;
-    if (this.stopped || this.out || (!going && !this.asks)) return;
+    const { core, job } = this;
+    if (this.stopped || !job) return;
     const up = core.view.open !== null || core.view.guest !== null;
-    if (going) this.progress(up);
+    if (job.is !== 'count') this.progress(job, up);
     if (up || !core.readThrough || !this.runner.idle() || core.owes()) return this.wait(AGAIN_MS);
-    if (going) return this.step(going);
-    if (core.inboxShort() === null && core.rows(INBOX).length < LEAST) return this.nothing();
-    this.count();
+    if (job.is !== 'count') return this.step(job);
+    if (!this.state && core.inboxShort() === null && core.rows(INBOX).length < LEAST) return this.nothing();
+    this.count(job);
   }
 
-  private progress(rests: boolean): void {
-    const { back } = this.going!;
-    this.show({ is: 'moving', back, n: back ? this.put.size : this.archived, of: (back ? this.archived : this.of) ?? null, rests });
+  private progress({ is }: Job, rests: boolean): void {
+    const back = is === 'back';
+    this.show({ is: 'moving', back, n: back ? this.put.size : this.archived.size, of: (back ? this.archived.size : this.of) ?? null, rests });
   }
 
-  private get archived(): number {
-    return new Set([...this.moved, ...this.doubted]).size;
+  private get archived(): Set<ThreadId> {
+    return new Set([...this.moved, ...this.doubted]);
   }
 
   /** There is no old mail to speak of: the offer is not made, now or later. */
   private nothing(): void {
-    this.asks = false;
-    if (!this.state) this.answered();
+    this.job = null;
+    this.answered();
   }
 
-  private ask(page: number, back: boolean, picks: PageJob['picks'], over: PageJob['over']): void {
+  private ask(job: Job, op: Op, words: string, picks: PageJob['picks'], over: PageJob['over']): void {
     let told: readonly ThreadId[] = [];
-    this.out = true;
+    job.out = true;
     this.runner.goThrough({
-      op: back ? { type: 'inbox', from: 'archive' } : { type: 'archive' },
-      list: searchOf(`${back ? '' : 'in:inbox '}older_than:${this.older}`),
-      page,
+      op,
+      list: searchOf(words),
+      page: job.page,
       picks,
       over: (how, ids) => {
-        this.out = false;
+        job.out = false;
         if (this.stopped) return;
+        // (Something else was asked for meanwhile, and waits for this.)
+        if (job !== this.job) return this.wait(0);
         told = ids;
         over(how, ids);
       },
-      silent: () => this.silent(told, back),
+      silent: () => this.silent(told, job.is === 'back'),
     });
   }
 
-  private count(): void {
-    const { older } = this;
+  private get old(): string {
+    return `older_than:${this.older}`;
+  }
+
+  private count(job: Job): void {
     let of: FoundPage | null = null;
-    this.ask(1, false, (_, page) => ((of = page), []), (how) => {
-      if (older !== this.older || how !== 'none') return this.wait(AGAIN_MS);
-      this.asks = false;
+    this.ask(job, { type: 'archive' }, `in:inbox ${this.old}`, (_, page) => ((of = page), []), (how) => {
+      if (how !== 'none') return this.wait(AGAIN_MS);
+      this.job = null;
       this.of = of!.total;
       if (!this.state && this.of !== null && this.of < LEAST) return this.nothing();
       this.offer();
     });
   }
 
-  private step(going: Going): void {
+  private step(job: Job): void {
     let end = false;
-    const { back } = going;
+    const back = job.is === 'back';
+    const { some } = job;
+    const gone = this.archived;
     const picks = (rows: readonly FoundRow[], page: FoundPage): ThreadId[] => {
       end = !rows.length || page.to === page.total;
-      return rows.filter((r) => (back ? this.isGone(r.id) && !this.put.has(r.id) : this.isOld(r))).map((r) => r.id);
+      const those = rows.filter((r) => (back ? gone.has(r.id) && !this.put.has(r.id) : this.isOld(r)));
+      if (!back) for (const r of those) this.came.set(r.id, cameAt(r.last!));
+      return those.map((r) => r.id);
     };
-    this.ask(going.page, back, picks, (how, ids) => {
+    const [op, words]: [Op, string] = back ? [{ type: 'inbox', from: 'archive' }, some.length ? around(some.map((id) => this.came.get(id)!)) : this.old] : [{ type: 'archive' }, `in:inbox ${this.old}`];
+    this.ask(job, op, words, picks, (how, ids) => {
+      const done = how === 'told' || how === 'none';
       if (how === 'told') this.told(ids, back);
-      if (how === 'told' || how === 'none') going.tries = 0;
-      if (how === 'failed') going.tries++;
-      if (how === 'told') going.any = true;
+      if (how === 'told') job.any = true;
+      if (done) job.tries = 0;
+      if (how === 'failed') job.tries++;
       // (What was put back still stands in that list. What was archived does not.)
-      if (how === 'none' || (how === 'told' && back)) {
-        const all = back && this.put.size >= this.archived;
-        if (all || (end && (back || !going.any))) return this.finish(back && !all);
-        if (end) [going.page, going.any] = [1, false];
-        else going.page++;
+      if (done && back) {
+        if (this.put.size === gone.size) return this.finish(job, false);
+        if (!end && !(some.length && some.every((id) => this.put.has(id)))) job.page++;
+        else if (!some.length) return this.finish(job, true);
+        else {
+          // (None of them: Gmail has this mail under other times than its numbers say.)
+          if (!some.some((id) => this.put.has(id))) job.later = [];
+          this.further(job);
+        }
+      } else if (how === 'none') {
+        if (end && !job.any) return this.finish(job, false);
+        if (end) [job.page, job.any] = [1, false];
+        else job.page++;
       }
-      if (going.tries >= TRIES || this.ends) return this.finish(true);
-      this.progress(false);
-      this.wait(how === 'told' || how === 'none' ? 0 : AGAIN_MS);
+      if (job.tries >= TRIES || job.ends) return this.finish(job, true);
+      this.progress(job, false);
+      this.wait(done ? 0 : AGAIN_MS);
     });
-  }
-
-  private isGone(id: ThreadId): boolean {
-    return this.moved.has(id) || this.doubted.has(id);
   }
 
   private isOld(r: FoundRow): boolean {
@@ -279,11 +330,11 @@ export class OldMail implements OldAsks {
     }
   }
 
-  private finish(left: boolean): void {
-    const { back } = this.going!;
-    this.going = null;
+  private finish({ is }: Job, left: boolean): void {
+    const back = is === 'back';
+    this.job = null;
     this.answered();
-    this.show({ is: 'done', back, n: back ? this.put.size : this.archived, left, rules: this.ruled });
+    this.show({ is: 'done', back, n: back ? this.put.size : this.archived.size, left, rules: this.ruled });
     this.runner.refresh();
   }
 }

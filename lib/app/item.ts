@@ -49,7 +49,8 @@ export class Item<T extends object> {
   now: T;
   /** It was read, or a change of it came in. */
   known = false;
-  private key: string | null = null;
+  /** Where it is kept. Another object each time it is put somewhere: an answer that was asked for before that is nobody's. */
+  private at: { key: string } | null = null;
   private unwatch: (() => void) | null = null;
   /** Changes made here that are not kept yet, oldest first. */
   private due: { fn: Change<T>; told?: Told }[] = [];
@@ -72,11 +73,11 @@ export class Item<T extends object> {
   /** The value is the one kept under `key` from now on. (What was changed before it had a name goes with it.) */
   under(key: string): void {
     this.leave();
-    this.key = key;
+    const at = (this.at = { key });
     // A change that came in meanwhile is newer than what the read brings.
     let got = false;
     const take = (v: unknown): void => {
-      if (this.key !== key) return;
+      if (this.at !== at) return;
       got = true;
       this.take(fields(v));
     };
@@ -96,8 +97,8 @@ export class Item<T extends object> {
   leave(): void {
     this.unwatch?.();
     this.unwatch = null;
-    if (this.key === null) return;
-    this.key = null;
+    if (this.at === null) return;
+    this.at = null;
     for (const { told } of this.due.splice(0)) told?.(false);
     this.saving = false;
   }
@@ -124,27 +125,27 @@ export class Item<T extends object> {
 
   /** What is due is kept: over the value as it is at this moment. */
   private save(): void {
-    const key = this.key;
-    if (key === null || this.saving) return;
+    const { at } = this;
+    if (at === null || this.saving) return;
     this.saving = true;
     this.came = null;
-    this.kept.read(key, (v) => {
-      if (this.key !== key) return;
+    this.kept.read(at.key, (v) => {
+      if (this.at !== at) return;
       // (What came in meanwhile is newer than what the read brings.)
       const was = this.came ?? (v === undefined ? null : fields(v));
-      if (was) this.write(key, was, this.due.length, false);
+      if (was) this.write(at, was, this.due.length, false);
       else this.settle(this.due.length, false);
     });
   }
 
   /** The first `n` changes that are due go over `was`. `again`: they did already, and somebody else's value came in without them. */
-  private write(key: string, was: Fields, n: number, again: boolean): void {
+  private write(at: { key: string }, was: Fields, n: number, again: boolean): void {
     const value = this.over(was);
     if (same(value, was)) return this.settle(n, true);
     this.without = null;
-    this.kept.write(key, value, (kept) => {
-      if (this.key !== key) return;
-      if (this.without && !again) this.write(key, this.without, n, true);
+    this.kept.write(at.key, value, (kept) => {
+      if (this.at !== at) return;
+      if (this.without && !again) this.write(at, this.without, n, true);
       else this.settle(n, kept);
     });
   }

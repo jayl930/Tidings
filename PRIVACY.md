@@ -1,6 +1,6 @@
 # Tidings for Gmail™ – Privacy Policy
 
-_Last updated: December 28, 2026_
+_Last updated: January 2, 2027_
 
 Tidings is a browser extension that adds a bundles panel inside Gmail in your browser. This policy explains what the extension reads, what it keeps, and where.
 
@@ -12,7 +12,7 @@ Tidings is a browser extension that adds a bundles panel inside Gmail in your br
 
 ## What Tidings reads
 
-To show your bundles, Tidings reads the Gmail page that is already open in your browser: label names, and the sender, subject, first words, date and labels of the conversations in your inbox and of the mail your Home shows. If you use "Sort existing mail" on the Settings page, it reads the list of your Gmail filters too. It does not use the Gmail API and it does not read your Google password or sign-in details.
+To show your bundles, Tidings reads the Gmail page that is already open in your browser: label names, and the sender, subject, first words, date and labels of the conversations in your inbox and of the mail your Home shows. If you use "Sort existing mail" on the Settings page, or choose "Apply my label rules first" when you archive old mail, it reads the list of your Gmail filters too. If you open Labels on the Settings page, it reads the names and colors of all your labels in Gmail's own Labels settings, and what you change there it changes in Gmail. It does not use the Gmail API and it does not read your Google password or sign-in details.
 
 ## What Tidings stores, and where
 
@@ -20,8 +20,9 @@ All of it stays on your computer, in your browser. Most of it is in the extensio
 
 - **Inbox snapshot:** for each conversation in your inbox, its senders, subject and labels, and whether it is unread or important. The Settings page knows your labels by it, and it is used to show your bundles sooner the next time you open Gmail. Once you have opened the label picker, the names of all your labels are in it too. Of your mail it only holds what is in your inbox now, and it is overwritten as that changes.
 - **Label change log:** when you change a conversation's label, Tidings records the conversation link, subject, sender, and the labels before and after. It keeps the most recent 3,000 changes, or the number you choose. You can view, download or clear it on the Settings page.
-- **Your Gmail filters:** only if you open "Sort existing mail" on the Settings page: the filters as Gmail lists them (what each looks for and what it does), and how far the sorting got. The list is overwritten each time it is read.
-- **Your settings:** which labels are pinned or hidden, your Home sections and display options, whether bundles are switched on, and which account the Settings page showed last. If you have turned on Chrome sync, Chrome may sync the first three (not your email) between your own browsers through your Google account, as it does for any extension. These settings are stored under your Gmail address so each account keeps its own.
+- **Your Gmail filters:** only if you open "Sort existing mail" on the Settings page: the filters as Gmail lists them (what each looks for and what it does), and how far the sorting got. The list is overwritten each time it is read. If you choose "Apply my label rules first", only how far that got is kept, not the filters.
+- **Your labels:** only if you open Labels on the Settings page: the name and color of each, as Gmail lists them, and what you asked for there, until a Gmail tab takes it up. The list is overwritten each time it is read.
+- **Your settings:** which labels are pinned or hidden, your Home sections, your display options, that you answered the offer to archive old mail, whether bundles are switched on, and which account the Settings page showed last. If you have turned on Chrome sync, Chrome may sync the first four (not your email) between your own browsers through your Google account, as it does for any extension. These settings are stored under your Gmail address so each account keeps its own.
 
 A few short notes are in the storage your browser keeps for mail.google.com itself, because only that can be read before Gmail draws its page. None of them has a sender, a subject or any text of your mail. They are at most:
 
@@ -45,7 +46,7 @@ Once, right after you install it, Tidings opens its welcome page (https://get-ti
 ## Permissions
 
 - **Access to mail.google.com:** to add the panel to Gmail and read the page as described above. Tidings runs on no other website.
-- **Storage:** to keep the snapshot, log, filters and settings described above on your computer.
+- **Storage:** to keep the snapshot, log, filters, labels and settings described above on your computer.
 
 ## Removing your data
 

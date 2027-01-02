@@ -69,7 +69,7 @@ export const unwritten = (kept: readonly ThreadId[], notes: readonly { id: Threa
  * read by now and that was left unread (`want`): a tab that would have any other mail unread has nothing to leave to the next.
  */
 export const mendsDue = (open: readonly Pick<Command, 'mends' | 'op' | 'ids' | 'proven'>[], box: ReadonlyMap<ThreadId, Pick<Facts, 'unread'>>, want: ReadonlyMap<ThreadId, Pick<Facts, 'unread'>>): [string, { id: ThreadId; op: Op }][] =>
-  open.filter((c) => c.mends).flatMap(({ op, ids, proven }) => ids.filter((id) => !proven.includes(id) && box.get(id)?.unread === false && want.get(id)?.unread).map((id): [string, { id: ThreadId; op: Op }] => [thing(id, op), { id, op }]));
+  open.filter((c) => c.mends === 'unread').flatMap(({ op, ids, proven }) => ids.filter((id) => !proven.includes(id) && box.get(id)?.unread === false && want.get(id)?.unread).map((id): [string, { id: ThreadId; op: Op }] => [thing(id, op), { id, op }]));
 
 /** The tab, loaded anew: the settings are the same, and nobody has touched it yet. `ahead`: as in `reloads`. */
 function anew(over: PageWorld, quirks: Quirks, seed: number, at: string, notes: Record<string, unknown>, ahead: boolean): PageWorld {

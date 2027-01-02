@@ -827,7 +827,7 @@ describe('mail opened behind our list', () => {
     expect(cs.owes()).toBe(false);
     expect(m.shown('t1')!.unread).toBe(true);
     const [mend, ids] = cs.next(always)!;
-    expect(mend).toMatchObject({ op: UNREAD, mends: true });
+    expect(mend).toMatchObject({ op: UNREAD, mends: 'unread' });
     expect(ids).toEqual(['t1']);
     cs.start(mend, ids);
     cs.told(mend);
@@ -866,7 +866,7 @@ describe('mail opened behind our list', () => {
         cs.distrust([], true);
         expect([c.state, m.shown('t1')!.unread], says).toEqual(['checking', true]);
         const mend = tell(cs);
-        expect(mend).toMatchObject({ op: UNREAD, mends: true });
+        expect(mend).toMatchObject({ op: UNREAD, mends: 'unread' });
         expect(cs.owes()).toBe(false);
         cs.acked(mend);
         expect([c.state, cs.owes()], says).toEqual(['checking', true]);
@@ -887,7 +887,7 @@ describe('mail opened behind our list', () => {
       expect(cs.next(always)).toBeUndefined();
       cs.acked(c);
       const mend = tell(cs);
-      expect(mend).toMatchObject({ op: UNREAD, mends: true });
+      expect(mend).toMatchObject({ op: UNREAD, mends: 'unread' });
       cs.acked(mend);
       cs.mend();
       expect([c.state, cs.open()]).toEqual(['done', []]);

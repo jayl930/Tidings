@@ -279,6 +279,11 @@ export class Strays {
     return this.takenAt >= since;
   }
 
+  /** They are known to have taken it where it is: by the browser's own means, or since then with a hand on what leads there. (Any other press may have been what Gmail leaves an email for by itself.) */
+  went(since: number): boolean {
+    return this.env.by() === 'user' || (this.sure.at >= since && this.leads(this.at));
+  }
+
   /** What Gmail is at is nobody's doing, and it was not sent back from it. */
   get unasked(): boolean {
     return this.idle !== null && this.at === this.course.to;
@@ -450,8 +455,12 @@ export class Strays {
 
   /** The user is known to have asked for this list. */
   private isSure(at: string): boolean {
-    const { sure } = this;
-    return this.env.by() !== 'page' || (this.env.now() - sure.at <= LIST_MS && (sure.to === null || sure.to === at));
+    return this.env.by() !== 'page' || (this.env.now() - this.sure.at <= LIST_MS && this.leads(at));
+  }
+
+  /** Their last hand on what is known to lead to a list was on what leads to this one. */
+  private leads(at: string): boolean {
+    return this.sure.to === null || this.sure.to === at;
   }
 
   /** It was the user: by the browser's own means, by a door of ours that is not the engine's, or with a hand of theirs on Gmail's page just before. */

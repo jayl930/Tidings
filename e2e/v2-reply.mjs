@@ -248,7 +248,7 @@ const labels = async () => {
   await options.goto(`chrome-extension://${b.ctx.serviceWorkers()[0].url().split('/')[2]}/options.html#labels`);
 };
 /** Or for the filters, as "Sort existing mail" does. */
-const filters = () => b.ctx.serviceWorkers()[0].evaluate((account) => chrome.storage.local.set({ ['sortReq:' + account]: { at: Date.now(), kind: 'list' } }), ACCOUNT);
+const filters = () => b.ctx.serviceWorkers()[0].evaluate((account) => chrome.storage.local.set({ ['sortReq:' + account]: { at: Date.now(), until: Date.now() + 30_000, kind: 'list' } }), ACCOUNT);
 async function trip(asks, there = async () => {}) {
   await page.evaluate(() => {
     window.old = window.gmail.replies.editor;

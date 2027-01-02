@@ -527,7 +527,7 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
       const c = core.commands.get(call.cmd);
       if (c && !fixed.has(c.id) && c.mends) {
         // No key gave it: an email the user had up, and that Gmail did not mark by itself, is made read.
-        if (c.op.type === 'read' && c.op.on) {
+        if (c.mends === 'read') {
           expect([call.op, call.ids.length, wereUp.has(call.ids[0]!)], 'only an email the user had up is made read without a key').toEqual([{ type: 'read', on: true }, 1, true]);
           return expect(eyes.due, 'and none they had not seen').not.toContain(call.ids[0]!);
         }
@@ -1331,7 +1331,7 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
     for (const d of gmail.did) {
       const was = fixed.get(d.cmd);
       if (!was) {
-        expect(core.commands.get(d.cmd)?.mends, 'a change no key gave').toBe(true);
+        expect(core.commands.get(d.cmd)?.mends, 'a change no key gave').toBeTruthy();
         continue;
       }
       if (byGmailAlone(d.cmd)) continue;

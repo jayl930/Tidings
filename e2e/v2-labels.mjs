@@ -4,6 +4,7 @@
 // - a label is made, renamed, moved, coloured and deleted in Gmail's own settings; the tab is where it was afterwards, the
 //   panel has the new names, and what is pinned goes along;
 // - two labels with the same last part under different ones are never taken for each other;
+// - after a form or its question the focus is where the user was;
 // - a name that is taken, and a question of Gmail's that names something else, leave everything as it is, and the page says
 //   so (screenshots: labels-open.png, labels-delete.png, in the folder given as the last argument).
 import { ACCOUNT, check, fakeGmail, GMAIL, launch, mail, report, stageIs, until } from './lib/v2.mjs';
@@ -39,6 +40,8 @@ const label = (path) => options.locator(`.nm[title="${path}"]`);
 const form = options.locator('form.edit');
 const idle = () => form.waitFor({ state: 'detached', timeout: 15000 });
 const said = async () => (await options.locator('.wrong').waitFor({ timeout: 15000 }), (await options.locator('.wrong').textContent()).trim());
+/** Where the keys are on the page: a label, or what else says so. */
+const at = () => options.evaluate(() => document.activeElement.title || document.activeElement.textContent.trim());
 /** The tab is back where it was. */
 const back = async () => (await until(page, () => location.hash === '#inbox', null, 5000), [await page.evaluate(() => document.querySelector('#tidings-list > .tidings-head').shadowRoot.querySelector('h1').textContent), (await page.evaluate(() => history.length)) - steps, await page.evaluate(() => document.querySelectorAll('[role="alertdialog"], .J-M:has(table[role="grid"]), .aqdrmf-Kf').length)]);
 const HOME = ['Finance', 0, 0];
@@ -69,6 +72,7 @@ await form.locator('[aria-label="#1e53b8"]').click();
 await form.locator('.btn.filled').click();
 await idle();
 check('a label is renamed, moved and coloured at once, and what is pinned goes along', [(await gmail()).filter((l) => /Acme|Initech/.test(l)), await settings(), await back()], [['Finance/Acme', 'Finance/Initech #1e53b8'], [['Finance/Initech', 'Finance'], ['Projects/Cloud']], HOME]);
+check('the focus is on it', await at(), 'Finance/Initech');
 await page.bringToFront();
 await until(page, () => !document.getElementById('tidings-panel').shadowRoot.querySelector('[data-key="label:Projects/On-site/Acme"]'), null, 8000).catch(() => {});
 check('the panel has it by its new name, with its mail', await page.evaluate(() => [...document.getElementById('tidings-panel').shadowRoot.querySelectorAll('.bun[data-key^="label:"]')].map((x) => x.getAttribute('data-key').slice(6)).sort()), ['Finance', 'Finance/Acme', 'Finance/Initech']);
@@ -84,6 +88,7 @@ check('those inside go along with it, and keep their own colours', [(await gmail
 await label('Clients/On-site/Globex').click();
 check('one that Gmail does not list at the left has no colours to choose', [await form.locator('.tints').count(), await form.locator('.note').count()], [0, 1]);
 await options.keyboard.press('Escape');
+check('after Escape the focus is on the label', await at(), 'Clients/On-site/Globex');
 await label('Finance/Receipts').click();
 await form.locator('.plain').click();
 await form.locator('.btn.filled').click();
@@ -107,7 +112,7 @@ const ask = options.locator('dialog.ask');
 await label('Finance/Acme').click();
 await form.locator('.btn.danger').click();
 await ask.locator('.btn.text').click();
-check('nothing is deleted before the user said so twice', (await gmail()).includes('Finance/Acme'), true);
+check('nothing is deleted before the user said so twice, and the focus is on Delete again', [(await gmail()).includes('Finance/Acme'), await at()], [true, 'Delete']);
 await page.evaluate(() => (window.gmail.settings.labels.strange = 'words'));
 await form.locator('.btn.danger').click();
 await ask.locator('.btn.gone').click();
@@ -120,7 +125,7 @@ await page.evaluate(() => (window.gmail.settings.labels.strange = null));
 await form.locator('.btn.danger').click();
 await ask.locator('.btn.gone').click();
 await idle();
-check('a label is deleted', [(await gmail()).includes('Finance/Acme'), await back()], [false, HOME]);
+check('a label is deleted, and the focus is on the one in its place', [(await gmail()).includes('Finance/Acme'), await at(), await back()], [false, 'Finance/Initech', HOME]);
 await page.evaluate(() => window.gmail.settings.labels.put([['Clients/New', null]]));
 await label('Clients').click();
 await form.locator('.btn.danger').click();

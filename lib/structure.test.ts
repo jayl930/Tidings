@@ -44,9 +44,9 @@
  * - lib/sort: "Sort existing mail". It works in Gmail's own Filters
  *   settings, where nothing of ours is on screen but the panel, and has its
  *   own hands for Gmail's dialogs there. It talks with the options page
- *   alone, through the browser's storage, and knows nothing of the rest: the
- *   script that starts everything hands it to lib/app/sorting.ts, which has
- *   the way there and back.
+ *   through the browser's storage, and knows nothing of the rest: the script
+ *   that starts everything hands it to lib/app/sorting.ts, which has the way
+ *   there and back, and its "apply my label rules" to lib/app/oldMail.ts.
  * - lib/labels: the user's labels, listed and changed for the options page as
  *   lib/sort does it with the filters: in Gmail's own Labels settings, and for
  *   a colour in Gmail's menu at the left.

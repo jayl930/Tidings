@@ -12,16 +12,21 @@
  *   list is what the pages of sent mail read so far have of the label, and below
  *   that the rest of what the search found.
  * - The next page of either is read when the user comes near the end of what it
- *   gave. Of all sent mail a few are read in any case, for a label that is seldom
- *   written to, and with that it has to do until they go further down: the
- *   user's sent mail may be many years long.
+ *   gave, and the search for the label goes first: each of its rows is one for the
+ *   list. A page of all sent mail may have none. It is read on, page after page, as
+ *   long as the user is at the end of the list, until there is no more of it: in
+ *   the moments in which they touch nothing (runner.ts), for Gmail is slow to
+ *   answer a key while it loads a page.
+ * - All sent mail is the same for every label. So what was read of it stays as the
+ *   user goes from one to the other, and only its first page is read again, and the
+ *   search for the label. A Refresh reads all of it again. In both ways the old rows
+ *   stand until the new first page is in.
  * - Which conversations the user has written in only these pages say. Mail of the
  *   bundle in the inbox is not on it before they do.
  * - A page that is read again speaks for its own part of the list, as in
  *   "View all" (allMail.ts).
  */
-import { AHEAD, queryFor, type Asking } from './allMail';
-import { under } from './bundleFirst';
+import { AHEAD, queryOf, type Asking } from './allMail';
 import type { Mail } from './mail';
 import type { PanelSettings } from './panel';
 import type { FoundPage } from './port';
@@ -29,8 +34,9 @@ import { searchOf, sentOf, type Facts, type ListKey, type ThreadId, type Total, 
 
 /** All sent mail. */
 export const SENT_MAIL = searchOf('in:sent');
-/** So many pages of all sent mail are read whatever they have of the label, and one more for each `AHEAD` rows the user goes down. */
-export const PAGES = 3;
+
+/** What a page does not show any more: where it stood, in the list as it was. */
+type Gone = Map<ThreadId, { list: readonly ThreadId[]; at: number }>;
 
 /** One of the two searches, as far as it was read. */
 class Found {
@@ -38,50 +44,42 @@ class Found {
   read: ThreadId[] = [];
   /** What stood below that the last time. */
   rest: ThreadId[] = [];
-  /** The pages that were read. */
-  pages = 0;
+  /** With the next first page what was read so far counts as not read. */
+  afresh = true;
   end = false;
   private size = 0;
   /** The next page is this one at least: the one before had nothing new. */
   private least = 1;
 
-  get all(): ThreadId[] {
-    return [...this.read, ...this.rest];
-  }
-
-  /** It is read from the top again: what is known of it stands until then. */
-  anew(): void {
-    this.rest = this.all;
-    this.read = [];
-    this.pages = 0;
-    this.least = 1;
-    this.end = false;
-  }
-
   /** The page that comes next: with three of the first one deleted, Gmail's second begins three further down. */
   next(stands: (id: ThreadId) => boolean): number {
-    return this.pages ? Math.max(this.least, Math.floor(this.read.filter(stands).length / Math.max(1, this.size)) + 1) : 1;
+    return Math.max(this.least, Math.floor(this.read.filter(stands).length / Math.max(1, this.size)) + 1);
   }
 
-  /** Page `n` has these. `last`: it is the last one. Null: Gmail does not say. Returns what stood among them and is gone, each with what stood below it. */
-  answered(n: number, ids: readonly ThreadId[], last: boolean | null): Map<ThreadId, ThreadId[]> {
+  /** Page `n` has these. `last`: it is the last one. Null: Gmail does not say. Returns what stood among them and is gone. */
+  answered(n: number, ids: readonly ThreadId[], last: boolean | null): Gone {
+    if (n === 1 && this.afresh) {
+      this.rest = [...this.read, ...this.rest];
+      this.read = [];
+      this.afresh = this.end = false;
+    }
     const had = new Set(this.read);
-    const end = !ids.length || (last ?? (n > 1 && ids.length < this.size));
-    const gone = new Map<ThreadId, ThreadId[]>();
+    const ends = !ids.length || (last ?? (n > 1 && ids.length < this.size));
+    const gone: Gone = new Map();
     /** What is left of `list` below these rows. */
-    const below = (list: readonly ThreadId[], rows: ReadonlySet<ThreadId>, all: boolean): ThreadId[] => {
-      const to = all ? list.length : list.findLastIndex((id) => rows.has(id));
-      return list.filter((id, i) => !rows.has(id) && (i > to || !gone.set(id, list.slice(i + 1))));
+    const below = (list: readonly ThreadId[], rows: ReadonlySet<ThreadId>): ThreadId[] => {
+      const to = ends ? list.length : list.findLastIndex((id) => rows.has(id));
+      return list.filter((id, at) => !rows.has(id) && (at > to || !gone.set(id, { list, at })));
     };
     const rows = new Set(n === 1 ? ids : ids.filter((id) => !had.has(id)));
     if (n === 1) {
       this.size = ids.length;
-      this.read = [...rows, ...below(this.read, rows, end)];
+      this.read = [...rows, ...below(this.read, rows)];
     } else this.read = [...this.read, ...rows];
-    this.rest = below(this.rest, rows, end);
+    this.rest = below(this.rest, rows);
     this.least = [...rows].some((id) => !had.has(id)) ? 1 : n + 1;
-    this.pages = Math.max(this.pages, n);
-    this.end = end;
+    // (The first page alone, read again, takes nothing back of what was read below it.)
+    this.end = ends || (n === 1 && this.end);
     return gone;
   }
 }
@@ -89,13 +87,13 @@ class Found {
 export class SentMail {
   /** The screen that all of this is about: the one that is up, or was last. */
   private key: ViewKey | null = null;
-  /** The search for the label. */
+  /** The search for the label, as it was last asked for. */
   private list: ListKey | null = null;
   private own = new Found();
   /** All sent mail, whatever its labels. */
   private sent = new Found();
   /** What a page asked for at `stamp` did not show any more, with what stood below it. It is on the list all the same where the user has changed it since: that the page could not show. */
-  private gone = new Map<ThreadId, { below: ThreadId[]; stamp: number }>();
+  private gone = new Map<ThreadId, { list: readonly ThreadId[]; at: number; stamp: number }>();
   private due: Asking | null = null;
   private asked: Asking | null = null;
   /** The search that was made last could not be made. */
@@ -110,25 +108,16 @@ export class SentMail {
   come(key: ViewKey): void {
     this.due = null;
     if (sentOf(key) === null) return;
-    // (All sent mail is the same for every label.)
-    if (key !== this.key) Object.assign(this, { key, list: null, own: new Found(), asked: null, failed: false });
-    this.renew(true);
+    if (key !== this.key) Object.assign(this, { key, list: null, own: new Found(), failed: false });
+    this.own.afresh = true;
+    this.renew(false);
   }
 
   /** The first page is to be read again. `whole`: and the further ones after it, once the user is there. */
   renew(whole: boolean): void {
-    const label = this.key === null ? null : sentOf(this.key);
-    if (label === null) return;
-    this.list = searchOf(`${queryFor(this.labels(label))} in:sent`);
-    if (whole) this.own.anew(), this.sent.anew();
+    if (whole) this.own.afresh = this.sent.afresh = true;
     // (All sent mail first: its rows stand above what the search for the label adds, and nothing in sight moves then.)
     this.due = { list: SENT_MAIL, page: 1 };
-  }
-
-  /** The labels a bundle is made of. */
-  private labels(label: string): string[] {
-    const settings = this.settings();
-    return under(label, settings, () => [...settings.pinned, ...this.mail.all().flatMap((id) => this.mail.shown(id)!.labels)]);
   }
 
   // ---- what is on it ----
@@ -137,39 +126,46 @@ export class SentMail {
   rows(key: ViewKey): ThreadId[] {
     if (key !== this.key) return [];
     const on = new Set(this.mail.list(key));
-    const rows = [...new Set([...this.sent.read, ...this.sent.rest, ...this.own.all])].filter((id) => on.has(id));
+    const rows = new Set([...this.sent.read, ...this.sent.rest, ...this.own.read, ...this.own.rest].filter((id) => on.has(id)));
+    const out = [...rows];
     // (Brought back by the user, it goes where it was.)
-    for (const [id, { below, stamp }] of [...this.gone].reverse()) {
-      if (!on.has(id) || rows.includes(id) || !this.mail.touched(id, stamp)) continue;
-      const next = below.find((x) => rows.includes(x));
-      rows.splice(next === undefined ? rows.length : rows.indexOf(next), 0, id);
+    for (const [id, { list, at, stamp }] of [...this.gone].reverse()) {
+      if (!on.has(id) || rows.has(id) || !this.mail.touched(id, stamp)) continue;
+      const next = list.find((x, i) => i > at && rows.has(x));
+      out.splice(next === undefined ? out.length : out.indexOf(next), 0, id);
+      rows.add(id);
     }
-    return rows;
+    return out;
   }
 
   /** The number over the list. Gmail has none for it: "many", until all of it was read. Null: nothing was yet. */
   count(): Total | null {
-    if (this.key === null || (!this.own.pages && !this.sent.pages)) return null;
-    return this.sent.end ? { of: this.rows(this.key).length } : { says: 'many' };
+    const of = this.key === null ? 0 : this.rows(this.key).length;
+    if (!of && this.sent.afresh) return null;
+    return this.sent.end ? { of } : { says: 'many' };
   }
 
   // ---- what Gmail is asked ----
 
   /** What is to be read with the user on the row `i` (from 0). Null: nothing. */
   private needs(i: number): Asking | null {
-    const { key, own, sent, list } = this;
-    if (key === null || list === null) return null;
-    if (!sent.pages) return { list: SENT_MAIL, page: 1 };
+    const { key, own, sent } = this;
+    const label = key === null ? null : sentOf(key);
+    if (key === null || label === null) return null;
+    if (sent.afresh) return { list: SENT_MAIL, page: 1 };
     // (With all of it read there is nothing the other search could add.)
     if (sent.end) return null;
-    if (!own.pages) return { list, page: 1 };
+    // (By the labels that are known of now: the rows that came in may have told of more.)
+    const list = searchOf(`${queryOf(label, this.settings(), this.mail)} in:sent`);
+    if (own.afresh || list !== this.list) return { list, page: 1 };
     const rows = this.rows(key);
     const of = new Set(sent.read);
     const reach = rows.findLastIndex((id) => of.has(id));
-    const stands = (id: ThreadId): boolean => !this.mail.shown(id)?.trash;
-    if (i >= reach - AHEAD && sent.pages < PAGES + Math.floor(Math.max(0, i) / AHEAD)) return { list: SENT_MAIL, page: sent.next(stands) };
-    if (!own.end && i >= rows.length - 1 - AHEAD) return { list, page: own.next((id) => rows.includes(id)) };
-    return null;
+    if (!own.end && reach < rows.length - 1 && i >= rows.length - 1 - AHEAD) {
+      const on = new Set(rows);
+      return { list, page: own.next((id) => on.has(id)) };
+    }
+    return i >= reach - AHEAD ? { list: SENT_MAIL, page: sent.next((id) => !this.mail.shown(id)?.trash) } : null;
   }
 
   /** The user has come down to the row `i` of the list. True: a page is asked for. (Not after a search that could not be made: AllMail.down.) */
@@ -203,19 +199,21 @@ export class SentMail {
   /** It goes to Gmail now. */
   goes(what: Asking): void {
     this.asked = what;
+    if (what.list !== SENT_MAIL && what.list !== this.list) this.list = what.list, (this.own.afresh = true);
     this.due = null;
     this.failed = false;
   }
 
   /** It was cut short: it is due again, if it is still wanted. */
   again(list: ListKey): void {
-    if (this.asked?.list === list) this.due ??= this.asked;
+    if (this.asked?.list !== list) return;
+    if (this.of(list)) this.due ??= this.asked;
     this.asked = null;
   }
 
-  /** For whoever puts the rows of a page in order: the row they come after. */
+  /** For whoever puts the rows of a page in order: the row they come after. (Of all sent mail only what has a label is known: Core.loaded.) */
   after(list: ListKey, page: FoundPage): ThreadId | null {
-    return (page.n > 1 && this.of(list)?.read.at(-1)) || null;
+    return (page.n > 1 && this.of(list)?.read.findLast((id) => this.mail.has(id))) || null;
   }
 
   private of(list: ListKey): Found | null {
@@ -224,17 +222,17 @@ export class SentMail {
 
   /** The answer. The mail in it is known already (Mail.observe). */
   answered(list: ListKey, stamp: number, rows: readonly Facts[], complete: boolean, page: FoundPage): void {
-    const found = this.of(list);
-    if (!found || this.asked?.list !== list) return;
+    if (this.asked?.list !== list) return;
     this.asked = null;
+    const found = this.of(list);
+    if (!found) return;
     this.failed = !rows.length && !complete;
     if (this.failed) return;
     const ids = rows.map((f) => f.id);
     for (const id of ids) this.gone.delete(id);
-    for (const [id, below] of found.answered(page.n, ids, page.total === null ? null : page.to >= page.total)) {
-      this.gone.set(id, { below, stamp });
-      // (Not in one of the two any more is in neither: the one is part of the other.)
-      if (found === this.sent) this.own.read = this.own.read.filter((x) => x !== id), (this.own.rest = this.own.rest.filter((x) => x !== id));
-    }
+    const gone = found.answered(page.n, ids, page.total === null ? null : page.to >= page.total);
+    for (const [id, was] of gone) this.gone.set(id, { ...was, stamp });
+    // (Not in one of the two any more is in neither: the one is part of the other.)
+    if (found === this.sent && gone.size) for (const part of ['read', 'rest'] as const) this.own[part] = this.own[part].filter((id) => !gone.has(id));
   }
 }

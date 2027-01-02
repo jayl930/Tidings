@@ -66,8 +66,6 @@ interface Rec {
   listAt: number;
   /** When it was last seen to have left the inbox. 0: it never was. */
   leftAt: number;
-  /** When Gmail was last told of a change of the user's to it. 0: it never was. */
-  toldAt: number;
   /** When a look last showed it otherwise than the one before (the counter's value as that came in), or for the first time. */
   otherAt: number;
   /** In the order the user made them. */
@@ -91,6 +89,8 @@ const itself = (c: Change) => place(c) || c.op.type === 'label';
 
 export class Mail {
   private recs = new Map<ThreadId, Rec>();
+  /** When Gmail was last told of a change to each of them, also of those nobody here knows. */
+  private toldAt = new Map<ThreadId, number>();
   private order: ThreadId[] = [];
   /**
    * Conversations known by nothing but a look at themselves: no list has shown
@@ -232,7 +232,7 @@ export class Mail {
   /** Such a one is not looked at any more. Never changed here, it is as unknown again as it was before. */
   letGo(id: ThreadId): void {
     const r = this.recs.get(id);
-    if (!r || !this.adrift.has(id) || r.changes.some((c) => c.cmd) || r.toldAt) return;
+    if (!r || !this.adrift.has(id) || r.changes.some((c) => c.cmd) || this.toldAt.has(id)) return;
     this.adrift.delete(id);
     this.recs.delete(id);
     this.order = this.order.filter((x) => x !== id);
@@ -255,7 +255,7 @@ export class Mail {
       if (this.recs.has(f.id) && !this.adrift.delete(f.id)) continue;
       if (!this.recs.has(f.id)) {
         came.push(f.id);
-        this.recs.set(f.id, { seen: f, seenAt: 0, rowAt: 0, selfAt: 0, placeAt: 0, listAt: 0, leftAt: 0, toldAt: 0, otherAt: 0, changes: [] });
+        this.recs.set(f.id, { seen: f, seenAt: 0, rowAt: 0, selfAt: 0, placeAt: 0, listAt: 0, leftAt: 0, otherAt: 0, changes: [] });
       }
       this.noted.add(f.id);
     }
@@ -274,7 +274,7 @@ export class Mail {
     const r = this.recs.get(id);
     if (!r || !this.noted.delete(id)) return false;
     // (Changed here, it is as any other that was seen a while ago: the inbox read in full tells.)
-    if (!up && (r.changes.some((c) => c.cmd) || r.toldAt)) return false;
+    if (!up && (r.changes.some((c) => c.cmd) || this.toldAt.has(id))) return false;
     this.order = this.order.filter((x) => x !== id);
     if (up) this.adrift.add(id), this.order.push(id);
     else this.recs.delete(id);
@@ -307,12 +307,12 @@ export class Mail {
     return !!r && (r.otherAt > stamp || r.changes.some((c) => stands(c) && (c.at === null || c.at > stamp)));
   }
 
-  /** Gmail was told of a change of the user's to it after `stamp`. */
+  /** Gmail was told of a change to it after `stamp`. */
   toldSince(id: ThreadId, stamp: number): boolean {
-    return (this.recs.get(id)?.toldAt ?? 0) > stamp;
+    return (this.toldAt.get(id) ?? 0) > stamp;
   }
 
-  /** Gmail was told of a change of the user's to it that its server may not know of yet: a search may have it as it was before. */
+  /** Gmail was told of a change to it that its server may not know of yet: a search may have it as it was before. */
   unheard(id: ThreadId): boolean {
     return this.toldSince(id, this.served);
   }
@@ -363,11 +363,18 @@ export class Mail {
     for (const [id, r] of this.recs) {
       const i = r.changes.findIndex((c) => c.cmd === cmd);
       if (i < 0 || but.includes(id)) continue;
-      for (const c of r.changes) if (c.cmd === cmd) r.toldAt = c.at = at;
+      for (const c of r.changes) if (c.cmd === cmd) c.at = at;
+      this.toldAt.set(id, at);
       const told = r.changes.filter((c) => c.at !== null).sort((a, b) => a.at! - b.at!);
       if (r.changes.findLastIndex((c) => c.at !== null) > i) r.changes = [...told, ...r.changes.filter((c) => c.at === null)];
     }
     return at;
+  }
+
+  /** Gmail was told of a change to these just now for which there is no command (PageJob, runner.ts). */
+  toldOf(ids: readonly ThreadId[]): void {
+    const at = this.tick();
+    for (const id of ids) this.toldAt.set(id, at);
   }
 
   /**
@@ -453,7 +460,7 @@ export class Mail {
     }
     // The inbox, read in full, speaks for every conversation: it is in it or it is not.
     if (list === INBOX && complete) for (const [id, r] of this.recs) if (!present.has(id)) this.gone(r, stamp, asOf, out);
-    const seen = rows.map((f) => f.id).filter((id) => !this.adrift.has(id));
+    const seen = rows.map((f) => f.id).filter((id) => this.recs.has(id) && !this.adrift.has(id));
     if (after !== null && !present.has(after)) seen.unshift(after);
     if (list === INBOX) {
       // (Those below the last one that is known are no newer than it: more of the inbox was read.)
@@ -495,7 +502,7 @@ export class Mail {
   private see(f: Facts, stamp: number, asOf: number, out: Evidence[], can: (c: Change) => boolean = any): void {
     const r = this.recs.get(f.id);
     if (!r) {
-      this.recs.set(f.id, { seen: f, seenAt: asOf, rowAt: asOf, selfAt: asOf, placeAt: asOf, listAt: asOf, leftAt: 0, toldAt: 0, otherAt: this.clock, changes: [] });
+      this.recs.set(f.id, { seen: f, seenAt: asOf, rowAt: asOf, selfAt: asOf, placeAt: asOf, listAt: asOf, leftAt: 0, otherAt: this.clock, changes: [] });
       return;
     }
     if (asOf < r.seenAt) return; // older than what we have

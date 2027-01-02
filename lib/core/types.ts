@@ -174,11 +174,12 @@ export interface Command {
   /** Those it was given up for, where it is done for the others: they are no longer among its `ids`. */
   missed?: ThreadId[];
   /**
-   * No key gave it: mail that was unread was opened behind our list, and is
-   * made unread again. The user sees nothing of it: z does not take it
-   * back, and no notice says when it could not be done.
+   * No key gave it. The user sees nothing of it: z does not take it back, and
+   * no notice says when it could not be done. 'unread': mail that was unread was
+   * opened behind our list, and is made unread again. 'read': the user has read
+   * it, and Gmail, which did not mark it by itself, is told.
    */
-  mends?: true;
+  mends?: 'unread' | 'read';
   /**
    * It is for mail that came up for the user and that they went on from before
    * they had seen it (Core.unseen). Nobody waits for this: no email that is up is

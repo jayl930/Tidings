@@ -17,7 +17,8 @@ export interface Label {
   listed: boolean;
 }
 
-export type LabelReq = { at: number } & (
+/** `until`: so long the page waits for it. */
+export type LabelReq = { at: number; until: number } & (
   | { kind: 'list' }
   /** `from`: the label that is changed, null for a new one. `path`: what it is to be. `color`: left out, it stays as it is. */
   | { kind: 'save'; from: string | null; path: string; color?: string | null }
@@ -29,9 +30,9 @@ export interface LabelAnswer {
   /** The request it is for (its `at`). */
   to: number;
   at: number;
-  /** The tab that says so (turn.ts). It knows of what it did itself, and another may not yet: it gets the next request too. */
+  /** The tab that says so (runner.ts). It knows of what it did itself, and another may not yet: it gets the next request too. */
   by?: string;
-  /** Null: they could not be read, or the tab does not know how they are now. */
+  /** Null: they could not be read, or the tab does not know how they are now, also after something that was done. */
   labels: Label[] | null;
   /** What was not done, in words for the page. */
   error?: string;

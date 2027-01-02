@@ -142,6 +142,22 @@ describe("a search, and a change Gmail's server may not know of yet", () => {
   });
 });
 
+describe('what Gmail was told for a job of ours', () => {
+  it('stands against a search that does not know of it yet, as a change of the user\'s does, also for mail nobody here knew', () => {
+    const { m } = inbox();
+    m.served = m.now();
+    m.toldOf(['t1', 'far']);
+    const told = m.now();
+    m.left(['t1'], m.tick());
+    const found = [mail('t1', ['A']), mail('t2', ['A']), mail('far', ['A'])];
+    m.observe(searchOf('in:inbox label:a'), m.tick(), found, true, true);
+    expect([m.list(INBOX), m.all()]).toEqual([['t2', 't3'], ['t1', 't2', 't3']]);
+    m.served = told;
+    m.observe(searchOf('in:inbox label:a'), m.tick(), found, true, true);
+    expect(m.list(A)).toEqual(['t1', 't2', 'far']);
+  });
+});
+
 describe('proof', () => {
   it('the inbox read after Gmail was told, without the mail: Gmail did it', () => {
     const { m, rows } = inbox();

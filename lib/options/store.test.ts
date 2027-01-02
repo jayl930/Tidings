@@ -78,12 +78,12 @@ it('a file from before the extension had its name comes in', async () => {
   expect([kept.values.get(A), prefs.value.width]).toMatchObject([{ pinned: ['Mine'] }, 300]);
 });
 
-it('all as it was at first, but for the panel as it stands', async () => {
+it('all as it was at first, but for the panel as it stands and how much of the label log is kept', async () => {
   setPrefs({ width: 300, collapsed: true, keysOff: ['archive'], logMax: 100 });
   setSettings({ pinned: [], nested: 'parent' });
   resetSettings();
   await rest();
-  expect(prefs.value).toMatchObject({ width: 300, collapsed: true, keysOff: [], logMax: 3000 });
+  expect(prefs.value).toMatchObject({ width: 300, collapsed: true, keysOff: [], logMax: 100 });
   expect(settings.value).toMatchObject({ pinned: [], nested: 'leaf' });
 });
 

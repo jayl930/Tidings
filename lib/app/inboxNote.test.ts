@@ -77,6 +77,21 @@ describe("Gmail's list of labels in the note", () => {
     w.sched.advance(NOTE_MS * 5);
     expect([names(note), note()!.rows.length]).toEqual([['News', 'Newer', 'Work'], 2]);
   });
+
+  it('is not taken back by what was asked for before the picker had read it, where the browser takes long to answer', () => {
+    const sched = new Sched();
+    const core = new Core(() => DEFAULT_PANEL);
+    const kept = new TestKept(sched, { [noteKey(ACCOUNT)]: { at: 1, rows: [], labels: ['Old'] } });
+    kept.delay = NOTE_MS * 3;
+    const note = new InboxNote({ after: (ms, fn) => (sched.after(ms, fn), () => {}) }, core, kept, () => 5);
+    note.use(ACCOUNT);
+    core.loaded(INBOX, core.mail.tick(), MAILS, true, true);
+    sched.advance(NOTE_MS + 1);
+    note.labelsRead(['News', 'Work']);
+    sched.advance(NOTE_MS * 20);
+    expect(names(() => kept.get(noteKey(ACCOUNT)) as object)).toEqual(['News', 'Work']);
+    note.stop();
+  });
 });
 
 describe('the note of the inbox', () => {

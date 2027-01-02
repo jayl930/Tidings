@@ -15,7 +15,7 @@ import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { rng } from '../sim/sched';
 import { mail } from '../sim/world';
-import { DEFAULT_HOME, homeQuery, importanceBy, needsSearch, onlyInbox, OTHER, planOf, sectionOf, testOf, type HomeSection } from './home';
+import { DEFAULT_HOME, homeQuery, importanceBy, needsSearch, onlyInbox, OTHER, planOf, relabelled, sectionOf, spelled, testOf, type HomeSection } from './home';
 import type { Facts } from './types';
 
 const section = (query: string, id = query): HomeSection => ({ id, name: id, query });
@@ -137,6 +137,17 @@ describe("the tests of a section's search", () => {
     }
     expect(clear).toBeGreaterThan(1000);
   });
+});
+
+it('a label that is renamed is another word in a search, and nothing else in it is', () => {
+  const names = new Map([['Projects/To reply', 'Work/Reply'], ['Finance', 'Money (2027)']].map(([was, is]) => [spelled(was!), spelled(is!)]));
+  for (const [was, is] of [
+    ['label:projects-to-reply', 'label:work-reply'],
+    ['Label:"Projects/To reply"  is:unread', 'label:work-reply  is:unread'],
+    ['-label:finance OR (label:Finance has:attachment)', '-label:money-2027 OR (label:money-2027 has:attachment)'],
+    ['{label:finance label:travel}', '{label:money-2027 label:travel}'],
+    ['label:finance-old finance "label:finance" in:finance', 'label:finance-old finance "label:finance" in:finance'],
+  ]) expect(relabelled(was!, names)).toBe(is);
 });
 
 describe('the sections', () => {

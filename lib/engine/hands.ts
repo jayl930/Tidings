@@ -10,12 +10,12 @@
  *   list of Gmail's own beside our panel, on a row there) counts as made at
  *   the press, as it does when it is pressed from here (act/reader.ts).
  * - All else is told once it is seen that Gmail did it. A key does nothing
- *   where Gmail's keys are turned off (known to be, it is not heard at all:
- *   with the browser's Back right after it the email counted as reported, and
- *   was gone from our list), a menu is closed again, "Report spam" may ask
+ *   where Gmail's keys are turned off (known to be, it is not heard at all, or
+ *   z would be about it), a menu is closed again, "Report spam" may ask
  *   first. What shows it: Gmail's Undo comes on offer, with nothing
  *   told here to wait for it; Gmail leaves the email by itself right after
- *   (0.13s live, for Snooze and Mute too); the labels at the subject are other
+ *   (0.13s live, for Snooze and Mute too), which it does not where the user is
+ *   known to have gone somewhere; the labels at the subject are other
  *   ones; the star is another one. The words of a notice are never read:
  *   they are in the language of the page.
  *
@@ -121,7 +121,8 @@ function meaning(item: Element, menu: Element, all: (what: 'unread' | 'starred')
     if (act === '76') return CATEGORIES.has(item.getAttribute('title') ?? '') ? OTHER : 'away';
     return act === '10' ? TRASH : act === SPAM ? 'away' : null;
   }
-  return menu.querySelector('input.bqf') ? 'labels' : null;
+  // (Manage labels leads to Gmail's settings. Create new asks for a name first, and the mail has that label then.)
+  return menu.querySelector('input.bqf') && item.getAttribute('act') !== '78' ? 'labels' : null;
 }
 
 /** What was pressed, as it is told once it is seen that Gmail did it. */
@@ -158,17 +159,16 @@ interface Parts {
   unknown: () => void;
   /** Gmail's keys are known to be turned off. */
   keysOff: () => boolean;
+  /** The user is known to have taken Gmail where it is themselves, since then (strays.ts). */
+  went: (since: number) => boolean;
 }
 
 export class ByHand {
   private doing: Doing | null = null;
   /** An entry they picked in a menu that nothing here knows. Most are no change to mail (Print): it counts as nothing but what an Undo that comes on offer may be for. */
   private maybe: Doing | null = null;
-  /**
-   * What was last told, to which mail, and when: Gmail may leave the email for it only after that. `again`: it was
-   * pressed twice, and Gmail may give its Undo twice. `stays`: Gmail does not leave an email for it any more.
-   */
-  private did: { told: Told; ids: readonly ThreadId[]; at: number; again: boolean; stays?: true } | null = null;
+  /** What was last told, when, and the mail Gmail may still leave by itself for it. `again`: it was pressed twice, and Gmail may give its Undo twice. */
+  private did: { told: Told; ids: readonly ThreadId[]; at: number; again: boolean } | null = null;
   /** The button or the item the mouse went down on: only there does it do something as it goes up. */
   private down: Element | null = null;
   /** The mail Gmail's open menu is for, where that is not what is up or ticked: opened from our list (act/gmails.ts), or from a row. */
@@ -266,9 +266,11 @@ export class ByHand {
     if (menu) return this.picked(at, menu, on);
     this.boxes.clear();
     const act = at.getAttribute('act') ?? '';
-    if (act === BACK) this.parts.answers.led();
-    // (Nor is it Gmail leaving the email by itself for what they did to it a moment before, which it may not have taken.)
-    if (act === BACK) this.stays();
+    if (act === BACK) {
+      this.parts.answers.led();
+      // (Nor is it Gmail leaving the email by itself for what they did to it a moment before, which it may not have taken.)
+      if (this.did) this.did.ids = [];
+    }
     // (On an email Gmail is leaving for it already: that is no other change.)
     if (this.parts.answers.isParting()) return void (this.did && (this.did.again = true));
     const view = this.parts.loop.view();
@@ -462,7 +464,6 @@ export class ByHand {
     // (What was on offer up to now is not for this.)
     answers.hear();
     const was = this.doing;
-    this.maybe = null;
     this.next();
     this.doing = { ...this.pressedNow(deed), labels, ...(label ? { label } : {}), again: was?.op.type === deed.op.type && was.ids.join() === deed.ids.join() };
     this.soon();
@@ -477,7 +478,7 @@ export class ByHand {
    */
   private next(): void {
     const d = this.doing;
-    this.doing = null;
+    this.doing = this.maybe = null;
     if (!d?.label) return;
     const { answers } = this.parts;
     this.knows(d.label, d.ids);
@@ -529,7 +530,7 @@ export class ByHand {
     // (A star comes here from Gmail's menu alone. That one has a notice, 88 to 96ms after the press: live 2026-12-26.)
     const t = answers.byHand(deed, deed.op.type === 'star' ? {} : change);
     answers.turnedOut(deed, t.cmd);
-    this.did = { told: t, ids: deed.ids, at: loop.env.now(), again: !!deed.again, ...(parts ? {} : { stays: true }) };
+    this.did = { told: t, ids: parts ? deed.ids : [], at: loop.env.now(), again: !!deed.again };
     if (deed.op.type === 'star') for (const id of deed.ids) inbox.starredUnseen(id, deed.op.on);
     if ('leaves' in change && change.leaves) for (const id of deed.ids) inbox.takenOutUnseen(id);
     // Gmail leaves the email in its reader by itself for it.
@@ -579,6 +580,7 @@ export class ByHand {
   /** A star was clicked: what it is after that is what the user did. (Not every click takes one off: act/star.ts.) */
   private starred(id: ThreadId, stars: readonly HTMLElement[]): void {
     const { loop, inbox, answers, tick } = this.parts;
+    this.maybe = null;
     const was = stars.some(isOn);
     const stamp = tick();
     const look = (last: boolean): void => {
@@ -617,7 +619,7 @@ export class ByHand {
     const told = d.told ?? answers.byHand({ ...known, stamp: d.stamp });
     answers.turnedOut(d, told.cmd);
     // (For another label it never leaves the email.)
-    this.did = { told, ids: d.ids, at: loop.env.now(), again: d.again, ...(d.labels ? { stays: true } : {}) };
+    this.did = { told, ids: d.labels ? [] : d.ids, at: loop.env.now(), again: d.again };
     return true;
   }
 
@@ -701,23 +703,14 @@ export class ByHand {
     answers.known(o, deed);
   }
 
-  /**
-   * An email has come up: that one is left from here on is not for what was
-   * done before. (On Home the reading goes on after Mute: the email Gmail
-   * left for it is up again a moment later, and Back right then is the
-   * user's word.)
-   */
-  stays(): void {
-    if (this.did) this.did.stays = true;
-  }
-
-  /** Gmail's reader does not show this email any more, and nobody here asked for that. True: Gmail left it by itself, for what the user did to it. */
+  /** Gmail's reader does not show this email any more, and nobody here asked for that. True: Gmail left it by itself, for what the user did to it. (Not where they went somewhere: that says nothing of what they pressed before.) */
   left(id: ThreadId): boolean {
-    const d = this.doing;
-    const since = this.parts.loop.env.now() - ITSELF_MS;
-    if (!d || d.labels || !d.ids.includes(id) || d.at < since) return !!this.did && !this.did.stays && this.did.ids.includes(id) && this.did.at >= since;
+    const { doing: d, did, parts } = this;
+    const since = parts.loop.env.now() - ITSELF_MS;
+    const isFor = (is: { ids: readonly ThreadId[]; at: number } | null): boolean => !!is && is.ids.includes(id) && is.at >= since && !parts.went(is.at);
+    if (!d || d.labels || !isFor(d)) return isFor(did);
     this.doing = null;
-    this.parts.answers.saw(this.tell(d), [id]);
+    parts.answers.saw(this.tell(d), [id]);
     return true;
   }
 

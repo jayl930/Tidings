@@ -32,6 +32,9 @@ const TERMS: Record<string, (words: string) => Finds> = {
   label: (w) => (w === 'inbox' || w === 'starred' || w === 'important' || w === 'unread' ? TERMS[w === 'inbox' ? 'in' : 'is']!(w) : (f) => f.labels.some((l) => hyphened(l) === hyphened(w))),
   from: (w) => (f) => f.senders.some((s) => holds(s, w)),
   older_than: (w) => (f) => firstAt(f) < TODAY - parseInt(w, 10) * (DAYS[w.slice(-1)] ?? NaN) * 86_400_000,
+  // (In seconds, as Gmail takes them besides its dates.)
+  after: (w) => (f) => firstAt(f) >= Number(w) * 1000,
+  before: (w) => (f) => firstAt(f) < Number(w) * 1000,
   subject: (w) => (f) => holds(f.subject, w),
 };
 

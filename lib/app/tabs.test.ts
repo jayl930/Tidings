@@ -3,45 +3,9 @@
  * browser's locks, and in a browser without them by the word of each tab.
  */
 import { describe, expect, it } from 'vitest';
+import { Locks } from '../fakepage/locks';
 import { Sched } from '../sim/sched';
 import { BEAT_MS, DEAD_MS, GRACE_MS, joinTabs, TAB_KEY, type Tabs, type TabWindow } from './tabs';
-
-/** The browser's locks, as far as they are used here: each request in its turn, answered in a moment. (A page that goes lets go of what it holds, and of what it waits for.) */
-class Locks {
-  private held = new Map<string, object>();
-  private queue: { page: object; name: string; signal?: AbortSignal; fn: (lock: unknown) => unknown; fail: (e: unknown) => void }[] = [];
-
-  of(page: object): LockManager {
-    const request = (name: string, options: LockOptions, fn: (lock: unknown) => unknown): Promise<unknown> =>
-      new Promise((_, fail) => {
-        if (options.ifAvailable && (this.held.has(name) || this.queue.some((q) => q.name === name))) return void queueMicrotask(() => fn(null));
-        this.queue.push({ page, name, fn, fail, ...(options.signal ? { signal: options.signal } : {}) });
-        options.signal?.addEventListener('abort', () => fail(Object.assign(new Error('taken back'), { name: 'AbortError' })));
-        queueMicrotask(() => this.next());
-      });
-    return { request } as unknown as LockManager;
-  }
-
-  private next(): void {
-    this.queue = this.queue.filter((q) => !q.signal?.aborted);
-    const q = this.queue.find(({ name }) => !this.held.has(name));
-    if (!q) return;
-    this.queue.splice(this.queue.indexOf(q), 1);
-    this.held.set(q.name, q.page);
-    const free = (): void => {
-      if (this.held.get(q.name) === q.page) this.held.delete(q.name);
-      this.next();
-    };
-    Promise.resolve(q.fn({ name: q.name })).then(free, free);
-    this.next();
-  }
-
-  gone(page: object): void {
-    this.queue = this.queue.filter((q) => q.page !== page);
-    for (const [name, by] of [...this.held]) if (by === page) this.held.delete(name);
-    this.next();
-  }
-}
 
 /** A browser with some tabs. `locks`: it has them. */
 function browser(locks: boolean) {
