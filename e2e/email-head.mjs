@@ -3,6 +3,7 @@
 // - A click of the mouse on a label chip gets to the chip and one on its x to the x, with a chip or two and with many,
 //   also in a narrow pane. (The box the buttons are in once reached over the chips, and its
 //   empty part took the click: live 2026-12-22.) The x takes that label off in Gmail and leaves the email up.
+// - Gmail's Back stands left of the buttons, and a click on it closes the email as the left arrow does (lib/engine/backButton.ts).
 // - So does a click on each of the buttons and icons, also with the email scrolled under them.
 // - The bar has a line under it while the email is scrolled, and none at rest or under an email too short to scroll.
 // - An email wider than its pane keeps them in sight, and Gmail's Reply bar, which sticks to the bottom of the pane,
@@ -41,6 +42,7 @@ const covered = (what) =>
     });
   }, what);
 const CHIP = 'div[role="main"] .ahR .hN';
+const BACK = 'div.nH.bkK div.aeH .T-I[act="19"]';
 const X = 'div[role="main"] .ahR .hO';
 const BUTTON = 'div.nH.bkK div.aeH .T-I[act], div[role="main"] .bHJ > div';
 /** The labels the email has in Gmail's mailbox, and the chips it shows. */
@@ -101,7 +103,24 @@ for (const [how, has, width] of [
   check(`${how}: a click on the last chip and one on its x get to them`, await page.evaluate(() => window.__clicked), [['hN', last], ['hO', last]]);
   await until(page, ([id, l]) => !window.gmail.box.get(id).labels.includes(l) && !document.querySelector(`div[role="main"] .hN[data-name="${l}"]`)?.getClientRects().length, [idOf(3), last]).catch(() => {});
   check(`${how}: that label is off, and no other`, await labels(), [has.slice(0, -1), ['Inbox', ...has.slice(0, -1)]]);
+  check(`${how}: Back stands over the sender's picture, on the line of the buttons and clear of them`, await page.evaluate((back) => {
+    const card = document.querySelector('div.nH.bkK > div.nH').getBoundingClientRect();
+    const [b, a] = [back, 'div.nH.bkK div.aeH .T-I[act="7"]'].map((s) => document.querySelector(s).getBoundingClientRect());
+    return [Math.round(b.left - card.left) <= 28, Math.round(b.top - card.top), a.top - b.top, a.left - b.right >= 8];
+  }, BACK), [true, 20, 0, true]);
   check(`${how}: the email stays up`, await page.evaluate(() => [window.gmail.opened, document.documentElement.getAttribute('data-tidings-stage')]), [idOf(3), 'read-split']);
+
+  // Back closes the email as the left arrow does: in the step of the click, with the keys on its row.
+  const [x, y] = await page.evaluate((s) => { const r = document.querySelector(s).getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }, BACK);
+  await page.evaluate(() => (window.__stage = null));
+  await page.evaluate(() => addEventListener('click', () => queueMicrotask(() => setTimeout(() => (window.__stage = document.documentElement.getAttribute('data-tidings-stage')))), true));
+  await page.mouse.click(x, y);
+  await until(page, () => window.__stage);
+  check(`${how}: a click on Back closes the email at once`, (await page.evaluate(() => window.__stage)).startsWith('list'), true);
+  await until(page, () => window.gmail.opened === null);
+  await page.keyboard.press('Enter');
+  await until(page, (id) => window.gmail.opened === id, idOf(3));
+  await stageIs(page, 'read-split');
 }
 
 // ---- an email wider than its pane ----

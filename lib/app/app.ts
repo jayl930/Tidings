@@ -32,6 +32,7 @@ import { CATEGORIES } from '../core/ops';
 import { pinnedWith, type PanelSettings } from '../core/panel';
 import { isJob, Runner } from '../core/runner';
 import { bundleOf, HOME, INBOX, type ThreadId, type ViewKey } from '../core/types';
+import { installBack } from '../engine/backButton';
 import { cardOf, middleOf, panelOf, stageOf, type Stage as Mode } from '../engine/column';
 import { accountSlot, inboxName, isHome, pageOf, senderIn, shortIn } from '../engine/dom';
 import { openCompose } from '../engine/compose';
@@ -594,6 +595,7 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
   // (Before the keys: one pressed on the notice's own button is the notice's, not the list's.)
   const removeNotice = installNotice(doc, () => notice.close());
   const stops = [core.watch(redraw), installKeys(doc, keyMode, hands, () => setup.prefs().keysOff, keep), env.onHash(update)];
+  stops.push(installBack(engine.env, () => core.close()));
   keysStay.begin();
   stops.push(() => keysStay.stop());
   stops.push(core.watch(() => notice.take()));

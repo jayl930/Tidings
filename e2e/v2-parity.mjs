@@ -180,7 +180,7 @@ const pressed = () => page.evaluate(() => {
     subject: document.querySelector('div[role="main"] h2.hP').getBoundingClientRect().top - card.top,
   };
 });
-const lines = (n) => ({ many: 12, lines: Array.from({ length: n }, (_, i) => 30 + 40 * i), others: 0, out: 0, bar: 20 + 40 * n, subject: 18 + 40 * n });
+const lines = (n) => ({ many: 13, lines: Array.from({ length: n }, (_, i) => 30 + 40 * i), others: 0, out: 0, bar: 20 + 40 * n, subject: 18 + 40 * n });
 // Too narrow for one line however close they stand: the bar is higher by the others.
 for (const [width, n] of [[1000, 2], [860, 3]]) {
   await page.setViewportSize({ width, height: 800 });
