@@ -1,13 +1,15 @@
 /**
  * A turn of the wheel over our list, and the scroll that comes of it: they are
- * none of the email's, and the page is not gone through for them. (Whoever
+ * none of the email's, and the page is not gone through for them. Nor is it
+ * for what stands in Gmail's column, at a step from email to email. (Whoever
  * keeps the email's place hears every wheel and every scroll of the page:
  * lib/engine/emailPlace.ts, emailScroll.ts; what is the email's is said by
  * lib/engine/reader.ts.)
  */
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Facts, ThreadId } from '../core/types';
-import { HOST_ID } from '../engine/column';
+import { COLUMN, HOST_ID } from '../engine/column';
+import { CARD } from '../engine/reader';
 import { appWorld, type AppWorld } from '../fakepage/world';
 import { mail } from '../sim/world';
 
@@ -22,14 +24,19 @@ function tab(split: boolean): AppWorld {
   w.sched.advance(10_000);
   return w;
 }
-/** How often the whole page was asked for something since the call. */
-function asked(doc: Document): () => number {
-  let n = 0;
+/** What the whole page, or this part of it, was asked for since the call. */
+function asked(of: Document | Element): () => string[] {
+  const said: string[] = [];
   for (const name of ['querySelector', 'querySelectorAll'] as const) {
-    const ask = doc[name].bind(doc) as (sel: string) => unknown;
-    Object.defineProperty(doc, name, { configurable: true, value: (sel: string) => (n++, ask(sel)) });
+    const ask = of[name].bind(of) as (sel: string) => unknown;
+    Object.defineProperty(of, name, { configurable: true, value: (sel: string) => (said.push(sel), ask(sel)) });
   }
-  return () => n;
+  return () => said;
+}
+function press(w: AppWorld, key: string, ms: number): void {
+  const { doc } = w.gmail;
+  for (const type of ['keydown', 'keyup']) (doc.activeElement ?? doc.body).dispatchEvent(new doc.defaultView!.KeyboardEvent(type, { key, code: key, bubbles: true, cancelable: true }) as unknown as Event);
+  w.sched.advance(ms);
 }
 /** The wheel is turned over this, and what scrolls it says so. */
 function wheel(w: AppWorld, over: Element, scrolls: Element): void {
@@ -47,21 +54,50 @@ describe('the wheel over our list', () => {
       const w = tab(split);
       const n = asked(w.gmail.doc);
       for (let i = 0; i < 20; i++) wheel(w, row(w), scroller(w));
-      expect(n()).toBe(0);
+      expect(n()).toEqual([]);
     });
   }
 
-  it('nor beside an email that is up, and in the email it is the user reading on', () => {
+  it("nor beside an email that is up; in the email it is the user reading on, which is asked of Gmail's column alone", () => {
     const w = tab(true);
     w.app.core.open(t(4));
     w.sched.advance(5000);
     expect(w.gmail.opened).toBe(t(4));
-    const n = asked(w.gmail.doc);
+    const column = w.gmail.doc.querySelector<HTMLElement>(COLUMN)!;
+    const email = column.querySelector<HTMLElement>('div[role="main"] h2.hP')!.closest<HTMLElement>('div.Tm')!;
+    const [page, its] = [asked(w.gmail.doc), asked(column)];
     for (let i = 0; i < 20; i++) wheel(w, row(w), scroller(w));
-    expect(n()).toBe(0);
-    const email = w.gmail.doc.querySelector<HTMLElement>('div[role="main"] h2.hP')!.closest<HTMLElement>('div.Tm')!;
-    const before = n();
+    expect([page(), its()]).toEqual([[], []]);
     wheel(w, email.querySelector('h2.hP')!, email);
-    expect(n()).toBeGreaterThan(before);
+    expect(its().length).toBeGreaterThan(0);
+    expect(page()).toEqual([]);
+  });
+});
+
+/**
+ * Our list stands before Gmail's column in the page, with a copy of a row for every conversation. What is asked of the
+ * whole page for something in that column goes through all of them first: the subject of the email that is up was asked
+ * for so 13 to 16 times at every step from one email to the next (6 of the 43ms of script such a step cost beside 500
+ * rows, 2027-01-02).
+ */
+describe('a step from one email to the next, beside our list', () => {
+  /** The subject of the email that is up, or the card of Gmail's reader. */
+  const ofTheReader = (sel: string): boolean => sel.includes('h2.hP') || sel.includes(CARD);
+
+  it("asks Gmail's column for the email that is up and for the card it stands on, and never the whole page", () => {
+    const w = tab(true);
+    w.app.core.open(t(4));
+    w.sched.advance(5000);
+    expect(w.gmail.opened).toBe(t(4));
+    const [page, its] = [asked(w.gmail.doc), asked(w.gmail.doc.querySelector<HTMLElement>(COLUMN)!)];
+    press(w, 'j', 5000);
+    expect(w.gmail.opened).toBe(t(3));
+    expect(its().filter(ofTheReader).length).toBeGreaterThan(0);
+    expect(page().filter(ofTheReader)).toEqual([]);
+    // And back again, and as the email is closed.
+    press(w, 'k', 5000);
+    press(w, 'Escape', 5000);
+    expect(w.gmail.opened).toBeNull();
+    expect(page().filter(ofTheReader)).toEqual([]);
   });
 });

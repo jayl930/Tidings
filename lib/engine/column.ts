@@ -122,9 +122,6 @@ export const COLUMN = 'div.nH.bkK';
 /** Gmail's menu, at the left of the row. */
 const MENU = '[role="navigation"]';
 
-/** Gmail's column: everything right of its menu. None while Gmail is not there yet. */
-export const gmailColumn = (doc: Document): HTMLElement | null => doc.querySelector<HTMLElement>(COLUMN);
-
 /** The root element at a stage: by its word, or, in the first moment of a tab, as the one that looks like it. */
 const at = (s: Stage): string[] => [`html[${STAGE}="${s}"]`, ...(s === 'list' || s === 'list-split' ? [`html[${STAGE}="boot"][${FIRST}="${s}"]`] : [])];
 const each = (stages: Stage[], rest: string): string => stages.flatMap(at).map((root) => `${root} ${rest}`).join(', ');
@@ -247,6 +244,25 @@ const inPlace = (p: Places): boolean => {
   const row = inRow(p);
   return row.every((el, i) => (i + 1 < row.length ? el.nextElementSibling === row[i + 1] : !!el.nextElementSibling?.matches(COLUMN)));
 };
+
+/**
+ * Gmail's column: everything right of its menu. None while Gmail is not there yet. With our own elements in its row it
+ * is the one right after the last of them, and is had from that: the page is gone through for it only while they are
+ * not there.
+ */
+export const gmailColumn = (doc: Document): HTMLElement | null => {
+  const next = made.get(doc)?.pane.nextElementSibling;
+  return next?.matches(COLUMN) ? (next as HTMLElement) : doc.querySelector<HTMLElement>(COLUMN);
+};
+
+/**
+ * Where what stands in Gmail's column is asked for: that column, and the whole page only while there is none. Our
+ * list stands before the column in the page, with a copy of a row for every conversation: what is asked of the whole
+ * page for something in the column goes through all of those first, and through all of the page where it is not there.
+ * (The subject of the email that is up was asked for so 13 to 16 times at every step from one email to the next:
+ * 6 of the 43ms of script such a step cost beside a list of 500 rows, 2027-01-02.)
+ */
+export const inColumn = (doc: Document): ParentNode => gmailColumn(doc) ?? doc;
 
 /**
  * Our elements stand in Gmail's row, in front of its column: the panel,

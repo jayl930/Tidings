@@ -47,7 +47,7 @@ import { GiveWay } from './giveWay';
 import { LAST_ID } from './dom';
 import { foundIn, type Pressed } from './heldPress';
 import { pressLate } from './press';
-import { BACK, BAR, CARD, PICTURED_BACK, STILL_ID, scrollsIn, turningIn } from './reader';
+import { BACK, BAR, CARD, cardOf, headingOf, PICTURED_BACK, STILL_ID, scrollsIn, turningIn } from './reader';
 import { StillHands } from './stillHands';
 
 export { STILL_ID };
@@ -134,12 +134,12 @@ export class EmailStill {
 
   /** The picture of the email `id`, for later: Gmail's reader has it up at this moment. Null: it has not, or something is written there. (Quick: it is made at a key, and mostly for nothing. What takes time is done by `put`.) */
   keep(id: ThreadId): Taken | null {
-    const up = this.doc.querySelector('div[role="main"] h2.hP');
+    const up = headingOf(this.doc);
     return up?.getAttribute('data-thread-perm-id') !== id || writtenIn(up.closest(CARD)) ? null : this.take(false, false);
   }
 
   private take(apart: boolean, asRead: boolean): Taken | null {
-    const card = this.doc.querySelector<HTMLElement>(CARD);
+    const card = cardOf(this.doc);
     const view = this.doc.defaultView;
     if (!card || !view) return null;
     const rough: HTMLElement[] = [];
@@ -160,7 +160,7 @@ export class EmailStill {
   /** It is on show from now on. Returns what of it is to move as the email would. */
   put({ copy, rough, sizes, down }: Taken, live = false): HTMLElement[] {
     this.drop();
-    const card = this.doc.querySelector<HTMLElement>(CARD);
+    const card = cardOf(this.doc);
     if (!card) return [];
     for (const el of rough) bare(el);
     for (const [img, width, height] of sizes) if (!img.naturalWidth) for (const [name, value] of Object.entries({ 'box-sizing': 'border-box', width: `${width}px`, height: `${height}px` })) img.style.setProperty(name, value, 'important');
@@ -234,12 +234,12 @@ export class EmailStill {
 
   /** What the user pressed in the picture is pressed in the email, now that this is seen: as long as it is that one. */
   private passOn(presses: readonly Pressed[]): void {
-    const up = (): string | null => this.doc.querySelector('div[role="main"] h2.hP')?.getAttribute('data-thread-perm-id') ?? null;
+    const up = (): string | null => headingOf(this.doc)?.getAttribute('data-thread-perm-id') ?? null;
     const id = up();
     if (!presses.length || id === null) return;
     this.env.after(0, () => {
       for (const was of presses) {
-        const card = this.doc.querySelector<HTMLElement>(CARD);
+        const card = cardOf(this.doc);
         const el = card && up() === id && !this.doc.getElementById(STILL_ID) ? foundIn(card, was) : null;
         if (el) pressLate(el);
       }
