@@ -18,7 +18,7 @@
  * - Switched on in a tab that is looked at, our screen comes in front of the
  *   user (`byHand`). At a tab's start it is there with Gmail's first frame.
  * - The button is Gmail's to move: Gmail builds its bar late, and may build
- *   it anew. So it is looked after from time to time. The script that runs
+ *   it anew. So the page is watched for that. The script that runs
  *   before Gmail draws has mostly put it there already (boot.ts).
  * - Several tabs, or two presses in a row: what the user did last in this
  *   tab holds in it until it is kept. Then what is kept holds.
@@ -47,9 +47,8 @@ export const ON_KEY = 'local:bundlesOn';
 /** Shift+\ on the keyboard. (\ alone folds the panel.) */
 export const ONOFF_KEY = '|';
 
-/** The button is looked after this often once it stands in Gmail's bar, and until then, ms. */
-export const KEEP_MS = 1500;
-export const PLACE_MS = 100;
+/** While Gmail does not say whether it is dark it is asked this often, ms: its style sheets come in, and its card with them, without a word. */
+export const COLOR_MS = 1500;
 /** Our screen, begun with the tab, has had something to show by now, or never will, ms (Gmail's own page is on show after 12.5 s at the latest: SLOW_MS in app.ts). */
 export const GIVE_UP_MS = 20_000;
 /** Gmail is on its way from one view to another, or has yet to save what is written in its split pane: bundles wait with coming on, and look again after this, ms. */
@@ -130,7 +129,8 @@ export function startSwitched(env: Wheel, outside: Outside, kept: Kept, notes: N
     button = doc.getElementById(ONOFF_ID) ?? button;
     drawOnOff(button, on ?? true, dark);
   };
-  /** The button takes Gmail's colours. (Asking for them has the page styled: not each time the button is looked after.) */
+  let again: () => void = () => {};
+  /** The button takes Gmail's colours. (Asking for them has the page styled: not each time the page changes.) */
   const recolor = (): void => {
     // (By the inbox where we know it: with an email up Gmail has that on show, which is white in a dark theme too.)
     const now = gmailIsDark(doc, app?.engine.homeView() ?? undefined);
@@ -140,12 +140,18 @@ export function startSwitched(env: Wheel, outside: Outside, kept: Kept, notes: N
       if (notes.dark.read() !== dark) notes.dark.write(dark);
     }
     draw();
+    again();
+    again = told ? () => {} : env.after(COLOR_MS, recolor);
   };
-  let again: () => void = () => {};
+  /** What it stands before in Gmail's bar. */
+  let next: Element | null = null;
   const place = (): void => {
+    if (next?.isConnected && button.nextElementSibling === next) return;
+    button = doc.getElementById(ONOFF_ID) ?? button;
+    if (!standInBar(doc, button)) return;
+    next = button.nextElementSibling;
     if (told) draw();
     else recolor();
-    again = env.after(standInBar(doc, button) ? KEEP_MS : PLACE_MS, place);
   };
 
   // ---- the switch ----
@@ -215,6 +221,8 @@ export function startSwitched(env: Wheel, outside: Outside, kept: Kept, notes: N
     if (!keeping) set(v !== false);
   });
   const untheme = onTheme(env, recolor);
+  const unplace = env.watch(doc.documentElement, place);
+  recolor();
   place();
   turn();
   kept.read(ON_KEY, (v) => {
@@ -235,6 +243,7 @@ export function startSwitched(env: Wheel, outside: Outside, kept: Kept, notes: N
       between.stop();
       pane.stop();
       unwatch();
+      unplace();
       untheme();
       win?.removeEventListener('keydown', down, true);
       win?.removeEventListener('keypress', after, true);

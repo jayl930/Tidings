@@ -33,7 +33,7 @@ import type { Env } from '../engine/env';
 
 /** Home that comes on screen is asked for again when the last search is older than this. */
 export const HOME_OLD_MS = 60_000;
-/** New mail of which only a search tells is asked for no sooner than this after the last search. */
+/** New mail that the last search could not speak for, as it failed or was under way, is asked for again this much after it. */
 export const PACE_MS = 20_000;
 /** How long Home waits for its search at the start of a tab, once the inbox is there. */
 export const HOME_WAIT_MS = 10_000;
@@ -48,6 +48,10 @@ export class HomeSearch {
   /** When the last one was asked for, and which it was. */
   private at = -Infinity;
   private last: ListKey | null = null;
+  /** Since the last one was asked for there was no mail that only a search can tell of: the next such mail is new. */
+  private sure = false;
+  /** Takes back the look after PACE_MS. */
+  private later: (() => void) | null = null;
   /** Home was on screen when this was last looked at. */
   private on = false;
   /** Ends the wait at the start. */
@@ -87,6 +91,7 @@ export class HomeSearch {
   /** Gmail is asked as soon as it is free for it. (Where the inbox says it all, the runner asks nothing.) */
   ask(): void {
     this.at = this.env.now();
+    this.sure = false;
     this.last = this.core.homeSearch();
     this.runner.search();
   }
@@ -108,11 +113,25 @@ export class HomeSearch {
     if (core.waiting && there) this.limit ??= this.env.after(HOME_WAIT_MS, () => core.await(false));
     if (this.at === -Infinity) return;
     const age = this.env.now() - this.at;
-    if ((came && age > HOME_OLD_MS) || core.homeSearch() !== this.last || (age > PACE_MS && core.homeUnsure)) this.ask();
+    if ((came && age > HOME_OLD_MS) || core.homeSearch() !== this.last || this.due(age)) this.ask();
+  }
+
+  /** There is mail that only a search can tell of, and it is time for one. */
+  private due(age: number): boolean {
+    // (Of what its further pages bring the last search may speak too, once the inbox was read.)
+    const unsure = !this.core.resorting && this.core.homeUnsure;
+    this.sure ||= !unsure;
+    if (!unsure || this.sure || age >= PACE_MS) return unsure;
+    this.later ??= this.env.after(PACE_MS - age, () => {
+      this.later = null;
+      this.look();
+    });
+    return false;
   }
 
   stop(): void {
     this.unwatch();
+    this.later?.();
     this.limit?.();
     for (const stop of this.rules ?? []) stop();
     this.rules = null;

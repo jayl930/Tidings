@@ -41,6 +41,7 @@
  *   the rows are counted.
  */
 import type { Grouping } from './bundles';
+import { Kept } from './kept';
 import type { Mail } from './mail';
 import { mergeOrder } from './order';
 import { spelled } from './home';
@@ -71,10 +72,38 @@ export function under(label: string, { nested, hidden }: Grouping, labels: () =>
 
 /** The search for all mail of a bundle, by the labels that are known of now. */
 export const queryOf = (label: string, settings: PanelSettings, mail: Mail): string =>
-  queryFor(under(label, settings, () => [...settings.pinned, ...mail.all().flatMap((id) => mail.shown(id)!.labels)]));
+  queryFor(under(label, settings, () => [...settings.pinned, ...mail.labels()]));
 
 /** What stands above everything that a page can show. */
 const TOP = '';
+
+/** Rows that others are put in between. */
+class Line {
+  private up = new Map<ThreadId | null, ThreadId | null>();
+  private down = new Map<ThreadId | null, ThreadId | null>();
+
+  constructor(rows: readonly ThreadId[]) {
+    for (const id of rows) this.put(id, null);
+  }
+
+  /** The one above `id` (of null: the last one). Null: there is none. */
+  above(id: ThreadId | null): ThreadId | null {
+    return this.up.get(id) ?? null;
+  }
+
+  /** Just above `before`, or, with none, at the end. */
+  put(id: ThreadId, before: ThreadId | null): void {
+    const up = this.above(before);
+    this.up.set(id, up).set(before, id);
+    this.down.set(up, id).set(id, before);
+  }
+
+  all(): ThreadId[] {
+    const out: ThreadId[] = [];
+    for (let id = this.down.get(null) ?? null; id !== null; id = this.down.get(id) ?? null) out.push(id);
+    return out;
+  }
+}
 
 export class AllMail {
   /** The screen that all of this is about: the one that is up, or was last. */
@@ -110,6 +139,12 @@ export class AllMail {
   private asked: 'anew' | 'on' | null = null;
   /** The search that was made last could not be made. */
   failed = false;
+  /** Raised as the user comes to another screen, and by each answer: what the rows go by changes with nothing else of the above. */
+  private turn = 0;
+  private ours = new Kept<readonly ThreadId[]>();
+  private number = new Kept<Total | null>();
+  /** The rows as they stood at the last look. */
+  private looked: readonly ThreadId[] | null = null;
 
   constructor(
     private mail: Mail,
@@ -125,6 +160,7 @@ export class AllMail {
       this.here.clear();
       this.counted.clear();
       this.listedAt.clear();
+      this.turn++;
     }
     this.renew(true);
   }
@@ -143,9 +179,10 @@ export class AllMail {
   }
 
   /** The rows, newest first. */
-  rows(key: ViewKey): ThreadId[] {
-    const rows = this.mail.list(key).filter((id) => (key === this.key && this.here.has(id)) || this.joins(id));
-    return key === this.key ? this.inOrder(rows) : rows;
+  rows(key: ViewKey): readonly ThreadId[] {
+    const list = this.mail.list(key);
+    if (key !== this.key) return list.filter((id) => this.joins(id));
+    return this.ours.of([list, this.mail.rev, this.turn], () => this.inOrder(list.filter((id) => this.here.has(id) || this.joins(id))));
   }
 
   /**
@@ -160,8 +197,9 @@ export class AllMail {
     const on = new Set(rows);
     const own = new Set(this.listed.filter((id) => on.has(id) && !this.mail.roseSince(id, this.listedAt.get(id) ?? 0)));
     const inbox = (id: ThreadId): boolean => !!this.mail.shown(id)?.inbox;
-    const out = [...own];
     const older: ThreadId[] = [];
+    /** The rows as they are to stand, each with its neighbours. (A list would be gone through once for each that goes in.) */
+    const line = new Line([...own]);
     // (From the last one up: what is below each is known then.)
     let below: ThreadId | undefined;
     let next: ThreadId | undefined;
@@ -169,24 +207,26 @@ export class AllMail {
       if (!own.has(id)) {
         const rose = inbox(id) && (below !== undefined || this.mail.roseSince(id, this.topAt));
         if (inbox(id) && !rose && !this.listedAt.has(id) && !this.mail.touched(id, this.topAt)) {
-          older.unshift(id);
+          older.push(id);
           continue;
         }
-        const before = rose ? below : next;
-        let at = before === undefined ? out.length : out.indexOf(before);
-        if (rose) while (at > 0 && own.has(out[at - 1]!) && !inbox(out[at - 1]!)) at--;
-        out.splice(at, 0, id);
+        let before = (rose ? below : next) ?? null;
+        if (rose) for (let up = line.above(before); up !== null && own.has(up) && !inbox(up); up = line.above(before)) before = up;
+        line.put(id, before);
       }
       if (inbox(id)) below = id;
       next = id;
     }
-    return [...out, ...older];
+    return [...line.all(), ...older.reverse()];
   }
 
   /** After every change. What joined the screen `key` stays on it from then on. */
   look(key: ViewKey): void {
-    if (key !== this.key) this.due = null;
-    else for (const id of this.rows(key)) this.here.add(id);
+    if (key !== this.key) return void (this.due = null);
+    const rows = this.rows(key);
+    if (rows === this.looked) return;
+    this.looked = rows;
+    for (const id of rows) this.here.add(id);
   }
 
   /** The number over the list. Null: Gmail has not said it yet. */
@@ -196,10 +236,12 @@ export class AllMail {
     const rows = this.rows(key);
     if (this.end) return { of: rows.length };
     if (!('of' in total)) return total;
-    const on = new Set(rows);
-    const gone = [...this.counted].filter((id) => !on.has(id)).length;
-    const joined = rows.slice(0, this.reach(rows) + 1).filter((id) => !this.counted.has(id)).length;
-    return { of: Math.max(rows.length, total.of - gone + joined) };
+    return this.number.of([rows, this.turn], () => {
+      const on = new Set(rows);
+      const gone = [...this.counted].filter((id) => !on.has(id)).length;
+      const joined = rows.slice(0, this.reach(rows) + 1).filter((id) => !this.counted.has(id)).length;
+      return { of: Math.max(rows.length, total.of - gone + joined) };
+    });
   }
 
   /** The place among the rows of the last one that Gmail's pages have shown. -1: none is there. */
@@ -276,6 +318,7 @@ export class AllMail {
     this.asked = null;
     this.failed = !rows.length && !complete;
     if (this.failed) return;
+    this.turn++;
     const first = page.n === 1;
     const found = rows.map((f) => f.id);
     if (first) this.size = found.length;

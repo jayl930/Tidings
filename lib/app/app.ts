@@ -33,7 +33,7 @@ import { pinnedWith, type PanelSettings } from '../core/panel';
 import { isJob, Runner } from '../core/runner';
 import { bundleOf, HOME, INBOX, type ThreadId, type ViewKey } from '../core/types';
 import { cardOf, middleOf, panelOf, stageOf, type Stage as Mode } from '../engine/column';
-import { accountOf, accountSlot, inboxName, isHome, pageOf, senderIn, shortIn } from '../engine/dom';
+import { accountSlot, inboxName, isHome, pageOf, senderIn, shortIn } from '../engine/dom';
 import { openCompose } from '../engine/compose';
 import { onSearchCleared } from '../engine/cross';
 import type { Env, Wheel } from '../engine/env';
@@ -96,6 +96,7 @@ import { Served } from './served';
 import { DEFAULT_PREFS, Stored, type Kept, type Prefs } from './stored';
 import { Steps } from './steps';
 import type { Tabs } from './tabs';
+import { whose, type Whose } from './whose';
 import { Width } from './width';
 
 /**
@@ -217,22 +218,6 @@ const notesAt = (env: Env): Notes => notesIn(() => env.doc.defaultView?.localSto
 export const FRESHEN_GAP_MS = 10_000;
 /** While the tab is on show the inbox is brought up to date this often, whatever else tells. */
 export const FRESHEN_EVERY_MS = 120_000;
-
-/**
- * How long Gmail's page gets to say whose mail it is once its inbox is
- * there. After that its place among the signed-in accounts stands in for the
- * address.
- */
-export const ACCOUNT_WAIT_MS = 5000;
-/** How often it is asked meanwhile. */
-export const ACCOUNT_ASK_MS = 250;
-/**
- * Before the inbox is there it is asked this often, for as long as the list may
- * take to come: Gmail's top bar, which says it, is there up to a second
- * before the list, and the panel is listed as it was the last time from then
- * on (inboxNote.ts).
- */
-export const ACCOUNT_SOON_MS = 50;
 
 /**
  * Our screen on Gmail's page: our own list, the panel of bundles and the
@@ -484,7 +469,7 @@ export function startScreen(env: Env, core: Core, engine: GmailPort, asks: Asks,
   const note = (mode: Mode | null): void => {
     if (mode === null || mode === 'boot' || core.resorting || !setup.prefsKnown() || !setup.settingsKnown()) return;
     const { width, collapsed, hideEmptyPane, autoCollapse } = setup.prefs();
-    notes.look.keep({ width: collapsed ? null : width, card: cardOf(doc), shares: hideEmptyPane ? null : stage.shared, mail: stage.shared && { ...stage.shared, rail: collapsed || autoCollapse }, bundles: countedIn(core.bundles()), cards: core.groups(HOME) !== null });
+    notes.look.keep({ width: collapsed ? null : width, card: cardOf(doc), shares: hideEmptyPane ? null : stage.shared, mail: stage.shared && { ...stage.shared, rail: collapsed || autoCollapse }, bundles: countedIn(core.bundles()), cards: core.homeCards });
   };
   /** The list has to be drawn again, not only what is on show. */
   const redraw = (): void => {
@@ -749,7 +734,7 @@ export function startApp(env: Wheel, outside: Outside, kept: Kept, byHand = fals
   const engine: GmailPort = new GmailPort(
     env,
     (ev) => {
-      who();
+      mine?.look();
       if (!screen) return runner.handle(ev);
       screen.during(() => {
         runner.handle(ev);
@@ -810,45 +795,14 @@ export function startApp(env: Wheel, outside: Outside, kept: Kept, byHand = fals
 
   // ---- whose mail this is: the bundle settings are kept per account ----
   let account: string | null = null;
-  let waiting: (() => void) | null = null;
-  let early: (() => void) | null = null;
-  const began = env.now();
+  let mine: Whose | null = null;
   const use = (name: string): void => {
     account = name;
-    early?.();
-    waiting?.();
-    waiting = null;
     stored.use(name);
     log.use(name);
     note.use(name);
     old.use(name);
     stops.push(emptyLeftovers(env, kept, name));
-  };
-  /** Gmail's page is asked whose it is, until it says. */
-  const who = (): void => {
-    if (!on || account !== null) return;
-    const found = accountOf(doc);
-    if (found !== null) return use(found);
-    // The inbox is there and the page still does not say: it is asked a while longer (its account button can come
-    // with nothing else that is noticed here), then the account's place in the address stands in.
-    if (waiting) return;
-    if (!engine.homeView()) {
-      if (env.now() - began < SLOW_MS) early ??= env.after(ACCOUNT_SOON_MS, () => ((early = null), who()));
-      return;
-    }
-    let left = ACCOUNT_WAIT_MS;
-    const ask = (): void => {
-      waiting = env.after(Math.min(ACCOUNT_ASK_MS, left), () => {
-        waiting = null;
-        if (!on || account !== null) return;
-        left -= ACCOUNT_ASK_MS;
-        const late = accountOf(doc);
-        if (late !== null) use(late);
-        else if (left > 0) ask();
-        else use(accountSlot(doc.location?.pathname ?? ''));
-      });
-    };
-    ask();
   };
 
   // ---- bringing Gmail's list up to date ----
@@ -873,7 +827,6 @@ export function startApp(env: Wheel, outside: Outside, kept: Kept, byHand = fals
   };
   let unread = unreadIn(doc.title, inboxName(doc)) ?? '';
   const retitled = (): void => {
-    who();
     title.look();
     const now = unreadIn(doc.title, inboxName(doc));
     if (now === null || now === unread) return;
@@ -889,7 +842,6 @@ export function startApp(env: Wheel, outside: Outside, kept: Kept, byHand = fals
   };
   /** The tab is looked at (again): the screen is seen to as well, should anything have gone unnoticed. */
   const woken = (): void => {
-    who();
     screen?.recolor();
     screen?.update();
     freshen();
@@ -944,8 +896,7 @@ export function startApp(env: Wheel, outside: Outside, kept: Kept, byHand = fals
     for (const s of stops.splice(0)) s();
     cool?.();
     tick?.();
-    waiting?.();
-    early?.();
+    mine?.stop();
     home.stop();
     elsewhere.stop();
     served.stop();
@@ -963,7 +914,7 @@ export function startApp(env: Wheel, outside: Outside, kept: Kept, byHand = fals
     quiet.start();
     screen = startScreen(env, core, engine, { refresh: () => refresh(true), brings: () => runner.brings, options: (page) => outside.options(account, page), laidOut: () => quiet.look(), rested: () => runner.wake(), shortcuts, old }, stored, byHand, notes);
     if (last?.cursor && last.down !== undefined) screen.stoodAt(last.cursor, last.down);
-    who();
+    mine = whose(env, () => engine.homeView() !== null, use);
     refresh();
     every();
     shortcuts.start();

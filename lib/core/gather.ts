@@ -86,7 +86,7 @@ export interface Together {
   list: ListKey;
   pages: number[];
 }
-export const whereabouts = (mail: Known & { list(key: ListKey): ThreadId[] }, commands: { open(): readonly Command[] }): Whereabouts => ({
+export const whereabouts = (mail: Known & { list(key: ListKey): readonly ThreadId[] }, commands: { open(): readonly Command[] }): Whereabouts => ({
   owed: (ids) => commands.open().some((c) => isBack(c.op) && (c.state === 'queued' || c.state === 'running') && c.ids.some((id) => ids.includes(id))),
   order: () => mail.list(INBOX), among: (ids) => searchFor(ids, mail), together: (ids, size) => togetherOn(ids, mail.list(INBOX), mail, size),
 });

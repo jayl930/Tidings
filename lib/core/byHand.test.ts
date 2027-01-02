@@ -378,7 +378,7 @@ describe('a change no key of ours makes (snoozed, muted, moved, reported as spam
     b.asked.length = 0;
     const t = b.byHand(AWAY, ['t2'], { only: true });
     b.say({ type: 'acked', cmd: t, undo: true }, { type: 'lapsed', cmd: t });
-    const seen: string[][] = [];
+    const seen: (readonly string[])[] = [];
     b.core.watch(() => void seen.push(b.inbox()));
     expect(b.core.undo()).not.toBeNull();
     expect(seen.every((rows) => rows.join() === 't3,t4')).toBe(true);

@@ -18,7 +18,7 @@ import { ONOFF_ID } from '../widgets/onOff';
 import { FRESHEN_EVERY_MS } from './app';
 import { DARK_NOTE, OFF_NOTE } from './atHand';
 import { LEAVE_MS } from './leave';
-import { KEEP_MS, ON_KEY } from './onOff';
+import { COLOR_MS, ON_KEY } from './onOff';
 
 const t = (n: number): ThreadId => 'thread-f:' + n;
 const box = (n: number): Facts[] => Array.from({ length: n }, (_, i) => mail(t(n - i), []));
@@ -184,7 +184,9 @@ describe('the switch', () => {
     const bar = support.parentElement!;
     bar.replaceChildren(...[...bar.children].filter((el) => el !== button(w)).map((el) => el.cloneNode(true)));
     expect(!!button(w)).toBe(false);
-    w.sched.advance(KEEP_MS);
+    // (In the same step: the clock stands still.)
+    w.gmail.signIn('someone@example.com');
+    w.sched.advance(0);
     expect(!!button(w) && button(w).nextElementSibling === doc(w).querySelector('.gb_v.bGJ')).toBe(true);
     click(w, button(w));
     w.sched.advance(FOLDED_MS);
@@ -225,10 +227,10 @@ describe('the colours of the button', () => {
   ])("are those of Gmail's card once that is there, however late and with no word of it, though the note says another theme: %s", (what, color, note, off) => {
     const w = up(box(3), { off, site: { [DARK_NOTE]: note } });
     const [is] = what.split(',');
-    w.sched.advance(10 * KEEP_MS);
+    w.sched.advance(10 * COLOR_MS);
     expect(theme(w)).not.toBe(is);
     doc(w).querySelector<HTMLElement>('div.aeF')!.style.backgroundColor = color;
-    w.sched.advance(KEEP_MS);
+    w.sched.advance(COLOR_MS);
     expect([theme(w), w.site.get(DARK_NOTE)]).toEqual([is, is === 'dark' ? '1' : '0']);
     w.dispose();
   });
@@ -242,12 +244,12 @@ describe('the colours of the button', () => {
     const w = up(box(3), { off, first: (gmail) => gmail.theme(before) });
     expect(theme(w)).not.toBe(is);
     w.gmail.visit('inbox/' + gmailLongId(t(3)));
-    w.sched.advance(KEEP_MS + 3000);
+    w.sched.advance(COLOR_MS + 3000);
     expect(w.gmail.opened).toBe(t(3));
     w.gmail.theme(after + ' div[role="main"].nH:not(.bGI) { background-color: rgb(255, 255, 255); }');
-    w.sched.advance(KEEP_MS + 3000);
+    w.sched.advance(COLOR_MS + 3000);
     w.gmail.visit('inbox');
-    w.sched.advance(KEEP_MS + 3000);
+    w.sched.advance(COLOR_MS + 3000);
     expect([w.gmail.opened, theme(w)]).toEqual([null, is]);
     w.dispose();
   });
@@ -258,7 +260,7 @@ describe('while nothing happens', () => {
     const w = up(box(3), { first: (gmail) => gmail.theme('div.bkK > div.nH { background-color: rgb(255, 255, 255); }') });
     w.sched.advance(3000);
     const asked = vi.spyOn(doc(w).defaultView!, 'getComputedStyle');
-    w.sched.advance(10 * KEEP_MS);
+    w.sched.advance(10 * COLOR_MS);
     expect(asked).not.toHaveBeenCalled();
     w.gmail.theme('div.bkK > div.nH { background-color: rgb(32, 33, 36); }');
     w.sched.advance(16);
@@ -277,7 +279,7 @@ describe('an email in a dark Gmail, which is white', () => {
     const w = up(box(3), { ...o, first: (gmail) => gmail.theme(DARK) });
     expect(colours(w)).toEqual(['dark', 'dark', '1']);
     w.app.core.open(t(3));
-    w.sched.advance(KEEP_MS + 3000);
+    w.sched.advance(COLOR_MS + 3000);
     expect(w.gmail.opened).toBe(t(3));
     expect(colours(w)).toEqual(['dark', 'dark', '1']);
     w.dispose();
@@ -287,7 +289,7 @@ describe('an email in a dark Gmail, which is white', () => {
     const w = up(box(3), { off: true, first: (gmail) => gmail.theme(DARK) });
     expect(button(w).getAttribute('data-theme')).toBe('dark');
     w.gmail.visit('inbox/' + gmailLongId(t(3)));
-    w.sched.advance(KEEP_MS + 3000);
+    w.sched.advance(COLOR_MS + 3000);
     expect([w.gmail.opened, button(w).getAttribute('data-theme')]).toEqual([t(3), 'dark']);
     w.dispose();
   });

@@ -94,7 +94,7 @@ function user(mails: readonly Facts[], o: AppWorldOptions = {}) {
         .join(', '),
     cursor: () => w.app.core.view.cursor?.slice(9),
     did: () => w.gmail.did.map((d) => `${d.op.type === 'label' ? (d.op.on ? '+' : '-') + d.op.label : d.op.type} ${d.ids.map((id) => id.slice(9)).join(' ')}`),
-    told: () => w.app.notice.told.map((n) => n.words),
+    told: () => w.told.map((n) => n.words),
     /** Nothing was seen or pressed that should not have been, and no tick or menu is left. */
     clean() {
       expect([wrong, w.gmail.outOfSight, w.gmail.ticks(), labelMenu(doc)]).toEqual([[], [], [], null]);

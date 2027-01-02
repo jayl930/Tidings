@@ -286,7 +286,7 @@ const page = (quirks: Quirks, { divided, reload = false, clicks = false, ahead =
     labelled += w.gmail.did.filter((d) => d.op.type === 'label').length;
   },
   // Our screen takes the failures out of the core: what the user was told is what its notice said.
-  told: (w) => (w as PageWorld).screen!.notice.told.map((n) => n.command.id),
+  told: (w) => (w as PageWorld).told.map((n) => n.command.id),
   /**
    * The user goes somewhere else in Gmail (another list, the settings), or to an email by its address or the
    * browser's Forward, or comes back to the inbox, or comes back to the tab, or sets the empty pane beside the list the other way, or folds or unfolds the panel (on the

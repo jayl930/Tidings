@@ -37,8 +37,6 @@ import type { PanelSettings } from './panel';
 import type { Runner } from './runner';
 import { allOf, HOME, INBOX, searchOf, sentOf, type ListKey, type ThreadId, type ViewKey } from './types';
 
-/** The one switch: whether Gmail stands on the list the user looks at. */
-export const AHEAD_ON = true;
 /** So many rows, the cursor's and those below it, are to be loaded. */
 export const NEAR = 10;
 /** Of a page Gmail loads the mail of so many rows ahead, and none below them, however many there are on it (live round 25). */
@@ -110,9 +108,9 @@ export function placeFor(s: Screen, has: (id: ThreadId) => boolean, size: number
 export function lookedAt(core: Core, runner: Pick<Runner, 'idle'>, settings: () => PanelSettings) {
   return (has: (id: ThreadId) => boolean, size: number): { key: ViewKey; place: Place | null } | null => {
     const { key, cursor, open, guest } = core.view;
-    if (!AHEAD_ON || open !== null || guest !== null || core.owes() || !runner.idle()) return null;
+    if (open !== null || guest !== null || core.owes() || !runner.idle()) return null;
     const grouping = settings();
-    const labels = (): string[] => [...grouping.pinned, ...core.mail.all().flatMap((id) => core.facts(id)!.labels)];
+    const labels = (): string[] => [...grouping.pinned, ...core.mail.labels()];
     return { key, place: placeFor({ key, rows: core.rows(), cursor, inbox: core.rows(INBOX), home: core.homeSearch(), labels, grouping }, has, size) };
   };
 }

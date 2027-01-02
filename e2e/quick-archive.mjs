@@ -7,7 +7,7 @@
 //   0.23 s at the second e, live 2026-12-22.) Read from the browser's own trace, which says of each pass what script asked
 //   for it. The passes nobody asked for, one for each frame painted while the rows glide, go by the pace of the machine and
 //   are not judged.
-import { begun, check, clickBundle, ELSEWHERE, fakeGmail, GMAIL, header, idOf, launch, mail, report, sight, stageIs, until } from './lib/v2.mjs';
+import { begun, check, clickBundle, ELSEWHERE, fakeGmail, GMAIL, header, idOf, launch, mail, report, resting, sight, stageIs, until } from './lib/v2.mjs';
 
 const b = await launch(process.argv[2]);
 const page = await b.ctx.newPage();
@@ -57,7 +57,9 @@ for (const split of [false, true]) {
     gone.push(meant);
     left = left.filter((n) => n !== meant);
     await until(page, (id) => !window.gmail.box.get(id).inbox, idOf(meant), 20_000).catch(() => {});
+    // (With an email up Gmail brings up the next one by itself a second after e, and ours closes that: judged once Gmail is back where it is to be.)
     await page.waitForTimeout(1500);
+    await resting(page);
     const s = await sight(page);
     check(`${what}: the bundle is on screen with its mail, and no email is up`, [(await header(page)).name, s.stage, s.rows, s.email], ['News', 'list', NEWS, null]);
     check(`${what}: Gmail archived the mail that was meant, and did nothing else`, (await did()).filter(([op]) => op !== 'read'), gone.map((n) => ['archive', idOf(n)]));

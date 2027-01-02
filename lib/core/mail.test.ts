@@ -31,7 +31,7 @@ describe('what is on screen', () => {
     expect(m.shown('t1')!.inbox).toBe(false);
     // Gmail has not been told: as far as it goes, the mail is still in the inbox.
     expect(m.believed('t1')!.inbox).toBe(true);
-    m.told(1);
+    m.told(1, m.all());
     expect(m.believed('t1')!.inbox).toBe(false);
     expect(m.believed('t1', 1)!.inbox).toBe(true);
   });
@@ -39,7 +39,7 @@ describe('what is on screen', () => {
   it('shows the mail as Gmail has it again when a command is dropped', () => {
     const { m } = inbox();
     m.change(1, ARCHIVE, ['t1']);
-    m.drop(1);
+    m.drop(1, m.all());
     expect(m.list(INBOX)).toEqual(['t1', 't2', 't3']);
   });
 });
@@ -48,7 +48,7 @@ describe('old news', () => {
   it('a row Gmail still shows after it was told to archive does not bring the mail back', () => {
     const { m, rows, stamp } = inbox();
     m.change(1, ARCHIVE, ['t1']);
-    m.told(1);
+    m.told(1, m.all());
     // Gmail draws its list again, the archived row still in it: the list was loaded before Gmail was told.
     const found = m.observe(INBOX, stamp, rows, true);
     expect(found).toEqual([]);
@@ -59,7 +59,7 @@ describe('old news', () => {
     const { m, rows } = inbox();
     const asked = m.tick(); // a read is on its way
     m.change(1, ARCHIVE, ['t1']);
-    m.told(1);
+    m.told(1, m.all());
     expect(m.observe(INBOX, asked, rows, true)).toEqual([]);
     expect(m.list(INBOX)).toEqual(['t2', 't3']);
   });
@@ -84,7 +84,7 @@ describe('old news', () => {
     const { m, rows } = inbox();
     const asked = m.tick();
     m.change(1, ARCHIVE, ['t1']);
-    m.told(1);
+    m.told(1, m.all());
     expect(m.observe(INBOX, asked, rows, true, true)).toEqual([]);
     expect(m.list(A)).toEqual(['t2']);
   });
@@ -111,14 +111,14 @@ describe("a search, and a change Gmail's server may not know of yet", () => {
 
   it.each(CHANGES)('mail that was %s stays so, and a search that knows of it later is believed again', (_, op, is) => {
     const { m } = inbox();
-    m.served = m.now();
+    m.serves(m.now());
     m.change(1, op, ['t1']);
-    const told = m.told(1);
+    const told = m.told(1, m.all());
     // Gmail's own list knows at once.
     m.observe(INBOX, m.tick(), 'inbox' in is ? [mail('t2', ['A']), mail('t3')] : [{ ...was, ...is }, mail('t2', ['A']), mail('t3')], true, true);
     expect(m.observe(FOUND, m.tick(), [was, mail('t2', ['A'])], true, true)).toEqual([]);
     expect(m.shown('t1')).toMatchObject(is);
-    m.served = told;
+    m.serves(told);
     // (Changed back on the phone since, say.)
     m.observe(FOUND, m.tick(), [was], false, true);
     expect(m.shown('t1')).toMatchObject({ inbox: true, labels: ['A'], starred: false, unread: true });
@@ -126,12 +126,12 @@ describe("a search, and a change Gmail's server may not know of yet", () => {
 
   it('mail that was brought back is not put out again, and a change made on the phone is seen at once', () => {
     const { m } = inbox();
-    m.served = m.now();
+    m.serves(m.now());
     m.change(1, ARCHIVE, ['t1']);
-    m.told(1);
+    m.told(1, m.all());
     m.observe(INBOX, m.tick(), [mail('t2', ['A']), mail('t3')], true, true);
     m.change(2, { type: 'inbox', from: 'archive' }, ['t1']);
-    m.told(2);
+    m.told(2, m.all());
     m.observe(INBOX, m.tick(), [was, mail('t2', ['A']), mail('t3')], true, true);
     m.observe(searchOf('label:a'), m.tick(), [{ ...was, inbox: false }], true, true);
     expect(m.list(INBOX)).toEqual(['t1', 't2', 't3']);
@@ -145,14 +145,14 @@ describe("a search, and a change Gmail's server may not know of yet", () => {
 describe('what Gmail was told for a job of ours', () => {
   it('stands against a search that does not know of it yet, as a change of the user\'s does, also for mail nobody here knew', () => {
     const { m } = inbox();
-    m.served = m.now();
+    m.serves(m.now());
     m.toldOf(['t1', 'far']);
     const told = m.now();
     m.left(['t1'], m.tick());
     const found = [mail('t1', ['A']), mail('t2', ['A']), mail('far', ['A'])];
     m.observe(searchOf('in:inbox label:a'), m.tick(), found, true, true);
     expect([m.list(INBOX), m.all()]).toEqual([['t2', 't3'], ['t1', 't2', 't3']]);
-    m.served = told;
+    m.serves(told);
     m.observe(searchOf('in:inbox label:a'), m.tick(), found, true, true);
     expect(m.list(A)).toEqual(['t1', 't2', 'far']);
   });
@@ -162,7 +162,7 @@ describe('proof', () => {
   it('the inbox read after Gmail was told, without the mail: Gmail did it', () => {
     const { m, rows } = inbox();
     m.change(1, ARCHIVE, ['t1']);
-    m.told(1);
+    m.told(1, m.all());
     const found = m.observe(INBOX, m.tick(), rows.slice(1), true);
     expect(found).toEqual([{ cmd: 1, id: 't1', ok: true }]);
     expect(m.list(INBOX)).toEqual(['t2', 't3']);
@@ -171,7 +171,7 @@ describe('proof', () => {
   it('the inbox read after Gmail was told, the mail still in it: Gmail did not, and the mail shows again', () => {
     const { m, rows } = inbox();
     m.change(1, ARCHIVE, ['t1']);
-    m.told(1);
+    m.told(1, m.all());
     const found = m.observe(INBOX, m.tick(), rows, true);
     expect(found).toEqual([{ cmd: 1, id: 't1', ok: false }]);
     expect(m.list(INBOX)).toEqual(['t1', 't2', 't3']);
@@ -180,7 +180,7 @@ describe('proof', () => {
   it('a row that shows a label proves the label, one that does not disproves it', () => {
     const { m, rows } = inbox();
     m.change(1, { type: 'label', label: 'B', on: true }, ['t1', 't2']);
-    m.told(1);
+    m.told(1, m.all());
     const found = m.observe(INBOX, m.tick(), [{ ...rows[0]!, labels: ['A', 'B'] }, rows[1]!, rows[2]!], true);
     expect(found).toEqual([
       { cmd: 1, id: 't1', ok: true },
@@ -191,9 +191,9 @@ describe('proof', () => {
   it('archive then back to the inbox: a row in the inbox proves the last of the two', () => {
     const { m, rows } = inbox();
     m.change(1, ARCHIVE, ['t1']);
-    m.told(1);
+    m.told(1, m.all());
     m.change(2, { type: 'inbox', from: 'archive' }, ['t1']);
-    m.told(2);
+    m.told(2, m.all());
     const found = m.observe(INBOX, m.tick(), rows, true);
     expect(found).toEqual([
       { cmd: 2, id: 't1', ok: true },
@@ -204,7 +204,7 @@ describe('proof', () => {
   it('one page of the inbox without the mail proves nothing: the mail may be on another page', () => {
     const { m, rows } = inbox();
     m.change(1, ARCHIVE, ['t1']);
-    m.told(1);
+    m.told(1, m.all());
     // Archived as told, or the archive was lost and new mail pushed the row to the next page: both look like this.
     expect(m.observe(INBOX, m.tick(), [rows[1]!], false)).toEqual([]);
     expect(m.list(A)).toEqual(['t2']);
@@ -215,7 +215,7 @@ describe('proof', () => {
   it('delete: the inbox without the mail does not prove it, a look at the mail itself does', () => {
     const { m, rows } = inbox();
     m.change(1, { type: 'trash' }, ['t1']);
-    m.told(1);
+    m.told(1, m.all());
     // Gone from the inbox: deleted as told, or only archived somewhere while the delete was lost.
     expect(m.observe(INBOX, m.tick(), rows.slice(1), true)).toEqual([]);
     // Still shown as the user left it.
@@ -230,7 +230,7 @@ describe('proof', () => {
   it('delete that Gmail lost, the mail archived somewhere else meanwhile: the look says it is not in Trash', () => {
     const { m, rows } = inbox();
     m.change(1, { type: 'trash' }, ['t1']);
-    m.told(1);
+    m.told(1, m.all());
     m.observe(INBOX, m.tick(), rows.slice(1), true);
     const found = m.observe(byId(['t1']), m.tick(), [{ ...rows[0]!, inbox: false, trash: false }], false);
     expect(found).toEqual([{ cmd: 1, id: 't1', ok: false }]);
@@ -240,7 +240,7 @@ describe('proof', () => {
   it('delete, the mail still in the inbox when it is read again: Gmail did not', () => {
     const { m, rows } = inbox();
     m.change(1, { type: 'trash' }, ['t1']);
-    m.told(1);
+    m.told(1, m.all());
     expect(m.observe(INBOX, m.tick(), rows, true)).toEqual([{ cmd: 1, id: 't1', ok: false }]);
     expect(m.list(INBOX)).toEqual(['t1', 't2', 't3']);
   });
@@ -248,9 +248,9 @@ describe('proof', () => {
   it('delete, then z that Gmail did not do, then archived somewhere else: it is not taken to be in Trash', () => {
     const { m, rows } = inbox();
     m.change(1, { type: 'trash' }, ['t1']);
-    m.told(1);
+    m.told(1, m.all());
     m.change(2, { type: 'inbox', from: 'trash' }, ['t1']);
-    m.told(2);
+    m.told(2, m.all());
     const found = m.observe(INBOX, m.tick(), rows.slice(1), true);
     // Only the last word on where it is counts: back in the inbox, and it is not.
     expect(found).toEqual([
@@ -266,9 +266,9 @@ describe('proof', () => {
     // Seen archived, and not in Trash.
     m.observe(byId(['t1']), m.tick(), [{ ...rows[0]!, inbox: false, trash: false }], false);
     m.change(1, { type: 'inbox', from: 'archive' }, ['t1']);
-    m.told(1);
+    m.told(1, m.all());
     m.change(2, { type: 'trash' }, ['t1']);
-    m.told(2);
+    m.told(2, m.all());
     // Out of the inbox: that settles the z, and says nothing about the delete.
     expect(m.observe(INBOX, m.tick(), rows.slice(1), true)).toEqual([{ cmd: 1, id: 't1', ok: true }]);
     expect(m.shown('t1')).toMatchObject({ inbox: false, trash: true });
@@ -316,7 +316,7 @@ describe("Gmail's own changes", () => {
   it('mail Gmail took off its page of the inbox is out of the inbox, and that proves an archive', () => {
     const { m } = inbox();
     m.change(1, ARCHIVE, ['t1']);
-    m.told(1);
+    m.told(1, m.all());
     expect(m.left(['t1', 't2'], m.tick())).toEqual([{ cmd: 1, id: 't1', ok: true }]);
     expect(m.list(A)).toEqual([]);
     expect(m.believed('t2')!.inbox).toBe(false);
@@ -325,11 +325,11 @@ describe("Gmail's own changes", () => {
   it('mail Gmail took off its page does not prove a delete: it does not say where the mail went', () => {
     const { m } = inbox();
     m.change(1, { type: 'trash' }, ['t1']);
-    m.told(1);
+    m.told(1, m.all());
     expect(m.left(['t1'], m.tick())).toEqual([]);
     expect(m.shown('t1')).toMatchObject({ inbox: false, trash: true });
     // Without the command, all that is known is that it is not in the inbox.
-    m.drop(1);
+    m.drop(1, m.all());
     expect(m.shown('t1')).toMatchObject({ inbox: false });
     expect(m.shown('t1')!.trash).toBeUndefined();
   });
@@ -373,8 +373,8 @@ describe("Gmail's own changes", () => {
   it('it shows as read also where Gmail may have marked it read before, for a key that was given up since', () => {
     const { m } = inbox();
     m.change(1, { type: 'read', on: true }, ['t1']);
-    m.told(1);
-    m.drop(1);
+    m.told(1, m.all());
+    m.drop(1, m.all());
     expect([m.shown('t1')!.unread, m.doubted('t1', { type: 'read', on: true })]).toEqual([true, true]);
     m.byGmail('t1', { type: 'read', on: true });
     expect([m.shown('t1')!.unread, m.doubted('t1', { type: 'read', on: true })]).toEqual([false, false]);
@@ -418,7 +418,7 @@ describe("Gmail's own changes", () => {
     const { m, rows } = inbox();
     m.observe(INBOX, m.tick(), [{ ...rows[0]!, unread: false }], false);
     m.change(1, { type: 'read', on: false }, ['t1']);
-    m.told(1);
+    m.told(1, m.all());
     expect(m.shown('t1')!.unread).toBe(true);
     m.byGmail('t1', { type: 'read', on: true });
     expect(m.shown('t1')!.unread).toBe(false);
@@ -436,8 +436,8 @@ describe('a change Gmail was told of, for a command that is off since', () => {
   it('with no look at the conversation since, it is off the screen, and how the conversation is in that respect is not known', () => {
     const { m } = inbox();
     m.change(1, READ, ['t1']);
-    m.told(1);
-    m.drop(1);
+    m.told(1, m.all());
+    m.drop(1, m.all());
     // As it was last seen: unread, on screen and as far as Gmail goes.
     expect(m.shown('t1')!.unread).toBe(true);
     expect(m.believed('t1')!.unread).toBe(true);
@@ -451,7 +451,7 @@ describe('a change Gmail was told of, for a command that is off since', () => {
   it('a change Gmail was never told leaves no doubt', () => {
     const { m } = inbox();
     m.change(1, READ, ['t1']);
-    m.drop(1);
+    m.drop(1, m.all());
     expect(m.doubted('t1', READ)).toBe(false);
     expect(m.unsure('t1', READ)).toBe(false);
   });
@@ -460,10 +460,10 @@ describe('a change Gmail was told of, for a command that is off since', () => {
     const { m, rows } = inbox();
     m.change(1, READ, ['t1']);
     m.change(2, READ, ['t2']);
-    m.told(1);
-    m.told(2);
-    m.drop(1);
-    m.drop(2);
+    m.told(1, m.all());
+    m.told(2, m.all());
+    m.drop(1, m.all());
+    m.drop(2, m.all());
     // Gmail did make the first, and not the second.
     const found = m.observe(INBOX, m.tick(), [{ ...rows[0]!, unread: false }, rows[1]!, rows[2]!], true);
     expect(found).toEqual([]);
@@ -477,8 +477,8 @@ describe('a change Gmail was told of, for a command that is off since', () => {
   it('a look that cannot show it leaves the doubt: the inbox without the conversation does not say whether it is read', () => {
     const { m, rows, stamp } = inbox();
     m.change(1, READ, ['t1']);
-    m.told(1);
-    m.drop(1);
+    m.told(1, m.all());
+    m.drop(1, m.all());
     // A row from before Gmail was told is old news.
     m.observe(INBOX, stamp, rows, true);
     expect(m.doubted('t1', READ)).toBe(true);
@@ -490,15 +490,15 @@ describe('a change Gmail was told of, for a command that is off since', () => {
   it("the change of the command tried again comes on top of it, and so does a later command's", () => {
     const { m } = inbox();
     m.change(1, READ, ['t1']);
-    m.told(1);
-    m.drop(1);
+    m.told(1, m.all());
+    m.drop(1, m.all());
     m.change(1, READ, ['t1']);
     expect(m.shown('t1')!.unread).toBe(false);
     // Gmail has not been told again yet.
     expect(m.believed('t1')!.unread).toBe(true);
-    m.drop(1);
+    m.drop(1, m.all());
     m.change(2, UNREAD, ['t1']);
-    m.told(2);
+    m.told(2, m.all());
     expect(m.shown('t1')!.unread).toBe(true);
     expect(m.doubted('t1', READ)).toBe(true);
   });
@@ -506,8 +506,8 @@ describe('a change Gmail was told of, for a command that is off since', () => {
   it('an email Gmail opens is read from then on, whatever Gmail may have done before', () => {
     const { m } = inbox();
     m.change(1, READ, ['t1']);
-    m.told(1);
-    m.drop(1);
+    m.told(1, m.all());
+    m.drop(1, m.all());
     expect(m.shown('t1')!.unread).toBe(true);
     m.byGmail('t1', READ);
     expect(m.shown('t1')!.unread).toBe(false);
@@ -518,7 +518,7 @@ describe('a look at a conversation itself, by its id', () => {
   it('says where it is and which labels it has: whether it is read and has a star stays as it was known, and proves nothing', () => {
     const { m, rows } = inbox();
     m.change(1, { type: 'star', on: true }, ['t1']);
-    m.told(1);
+    m.told(1, m.all());
     const known = m.shown('t1')!;
     const found = m.observe(byId(['t1']), m.tick(), [{ ...rows[0]!, labels: ['B'], unread: !known.unread, starred: false, inbox: false, trash: true }], false, true);
     expect(found).toEqual([]);
@@ -568,7 +568,7 @@ describe('order', () => {
   it('mail that comes back is where it was', () => {
     const { m, rows } = inbox();
     m.change(1, ARCHIVE, ['t2']);
-    m.told(1);
+    m.told(1, m.all());
     m.observe(INBOX, m.tick(), [rows[0]!, rows[2]!], true);
     m.change(2, { type: 'inbox', from: 'archive' }, ['t2']);
     expect(m.list(INBOX)).toEqual(['t1', 't2', 't3']);
@@ -578,7 +578,7 @@ describe('order', () => {
     const { m } = inbox();
     m.change(1, { type: 'label', label: 'B', on: true }, ['t1']);
     m.change(2, { type: 'label', label: 'B', on: false }, ['t1']);
-    m.drop(1);
+    m.drop(1, m.all());
     m.change(1, { type: 'label', label: 'B', on: true }, ['t1']);
     expect(m.shown('t1')!.labels).toEqual(['A']);
   });
@@ -590,10 +590,10 @@ describe('a look at a mail by itself, and its row', () => {
   function broughtBack() {
     const { m, rows } = inbox();
     m.change(1, ARCHIVE, ['t1']);
-    m.told(1);
+    m.told(1, m.all());
     m.left(['t1'], m.tick());
     m.change(2, BACK, ['t1']);
-    m.told(2);
+    m.told(2, m.all());
     const asked = m.tick();
     const row = rows[0]!;
     return { m, row, asked, news: (f: Facts) => m.observe(INBOX, m.tick(), [f], false), look: (f: Partial<Facts>, stamp = asked) => m.observe(byId(['t1']), stamp, [{ ...row, trash: false, ...f }], false, true) };
@@ -632,7 +632,7 @@ describe('a look at a mail by itself, and its row', () => {
   it('mail that was archived and gets a new message is back with its row, whatever a look on its way says', () => {
     const { m, rows } = inbox();
     m.change(1, ARCHIVE, ['t2']);
-    m.told(1);
+    m.told(1, m.all());
     m.left(['t2'], m.tick());
     const asked = m.tick();
     m.observe(INBOX, m.tick(), [{ ...rows[1]!, unread: true }, rows[0]!, rows[2]!], false);
@@ -646,7 +646,7 @@ describe('a look at a mail by itself, and its row', () => {
       const { m, rows } = inbox();
       m.observe(byId(['t2']), m.tick(), [{ ...rows[1]!, inbox: false, trash: true }], false, true);
       m.change(1, op, ['t2']);
-      m.told(1);
+      m.told(1, m.all());
       m.observe(INBOX, m.tick(), [rows[0]!, rows[2]!], true);
       expect(m.shown('t2')).toMatchObject({ inbox: false });
       expect(m.shown('t2')!.trash, op.type).toBe(trash);

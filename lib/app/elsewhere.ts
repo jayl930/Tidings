@@ -29,13 +29,12 @@ import type { Env } from '../engine/env';
 export const PACE_MS = 60_000;
 /** So long after the rows of a Refresh, or after anything that was done here, the numbers are taken as they are. */
 export const SETTLE_MS = 1_500;
-/** Something else is being done: looked at again after this. */
-export const AGAIN_MS = 1_000;
 
 export class Elsewhere {
   private numbers: Numbers;
   /** What is to be done about them: they are taken as they are, for the whole inbox was read, or they are compared. */
   private due: 'settle' | 'compare' | null = null;
+  /** Takes back the next look. */
   private timer: (() => void) | null = null;
   /** The user did nothing for a moment: what they did before is in Gmail's numbers by then. */
   private quiet: (() => void) | null = null;
@@ -46,7 +45,7 @@ export class Elsewhere {
   constructor(
     private env: Pick<Env, 'now' | 'after'>,
     private core: Core,
-    private runner: Pick<Runner, 'idle' | 'check' | 'refresh'>,
+    private runner: Pick<Runner, 'idle' | 'whenIdle' | 'check' | 'refresh'>,
     private says: () => Said,
     hidden: () => readonly string[],
   ) {
@@ -91,7 +90,7 @@ export class Elsewhere {
     const { open, guest } = core.view;
     const up = open !== null || guest !== null;
     // (With an email up it can be long before there is nothing left to be done: they are looked at once it is closed.)
-    if (!runner.idle() || core.owes()) return up ? undefined : this.wait(AGAIN_MS);
+    if (!runner.idle() || core.owes()) return up ? undefined : void (this.timer = runner.whenIdle(() => this.look()));
     if (due === 'settle') {
       this.due = null;
       return this.numbers.settle(this.says());

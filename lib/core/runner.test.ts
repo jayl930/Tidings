@@ -25,6 +25,36 @@ const until = (w: World, so: () => boolean) => {
   }
 };
 
+describe('whoever waits for it to have nothing to do', () => {
+  it('is told in the very step in which that is so, and once', () => {
+    const w = started(five());
+    const told: string[] = [];
+    w.core.update(() => w.core.move(0));
+    w.core.act({ type: 'archive' });
+    expect(w.runner.idle()).toBe(false);
+    w.runner.whenIdle(() => told.push('first'));
+    w.runner.whenIdle(() => told.push('taken back'))();
+    let at = 0;
+    w.runner.whenIdle(() => (at = w.sched.now));
+    while (!w.runner.idle()) w.sched.advance(1);
+    expect([told, at]).toEqual([['first'], w.sched.now]);
+    w.core.move(1);
+    w.sched.drain();
+    expect(told).toEqual(['first']);
+  });
+
+  it('waits on where another has given it something to do', () => {
+    const w = started(five());
+    const told: boolean[] = [];
+    w.runner.whenIdle(() => w.runner.refresh());
+    w.runner.whenIdle(() => told.push(w.runner.idle()));
+    w.core.move(1);
+    expect(told).toEqual([]);
+    w.sched.drain();
+    expect(told).toEqual([true]);
+  });
+});
+
 describe('start', () => {
   it('reads the inbox once and shows it', () => {
     const w = started(five());
@@ -109,7 +139,7 @@ describe('archive', () => {
 
   it("a row Gmail keeps in its list does not come back on ours", () => {
     const w = started(five(), { habits: { keptRow: 1 } });
-    const seen: string[][] = [];
+    const seen: (readonly string[])[] = [];
     w.core.watch(() => seen.push(w.core.rows()));
     w.core.act(ARCHIVE);
     w.sched.drain();
@@ -301,7 +331,7 @@ describe('when Gmail lets us down', () => {
     const c = w.core.act(ARCHIVE)!;
     w.sched.advance(400);
     w.gmail.habits.lost = 0;
-    const seen: string[][] = [];
+    const seen: (readonly string[])[] = [];
     w.core.watch(() => seen.push(w.core.rows()));
     w.sched.drain();
     expect(c).toMatchObject({ state: 'done', tries: 2 });

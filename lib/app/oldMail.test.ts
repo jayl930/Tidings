@@ -4,7 +4,7 @@ import { INBOX, searchOf, type Facts, type ThreadId } from '../core/types';
 import { TODAY } from '../fakepage/search';
 import { ACCOUNT, appWorld, type AppWorld, type AppWorldOptions } from '../fakepage/world';
 import { mail } from '../sim/world';
-import { cameAt, LEAST, offerKey } from './oldMail';
+import { AGAIN_MS, cameAt, LEAST, offerKey } from './oldMail';
 
 vi.setConfig({ testTimeout: 60_000 });
 
@@ -173,6 +173,35 @@ describe('the offer to archive old mail', () => {
     core.undo();
     w.sched.advance(10_000);
     expect(inbox().length).toBe(RECENT.length);
+  });
+
+  it('goes on in the very step in which Gmail has nothing else to do, and no clock runs while an email is open', () => {
+    start([...RECENT, ...olds(300)]);
+    offered();
+    press('Archive');
+    until(() => says().includes('50 of'));
+    const { core, runner, engine } = w.app;
+    core.open(RECENT[0]!.id);
+    until(() => engine.showing() === RECENT[0]!.id && runner.idle(), 10_000);
+    w.sched.advance(5_000);
+    expect(says()).toContain('no email is open');
+    const { goThrough, idle } = runner;
+    let [free, went]: (number | null)[] = [null, null];
+    runner.idle = () => {
+      const is = idle.call(runner);
+      if (is && core.view.open === null) free ??= w.sched.now;
+      return is;
+    };
+    runner.goThrough = (...of) => ((went ??= w.sched.now), goThrough.apply(runner, of));
+    // (Nothing looks again by the clock: an email can be open for hours.)
+    const clocks: number[] = [];
+    const { after } = w.gmail.env;
+    w.gmail.env.after = (ms, fn) => (clocks.push(ms), after(ms, fn));
+    w.sched.advance(60_000);
+    expect(clocks.filter((ms) => ms === AGAIN_MS)).toEqual([]);
+    core.close();
+    until(() => went !== null, 10_000);
+    expect(went).toBe(free);
   });
 
   it('what Gmail lets go by without a word is found again and archived', () => {

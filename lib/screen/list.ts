@@ -575,9 +575,9 @@ export class List {
     this.slide();
     // Other rows may stand in sight now than before: they are drawn in this step, not a frame late. (Where no row
     // changed its place nothing is asked: the whole page, Gmail's part too, would be laid out for the answer, once for
-    // each word of Gmail's while an email comes or goes.)
+    // each word of Gmail's while an email comes or goes. And for the row the cursor went to `reveal` has done it.)
     const on = stageOf(body.ownerDocument);
-    if (!same || !there || anew || !sized || cursor !== v.cursor || on !== this.wasOn || !this.motion.idle) drawNear(frame);
+    if (!same || !there || anew || !sized || on !== this.wasOn || !this.motion.idle) drawNear(frame);
     this.wasOn = on;
     this.say();
   }

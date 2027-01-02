@@ -384,6 +384,14 @@ describe('Home at the start of a tab', () => {
     }
   });
 
+  it('keeps it back as well with an email up that the tab was opened on, for which the rows are looked at before that is known', () => {
+    const { c, search, page } = start([s[0]!]);
+    search([s[0]!, m[0]!], false);
+    c.entered('g');
+    page([m[0]!, s[1]!]);
+    expect([cards(c), c.rows(), entry(c).total]).toEqual([['Starred: s1', 'Important: m1'], ['s1', 'm1'], 2]);
+  });
+
   it('a read that is made again in a while, because a page of it did not come, is not the end of that', () => {
     const { c, search, page } = start([s[0]!, m[0]!]);
     search([s[0]!, m[0]!], false);

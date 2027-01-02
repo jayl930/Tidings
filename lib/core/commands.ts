@@ -146,7 +146,7 @@ export class Commands {
   /** The mail of one of those has only now become known. */
   known(c: Command): Command {
     this.mail.change(c.id, c.op, c.ids);
-    this.mail.told(c.id);
+    this.mail.told(c.id, c.ids);
     c.asked = [...c.ids];
     c.last = [...c.ids];
     // (Gmail's notice was there first, so it is done already: this is for the label log.)
@@ -174,7 +174,7 @@ export class Commands {
   withdraw(c: Command): void {
     if (c.state !== 'queued' || c.heard) return;
     c.state = 'cancelled';
-    this.mail.drop(c.id);
+    this.mail.drop(c.id, c.ids);
     this.forget(c);
   }
 
@@ -191,7 +191,7 @@ export class Commands {
 
   /** And that was not on offer (any more): nothing was changed, and the user is told. */
   fail(c: Command): void {
-    this.mail.drop(c.id);
+    this.mail.drop(c.id, c.ids);
     c.state = 'failed';
     this.failures.push(c);
   }
@@ -231,7 +231,7 @@ export class Commands {
       if (!c.ids.length) return (c.state = 'cancelled'), c;
       if (c.state === 'queued') {
         c.state = 'cancelled';
-        this.mail.drop(c.id);
+        this.mail.drop(c.id, c.ids);
         if (!c.heard) return c;
         // It waited for another try, or for its next part: Gmail may have done part of it.
       } else if (c.later.length) {
@@ -510,7 +510,7 @@ export class Commands {
     if (had.length) c.already = had;
     else delete c.already;
     // (What is over of it was told before, and stands where it stood then: the user may have changed that mail since.)
-    this.mail.told(c.id, [...c.later, ...c.proven]);
+    this.mail.told(c.id, c.ids, [...c.later, ...c.proven]);
     if (this.lone(c)) this.mail.shaken();
     this.lastTold = c.id;
   }
@@ -915,7 +915,7 @@ export class Commands {
     if (c.op.type === 'read' && c.op.on) {
       for (const x of this.open().filter(waits)) {
         x.state = 'cancelled';
-        this.mail.drop(x.id);
+        this.mail.drop(x.id, x.ids);
         for (const id of x.ids) this.owed.set(id, c), this.passed.add(id);
       }
     } else if (c.op.type === 'inbox') this.live = [...this.open().filter((x) => !waits(x)), ...this.live.filter(waits)];
@@ -1025,7 +1025,7 @@ export class Commands {
       if (c.state === 'running') c.undoneBy = c.id;
       else {
         c.state = 'cancelled';
-        this.mail.drop(c.id);
+        this.mail.drop(c.id, c.ids);
       }
     }
   }

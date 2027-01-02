@@ -32,6 +32,7 @@ import { NO_QUIRKS, type Quirks } from './page';
 import type { Parts } from './parts';
 import { TODAY } from './search';
 import { TestPage } from './testPage';
+import { toldIn, type Told } from './told';
 
 /**
  * The place the user's settings are kept in, for a test: a shelf whose
@@ -112,6 +113,8 @@ export interface PageWorld {
   day: number;
   /** Our screen on the page, when the world was made with one. */
   screen: Screen | null;
+  /** What the user was told could not be done. */
+  told: Told[];
   /** How the screen is laid out. */
   prefs: Prefs;
   /** Where the inbox is noted down for the next tab, in a world that does so. */
@@ -275,6 +278,7 @@ export function pageWorld(mails: readonly Facts[], o: PageWorldOptions = {}, ser
     said,
     day,
     screen: null,
+    told: toldIn(core, engine),
     kept,
     prefs: { ...DEFAULT_PREFS, ...o.prefs },
     set: (change) => setSettings(() => change),
@@ -332,6 +336,8 @@ export interface AppWorld {
   sched: Sched;
   gmail: TestPage;
   app: App;
+  /** What the user was told could not be done. */
+  told: Told[];
   /** Where the user's settings are kept: a scene changes them here. */
   kept: TestKept;
   /** The tab is looked at again, or the network is back. */
@@ -423,6 +429,7 @@ export function appWorld(mails: readonly Facts[], o: AppWorldOptions = {}): AppW
     gmail,
     kept,
     app: undefined as unknown as App,
+    told: [],
     wake: () => wakers.forEach((fn) => fn()),
     shown: true,
     sight(on) {
@@ -460,6 +467,7 @@ export function appWorld(mails: readonly Facts[], o: AppWorldOptions = {}): AppW
     kept,
     o.byHand,
   );
+  w.told = toldIn(w.app.core, w.app.engine);
   if (o.gathers !== undefined) w.app.runner.gathers = o.gathers;
   if (o.ahead === false) w.app.engine.ahead.pause(Infinity);
   if (!o.home) w.app.core.show(INBOX);

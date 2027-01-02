@@ -28,6 +28,7 @@ import type { Runner } from '../core/runner';
 import type { Then } from '../core/view';
 import { allOf, allView, BY_ID, bundleOf, HOME, INBOX, labelView, NO_LABEL, type Command, type Facts, type ListKey, type Op, type ThreadId, type ViewKey } from '../core/types';
 import { atHand } from './atHand';
+import { keptRight } from './keptRight';
 import { keysDue, ownView } from './lentKeys';
 import { BY_MESSAGE, madeBefore } from './madeBefore';
 import { outdone, Stood, takenBack, undoneSince } from './outdone';
@@ -187,7 +188,9 @@ type Entry =
 const face = (f: Facts) => ({ inbox: f.inbox, unread: f.unread, starred: f.starred, labels: [...f.labels].sort() });
 const whole = (f: Facts) => ({ ...face(f), trash: !!f.trash });
 
-export function run(profile: Profile, seed: number, paged: boolean, steps: number): void {
+export const run = (profile: Profile, seed: number, paged: boolean, steps: number): void => keptRight(() => running(profile, seed, paged, steps));
+
+function running(profile: Profile, seed: number, paged: boolean, steps: number): void {
   // The user's dice, apart from Gmail's.
   const dice = rng(seed * 7919 + 17);
   const int = (n: number) => Math.floor(dice() * n);
@@ -1168,7 +1171,7 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
     went = false;
     let left = false;
     /** What the bundle on screen still had in it at the moment the screen left it. */
-    let behind: ThreadId[] | undefined;
+    let behind: readonly ThreadId[] | undefined;
     const stop = core.watch(() => {
       own.look();
       // (The rows of the bundle the screen was on: once that one has nothing left the screen goes on to another, which may hold the same conversation.)
@@ -1221,7 +1224,7 @@ export function run(profile: Profile, seed: number, paged: boolean, steps: numbe
   function screenIsGmail(when: string, ordered: boolean, but: ReadonlyMap<ThreadId, boolean> = new Map()): void {
     for (const v of views) {
       const left = (id: ThreadId) => (v === INBOX ? but.get(id) === false : but.has(id));
-      const text = (ids: ThreadId[]) => (ordered ? ids : ids.slice().sort()).filter((id) => !left(id)).join(' ');
+      const text = (ids: readonly ThreadId[]) => (ordered ? ids : ids.slice().sort()).filter((id) => !left(id)).join(' ');
       const [ours, theirs] = [text(core.rows(v)), text(gmail.query(v).map((f) => f.id))];
       if (ours !== theirs) throw new Error(`${when}: the list of ${v} is [${ours}], and Gmail's is [${theirs}]`);
     }

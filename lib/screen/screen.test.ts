@@ -4,7 +4,8 @@
  * do, and what never reaches Gmail.
  */
 import { afterEach, describe, expect, it } from 'vitest';
-import { ACCOUNT_ASK_MS, ACCOUNT_WAIT_MS, FRESHEN_EVERY_MS, FRESHEN_GAP_MS } from '../app/app';
+import { FRESHEN_EVERY_MS, FRESHEN_GAP_MS } from '../app/app';
+import { ACCOUNT_WAIT_MS } from '../app/whose';
 import { PREFS_KEY, settingsKey } from '../app/stored';
 import type { Command, Facts, ThreadId } from '../core/types';
 import { DIVIDE_ID, GLIDE, GLIDE_MS, HOST_ID, PANE_ID, PANEL, PANEL_ID, STAGE, THEME } from '../engine/column';
@@ -932,6 +933,24 @@ describe('what is on show', () => {
     key(w, 'x');
     expect(asked).toBe(0);
     proto.getBoundingClientRect = read;
+    w.dispose();
+  });
+
+  it('a step of the cursor goes over the rows once to say which stand in sight', () => {
+    const w = up(box(40));
+    layout(w);
+    key(w, 'j');
+    w.sched.advance(2000);
+    const proto = doc(w).defaultView!.Element.prototype as unknown as Element;
+    const set = proto.toggleAttribute;
+    let said = 0;
+    proto.toggleAttribute = function (this: Element, name: string, on?: boolean) {
+      if (name === NEAR) said++;
+      return set.call(this, name, on);
+    };
+    key(w, 'j');
+    proto.toggleAttribute = set;
+    expect([said, near(w)]).toEqual([40, '40 to 28']);
     w.dispose();
   });
 
@@ -2171,8 +2190,8 @@ describe('what the user set', () => {
     while (!w.app.engine.homeView()) w.sched.advance(50);
     w.sched.advance(2000);
     w.gmail.signIn('late@example.com');
-    // (Its account button comes with nothing else that is noticed here: the page is asked now and then.)
-    w.sched.advance(ACCOUNT_ASK_MS + 10);
+    // (Its account button comes with nothing else. What is kept for that account is there 10 ms later.)
+    w.sched.advance(10);
     expect(w.app.stored.settingsKnown()).toBe(true);
     expect(of(w, 'label:Work')).toBe('2 1');
     // The wait is over with it: nothing changes when it would have run out.
@@ -2377,7 +2396,7 @@ const told = (w: AppWorld): string => did(w).split(', ').filter((d) => !d.starts
 /** The commands the user was told could not be done, in order. (The screen takes them out of the core: nobody else can ask it.) */
 const gaveUp = (w: AppWorld): Command[] => {
   expect(w.app.core.failures(), 'a failure nobody told the user of').toEqual([]);
-  return w.app.notice.told.map((n) => n.command);
+  return w.told.map((n) => n.command);
 };
 
 describe('the keys that change mail', () => {
@@ -3087,7 +3106,7 @@ describe('the keys that delete', () => {
     expect(shown(w)).toBe('2 1');
     w.sched.advance(12_000);
     expect(shown(w)).toBe('3 2 1');
-    expect(w.app.notice.told.map((n) => n.words)).toEqual(["Couldn't delete the conversation."]);
+    expect(w.told.map((n) => n.words)).toEqual(["Couldn't delete the conversation."]);
     w.dispose();
   });
 });
@@ -3221,7 +3240,7 @@ describe('the key that stars', () => {
       expect(stars(w)).toBe(had ? '2 1' : '3');
       w.sched.advance(12_000);
       expect(stars(w)).toBe(had ? '3 2 1' : '');
-      expect(w.app.notice.told.map((n) => n.words)).toEqual([had ? "Couldn't unstar the conversation." : "Couldn't star the conversation."]);
+      expect(w.told.map((n) => n.words)).toEqual([had ? "Couldn't unstar the conversation." : "Couldn't star the conversation."]);
       w.dispose();
     }
   });
@@ -3234,7 +3253,7 @@ describe('the key that stars', () => {
       key(w, 's');
       expect([star().className, star().getAttribute('aria-label')]).toEqual(['aXw T-KT', 'Not starred']);
       w.sched.advance(12_000);
-      expect([w.gmail.box.get(t(3))!.starred, star().className, star().getAttribute('aria-label'), w.app.notice.told], sKey).toEqual([false, 'aXw T-KT', 'Not starred', []]);
+      expect([w.gmail.box.get(t(3))!.starred, star().className, star().getAttribute('aria-label'), w.told], sKey).toEqual([false, 'aXw T-KT', 'Not starred', []]);
       w.dispose();
     }
   });
@@ -3250,7 +3269,7 @@ describe('the key that stars', () => {
     w.sched.advance(60_000);
     const { starred, star: kind } = w.gmail.box.get(t(3))!;
     expect([starred, star().className, star().getAttribute('aria-label')]).toEqual([true, !kind ? 'T-KT T-KT-Jp' : kind === 'red-bang' ? 'T-KT xg' : `T-KT fake-${kind}`, kind ? `Starred with "${kind}"` : 'Starred']);
-    expect(w.app.notice.told.map((n) => n.words)).toEqual(["Couldn't unstar the conversation."]);
+    expect(w.told.map((n) => n.words)).toEqual(["Couldn't unstar the conversation."]);
     w.dispose();
   });
 
@@ -4630,7 +4649,7 @@ describe('a bundle cleared with one key', () => {
     w.sched.advance(5000);
     expect(did(w)).toBe(`${type} 9 7 6`);
     expect(k === 'e' ? archived(w) : gone(w)).toBe('6 7 9');
-    expect(w.app.notice.told).toEqual([]);
+    expect(w.told).toEqual([]);
     w.dispose();
   });
 

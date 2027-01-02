@@ -161,7 +161,7 @@ export const reloads = (quirks: Quirks, ahead = false): NonNullable<Profile['lea
       }
       counted = w.gmail.did.length;
       // (One Gmail would not take is said to be so, as ever.)
-      for (const n of w.screen!.notice.told) for (const id of n.command.ids) due.delete(thing(id, n.command.op));
+      for (const n of w.told) for (const id of n.command.ids) due.delete(thing(id, n.command.op));
     };
     /** It is as the user left it from here on. */
     const done = (id: ThreadId, op: Op): void => {

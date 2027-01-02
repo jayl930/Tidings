@@ -13,7 +13,7 @@ import type { Command, Facts, Op, ThreadId } from '../core/types';
 import { appWorld, type AppWorld, type AppWorldOptions } from '../fakepage/world';
 import { Sched } from '../sim/sched';
 import { mail } from '../sim/world';
-import { KEPT_NOTICES, Notice, NOTICE_MS, wordsFor, type NoticePlace } from './notice';
+import { Notice, NOTICE_MS, wordsFor, type NoticePlace } from './notice';
 
 const t = (n: number): ThreadId => 'thread-f:' + n;
 const box = (n: number, more: Partial<Facts> = {}): Facts[] => Array.from({ length: n }, (_, i) => mail(t(n - i), [], more));
@@ -114,8 +114,7 @@ describe('the notice by itself', () => {
     const { n, log, failed } = made();
     failed.push(cmd(ARCHIVE), cmd({ type: 'read', on: false }));
     n.take();
-    expect(log.at(-1)).toBe("Couldn't mark as unread.");
-    expect(n.told).toHaveLength(2);
+    expect(log).toEqual(["Couldn't archive the conversation.", "Couldn't mark as unread."]);
   });
 
   it("goes at once when Gmail shows one of its own, and a new failure after that has its whole time", () => {
@@ -147,15 +146,6 @@ describe('the notice by itself', () => {
     n.take();
     sched.advance(NOTICE_MS - 1);
     expect(log.at(-1)).toBe("Couldn't archive the conversation.");
-  });
-
-  it('remembers the last ones, and no more than that', () => {
-    const { n, failed } = made();
-    for (let id = 1; id <= KEPT_NOTICES + 5; id++) {
-      failed.push(cmd(ARCHIVE, 1, { id }));
-      n.take();
-    }
-    expect(n.told.map((x) => x.command.id)).toEqual(Array.from({ length: KEPT_NOTICES }, (_, i) => i + 6));
   });
 
   it('is taken away when everything of ours stops', () => {
@@ -225,7 +215,7 @@ describe("the notice on Gmail's page", () => {
       expect(el.querySelector('div.J-J5-Ji > div.vh > span.aT > span.bAq')?.textContent).toBe("Couldn't archive the conversation.");
       expect(el.querySelector('[id]')).toBeNull();
       expect([notice(doc(w)), undoLink(doc(w))]).toEqual([null, null]);
-      expect(w.app.notice.told.map((n) => n.command)).toEqual([c]);
+      expect(w.told.map((n) => n.command)).toEqual([c]);
       w.dispose();
     }
   });
@@ -313,7 +303,7 @@ describe("the notice on Gmail's page", () => {
         expect(says(w), at).toBe(words);
         expect([w.app.core.rows(), unread(w)], at).toEqual([[5, 4, 3, 2, 1].map(t), 5]);
         w.sched.advance(30_000);
-        expect(w.app.notice.told.map((n) => [n.words, n.command.id]), at).toEqual([[words, 1]]);
+        expect(w.told.map((n) => [n.words, n.command.id]), at).toEqual([[words, 1]]);
         expect(w.app.core.commands.get(2), at).toBeUndefined();
         expect([w.gmail.did, w.gmail.ticks(), w.gmail.outOfSight, ours(w), w.app.runner.idle()], at).toEqual([[], [], [], null, true]);
         w.dispose();
@@ -333,7 +323,7 @@ describe("the notice on Gmail's page", () => {
     until(w, () => !!ours(w));
     expect([says(w), w.app.core.rows()]).toEqual(["Couldn't undo.", [t(4), t(1)]]);
     w.sched.advance(30_000);
-    expect(w.app.notice.told.map((n) => n.words)).toEqual(["Couldn't undo."]);
+    expect(w.told.map((n) => n.words)).toEqual(["Couldn't undo."]);
     w.dispose();
   });
 
@@ -374,7 +364,7 @@ describe("the notice on Gmail's page", () => {
       w.sched.advance(30_000);
       expect(w.gmail.did.map((d) => [d.op.type, d.ids]), at).toEqual([['archive', [t(6)]], ['inbox', [t(6)]]]);
       expect([1, 2, 3].map((id) => w.app.core.commands.get(id)!.state), at).toEqual(['failed', 'done', 'done']);
-      expect(w.app.notice.told, at).toHaveLength(1);
+      expect(w.told, at).toHaveLength(1);
       expect(w.app.core.rows(), at).toEqual([6, 5, 4, 3, 2, 1].map(t));
       w.dispose();
     }
@@ -421,7 +411,7 @@ describe("the notice on Gmail's page", () => {
         w.sched.advance(5);
         expect(ours(w), `${picks}, ${ms} ms on`).toBeNull();
       }
-      expect([w.app.core.rows(), w.app.notice.told, w.app.runner.idle()]).toEqual([[4, 3, 2, 1].map(t), [], true]);
+      expect([w.app.core.rows(), w.told, w.app.runner.idle()]).toEqual([[4, 3, 2, 1].map(t), [], true]);
       expect([...w.gmail.box.values()].every((f) => f.inbox && f.unread)).toBe(true);
       w.dispose();
     }
