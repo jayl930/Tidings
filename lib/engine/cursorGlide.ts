@@ -23,13 +23,22 @@ export const GLIDE = { ms: 150, curve: 'cubic-bezier(.2,0,0,1)' };
 const FADE_MS = 100;
 const STAYS_MS = 120;
 
-/** The rules for it, for the style sheet of our rows (look.ts). `list`: the selector of our list's place. */
+/**
+ * The rules for it, for the style sheet of our rows (look.ts). `list`: the selector of our list's place.
+ *
+ * The last one names the cursor's class first, before the one every row has. The mark it hangs on comes and goes on
+ * the frame of our list at every step, and for a mark that changes the browser works out anew the style of whatever
+ * below it carries one thing of the rule's last part: the first class named there. With `tr.zA.btb` that was every row
+ * of our list, drawn or not, twice a step: 300 rows beside an email, 1.5ms of the 15 the key took (2027-01-02). So it
+ * is the cursor's row alone. (The mark stays on the frame: the row is drawn anew by Gmail within the glide, as the
+ * email on it is read, and the copy of that one waits like the one before.)
+ */
 export const cursorGlideCss = (list: string, carded: string): string => `
 ${list} :has(> .${LAYER}) { isolation: isolate; }
 ${list} .${LAYER} { position: relative; z-index: -1; height: 0; pointer-events: none; }
 ${list} .${carded} .${LAYER} { z-index: 998; }
 ${list} .${LAYER} > div { position: absolute; border-radius: 12px; background: var(--tidings-row-cursor); }
-${list} .${CURSOR_GLIDES} tr.zA.btb:not(.x7) { background: transparent !important; transition: none !important; }
+${list} .${CURSOR_GLIDES} tr.btb.zA:not(.x7) { background: transparent !important; transition: none !important; }
 `;
 
 export class CursorGlide {

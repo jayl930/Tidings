@@ -6,6 +6,7 @@
 //   long. The motions are read at the same moments however fast the machine is: each is halted in the frame it begins
 //   in, looked at moment by moment, and let go on.
 // - Half way, the colour of the cursor is painted there and nowhere else, behind the rows, on one line and in cards.
+// - A step has the browser work out the style of the rows it is about, not of every row of our list.
 // - The next email stands, once it is in, where it stands when it is opened from the list.
 // - A run of quick steps, and a key held down: an email is on show in every frame that was painted, in its place: the
 //   one before, until the one the keys rest on is there and rises in. Of the unread ones only the first of the run and the last come up, and what was passed by is unread in Gmail.
@@ -165,6 +166,32 @@ await press('Enter');
 await upNow(N);
 check('it stands where it stands when it is opened from the list', await places(), long);
 check('nothing of a motion is left on the page', await page.evaluate(() => [document.querySelectorAll('.tidings-cursor-layer').length, document.querySelectorAll('.tidings-cursor-glides').length]), [0, 0]);
+
+// ---- what a step costs the browser ----
+/** How many rows (ours, and Gmail's own behind them) the browser works out the style of while `does` is done. */
+async function rowsStyled(does) {
+  const cdp = await b.ctx.newCDPSession(page);
+  const rows = new Set();
+  cdp.on('Tracing.dataCollected', ({ value }) => {
+    for (const e of value) if (e.name === 'StyleRecalcInvalidationTracking' && /^TR\b/.test(e.args?.data?.nodeName ?? '')) rows.add(e.args.data.nodeId);
+  });
+  const done = new Promise((r) => cdp.once('Tracing.tracingComplete', r));
+  await cdp.send('Tracing.start', { categories: 'disabled-by-default-devtools.timeline.invalidationTracking', transferMode: 'ReportEvents' });
+  await does();
+  await cdp.send('Tracing.end');
+  await done;
+  await cdp.detach();
+  return rows.size;
+}
+// (The mark of the cursor's glide is on the frame of our list: a rule under it that is told by what every row is has all of them
+// styled anew as it comes and as it goes, all 40 here. The row left, the row gone to, and what Gmail draws anew of its own.)
+const styled = await rowsStyled(async () => {
+  await press('j');
+  await upNow(N - 1);
+});
+check('a step has the style of the rows it is about worked out, not of every row', styled > 0 && styled < N / 4 ? 'a few' : `${styled} of ${N}`, 'a few');
+await press('k');
+await upNow(N);
 
 // ---- quick steps ----
 await page.evaluate(() => Object.assign(window.gmail, { newAfter: null, againAfter: undefined }));

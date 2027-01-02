@@ -9,6 +9,7 @@ import { describe, expect, it } from 'vitest';
 import { cardsCss } from './cards';
 import { COLUMN, DRESSED, HOST_ID, THEME } from './column';
 import { NEAR, ROW_HIGH, ROW_INNER, SIZED } from './copy';
+import { CURSOR_GLIDES } from './cursorGlide';
 import { chipCss, hideChip, installLook, lookCss, removeLook } from './look';
 
 function page(): Document {
@@ -100,6 +101,17 @@ describe('the look of our rows', () => {
   it('joins ticked rows that stand next to each other into one block', () => {
     expect(of(`${L} tr.zA.x7 + tr.zA.x7`)).toBe('border-top-left-radius: 0; border-top-right-radius: 0;');
     expect(of(`${L} tr.zA.x7:has(+ tr.zA.x7)`)).toBe('border-bottom-left-radius: 0; border-bottom-right-radius: 0;');
+  });
+
+  it("under the mark of the cursor's glide, which comes and goes at every step beside an email, the one rule is told by the cursor's row and not by what every row is", () => {
+    // What a browser does for a mark that changes: the style of whatever below it carries the first class of a rule's last
+    // part is worked out anew, whether the rule is about it or not. (e2e/v2-read-next.mjs counts the rows it does that for.)
+    const under = RULES.flatMap((r) => r.selectors).filter((s) => s.includes(`.${CURSOR_GLIDES} `));
+    expect(under).toEqual([`${L} .${CURSOR_GLIDES} tr.btb.zA:not(.x7)`]);
+    const last = under[0]!.split(' ').at(-1)!;
+    expect(/\.([\w-]+)/.exec(last)?.[1]).toBe('btb');
+    // And it is the rule it was: for the cursor's row, ticked rows left out, with nothing of its own behind it and at once.
+    expect(of(under[0]!)).toBe('background: transparent !important; transition: none !important;');
   });
 
   it('has the approved colours, and the dark ones in a dark theme', () => {
