@@ -41,7 +41,7 @@
  * is what Gmail has each button hear the mouse in: nearer, the lower one is pressed
  * for the one above it.
  */
-import { STAGE, THEME } from './column';
+import { inColumn, STAGE, THEME } from './column';
 import { STILL_ID, STILLS } from './dom';
 import type { Env } from './env';
 import { apartAgain, keepOneLine, oneLineCss } from './oneLine';
@@ -154,18 +154,22 @@ function setVar(el: HTMLElement, name: string, px: number): void {
 }
 
 const varOf = (el: HTMLElement, name: string): number => parseFloat(el.style.getPropertyValue(name)) || 0;
-const subjectOf = (doc: Document): HTMLElement | null => doc.querySelector<HTMLElement>(`div[role="main"] h2.hP`)?.parentElement ?? null;
+/** The subject's line of the email Gmail's reader has up, which says which email it is. Asked of Gmail's column alone, as the card is. */
+export const headingOf = (doc: Document): HTMLElement | null => inColumn(doc).querySelector<HTMLElement>(`div[role="main"] h2.hP`);
+const subjectOf = (doc: Document): HTMLElement | null => headingOf(doc)?.parentElement ?? null;
+/** That card on the page. */
+export const cardOf = (doc: Document): HTMLElement | null => inColumn(doc).querySelector<HTMLElement>(CARD);
 const inSight = (el: Element): boolean => el.getBoundingClientRect().width > 0;
 
 /** What of Gmail's reader comes in when an email comes up beside our list (glide.ts): the box around what scrolls the email, and the bar over it. Those of its picture, where that is what is seen. */
 export const emailParts = (doc: Document): HTMLElement[] => {
-  const card = doc.getElementById(STILL_ID) ?? doc.querySelector<HTMLElement>(CARD);
+  const card = doc.getElementById(STILL_ID) ?? cardOf(doc);
   return [scrollsIn(card)?.parentElement, card?.querySelector<HTMLElement>(BAR)].filter((el) => !!el);
 };
 
 /** What of it moves when one email takes the place of another (emailMotion.ts). */
 export const turningParts = (doc: Document): HTMLElement[] => {
-  const card = [...doc.querySelectorAll<HTMLElement>(CARD)].find((el) => scrollsIn(el));
+  const card = [...inColumn(doc).querySelectorAll<HTMLElement>(CARD)].find((el) => scrollsIn(el));
   return card ? turningIn(card) : [];
 };
 /** The same in this card: all that is in the part that scrolls, but Gmail's own icons and the boxes they are in. */
@@ -257,7 +261,7 @@ export class ReaderFit {
 
   /** The sizes the places go by are watched: of what scrolls the email, of the buttons together, of the subject. */
   private watch(): void {
-    const card = this.doc.querySelector<HTMLElement>(CARD);
+    const card = cardOf(this.doc);
     this.subject = subjectOf(this.doc);
     const els = [scrollsIn(card), card?.querySelector(`${BAR} .G-tF`), this.subject].filter((el): el is HTMLElement => !!el);
     this.unwatch?.();
@@ -270,7 +274,7 @@ export class ReaderFit {
 
   private fit(): void {
     const { doc, subject } = this;
-    const card = doc.querySelector<HTMLElement>(CARD);
+    const card = cardOf(doc);
     const h2 = subject?.querySelector<HTMLElement>(':scope > h2.hP');
     const scroller = subject?.closest<HTMLElement>(SCROLLER);
     if (!card || !h2 || !scroller) return;
@@ -291,8 +295,8 @@ export class ReaderFit {
     this.on = false;
     this.unwatch?.();
     this.unwatch = null;
-    for (const name of [INSET_VAR, BAR_VAR]) this.doc.querySelector<HTMLElement>(CARD)?.style.removeProperty(name);
-    const bar = this.doc.querySelector<HTMLElement>(`${CARD} ${BAR}`);
+    for (const name of [INSET_VAR, BAR_VAR]) cardOf(this.doc)?.style.removeProperty(name);
+    const bar = inColumn(this.doc).querySelector<HTMLElement>(`${CARD} ${BAR}`);
     if (bar) apartAgain(bar);
     this.subject = null;
   }

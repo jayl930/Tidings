@@ -6,7 +6,7 @@
  */
 import { Window } from 'happy-dom';
 import { describe, expect, it, vi } from 'vitest';
-import { BEHIND, FIRST, cardColor, DIVIDE_ID, gmailColumn, HOST_ID, installStage, isDark, middleOf, mount, OURS_LOADS, PANE_ID, PANEL, PANEL_ID, PANEL_W, panelOf, RAIL_W, setBehind, setDark, setGlide, setLoads, setPanel, setStage, splitOf, STAGE, stageCss, stageOf, THEME, unclaimed, unmount } from './column';
+import { BEHIND, FIRST, cardColor, DIVIDE_ID, gmailColumn, HOST_ID, inColumn, installStage, isDark, middleOf, mount, OURS_LOADS, PANE_ID, PANEL, PANEL_ID, PANEL_W, panelOf, RAIL_W, setBehind, setDark, setGlide, setLoads, setPanel, setStage, splitOf, STAGE, stageCss, stageOf, THEME, unclaimed, unmount } from './column';
 
 function page(body: string): Document {
   const win = new Window({ url: 'https://mail.google.com/mail/u/0/' });
@@ -45,6 +45,25 @@ describe("our places in Gmail's row", () => {
     expect(gmailColumn(doc)).toBeNull();
     expect(mount(doc)).toBeNull();
     expect(doc.getElementById(HOST_ID)).toBeNull();
+  });
+
+  it("tell where Gmail's column is while they stand before it: the page is not gone through for that, nor for what is in the column", () => {
+    const doc = page(GMAIL);
+    const column = doc.querySelector<HTMLElement>('.bkK')!;
+    // With none of ours there it is looked for, and with no column what would be in it is asked of the whole page.
+    expect([gmailColumn(doc), inColumn(doc)]).toEqual([column, column]);
+    expect(inColumn(page('<div id="loading">Loading Gmail</div>')).nodeType).toBe(9);
+    const { pane } = mount(doc)!;
+    let asked = 0;
+    const ask = doc.querySelector.bind(doc) as (sel: string) => unknown;
+    Object.defineProperty(doc, 'querySelector', { configurable: true, value: (sel: string) => (asked++, ask(sel)) });
+    expect([gmailColumn(doc), inColumn(doc)]).toEqual([column, column]);
+    expect(asked).toBe(0);
+    // Gmail puts something of its own between: what comes after ours is not its column, and the page says where that is.
+    doc.getElementById('row')!.insertBefore(doc.createElement('section'), column);
+    expect(pane.nextElementSibling).not.toBe(column);
+    expect(gmailColumn(doc)).toBe(column);
+    expect(asked).toBe(1);
   });
 
   it("are put back in front of Gmail's column when Gmail moved them from there", () => {
