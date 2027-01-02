@@ -32,6 +32,7 @@
  */
 import { applyOp, aspect, isNoop, verdict } from './ops';
 import { isSearch } from './home';
+import { Kept } from './kept';
 import { fitOrder, mergeOrder, stayed } from './order';
 import { BY_ID, INBOX, type Evidence, type Facts, type ListKey, type Op, type ThreadId, type ViewKey } from './types';
 
@@ -116,11 +117,30 @@ export class Mail {
   /** What was seen up to here may not be so any more, of any mail (`shaken`). */
   private shakenAt = 0;
 
-  /** What Gmail was told up to here its server knows of by now, and so does a search (Core.served). */
-  served = Infinity;
+  /** What Gmail was told up to here its server knows of by now, and so does a search (`serves`). */
+  private served = Infinity;
+  /** Raised by everything in here that changes what is known of the mail (see `rev`). */
+  private changed = 0;
+  private lists = new Map<ViewKey, Kept<ThreadId[]>>();
+  private known = new Kept<readonly string[]>();
 
-  /** `inView(view, facts)`: the conversation belongs on that screen of ours. */
-  constructor(private inView: (view: ViewKey, f: Facts) => boolean) {}
+  /** `inView(view, facts)`: the conversation belongs on that screen of ours. `by`: what that goes by besides, the same one for as long as it says the same. */
+  constructor(
+    private inView: (view: ViewKey, f: Facts) => boolean,
+    private by: () => unknown = () => null,
+  ) {}
+
+  /** Another number each time anything that is known of the mail has changed. (For what is worked out from it: kept.ts.) */
+  get rev(): number {
+    return this.changed;
+  }
+
+  /** What Gmail was told up to the number `to` of the counter its server knows of by now. */
+  serves(to: number): void {
+    if (to === this.served) return;
+    this.served = to;
+    this.changed++;
+  }
 
   /** The next number of the one counter: for a request as it is made, for a change as it reaches Gmail. */
   tick(): number {
@@ -141,7 +161,7 @@ export class Mail {
   /** The conversation as the screen shows it: every change of the user's on top of what Gmail showed. */
   shown(id: ThreadId): Facts | undefined {
     const r = this.recs.get(id);
-    return r && r.changes.filter(stands).reduce(apply, r.seen);
+    return r && (r.changes.length ? r.changes.filter(stands).reduce(apply, r.seen) : r.seen);
   }
 
   /**
@@ -213,6 +233,7 @@ export class Mail {
   /** Gmail could not be told of this change to these conversations, just now: what was known of that thing up to here may be out of date. */
   refused(ids: readonly ThreadId[], op: Op): void {
     const at = this.tick();
+    this.changed++;
     for (const id of ids) {
       const r = this.recs.get(id);
       if (r) (r.refusedAt ??= new Map()).set(aspect(op), at);
@@ -222,6 +243,7 @@ export class Mail {
   /** Gmail's own Undo has taken back something, just now, and what it was only Gmail knows: mail seen to leave the inbox a moment ago may be back in it. */
   shaken(): void {
     this.shakenAt = this.tick();
+    this.changed++;
   }
 
   /** Where it stands among the others is not known: no list has shown it yet. */
@@ -233,6 +255,7 @@ export class Mail {
   letGo(id: ThreadId): void {
     const r = this.recs.get(id);
     if (!r || !this.adrift.has(id) || r.changes.some((c) => c.cmd) || this.toldAt.has(id)) return;
+    this.changed++;
     this.adrift.delete(id);
     this.recs.delete(id);
     this.order = this.order.filter((x) => x !== id);
@@ -251,6 +274,7 @@ export class Mail {
    */
   place(rows: readonly Facts[], after: ThreadId): ThreadId[] {
     const came: ThreadId[] = [];
+    this.changed++;
     for (const f of rows) {
       if (this.recs.has(f.id) && !this.adrift.delete(f.id)) continue;
       if (!this.recs.has(f.id)) {
@@ -273,6 +297,7 @@ export class Mail {
   unplace(id: ThreadId, up: boolean): boolean {
     const r = this.recs.get(id);
     if (!r || !this.noted.delete(id)) return false;
+    this.changed++;
     // (Changed here, it is as any other that was seen a while ago: the inbox read in full tells.)
     if (!up && (r.changes.some((c) => c.cmd) || this.toldAt.has(id))) return false;
     this.order = this.order.filter((x) => x !== id);
@@ -328,17 +353,27 @@ export class Mail {
   }
 
   /** The conversations on the screen `view`, newest first. */
-  list(view: ViewKey): ThreadId[] {
-    return this.order.filter((id) => {
-      const f = this.shown(id);
-      return !!f && this.inView(view, f);
-    });
+  list(view: ViewKey): readonly ThreadId[] {
+    let kept = this.lists.get(view);
+    if (!kept) this.lists.set(view, (kept = new Kept()));
+    return kept.of([this.changed, this.by()], () =>
+      this.order.filter((id) => {
+        const f = this.shown(id);
+        return !!f && this.inView(view, f);
+      }),
+    );
+  }
+
+  /** Every label that mail we know of has, each once. */
+  labels(): readonly string[] {
+    return this.known.of([this.changed], () => [...new Set(this.order.flatMap((id) => this.shown(id)!.labels))]);
   }
 
   // ---- the user's changes ----
 
   /** A change of the user's, on screen from now on. */
   change(cmd: number, op: Op, ids: readonly ThreadId[]): void {
+    this.changed++;
     for (const id of ids) {
       const r = this.recs.get(id);
       if (!r) continue;
@@ -352,17 +387,20 @@ export class Mail {
   }
 
   /**
-   * Gmail was told of the command just now, `but` not yet about these
-   * conversations. Returns the number it got. What the user did with Gmail
-   * itself while the command waited has a higher number than it, and Gmail
-   * has this after that all the same: the changes stand as Gmail got them
-   * then, and those that still wait come on top.
+   * Gmail was told of the command just now, which is about `ids`, `but` not
+   * yet about these of them. Returns the number it got. What the user did
+   * with Gmail itself while the command waited has a higher number than it,
+   * and Gmail has this after that all the same: the changes stand as Gmail
+   * got them then, and those that still wait come on top.
    */
-  told(cmd: number, but: readonly ThreadId[] = []): number {
+  told(cmd: number, ids: readonly ThreadId[], but: readonly ThreadId[] = []): number {
     const at = this.tick();
-    for (const [id, r] of this.recs) {
-      const i = r.changes.findIndex((c) => c.cmd === cmd);
-      if (i < 0 || but.includes(id)) continue;
+    const not = new Set(but);
+    this.changed++;
+    for (const id of ids) {
+      const r = this.recs.get(id);
+      const i = r ? r.changes.findIndex((c) => c.cmd === cmd) : -1;
+      if (!r || i < 0 || not.has(id)) continue;
       for (const c of r.changes) if (c.cmd === cmd) c.at = at;
       this.toldAt.set(id, at);
       const told = r.changes.filter((c) => c.at !== null).sort((a, b) => a.at! - b.at!);
@@ -374,6 +412,7 @@ export class Mail {
   /** Gmail was told of a change to these just now for which there is no command (PageJob, runner.ts). */
   toldOf(ids: readonly ThreadId[]): void {
     const at = this.tick();
+    this.changed++;
     for (const id of ids) this.toldAt.set(id, at);
   }
 
@@ -391,6 +430,7 @@ export class Mail {
   byGmail(id: ThreadId, op: Op, how?: 'perhaps' | (() => boolean)): void {
     const r = this.recs.get(id);
     if (!r) return;
+    this.changed++;
     r.changes = r.changes.filter((c) => !c.doubt || aspect(c.op) !== aspect(op));
     const told = r.changes.filter((c) => c.at !== null);
     const now = told.filter(stands).reduce(apply, r.seen);
@@ -399,14 +439,16 @@ export class Mail {
   }
 
   /**
-   * The command is off: cancelled, failed, or about to be tried again. Its
-   * conversations (or just `ids` of them) show as they were last seen.
-   * Where Gmail was told and no look has shown the conversation since, the
-   * change stays as a doubt: Gmail may have made it all the same.
+   * The command is off for these conversations: cancelled, failed, or about to
+   * be tried again. They show as they were last seen. Where Gmail was told and
+   * no look has shown the conversation since, the change stays as a doubt:
+   * Gmail may have made it all the same.
    */
-  drop(cmd: number, ids?: readonly ThreadId[]): void {
-    for (const [id, r] of this.recs) {
-      if ((ids && !ids.includes(id)) || !r.changes.some((c) => c.cmd === cmd)) continue;
+  drop(cmd: number, ids: readonly ThreadId[]): void {
+    this.changed++;
+    for (const id of ids) {
+      const r = this.recs.get(id);
+      if (!r?.changes.some((c) => c.cmd === cmd)) continue;
       r.changes = r.changes.filter((c) => c.cmd !== cmd || c.at !== null);
       for (const c of r.changes) {
         if (c.cmd !== cmd) continue;
@@ -442,6 +484,7 @@ export class Mail {
   observe(list: ListKey, stamp: number, rows: readonly Facts[], complete: boolean, loaded = false, after: ThreadId | null = null): Evidence[] {
     const out: Evidence[] = [];
     const present = new Set<ThreadId>();
+    this.changed++;
     const asOf = loaded ? this.tick() : stamp;
     const known = this.adrift.size ? this.order.filter((id) => !this.adrift.has(id)) : this.order;
     if (list === INBOX && complete) this.adrift.clear(), this.noted.clear();
@@ -487,6 +530,7 @@ export class Mail {
    */
   left(ids: readonly ThreadId[], stamp: number): Evidence[] {
     const out: Evidence[] = [];
+    this.changed++;
     for (const id of ids) {
       const r = this.recs.get(id);
       if (r) this.gone(r, stamp, stamp, out);

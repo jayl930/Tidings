@@ -1,21 +1,16 @@
-/**
- * Which tabs of the browser are there still (lib/app/tabs.ts): by the
- * browser's locks, and in a browser without them by the word of each tab.
- */
+/** Which tabs of the browser are there still (lib/app/tabs.ts). */
 import { describe, expect, it } from 'vitest';
 import { Locks } from '../fakepage/locks';
 import { Sched } from '../sim/sched';
-import { BEAT_MS, DEAD_MS, GRACE_MS, joinTabs, TAB_KEY, type Tabs, type TabWindow } from './tabs';
+import { GRACE_MS, joinTabs, type Tabs, type TabWindow } from './tabs';
 
-/** A browser with some tabs. `locks`: it has them. */
-function browser(locks: boolean) {
+/** A browser with some tabs. */
+function browser() {
   const sched = new Sched();
   const all = new Locks();
-  const kept = new Map<string, string>();
   const errors: unknown[] = [];
   let seed = 0;
   return {
-    kept,
     errors,
     async advance(ms: number) {
       for (let at = 0; at < ms; at += 1000) {
@@ -30,8 +25,7 @@ function browser(locks: boolean) {
       let timers = 0;
       const running = new Set<number>();
       const win = {
-        navigator: locks ? { locks: all.of(page) } : {},
-        localStorage: { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k) },
+        navigator: { locks: all.of(page) },
         setTimeout(fn: () => void, ms: number) {
           const id = ++timers;
           running.add(id);
@@ -51,16 +45,9 @@ function browser(locks: boolean) {
         tabs: joinTabs(win as unknown as TabWindow),
         say,
         /** It is closed, or it crashed. */
-        end(crash = false) {
-          if (!crash) say('pagehide', { persisted: false });
+        end() {
           on = false;
           all.gone(page);
-        },
-        /** The browser keeps the page, or shows it again. */
-        keep(is: boolean) {
-          if (is) say('pagehide', { persisted: true });
-          on = !is;
-          if (!is) say('pageshow', { persisted: true });
         },
       };
     },
@@ -73,17 +60,14 @@ function asks(tabs: Tabs, name: string): { said: string; stop: () => void } {
   return heard;
 }
 
-describe.each([
-  ['by locks', true],
-  ['without them', false],
-])('a tab that is gone, %s', (_, locks) => {
+describe('a tab that is gone', () => {
   it('is known at once to a tab that asks later, and as long as it is there to nobody', async () => {
-    const b = browser(locks);
+    const b = browser();
     const [one, two] = [b.open(), b.open()];
     expect(one.tabs.name).not.toBe(two.tabs.name);
     await b.advance(1000);
     const heard = asks(two.tabs, one.tabs.name);
-    await b.advance(DEAD_MS * 3);
+    await b.advance(60 * GRACE_MS);
     expect(heard.said).toBe('');
     one.end();
     await b.advance(1500);
@@ -94,7 +78,7 @@ describe.each([
   });
 
   it('is known to one that is there only after a while, and to one alone at a time', async () => {
-    const b = browser(locks);
+    const b = browser();
     const [one, two, three] = [b.open(), b.open(), b.open()];
     const [x, y] = [asks(two.tabs, one.tabs.name), asks(three.tabs, one.tabs.name)];
     await b.advance(1000);
@@ -102,36 +86,24 @@ describe.each([
     await b.advance(GRACE_MS - 1000);
     expect([x.said, y.said]).toEqual(['', '']);
     // (The second is told in its turn: it finds nothing there any more.)
-    await b.advance(2 * (GRACE_MS + BEAT_MS) + 2000);
+    await b.advance(2 * GRACE_MS + 2000);
     expect([x.said, y.said]).toEqual(['late ', 'late ']);
     expect(b.errors).toEqual([]);
   });
 
-  it('is known also where it crashed', async () => {
-    const b = browser(locks);
-    const [one, two] = [b.open(), b.open()];
-    const heard = asks(two.tabs, one.tabs.name);
-    await b.advance(1000);
-    one.end(true);
-    await b.advance(DEAD_MS + 2 * BEAT_MS + GRACE_MS);
-    expect(heard.said).toBe('late ');
-  });
-
   it('is one that says so itself, and nobody hears who has taken the question back', async () => {
-    const b = browser(locks);
+    const b = browser();
     const [one, two] = [b.open(), b.open()];
     const [x, y] = [asks(two.tabs, one.tabs.name), asks(two.tabs, one.tabs.name)];
     await b.advance(1000);
     y.stop();
     one.tabs.stop();
-    await b.advance(GRACE_MS + 2 * BEAT_MS);
+    await b.advance(GRACE_MS + 2000);
     expect([x.said, y.said, b.errors]).toEqual(['late ', '', []]);
-    // (Nothing of it is left behind.)
-    expect([...b.kept.keys()].filter((k) => k === TAB_KEY + one.tabs.name)).toEqual([]);
   });
 
   it('what another tab writes is told with its key', () => {
-    const one = browser(locks).open();
+    const one = browser().open();
     const keys: string[] = [];
     const stop = one.tabs.wrote((key) => void keys.push(key));
     one.say('storage', { key: 'a' });
@@ -140,16 +112,4 @@ describe.each([
     one.say('storage', { key: 'b' });
     expect(keys).toEqual(['a']);
   });
-});
-
-it('without locks a page the browser keeps is there still, and is again once it is back', async () => {
-  const b = browser(false);
-  const [one, two] = [b.open(), b.open()];
-  const heard = asks(two.tabs, one.tabs.name);
-  await b.advance(1000);
-  one.keep(true);
-  await b.advance(DEAD_MS / 2);
-  one.keep(false);
-  await b.advance(DEAD_MS * 2);
-  expect(heard.said).toBe('');
 });

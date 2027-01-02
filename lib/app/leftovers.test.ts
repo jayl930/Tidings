@@ -22,7 +22,6 @@ import { EARLIER, emptyLeftovers, forgetEarlier, LATER_MS, LEFT, SITE_LEFT } fro
 import { ON_KEY } from './onOff';
 import { OWED_KEY, TOLD_KEY } from './owedNotes';
 import { PREFS_KEY, settingsKey } from './stored';
-import { TAB_KEY } from './tabs';
 
 let world: AppWorld | SwitchWorld | null = null;
 afterEach(() => {
@@ -130,7 +129,7 @@ describe('the option to use the earlier version', () => {
 
 describe('what is stored today', () => {
   /** By the names of the files that keep it. */
-  const SITE = [SLOT_NOTE, FIRST_NOTE, SHAPE_KEY, OFF_NOTE, DARK_NOTE, HINT_KEY, `${OWED_KEY}:0`, `${TOLD_KEY}:0`, `${TAB_KEY}1`];
+  const SITE = [SLOT_NOTE, FIRST_NOTE, SHAPE_KEY, OFF_NOTE, DARK_NOTE, HINT_KEY, `${OWED_KEY}:0`, `${TOLD_KEY}:0`];
   const BROWSER = [ON_KEY, PREFS_KEY, ...[settingsKey, noteKey, logKey, reqKey, listKey, jobKey].map((key) => key(ACCOUNT)), 'local:optionsAccount', 'local:optionsIntent'];
 
   it('stays as it is over a start, all of it', () => {

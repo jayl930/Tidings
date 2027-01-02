@@ -11,6 +11,7 @@
  * - A colour is set from the label's line at the left only.
  */
 import { press } from '../sort/filtersDom';
+import { CLOSE_MS, NO_ANSWER, Refused, still, until } from '../sort/until';
 import { hexOf, leafOf, outerOf, pathsOf, within, type Label } from './protocol';
 
 /** Where Gmail lists the labels. */
@@ -18,7 +19,6 @@ export const LABELS = 'settings/labels';
 
 const DIALOG = 'div.uW2Fw-bHo[role="alertdialog"]';
 const COLOR_WAIT_MS = 5_000;
-const WAIT_MS = 15_000;
 /** A tab hears of what was done in another one a while later. */
 const KNOWN_MS = 4_000;
 
@@ -26,41 +26,9 @@ const clean = (s: string | null | undefined): string => (s ?? '').replace(/\s+/g
 const visible = (el: Element): boolean => (el as HTMLElement).offsetParent !== null || getComputedStyle(el).position === 'fixed';
 const seen = <T extends Element = HTMLElement>(sel: string, root: ParentNode = document): T[] => [...root.querySelectorAll<T>(sel)].filter(visible);
 
-/** What stopped it, in words for the user. */
-export class Refused extends Error {}
-const NO_ANSWER = 'Gmail did not answer. Try again.';
+export { Refused };
 /** This tab does not have the label it was asked about: what labels it knows of says nothing. */
 export class Behind extends Refused {}
-
-/**
- * What `get` gives once there is anything. It looks whenever the page changes:
- * a tab that was out of sight for some minutes has its clock looked at once a
- * minute only.
- */
-function until<T>(get: () => T | null | undefined | false, ms = WAIT_MS): Promise<T> {
-  return new Promise((done, fail) => {
-    const end = Date.now() + ms;
-    const look = (): void => {
-      let v: T | null | undefined | false;
-      try {
-        v = get();
-      } catch (e) {
-        return over(() => fail(e));
-      }
-      if (v) over(() => done(v));
-      else if (Date.now() > end) over(() => fail(new Refused(NO_ANSWER)));
-    };
-    const over = (then: () => void): void => {
-      seer.disconnect();
-      clearInterval(clock);
-      then();
-    };
-    const seer = new MutationObserver(look);
-    seer.observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
-    const clock = setInterval(look, 100);
-    look();
-  });
-}
 
 /* ---------- the list ---------- */
 
@@ -113,11 +81,7 @@ export async function openLabels(): Promise<void> {
   // (A new message that is open has its own word behind the address, and may close where that is gone.)
   if (!location.hash.startsWith('#' + LABELS)) location.hash = '#' + LABELS;
   await until(onShow);
-  // Gmail may still be drawing them: they are all there once their number stays.
-  for (let was = -1; was !== rows().length; ) {
-    was = rows().length;
-    await new Promise((r) => setTimeout(r, 200));
-  }
+  await still(() => rows().length);
   if (!onShow()) throw new Refused(NO_ANSWER);
 }
 
@@ -306,6 +270,6 @@ export async function closeAll(): Promise<void> {
     const cancel = box && button(box, 'cancel');
     if (cancel) press(cancel);
     else (document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', keyCode: 27, bubbles: true }));
-    await new Promise((r) => setTimeout(r, 200));
+    await until(() => (box ? dialogUp() !== box : !seen('[role="menu"]').length), CLOSE_MS).catch(() => {});
   }
 }

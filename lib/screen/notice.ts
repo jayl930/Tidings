@@ -20,8 +20,6 @@ import type { Command } from '../core/types';
 
 /** How long the notice stays when nothing else happens: as long as Gmail's own, which was measured at 9975 to 9987 ms (live 2026-12-24). */
 export const NOTICE_MS = 10_000;
-/** How many of the last notices are remembered. */
-export const KEPT_NOTICES = 50;
 
 /** Where the core's failures come from. */
 export interface FailureSource {
@@ -39,12 +37,6 @@ export interface NoticePlace {
   onNotice: (() => void) | null;
   /** Runs when something the user asked Gmail itself for could not be done (lib/engine/act/gmails.ts). */
   onWords?: ((words: string) => void) | null;
-}
-
-/** A failure the user was told of, and in which words. */
-export interface Told {
-  command: Command;
-  words: string;
 }
 
 /** What the user is told about a command that was given up. */
@@ -74,8 +66,6 @@ export function wordsFor(c: Pick<Command, 'op' | 'ids' | 'undoes'>): string {
 }
 
 export class Notice {
-  /** The last failures the user was told of, oldest first. */
-  readonly told: Told[] = [];
   /** The wait until the notice on show goes by itself. */
   private wait: (() => void) | null = null;
 
@@ -91,12 +81,7 @@ export class Notice {
 
   /** Something changed in the core: what was given up is said, the newest where there are several. */
   take(): void {
-    for (const command of this.core.failures()) {
-      const words = wordsFor(command);
-      this.told.push({ command, words });
-      if (this.told.length > KEPT_NOTICES) this.told.shift();
-      this.show(words);
-    }
+    for (const command of this.core.failures()) this.show(wordsFor(command));
   }
 
   private show(words: string): void {

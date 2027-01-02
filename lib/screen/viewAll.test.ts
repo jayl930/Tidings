@@ -643,6 +643,24 @@ describe('while all mail of a bundle is on screen', () => {
     w.dispose();
   });
 
+  it('a search that could not be made as the user was in Gmail\'s search box is made as they leave it', () => {
+    const w = up();
+    const box = w.gmail.doc.querySelector<HTMLInputElement>('input[name="q"]')!;
+    box.focus();
+    w.app.core.show(allView('Work'));
+    for (let i = 0; i < 400 && !w.app.core.allFailed; i++) w.sched.advance(10);
+    expect([w.app.core.allFailed, rows(w)]).toEqual([true, '9* 5']);
+    const seen = searches(w);
+    w.sched.advance(1_000);
+    expect(seen).toEqual([]);
+    box.blur();
+    w.sched.advance(0);
+    expect(seen).toEqual(['label:work']);
+    w.sched.advance(3_000);
+    expect(rows(w)).toBe('9* 8 6 5 2');
+    w.dispose();
+  });
+
   it('Gmail stands on that search behind it (lib/engine/ahead.ts), and ends up on its inbox again, whenever the user leaves', () => {
     const w = up(MAILS);
     key(w, 'v');

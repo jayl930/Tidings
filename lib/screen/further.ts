@@ -9,13 +9,14 @@
  *
  * And when Gmail's search could not be made (no network, or the user was in
  * Gmail's search box) it is made again after a while, three times, each time
- * after twice as long: on a list that stands still nothing else asks before the
+ * after twice as long, or as the user leaves that box: on a list that stands still nothing else asks before the
  * inbox itself is looked at again (lib/app/app.ts).
  */
 import type { Core } from '../core/core';
 import { wideOf } from '../core/types';
 import { standing, type Frame } from '../engine/copy';
 import type { Env } from '../engine/env';
+import { inSearch } from '../engine/searchBox';
 
 /** How long after a search that could not be made it is made again the first time, and how often. */
 export const AGAIN_MS = 5_000;
@@ -29,9 +30,11 @@ export class Further {
   private times = 0;
 
   constructor(
-    private env: Pick<Env, 'after' | 'frame'>,
+    private env: Pick<Env, 'doc' | 'after' | 'frame'>,
     private core: Core,
-  ) {}
+  ) {
+    env.doc.addEventListener('focusout', this.left);
+  }
 
   /** The frame our rows stand in from now on. */
   into(frame: Frame): void {
@@ -62,8 +65,7 @@ export class Further {
     if (core.allFailed && this.times < TIMES) {
       this.wait ??= this.env.after(AGAIN_MS * 2 ** this.times, () => {
         this.times++;
-        this.wait = null;
-        core.freshen();
+        this.again();
       });
     } else if (core.allCount() && !core.allFailed) this.calm();
     const { cursor } = core.view;
@@ -72,6 +74,18 @@ export class Further {
     core.down(Math.max(seen, cursor === null ? 0 : core.rows().indexOf(cursor)));
   }
 
+  private again(): void {
+    this.wait?.();
+    this.wait = null;
+    this.core.freshen();
+  }
+
+  /** (Gmail's search options belong to the box: the user is in it still.) */
+  private left = ({ target, relatedTarget }: FocusEvent): void => {
+    const el = target as Element;
+    if (this.wait && inSearch(el) && !el.closest('form')?.contains(relatedTarget as Node | null)) this.again();
+  };
+
   private calm(): void {
     this.wait?.();
     this.wait = null;
@@ -79,6 +93,7 @@ export class Further {
   }
 
   stop(): void {
+    this.env.doc.removeEventListener('focusout', this.left);
     this.calm();
     this.due?.();
     this.due = null;

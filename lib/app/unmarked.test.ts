@@ -85,20 +85,16 @@ describe('Home on a Gmail without importance markers', () => {
     w.dispose();
   });
 
-  it('is asked again not sooner than 20 s after the last time, and not for mail with markers', () => {
+  it('is asked at once for mail that comes right after a search, though nothing happens after that, and not for mail with markers', () => {
     const { w, asked } = tab();
-    until(w, () => !w.app.core.waiting);
+    until(w, () => !w.app.core.waiting && !w.app.core.resorting);
     w.app.core.show('nolabel');
-    comes(w, m(11, { important: true }));
-    w.sched.advance(PACE_MS - 5_000);
-    w.app.core.move(1);
-    expect(asked.length).toBe(1);
-    w.sched.advance(25_000);
-    w.app.core.move(-1);
     w.sched.advance(5_000);
-    // (The first was asked for as the tab started, and Gmail was there a second later.)
-    expect(asked[1]!).toBeGreaterThanOrEqual(PACE_MS);
-    expect(cards(w)[1]).toBe('Important: 11 8 6');
+    expect([asked.length, w.sched.now < PACE_MS - 5_000]).toEqual([1, true]);
+    const at = w.sched.now;
+    comes(w, m(11, { important: true }));
+    w.sched.advance(5_000);
+    expect([asked.length, asked[1]! - at < 3_000, cards(w)[1]]).toEqual([2, true, 'Important: 11 8 6']);
     w.dispose();
     const marked = tab({ unmarked: false });
     marked.w.sched.advance(PACE_MS * 2);
@@ -107,6 +103,27 @@ describe('Home on a Gmail without importance markers', () => {
     marked.w.sched.advance(PACE_MS * 2);
     expect([marked.asked.length, cards(marked.w)[1]]).toEqual([1, 'Important: 11 8 6']);
     marked.w.dispose();
+  });
+
+  it('is asked again 20 s after a search that came to nothing, though nothing happens meanwhile, and not before', () => {
+    const { w, asked } = tab();
+    w.sched.advance(PACE_MS * 2);
+    w.app.core.show('nolabel');
+    const { engine, runner } = w.app;
+    const { read } = engine;
+    engine.read = (list: ListKey, stamp: number) => {
+      if (!isSearch(list)) return read.call(engine, list, stamp);
+      asked.push(w.sched.now);
+      engine.read = read;
+      w.sched.after(100, () => runner.handle({ type: 'rows', list, stamp, rows: [], complete: false, asked: true }));
+    };
+    comes(w, m(11, { important: true }));
+    w.sched.advance(PACE_MS - 1_000);
+    w.app.core.move(1);
+    expect(asked.length).toBe(2);
+    w.sched.advance(6_000);
+    expect([asked.length, asked[2]! - asked[1]! >= PACE_MS - 5_000, cards(w)[1]]).toEqual([3, true, 'Important: 11 8 6']);
+    w.dispose();
   });
 
   it('is not taken in by a search that goes by how the mail was before the last key: a star just taken off', () => {

@@ -34,7 +34,7 @@ import { fields, type Kept } from './item';
 
 /** With fewer than this there is nothing to offer. */
 export const LEAST = 50;
-/** So often it is looked whether there is time for it. */
+/** So long after a page that came to nothing the next try is, where nothing else was in its way. */
 export const AGAIN_MS = 1_000;
 /** So often in a row a page may come to nothing. */
 export const TRIES = 5;
@@ -86,6 +86,7 @@ export class OldMail implements OldAsks {
   private moved = new Set<ThreadId>();
   private doubted = new Set<ThreadId>();
   private put = new Set<ThreadId>();
+  /** Takes back the next look. */
   private timer: (() => void) | null = null;
   private unwatch: (() => void) | null = null;
   private stopped = false;
@@ -94,7 +95,7 @@ export class OldMail implements OldAsks {
   constructor(
     private env: Pick<Env, 'after'>,
     private core: Core,
-    private runner: Pick<Runner, 'idle' | 'goThrough' | 'refresh'>,
+    private runner: Pick<Runner, 'idle' | 'whenIdle' | 'goThrough' | 'refresh'>,
     private kept: Kept,
     private rulesOf: () => Rules | null,
     private clock: { now(): number },
@@ -214,11 +215,23 @@ export class OldMail implements OldAsks {
     const { core, job } = this;
     if (this.stopped || !job) return;
     const up = core.view.open !== null || core.view.guest !== null;
-    if (job.is !== 'count') this.progress(job, up);
-    if (up || !core.readThrough || !this.runner.idle() || core.owes()) return this.wait(AGAIN_MS);
+    if (job.is !== 'count' && !(this.state?.is === 'moving' && this.state.rests === up)) this.progress(job, up);
+    // (Each of these comes with a change of the core, and the runner looks after every one.)
+    if (!this.free()) return void (this.timer = this.runner.whenIdle(() => this.look()));
     if (job.is !== 'count') return this.step(job);
     if (!this.state && core.inboxShort() === null && core.rows(INBOX).length < LEAST) return this.nothing();
     this.count(job);
+  }
+
+  /** No email is up, and there is nothing else to do for Gmail. */
+  private free(): boolean {
+    const { open, guest } = this.core.view;
+    return open === null && guest === null && this.core.readThrough && this.runner.idle() && !this.core.owes();
+  }
+
+  /** That page came to nothing. What was in its way, if anything was, is waited for. Else nothing tells when Gmail will do it. */
+  private later(): void {
+    this.wait(this.free() ? AGAIN_MS : 0);
   }
 
   private progress({ is }: Job, rests: boolean): void {
@@ -263,7 +276,7 @@ export class OldMail implements OldAsks {
   private count(job: Job): void {
     let of: FoundPage | null = null;
     this.ask(job, { type: 'archive' }, `in:inbox ${this.old}`, (_, page) => ((of = page), []), (how) => {
-      if (how !== 'none') return this.wait(AGAIN_MS);
+      if (how !== 'none') return this.later();
       this.job = null;
       this.of = of!.total;
       if (!this.state && this.of !== null && this.of < LEAST) return this.nothing();
@@ -306,7 +319,8 @@ export class OldMail implements OldAsks {
       }
       if (job.tries >= TRIES || job.ends) return this.finish(job, true);
       this.progress(job, false);
-      this.wait(done ? 0 : AGAIN_MS);
+      if (done) this.wait(0);
+      else this.later();
     });
   }
 

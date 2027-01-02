@@ -23,10 +23,10 @@ const MAILS: Facts[] = [12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1].map((n, i) => mai
 const CATEGORIES: Record<ThreadId, string> = { [t(11)]: 'Social', [t(8)]: 'Social', [t(5)]: 'Social', [t(10)]: 'Promotions', [t(4)]: 'Promotions' };
 const ALL = '12 11 10 9 8 7 6 5 4 3 2 1';
 
-const doc = (w: AppWorld): Document => w.gmail.doc;
-const word = (w: AppWorld, of: string): string | null => doc(w).documentElement.getAttribute(of);
+const doc = (w: Pick<AppWorld, 'gmail'>): Document => w.gmail.doc;
+const word = (w: Pick<AppWorld, 'gmail'>, of: string): string | null => doc(w).documentElement.getAttribute(of);
 /** What the user has in front of them: our list, what of Gmail's stands there, or both. */
-function sight(w: AppWorld): string {
+function sight(w: Pick<AppWorld, 'gmail'>): string {
   const { gmail } = w;
   const its = gmail.onShow === 'reader' ? `email ${num(gmail.opened)}` : gmail.onShow === null ? 'nothing' : gmail.onShow === 'other' ? 'another view' : "Gmail's list";
   const s = word(w, STAGE);
@@ -45,7 +45,7 @@ function tab(divided: Parts, n: number, o: AppWorldOptions = {}, mails = MAILS):
   return { w, seen };
 }
 const since = (seen: string[]): string[] => seen.splice(0);
-function key(w: AppWorld, k: string): void {
+function key(w: Pick<AppWorld, 'gmail'>, k: string): void {
   const win = doc(w).defaultView!;
   for (const type of ['keydown', 'keypress', 'keyup']) doc(w).body.dispatchEvent(new win.KeyboardEvent(type, { key: k, code: k, bubbles: true, cancelable: true }) as unknown as Event);
 }
@@ -53,7 +53,7 @@ const view = (w: AppWorld): string => {
   const { open, guest, cursor } = w.app.core.view;
   return `reads ${num(open)}, guest ${num(guest)}, cursor ${num(cursor)}`;
 };
-const rows = (w: AppWorld): string => [...doc(w).querySelectorAll<HTMLElement>(`#tidings-list [${ROW}]`)].map((r) => num(r.getAttribute(ROW))).join(' ');
+const rows = (w: Pick<AppWorld, 'gmail'>): string => [...doc(w).querySelectorAll<HTMLElement>(`#tidings-list [${ROW}]`)].map((r) => num(r.getAttribute(ROW))).join(' ');
 
 afterEach(() => new Promise<void>((done) => setTimeout(done, 0)));
 

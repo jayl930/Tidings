@@ -87,6 +87,18 @@ describe('sorting existing mail', () => {
     expect(none.made.map(([account]) => account)).toEqual(['u0']);
   });
 
+  it('is there the moment the page names the account, with bundles off as well', async () => {
+    const s = start({ off: true, account: null });
+    await s.pass(3000);
+    expect(s.made).toEqual([]);
+    const at = s.w.sched.now;
+    s.w.gmail.signIn('late@example.com');
+    s.w.sched.advance(0);
+    expect(s.made).toEqual([['late@example.com', at]]);
+    await s.pass(10_000);
+    expect(s.made.length).toBe(1);
+  });
+
   it('has the tab where it was afterwards: the bundle, the row under the cursor, and a history as long as before', async () => {
     const s = start();
     await s.pass(20_000);

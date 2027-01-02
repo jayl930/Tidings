@@ -162,6 +162,23 @@ describe('what it costs', () => {
     g.w.dispose();
   });
 
+  it('what Gmail is in the middle of goes first, and it is asked for in the very step in which that is done', () => {
+    const g = tab();
+    const { core, runner, engine } = g.w.app;
+    const said = engine.numbers.inbox;
+    g.w.gmail.elsewhere(t(24), READ);
+    g.until(() => engine.numbers.inbox !== said);
+    // (Until long after that number has settled.)
+    const { idle } = runner;
+    runner.idle = () => false;
+    g.w.sched.advance(20_000);
+    expect(g.asked).toEqual([]);
+    runner.idle = idle;
+    core.move(1);
+    expect(g.asked.filter(isSearch).length).toBe(1);
+    g.w.dispose();
+  });
+
   it('with an email up Gmail is sent nowhere, and it is made up for when that is closed', () => {
     const g = tab();
     const { core } = g.w.app;

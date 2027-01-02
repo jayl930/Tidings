@@ -7,7 +7,7 @@
  * now: other languages say so in the options page.
  */
 
-import { DRAW_MS, WAIT_MS } from './protocol';
+import { CLOSE_MS, still, until } from './until';
 
 export interface FilterRow {
   el: HTMLElement;
@@ -40,16 +40,6 @@ export function press(el: HTMLElement) {
   for (const type of ['mousedown', 'mouseup', 'click'] as const) el.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, view: window }));
 }
 
-export async function waitFor<T>(get: () => T | null | undefined | false, ms = WAIT_MS): Promise<T> {
-  const end = Date.now() + ms;
-  for (;;) {
-    const v = get();
-    if (v) return v;
-    if (Date.now() > end) throw new Error('Gmail did not answer.');
-    await new Promise((r) => setTimeout(r, 100));
-  }
-}
-
 /** The filter rows on the page now, in Gmail's order. */
 export function rows(): FilterRow[] {
   const main = document.querySelector('[role="main"]') ?? document.body;
@@ -78,9 +68,8 @@ function filtersShown(): boolean {
 
 export async function openFilters(): Promise<void> {
   if (!/^#settings\/filters/.test(location.hash)) location.hash = '#' + FILTERS;
-  await waitFor(filtersShown);
-  // Let Gmail finish drawing every row.
-  await new Promise((r) => setTimeout(r, DRAW_MS));
+  await until(filtersShown);
+  await still(() => rows().length);
 }
 
 /**
@@ -91,28 +80,30 @@ export async function applyToExisting(row: HTMLElement): Promise<string> {
   const edit = byText(/^edit$/i, row)[0];
   if (!edit) throw new Error('Gmail shows no edit link for this filter.');
   press(edit);
-  const cont = await waitFor(() => byText(/^Continue$/i)[0]);
+  const cont = await until(() => byText(/^Continue$/i)[0]);
   press(cont);
-  const box = await waitFor(() => alsoApply());
+  const box = await until(() => alsoApply());
   const text = clean(box.label);
   if (!box.input.checked) {
     press(box.input);
     if (!box.input.checked) box.input.click();
   }
   if (!box.input.checked) throw new Error('Gmail did not tick "Also apply filter".');
-  const update = await waitFor(() => byText(/^Update filter$/i)[0]);
+  const update = await until(() => byText(/^Update filter$/i)[0]);
   press(update);
-  // Gmail may ask to confirm a filter that matches many: say OK.
-  const end = Date.now() + WAIT_MS;
-  while (Date.now() < end) {
+  // Gmail may ask to confirm a filter that matches many: say OK, once to each.
+  let said: HTMLElement | undefined;
+  await until(() => {
     // Only a confirm about saving; never one that deletes (Gmail's "Really delete this filter?").
     const box = [...document.querySelectorAll<HTMLElement>('[role="alertdialog"], [role="dialog"]')].find((d) => visible(d) && !/delete|remove|trash/i.test(d.textContent ?? ''));
     const ok = box && byText(/^OK$/i, box, '[role="button"], button')[0];
-    if (ok) press(ok);
-    if (!byText(/^Update filter$/i).length && filtersShown()) return text;
-    await new Promise((r) => setTimeout(r, 150));
-  }
-  throw new Error('Gmail did not finish saving the filter.');
+    if (ok && ok !== said) press(ok);
+    said = ok;
+    return !byText(/^Update filter$/i).length && filtersShown();
+  }).catch(() => {
+    throw new Error('Gmail did not finish saving the filter.');
+  });
+  return text;
 }
 
 function alsoApply(): { input: HTMLInputElement; label: string } | null {
@@ -131,6 +122,6 @@ export async function closeDialogs() {
     const cancel = byText(/^Cancel$/i)[0];
     if (cancel) press(cancel);
     else document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', keyCode: 27, bubbles: true }));
-    await new Promise((r) => setTimeout(r, 200));
+    await until(() => cancel && byText(/^Cancel$/i)[0] !== cancel, CLOSE_MS).catch(() => {});
   }
 }

@@ -11,6 +11,7 @@ import { inView } from './bundles';
 import { adopt, type Theirs } from './byHand';
 import { Clearing, newestOf, type LastMessage } from './clearing';
 import { Commands } from './commands';
+import { Kept } from './kept';
 import { Mail } from './mail';
 import { isSearch } from './home';
 import { InboxCount } from './inboxCount';
@@ -69,12 +70,17 @@ export class Core {
   takenOut: (id: ThreadId) => boolean = () => false;
   /** The panel's entries as they stand, until the next change. */
   private listed: readonly BundleInfo[] | null = null;
+  /** What they are made from, for as long as the mail stays as it is. */
+  private sums = new Kept<{ bundles: readonly BundleInfo[]; inbox: BundleInfo }>();
+  private atHome = new Kept<BundleInfo>();
+  /** The rows of the list on screen. */
+  private here = new Kept<ReadonlySet<ThreadId>>();
   /**
    * The list on screen and the panel's keys as they stood after the last
    * change: what the next one is measured against. (Not asked for anew
    * when it begins: a change of the settings has happened by then.)
    */
-  private was: ThreadId[] = [];
+  private was: readonly ThreadId[] = [];
   private order: ViewKey[] = [HOME];
   private home: OnHome;
   /** What is on the screen "View all" of a bundle. */
@@ -132,7 +138,7 @@ export class Core {
     private settings: () => PanelSettings,
     private goesOn: () => boolean = () => true,
   ) {
-    this.mail = new Mail((view, f) => inView(view, f, settings()));
+    this.mail = new Mail((view, f) => inView(view, f, settings()), settings);
     this.commands = new Commands(this.mail);
     this.home = new OnHome(this.mail, settings);
     this.all = new AllMail(this.mail, settings);
@@ -149,7 +155,7 @@ export class Core {
   // ---- what the screen shows ----
 
   /** The rows of a bundle or of all its label's mail, newest first, or of Home, card by card. The screen we are on when none is named. */
-  rows(key: ViewKey = this.view.key): ThreadId[] {
+  rows(key: ViewKey = this.view.key): readonly ThreadId[] {
     return key === HOME ? this.home.rows() : wideOf(key) !== null ? this.wide(key).rows(key) : this.mail.list(key);
   }
 
@@ -158,7 +164,7 @@ export class Core {
    * being read that has no row (`apart`): what the steps to the next email
    * and the cursor go by. (Deleted, it is left like any other.)
    */
-  private line(): ThreadId[] {
+  private line(): readonly ThreadId[] {
     const rows = this.rows();
     const { apart } = this;
     if (apart === null || rows.includes(apart) || (apart !== this.view.open && apart !== this.onto?.from) || this.facts(apart)?.trash) return rows;
@@ -173,8 +179,13 @@ export class Core {
    * is these one after the other. Null: one plain list. (Only Home has
    * cards.)
    */
-  groups(key: ViewKey = this.view.key): Card[] | null {
-    return key === HOME && this.settings().homeLayout !== 'list' ? this.home.cards() : null;
+  groups(key: ViewKey = this.view.key): readonly Card[] | null {
+    return key === HOME && this.homeCards ? this.home.cards() : null;
+  }
+
+  /** Home stands in cards, by the user's settings, and is not one list. */
+  get homeCards(): boolean {
+    return this.settings().homeLayout !== 'list';
   }
 
   facts(id: ThreadId): Facts | undefined {
@@ -187,14 +198,25 @@ export class Core {
    * what belongs on it at this moment, not the rows that merely stay there.)
    */
   bundles(): readonly BundleInfo[] {
-    const all = (ids: readonly ThreadId[]): Facts[] => ids.map((id) => this.facts(id)!);
-    this.listed ??= [homeEntry(all(this.home.now())), ...keepOrder(this.held, bundlesOf(this.counted(), this.settings())).map((b) => (this.isPart(b.key) ? { ...b, part: true, done: b.done && b.total > 0 } : b))];
+    if (this.listed) return this.listed;
+    const now = this.home.now();
+    const home = this.atHome.of([now, this.mail.rev], () => homeEntry(now.map((id) => this.facts(id)!)));
+    this.listed = [home, ...keepOrder(this.held, this.summed().bundles).map((b) => (this.isPart(b.key) ? { ...b, part: true, done: b.done && b.total > 0 } : b))];
     return this.listed;
   }
 
   /** The whole inbox, which the panel does not list. */
   inbox(): BundleInfo {
-    return { ...inboxEntry(this.counted()), ...(this.isPart(INBOX) && { part: true }) };
+    return { ...this.summed().inbox, ...(this.isPart(INBOX) && { part: true }) };
+  }
+
+  /** The bundles in the order of their counts, and the whole inbox. (By the note of the last time they are made anew: what of that counts goes by more than the mail.) */
+  private summed(): { bundles: readonly BundleInfo[]; inbox: BundleInfo } {
+    const sum = () => {
+      const rows = this.counted();
+      return { bundles: bundlesOf(rows, this.settings()), inbox: inboxEntry(rows) };
+    };
+    return this.last ? sum() : this.sums.of([this.mail.rev, this.settings()], sum);
   }
 
   /** What the panel's counts are made from. */
@@ -346,7 +368,7 @@ export class Core {
 
   /** What Gmail was told up to the number `to` of the counter its server knows of by now, and with it a search (Mail.unheard). Left unsaid: it knows of everything at once. */
   served(to: number): void {
-    this.change(() => (this.mail.served = to));
+    this.change(() => this.mail.serves(to));
   }
 
   /** It is not known yet what is on Home, and it shows nothing meanwhile (see `await`). */
@@ -355,7 +377,7 @@ export class Core {
   }
 
   /** Home's cards by how much belongs in each. Null: Gmail has not said yet all that is on Home. */
-  homeShape(): HomeCard[] | null {
+  homeShape(): readonly HomeCard[] | null {
     return this.home.known ? this.home.shape() : null;
   }
 
@@ -443,7 +465,7 @@ export class Core {
     // is on that row, or else on the first one, and no other email comes up for it.)
     if (lost !== null && this.view.cursor === lost && (left || !rows.includes(lost))) Object.assign(this.view, { open: null, cursor: this.tookPlace(lost, rows) });
     const waits = this.awaitsRow(rows);
-    settle(this.view, before, rows);
+    settle(this.view, before, rows, this.here.of([rows], () => new Set(rows)));
     if (waits) this.view.cursor = null;
     this.lost = null;
     this.arrive();

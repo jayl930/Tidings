@@ -27,6 +27,7 @@
  *   "View all" (allMail.ts).
  */
 import { AHEAD, queryOf, type Asking } from './allMail';
+import { Kept } from './kept';
 import type { Mail } from './mail';
 import type { PanelSettings } from './panel';
 import type { FoundPage } from './port';
@@ -98,6 +99,10 @@ export class SentMail {
   private asked: Asking | null = null;
   /** The search that was made last could not be made. */
   failed = false;
+  /** Raised as the user comes to another screen, and by each answer: `own`, `sent` and `gone` change with nothing else. */
+  private turn = 0;
+  private line = new Kept<readonly ThreadId[]>();
+  private reached = new Kept<number>();
 
   constructor(
     private mail: Mail,
@@ -108,7 +113,7 @@ export class SentMail {
   come(key: ViewKey): void {
     this.due = null;
     if (sentOf(key) === null) return;
-    if (key !== this.key) Object.assign(this, { key, list: null, own: new Found(), failed: false });
+    if (key !== this.key) Object.assign(this, { key, list: null, own: new Found(), failed: false }), this.turn++;
     this.own.afresh = true;
     this.renew(false);
   }
@@ -123,9 +128,14 @@ export class SentMail {
   // ---- what is on it ----
 
   /** The rows, newest first. */
-  rows(key: ViewKey): ThreadId[] {
+  rows(key: ViewKey): readonly ThreadId[] {
     if (key !== this.key) return [];
-    const on = new Set(this.mail.list(key));
+    const list = this.mail.list(key);
+    return this.line.of([list, this.mail.rev, this.turn], () => this.among(new Set(list)));
+  }
+
+  /** The same, of the mail that has the label. */
+  private among(on: ReadonlySet<ThreadId>): ThreadId[] {
     const rows = new Set([...this.sent.read, ...this.sent.rest, ...this.own.read, ...this.own.rest].filter((id) => on.has(id)));
     const out = [...rows];
     // (Brought back by the user, it goes where it was.)
@@ -159,8 +169,10 @@ export class SentMail {
     const list = searchOf(`${queryOf(label, this.settings(), this.mail)} in:sent`);
     if (own.afresh || list !== this.list) return { list, page: 1 };
     const rows = this.rows(key);
-    const of = new Set(sent.read);
-    const reach = rows.findLastIndex((id) => of.has(id));
+    const reach = this.reached.of([rows, this.turn], () => {
+      const of = new Set(sent.read);
+      return rows.findLastIndex((id) => of.has(id));
+    });
     if (!own.end && reach < rows.length - 1 && i >= rows.length - 1 - AHEAD) {
       const on = new Set(rows);
       return { list, page: own.next((id) => on.has(id)) };
@@ -228,6 +240,7 @@ export class SentMail {
     if (!found) return;
     this.failed = !rows.length && !complete;
     if (this.failed) return;
+    this.turn++;
     const ids = rows.map((f) => f.id);
     for (const id of ids) this.gone.delete(id);
     const gone = found.answered(page.n, ids, page.total === null ? null : page.to >= page.total);

@@ -5,8 +5,7 @@
  * or off. What works there knows
  * nothing of the app. This hands it what it needs of the tab:
  *
- * - Whose mail it is, as the bundle settings are kept (app.ts): the address
- *   Gmail's page names, and the account's place where it names none.
+ * - Whose mail it is, as the bundle settings are kept (whose.ts).
  * - The way to that page of the settings and back. Gmail is sent there once it
  *   has nothing left to do for us: what the user pressed a moment ago would
  *   have to wait until it is back. It is one more view of Gmail's own, with
@@ -19,9 +18,10 @@
  *   its to see to.
  */
 import { BEHIND } from '../engine/column';
-import { accountOf, accountSlot, cleanHash, mainView } from '../engine/dom';
+import { cleanHash, mainView } from '../engine/dom';
 import type { Wheel } from '../engine/env';
-import { ACCOUNT_ASK_MS, ACCOUNT_WAIT_MS, type App } from './app';
+import type { App } from './app';
+import { whose } from './whose';
 
 /** Gmail gets this long to be through with what it does for us. It is sent there all the same then. (The options page waits for that, and for the look at them after it: ASK_MS in lib/options/store.ts.) */
 export const FREE_MS = 5_000;
@@ -38,7 +38,6 @@ export type Sorter = (account: string, way: Way) => () => void;
 /** `app`: what there is while bundles are on. */
 export function startSorting(env: Wheel, app: () => App | null, sorter: Sorter): () => void {
   const { doc } = env;
-  let end: () => void = () => {};
   let over = false;
 
   /** Nothing is with Gmail, nothing waits that it could be told where it is now, and no reply is still to be saved there. (What waits for the end of a reading waits for that all the same.) */
@@ -70,15 +69,12 @@ export function startSorting(env: Wheel, app: () => App | null, sorter: Sorter):
       }),
   };
 
-  /** `left`: for so long Gmail's page is still asked whose it is, once it shows anything. */
-  const who = (left: number): void => {
-    const account = accountOf(doc) ?? (left <= 0 ? accountSlot(doc.location?.pathname ?? '') : null);
-    end = account === null ? env.after(ACCOUNT_ASK_MS, () => who(mainView(doc) ? left - ACCOUNT_ASK_MS : left)) : sorter(account, way);
-  };
-  who(ACCOUNT_WAIT_MS);
+  let end: () => void = () => {};
+  const its = whose(env, () => mainView(doc) !== null, (account) => (end = sorter(account, way)));
 
   return () => {
     over = true;
+    its.stop();
     end();
   };
 }

@@ -7,7 +7,7 @@
  * It knows of the tab only the way there and back (`Way`).
  */
 import { storage } from 'wxt/utils/storage';
-import { inTurn, isSorting, quiet, take } from '../sort/turn';
+import { gone, here, inTurn, isSorting, quiet, take } from '../sort/turn';
 import * as D from './labelsDom';
 import { ELSE_MS, HEARD_MS, labelReqKey, labelsKey, renamed, within, type LabelAnswer, type LabelReq } from './protocol';
 
@@ -70,7 +70,7 @@ export function installLabelRunner(account: string, way: Way, along: Renamed): (
       const r = await take<LabelReq>(key);
       return r ? tell({ ...(last ?? { labels: null, at: 0 }), to: r.at, error: SORTING, saved: false }) : undefined;
     }
-    if (last?.by && last.by !== TAB && Date.now() - last.at < HEARD_MS) await new Promise((go) => setTimeout(go, ELSE_MS));
+    if (last?.by && last.by !== TAB && Date.now() - last.at < HEARD_MS) await gone(last.by, ELSE_MS);
     await inTurn(account, async () => {
       const r = await take<LabelReq>(key);
       if (r) await does(r);
@@ -79,5 +79,10 @@ export function installLabelRunner(account: string, way: Way, along: Renamed): (
 
   // (What was asked for before this tab was there is done as well. Where the extension was reloaded under it nobody has to hear of it.)
   quiet(onReq());
-  return storage.watch<LabelReq>(key, (r) => r && quiet(onReq()));
+  const unwatch = storage.watch<LabelReq>(key, (r) => r && quiet(onReq()));
+  const leave = here(TAB);
+  return () => {
+    unwatch();
+    leave();
+  };
 }

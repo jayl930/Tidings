@@ -286,6 +286,8 @@ export class Runner {
   leaves: (asked: boolean) => boolean = () => true;
   private pumping = false;
   private again = false;
+  /** Whoever waits for the runner to have nothing to do. */
+  private idlers = new Set<() => void>();
 
   constructor(
     private core: Core,
@@ -418,6 +420,12 @@ export class Runner {
     const { commands } = this.core;
     if (this.busy || this.away || commands.open().some((c) => !c.unseen || this.up === null) || this.verify || this.fresh || this.seek || this.toCheck || this.toPage || this.look.length || this.core.allDue()) return false;
     return this.shows === this.up;
+  }
+
+  /** `fn` runs once, after the next step or change that leaves the runner with nothing to do. The call it returns takes that back. */
+  whenIdle(fn: () => void): () => void {
+    this.idlers.add(fn);
+    return () => this.idlers.delete(fn);
   }
 
   /** The email that is to be up in Gmail's reader: the one being read, or one the user opened in Gmail's own way. None during a trip. */
@@ -660,6 +668,8 @@ export class Runner {
     } finally {
       this.pumping = false;
     }
+    // (The first of them may have given it something to do: the others go on waiting.)
+    for (const fn of [...this.idlers]) if (this.idle() && this.idlers.delete(fn)) fn();
   }
 
   /** At most one request to Gmail. */

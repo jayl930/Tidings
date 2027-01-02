@@ -30,7 +30,7 @@ describe('a bundle the user goes to before the inbox was read', () => {
     const w = tab();
     w.sched.advance(100);
     w.core.show('label:Far');
-    let rows: string[] = [];
+    let rows: readonly string[] = [];
     w.core.watch(() => (rows = rows.length ? rows : w.core.rows()));
     w.sched.drain();
     expect(asked(w)).toEqual(['the inbox', 'in:inbox label:far', 'the inbox']);

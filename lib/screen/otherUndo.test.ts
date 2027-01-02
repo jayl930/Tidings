@@ -104,7 +104,7 @@ function up(split: boolean, before: number[]): AppWorld {
 const out = (w: AppWorld): string => [...w.gmail.box.values()].filter((f) => !f.inbox).map((f) => num(f.id)).sort().reverse().join();
 /** And in our list. */
 const ours = (w: AppWorld): string => [6, 5, 4, 3, 2, 1].filter((n) => !w.app.core.facts(t(n))!.inbox).join();
-const words = (w: AppWorld): string => w.app.notice.told.map((x) => x.words).join();
+const words = (w: AppWorld): string => w.told.map((x) => x.words).join();
 const undoUp = (w: AppWorld): boolean => !!doc(w).querySelector('.b8.UC.bAp #link_undo');
 const all = (before: number[]): string => [...before].sort().reverse().join();
 

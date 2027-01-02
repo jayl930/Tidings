@@ -49,6 +49,7 @@
  * down for the next tab (`shape`) has it.
  */
 import { homeQuery, importanceBy, mayBeIn, needsSearch, OTHER, planOf, sectionOf, type Section } from './home';
+import { Kept } from './kept';
 import type { Mail } from './mail';
 import type { PanelSettings } from './panel';
 import { searchOf, type Facts, type ListKey, type ThreadId } from './types';
@@ -106,6 +107,17 @@ export class OnHome {
   private base: ReadonlySet<ThreadId> | null = null;
   /** Mail that belongs among the rows on screen, came to be known only after them, and would push some of them down. */
   private late = new Set<ThreadId>();
+  /** Raised as `marks` or `judged` change, which are changed in place, and as `held` or `late` do. */
+  private said = 0;
+  private stood = 0;
+  // (What is worked out from all of it, and from the mail: kept.ts.)
+  private asking = new Kept<boolean>();
+  private doubts = new Kept<boolean>();
+  private fitting = new Kept<ReadonlyMap<ThreadId, number>>();
+  private current = new Kept<readonly ThreadId[]>();
+  private cut = new Kept<readonly Card[]>();
+  private line = new Kept<readonly ThreadId[]>();
+  private counted = new Kept<HomeCard[]>();
 
   constructor(
     private mail: Mail,
@@ -125,6 +137,7 @@ export class OnHome {
       this.found = null;
       // (What is known of mail outside the inbox may be long out of date: the answer to the new search puts it right.)
       this.judged = new Set();
+      this.said++;
       if (!first) this.due = this.asks();
     }
     if (others || homeLayout !== was.homeLayout) this.anew();
@@ -143,7 +156,7 @@ export class OnHome {
       const f = this.mail.shown(id)!;
       return f.inbox && f.important === null;
     };
-    return needsSearch(this.plan, () => this.mail.all().some(unmarked));
+    return this.asking.of([this.mail.rev, this.plan], () => needsSearch(this.plan, () => this.mail.all().some(unmarked)));
   }
 
   /** The conversation as it is, with what the searches have shown where its row does not say. */
@@ -163,20 +176,27 @@ export class OnHome {
    */
   private learn(rows: readonly Facts[], stamp: number, complete: boolean): void {
     this.judged = new Set();
+    this.said++;
     for (const f of rows) this.judge(f, true);
     const found = new Set(rows.map((f) => f.id));
     for (const id of this.mail.all()) {
       const f = this.mail.shown(id)!;
       if (found.has(id) || f.trash || this.mail.otherSince(id, stamp)) continue;
       if (complete) this.judge(f, false);
-      else this.judged.add(id);
+      else this.speaks(id);
     }
+  }
+
+  /** The search could speak for this one. */
+  private speaks(id: ThreadId): void {
+    this.judged.add(id);
+    this.said++;
   }
 
   /** The search found this one, or did not. */
   private judge(f: Facts, found: boolean): void {
     if (this.mail.unheard(f.id)) return;
-    this.judged.add(f.id);
+    this.speaks(f.id);
     const important = f.important === null ? importanceBy(this.plan, f, found) : null;
     if (important !== null) this.marks.set(f.id, important);
   }
@@ -195,7 +215,7 @@ export class OnHome {
         const f = this.mail.shown(id)!;
         if (f.trash) continue;
         if (complete) this.judge(f, false);
-        else this.judged.add(id);
+        else this.speaks(id);
       }
     }
   }
@@ -203,12 +223,14 @@ export class OnHome {
   /** There is mail in the inbox that may belong on Home, and the last search could not speak for it: it came in since, or was changed. (Not what no search could speak for yet.) */
   unsure(): boolean {
     this.sections();
-    return this.mail.all().some((id) => {
-      if (this.mail.unheard(id)) return false;
-      if (this.judged.has(id) && !this.mail.toldSince(id, this.found!.stamp)) return false;
-      const f = this.facts(id)!;
-      return f.inbox && f.important === null && mayBeIn(this.plan, f);
-    });
+    return this.doubts.of([this.mail.rev, this.plan, this.found, this.said], () =>
+      this.mail.all().some((id) => {
+        if (this.mail.unheard(id)) return false;
+        if (this.judged.has(id) && !this.mail.toldSince(id, this.found!.stamp)) return false;
+        const f = this.facts(id)!;
+        return f.inbox && f.important === null && mayBeIn(this.plan, f);
+      }),
+    );
   }
 
   /** Mail that is not in the inbox is still to be reckoned with. */
@@ -226,44 +248,54 @@ export class OnHome {
     return this.found?.other.has(id) && mayBeIn(this.plan, f) ? this.plan.length : null;
   }
 
-  /** The same for what is on screen: a row that was there stays where it was, and one that is kept back is not there. */
-  private stands(id: ThreadId): number | null {
-    if (this.late.has(id)) return null;
-    const at = this.held?.get(id);
-    return at === undefined ? this.fits(id) : this.mail.shown(id)?.trash ? null : at;
+  /** All mail that belongs on Home at this moment, newest first, each with the place of its card. */
+  private all(): ReadonlyMap<ThreadId, number> {
+    this.sections();
+    return this.fitting.of([this.mail.rev, this.plan, this.found, this.said], () => {
+      const all = new Map<ThreadId, number>();
+      for (const id of this.mail.all()) {
+        const at = this.fits(id);
+        if (at !== null) all.set(id, at);
+      }
+      return all;
+    });
   }
 
   /** What belongs on Home at this moment, whatever else stays on screen, and without what is kept back from there. */
-  now(): ThreadId[] {
-    return this.all().filter((id) => !this.late.has(id));
-  }
-
-  /** The same with what is kept back. */
-  private all(): ThreadId[] {
-    this.sections();
-    return this.waiting ? [] : this.mail.all().filter((id) => this.fits(id) !== null);
+  now(): readonly ThreadId[] {
+    const all = this.all();
+    return this.current.of([all, this.waiting, this.stood], () => (this.waiting ? [] : [...all.keys()].filter((id) => !this.late.has(id))));
   }
 
   /** The cards in the order they stand, those with nothing in them left out. */
-  cards(): Card[] {
-    const cards: Card[] = [...this.sections(), OTHER].map(({ id, name }) => ({ id, name, ids: [] }));
-    if (this.waiting) return [];
-    for (const id of this.mail.all()) {
-      const at = this.stands(id);
-      if (at !== null) cards[at]!.ids.push(id);
-    }
-    return cards.filter((c) => c.ids.length);
+  cards(): readonly Card[] {
+    const all = this.all();
+    return this.cut.of([all, this.mail.rev, this.waiting, this.stood], () => {
+      if (this.waiting) return [];
+      const cards: Card[] = [...this.plan, OTHER].map(({ id, name }) => ({ id, name, ids: [] }));
+      for (const id of this.mail.all()) {
+        // (A row that was on screen stays where it was, and one that is kept back is not there.)
+        const held = this.held?.get(id);
+        const at = this.late.has(id) || (held !== undefined && this.mail.shown(id)?.trash) ? undefined : (held ?? all.get(id));
+        if (at !== undefined) cards[at]!.ids.push(id);
+      }
+      return cards.filter((c) => c.ids.length);
+    });
   }
 
   /** The cards with what belongs in them at this moment, whatever else stays on screen, those with nothing in them left out. */
   shape(): HomeCard[] {
-    const cards: HomeCard[] = [...this.sections(), OTHER].map(({ name }) => ({ name, total: 0, unread: 0 }));
-    for (const id of this.all()) {
-      const card = cards[this.fits(id)!]!;
-      card.total++;
-      if (this.mail.shown(id)!.unread) card.unread++;
-    }
-    return cards.filter((c) => c.total);
+    const all = this.all();
+    return this.counted.of([all, this.mail.rev, this.waiting], () => {
+      if (this.waiting) return [];
+      const cards: HomeCard[] = [...this.plan, OTHER].map(({ name }) => ({ name, total: 0, unread: 0 }));
+      for (const [id, at] of all) {
+        const card = cards[at]!;
+        card.total++;
+        if (this.mail.shown(id)!.unread) card.unread++;
+      }
+      return cards.filter((c) => c.total);
+    });
   }
 
   /** The names of the cards, whether or not anything is in them. ("Other" is there only when it is needed.) */
@@ -272,10 +304,15 @@ export class OnHome {
   }
 
   /** The rows as they stand on screen: card by card, or in one list, newest first. */
-  rows(): ThreadId[] {
-    if (this.settings().homeLayout !== 'list') return this.cards().flatMap((c) => c.ids);
-    this.sections();
-    return this.waiting ? [] : this.mail.all().filter((id) => this.stands(id) !== null);
+  rows(): readonly ThreadId[] {
+    const cards = this.cards();
+    const one = this.settings().homeLayout === 'list';
+    return this.line.of([cards, one], () => {
+      const rows = cards.flatMap((c) => c.ids);
+      if (!one) return rows;
+      const here = new Set(rows);
+      return this.mail.all().filter((id) => here.has(id));
+    });
   }
 
   /** After every change. `on`: Home is on screen. What fits joins the rows there, and stays from then on. */
@@ -286,6 +323,7 @@ export class OnHome {
     if (!on || this.waiting) return this.anew();
     if (!this.held) {
       this.held = new Map();
+      this.stood++;
       this.base = this.read ? null : new Set(this.mail.all());
     }
     this.join();
@@ -294,32 +332,41 @@ export class OnHome {
   /** What fits by now joins the rows on screen, unless it is to be kept back. */
   private join(): void {
     const held = this.held!;
-    const order = this.mail.all();
+    const all = this.all();
+    if (![...all.keys()].some((id) => !held.has(id) && !this.late.has(id))) return;
+    this.stood++;
+    // (While the inbox is read for the first time some of it may not join. After that all of it does.)
+    const last = this.base && this.lowest();
     /** Some mail that was known as Home came on screen stands above: no new mail, which comes in at the top. */
     let below = false;
-    let places: Map<ThreadId, number> | null = null;
-    order.forEach((id, i) => {
+    this.mail.all().forEach((id, i) => {
       const known = !this.base || this.base.has(id);
       below ||= known;
-      if (held.has(id) || this.late.has(id)) return;
-      const at = this.fits(id);
-      if (at === null) return;
-      if (!known && below) {
-        places ??= new Map(order.map((x, n) => [x, n]));
-        if (this.pushes(at, i, places)) return void this.late.add(id);
-      }
+      const at = all.get(id);
+      if (at === undefined || held.has(id) || this.late.has(id)) return;
+      // (It would stand above a row that is on screen.)
+      if (last && !known && below && last.some((to, card) => this.above(at, i, card, to))) return void this.late.add(id);
       held.set(id, at);
+      if (last) last[at] = Math.max(last[at] ?? -1, i);
     });
   }
 
-  /** A row in the card `at`, with the place `i` in the order of all mail, would stand above one that is on screen. */
-  private pushes(at: number, i: number, places: ReadonlyMap<ThreadId, number>): boolean {
-    const one = this.settings().homeLayout === 'list';
-    return [...this.held!].some(([id, card]) => (!one && card !== at ? card > at : places.get(id)! > i));
+  /** The place in the order of all mail of the last row that each card has on screen, by the place of the card. */
+  private lowest(): number[] {
+    const last: number[] = [];
+    const places = new Map(this.mail.all().map((id, i) => [id, i]));
+    for (const [id, card] of this.held!) last[card] = Math.max(last[card] ?? -1, places.get(id) ?? -1);
+    return last;
+  }
+
+  /** A row in the card `at`, with the place `i` in that order, stands above the last one of `card`, which has the place `to`. */
+  private above(at: number, i: number, card: number, to: number): boolean {
+    return this.settings().homeLayout !== 'list' && card !== at ? card > at : to > i;
   }
 
   /** Home is worked out anew: what does not fit any more goes, and what was kept back joins. */
   anew(): void {
+    if (this.held || this.late.size) this.stood++;
     this.held = this.base = null;
     this.late.clear();
   }
@@ -366,7 +413,7 @@ export class OnHome {
     // (No rows, and not all there is: it could not be made. The last one stands.)
     if (came) {
       // (Home had to come on screen without one: what this one says goes there as it is.)
-      if (!this.found) this.late.clear();
+      if (!this.found) this.late.clear(), this.stood++;
       if (!this.found && this.base) this.base = new Set(this.mail.all());
       this.learn(rows, stamp, complete);
       // (Where every section has a test, only what the search could speak for: the star it was found for may just have been taken off.)

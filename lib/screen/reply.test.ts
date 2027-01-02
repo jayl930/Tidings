@@ -232,7 +232,7 @@ describe.each(LAYOUTS)('an email with a reply that is not saved yet, %s', (_name
     out(w);
     key(w, 'z');
     w.sched.advance(20_000);
-    expect([did(w), at(w), box(w).text, box(w).lost, w.app.notice.told.length]).toEqual([['archive 4'], 'the email, 3', 'thanks', [], 0]);
+    expect([did(w), at(w), box(w).text, box(w).lost, w.told.length]).toEqual([['archive 4'], 'the email, 3', 'thanks', [], 0]);
     box(w).online = true;
     into(w);
     type(w, '!');
@@ -295,7 +295,7 @@ describe.each(LAYOUTS)('an email with a reply that is not saved yet, %s', (_name
       out(w);
       key(w, k);
       w.sched.advance(4500);
-      expect([did(w), at(w), box(w).text, w.app.core.view.open, w.app.notice.told.map((x) => x.words)], k).toEqual([[], 'the email, 4', 'thanks', t(4), [words]]);
+      expect([did(w), at(w), box(w).text, w.app.core.view.open, w.told.map((x) => x.words)], k).toEqual([[], 'the email, 4', 'thanks', t(4), [words]]);
       expect(rowOf(w, 4), k).toBeTruthy();
       box(w).online = true;
       into(w);
@@ -364,7 +364,7 @@ describe.each(LAYOUTS)('an email with a reply that is not saved yet, %s', (_name
     for (let i = 0; i < 3; i++) {
       key(w, 'Escape');
       w.sched.advance(8000);
-      expect([did(w), at(w), box(w).lost, w.app.notice.told.length]).toEqual([[], 'the email, 4', [], 0]);
+      expect([did(w), at(w), box(w).lost, w.told.length]).toEqual([[], 'the email, 4', [], 0]);
     }
     box(w).online = true;
     into(w);

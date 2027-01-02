@@ -94,7 +94,10 @@ it('has another tab do it where that one is gone; what it does not know is no wo
   await ask({ kind: 'save', from: 'Old', path: 'New' });
   await tab('two', ['Old']);
   gone();
-  expect(said(await ask({ kind: 'save', from: 'New', path: 'Newer' }))).toEqual([null, 'not here']);
+  // (At once: the clock stands still.)
+  await put({ kind: 'save', from: 'New', path: 'Newer' });
+  await vi.advanceTimersByTimeAsync(0);
+  expect(said(kept.values.get(`local:labels:${ME}`) as LabelAnswer)).toEqual([null, 'not here']);
   expect(said(await ask({ kind: 'list' }))).toEqual([['Old'], null]);
   expect(did).toEqual(['one', 'two', 'two']);
 });

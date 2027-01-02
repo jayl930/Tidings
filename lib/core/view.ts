@@ -43,10 +43,10 @@ export function targetsOf(v: View, rows: readonly ThreadId[]): ThreadId[] {
  * After anything changed the list from `before` to `after`: a row that left
  * takes its tick with it, and the cursor goes to the row that was below it
  * (the nearest above when none is left below). An email being read gives
- * way to that next one, or closes when the list is empty.
+ * way to that next one, or closes when the list is empty. `here`: the rows
+ * of `after`.
  */
-export function settle(v: View, before: readonly ThreadId[], after: readonly ThreadId[]): void {
-  const here = new Set(after);
+export function settle(v: View, before: readonly ThreadId[], after: readonly ThreadId[], here: ReadonlySet<ThreadId> = new Set(after)): void {
   if (v.picked.some((id) => !here.has(id))) v.picked = v.picked.filter((id) => here.has(id));
   if (v.cursor !== null && !here.has(v.cursor)) {
     const i = before.indexOf(v.cursor);

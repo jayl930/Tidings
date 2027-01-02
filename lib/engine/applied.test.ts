@@ -210,7 +210,7 @@ describe("what else is picked in Gmail's own menus", () => {
   const unread: Record<number, Partial<Facts>> = { 3: { unread: true } };
   /** What is left of it to be taken back once Gmail's Undo is gone: nothing but that Undo does it, or its opposite. */
   type After = 'stays' | 'goes back';
-  const said = (): string[] => w.app.notice.told.map((n) => n.words);
+  const said = (): string[] => w.told.map((n) => n.words);
   it.each<[string, () => void, After, Record<number, Partial<Facts>>?]>([
     ['the name of a category', name('Social', 3, 2), 'stays'],
     ['the name of a category, for one', name('Social', 3), 'stays'],
