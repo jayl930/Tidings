@@ -18,7 +18,8 @@
  *   where the column goes and is as wide as that is.
  * - It has nothing Gmail's code or ours could find it by: no id, no role of a
  *   view, no conversation id, no number of a button. What those rules did for
- *   the look (what is hidden, how far in the email starts) is written on it.
+ *   the look (what is hidden, how far in the email starts) is written on it. Back alone has
+ *   a mark of ours: it has a place of its own (reader.ts), and closes the email from here too (backButton.ts).
  * - Its pictures are loaded anew, and may be later than it is: each has the size it
  *   had in the email until then, or all below it stood too high.
  * - It shows the email from its top, where Gmail opens it again, or as far
@@ -46,7 +47,7 @@ import { GiveWay } from './giveWay';
 import { LAST_ID } from './dom';
 import { foundIn, type Pressed } from './heldPress';
 import { pressLate } from './press';
-import { BAR, CARD, STILL_ID, scrollsIn, turningIn } from './reader';
+import { BACK, BAR, CARD, PICTURED_BACK, STILL_ID, scrollsIn, turningIn } from './reader';
 import { StillHands } from './stillHands';
 
 export { STILL_ID };
@@ -256,6 +257,7 @@ export class EmailStill {
     const main = el.getAttribute('role') === 'main';
     if (main) to.style.setProperty('padding-left', view.getComputedStyle(el).paddingLeft, 'important');
     for (const name of el.getAttributeNames()) if (FOUND_BY.test(name) || (main && name === 'role')) to.removeAttribute(name);
+    if (el.matches(BACK)) to.setAttribute(PICTURED_BACK, '');
     const bar = !!el.closest(BAR);
     for (const child of el.childNodes) {
       if (child.nodeType !== 1) to.append(child.cloneNode());

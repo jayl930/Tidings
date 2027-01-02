@@ -71,7 +71,9 @@ describe('the rules', () => {
     expect(body('div.aeH .G-tF')).toContain('row-gap: 20px;');
     expect(scrolls).toMatch(/^box-sizing: border-box !important; border-top: var\(--tidings-bar-high, 60px\) solid #fff !important;/);
     expect(body('div[role="main"]:has(h2.hP)')).toContain('padding-left: var(--tidings-inset, 0px) !important');
-    expect(body('.G-Ni:has([act="19"])')).toBe('display: none !important;');
+    // (Back has the room left of them: they begin 8px after it at the least.)
+    expect(body('.G-Ni:has(.T-I:is([act="19"], [data-tidings-back]))')).toBe('position: absolute; top: 20px; left: clamp(14px, calc(100% - 455px), 28px); margin: 0 !important; padding: 0 !important;');
+    expect(bar).toContain('clamp(42px, ');
   });
 
   it('nothing in the bar goes by the email: only the line under it comes, by the browser itself, once the email is scrolled', () => {
