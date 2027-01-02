@@ -8,7 +8,7 @@ import { Window } from 'happy-dom';
 import { describe, expect, it } from 'vitest';
 import { cardsCss } from './cards';
 import { COLUMN, DRESSED, HOST_ID, THEME } from './column';
-import { NEAR, ROW_HIGH, ROW_INNER, SIZED } from './copy';
+import { NEAR, ROW_ALIGN, ROW_HIGH, ROW_INNER, SIZED } from './copy';
 import { CURSOR_GLIDES } from './cursorGlide';
 import { chipCss, hideChip, installLook, lookCss, removeLook } from './look';
 
@@ -33,7 +33,8 @@ const color = (css: string, name: string) => new RegExp(`--tidings-row-${name}: 
 describe('the look of our rows', () => {
   it("is for the rows in our own list, and for those of Gmail's own views while they are to look the same, and for nothing else on the page", () => {
     expect(RULES.length).toBeGreaterThan(10);
-    for (const r of RULES) for (const s of r.selectors) expect([L, G, DARK, DARK_G].some((x) => s === x || s.startsWith(x + ' ')), s).toBe(true);
+    // (`:where(…)`: the same, as a rule that gives way to every rule of Gmail's.)
+    for (const r of RULES) for (const s of r.selectors) expect([L, G, DARK, DARK_G].some((x) => s === x || s.startsWith(x + ' ') || s.startsWith(`:where(${x} `)), s).toBe(true);
   });
 
   it("draws the rows of Gmail's own views in the colours, the shape and the parts of ours, and leaves to Gmail which of them it draws", () => {
@@ -61,6 +62,15 @@ describe('the look of our rows', () => {
     // After the rule that draws every row: of two rules that both insist, the later one counts.
     const order = RULES.map((r) => r.selectors.join(', '));
     expect(order.indexOf(sized)).toBeGreaterThan(order.indexOf(`${L} tr.zA`));
+  });
+
+  it("tells the cells of a row outright what the row has for its vertical-align, so that a row in motion is styled anew alone: below every rule of Gmail's, and by name until a row was read", () => {
+    // (The browser's own sheet says `td { vertical-align: inherit }`: a row whose cells take something by name has all of them
+    // styled anew with every change of its own style. What a browser makes of it: e2e/v2-look.mjs.)
+    const cells = `:where(${L} tr.zA) > td`;
+    expect(of(cells)).toBe(`vertical-align: var(${ROW_ALIGN}, inherit);`);
+    // No other rule says it of the cells, and none insists: a rule of Gmail's for a cell, whatever it is told by, still counts.
+    expect(RULES.filter((r) => /vertical-align/.test(r.body)).map((r) => r.selectors.join(', '))).toEqual([cells]);
   });
 
   it('shows no sign of the words Gmail searched for: a row that a search of ours found looks like any other', () => {

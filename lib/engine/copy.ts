@@ -141,6 +141,8 @@ export const SIZED = 'tidings-sized';
 /** How high a row of our list is inside its padding and border, and how high it is with them. */
 export const ROW_INNER = '--tidings-row-inner';
 export const ROW_HIGH = '--tidings-row-high';
+/** Where in its line a row of our list puts what stands in it (its `vertical-align`): said to its cells outright, look.ts. */
+export const ROW_ALIGN = '--tidings-row-align';
 /** On a row of our list that is drawn whatever the browser makes of where it stands. */
 export const NEAR = 'data-tidings-near';
 /** On a row of our list that is gliding to its place (slides.ts): it shows somewhere else than it stands. */
@@ -188,6 +190,7 @@ export function sizeRows(frame: Frame): void {
   const inner = high - px(s.paddingTop) - px(s.paddingBottom) - px(s.borderTopWidth) - px(s.borderBottomWidth);
   root.style.setProperty(ROW_INNER, `${inner}px`);
   root.style.setProperty(ROW_HIGH, `${high}px`);
+  root.style.setProperty(ROW_ALIGN, s.verticalAlign);
   root.classList.add(SIZED);
 }
 

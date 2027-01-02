@@ -353,6 +353,32 @@ await until(page, (n) => document.querySelectorAll('#tidings-list [data-tidings-
 check('in the whole inbox a row shows all its chips', first.chips, ['Newsletters', 'Work']);
 check('the light page says nothing of a dark theme', await page.evaluate(() => document.documentElement.getAttribute('data-tidings-theme')), null);
 
+// ---- what a row in motion costs the browser ----
+// (The browser's own sheet has a cell take its vertical-align from its row by name, and a row whose cells do that has all of
+// them styled anew at every frame it moves in: 104 elements a frame for ten rows, tried here. Told outright, ten.)
+const gliding = await (async () => {
+  const cdp = await b.ctx.newCDPSession(page);
+  const frames = [];
+  cdp.on('Tracing.dataCollected', ({ value }) => {
+    for (const e of value) if (e.name === 'UpdateLayoutTree' && e.args?.elementCount) frames.push(e.args.elementCount);
+  });
+  const done = new Promise((r) => cdp.once('Tracing.tracingComplete', r));
+  await cdp.send('Tracing.start', { categories: 'devtools.timeline,disabled-by-default-devtools.timeline', transferMode: 'ReportEvents' });
+  const rows = await page.evaluate(() => {
+    const all = [...document.querySelectorAll('#tidings-list tr.zA[data-tidings-near]')].slice(0, 10);
+    for (const row of all) row.animate([{ transform: 'translateY(20px)' }, { transform: 'translateY(0)' }], { duration: 400, easing: 'linear' });
+    return all.length;
+  });
+  await page.waitForTimeout(500);
+  await cdp.send('Tracing.end');
+  await done;
+  await cdp.detach();
+  frames.sort((x, y) => x - y);
+  // (The middle one: something else on the page may be styled in a frame or two of them.)
+  return { rows, frames: frames.length, each: frames[Math.floor(frames.length / 2)] ?? 0 };
+})();
+check('rows of ours that glide are styled anew by themselves at each frame, not with their cells', gliding.rows === 10 && gliding.frames >= 3 && gliding.each <= 13 ? 'by themselves' : JSON.stringify(gliding), 'by themselves');
+
 // ---- Gmail in a dark theme ----
 await open('ours', {}, 'div.bkK > div.nH, div.Tm:has(h2.hP):not(:has(div.S3 h2.hP)), div.a98.iY { background: #1f1f1f; color: #e3e3e3; }');
 await stageIs(page, 'list');
