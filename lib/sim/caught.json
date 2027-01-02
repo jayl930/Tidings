@@ -2328,6 +2328,7 @@
     "the cursor is at its new row while the copy of it is still on its way": "lib/screen/reading.test.ts 7 ards, and the next one rises in from below once Gmail has it",
     "the copy of the cursor shows again with every further step": "lib/screen/glide.test.ts 9 ey moves the emails and the cursor, a click on a row nothing",
     "the copy of the cursor stays behind the rows for good": "lib/screen/reading.test.ts 11 or that was gliding fades out where it is, once, and is gone",
+    "the rule for the cursor's glide is told by what every row is: all of them have their style worked out anew at every step beside an email": "lib/engine/look.test.ts 2 ule is told by the cursor's row and not by what every row is",
     "a change that is taken back with z is written down as one more": "lib/app/labelLog.test.ts 8 and what the mail got from elsewhere meanwhile is not in it",
     "two changes to one email a minute apart are two entries of the log": "lib/app/labelLog.test.ts 8 an entry > keeps the part that was not taken back",
     "a label put on and taken off again leaves an entry that says nothing": "lib/app/labelLog.test.ts 11 and what the mail got from elsewhere meanwhile is not in it",
