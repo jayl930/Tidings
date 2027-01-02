@@ -4,9 +4,9 @@
  * same rules. In a real browser: e2e/v2-parity.mjs.
  */
 import { Window } from 'happy-dom';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { setStage, STAGE } from './column';
-import { emailParts, installReader, readerCss, ReaderFit, removeReader, shownOff, turningIn, turningParts } from './reader';
+import { emailParts, inScroller, installReader, readerCss, ReaderFit, removeReader, scrollerAt, scrollerOf, shownOff, turningIn, turningParts } from './reader';
 
 const RULES = [...readerCss().replace(/@keyframes[^\n]*\n/, '').matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(([, selector, body]) => ({ selector: selector!.trim(), body: body!.trim() }));
 const body = (part: string): string => RULES.filter((r) => r.selector.includes(part)).map((r) => r.body).join(' ');
@@ -200,5 +200,33 @@ describe('what moves', () => {
     const { doc } = page({ coming: 16 });
     turningParts(doc)[0]!.style.setProperty('translate', '0 -10px');
     expect(shownOff(doc.querySelector<HTMLElement>('.Tm')!)).toEqual({ aside: 16, down: -10 });
+  });
+});
+
+describe('what scrolls the email', () => {
+  it('is what a wheel or a scroll is told of, where that is in it or is it, and nothing beside it is', () => {
+    const { doc } = page();
+    const ours = doc.body.appendChild(doc.createElement('div'));
+    ours.innerHTML = '<div class="tf"><table><tbody><tr><td>a row of ours</td></tr></tbody></table></div>';
+    const el = scrollerOf(doc)!;
+    expect(el.className).toBe('Tm');
+    const at = (sel: string): Element => doc.querySelector(sel)!;
+    expect([el, at('h2.hP'), at('h2.hP').firstChild, at('.aeF')].map((node) => scrollerAt(doc, node))).toEqual([el, el, el, el]);
+    expect([at('.tf'), at('td'), at('td').firstChild, at('.aeH'), doc.body, doc, doc.defaultView, null].map((node) => scrollerAt(doc, node as EventTarget | null))).toEqual(Array(8).fill(null));
+  });
+
+  it('beside it the page is not gone through: nothing of an email is asked for a wheel over our list', () => {
+    const { doc } = page();
+    const ours = doc.body.appendChild(doc.createElement('div'));
+    const asked = vi.fn(doc.querySelector.bind(doc));
+    Object.defineProperty(doc, 'querySelector', { configurable: true, value: asked });
+    expect([inScroller(ours), scrollerAt(doc, ours), asked.mock.calls.length]).toEqual([false, null, 0]);
+    expect([inScroller(doc.querySelector('h2.hP')), scrollerAt(doc, scrollerOf(doc))?.className]).toEqual([true, 'Tm']);
+  });
+
+  it('with no email up none does, in a list of Gmail\'s own as little as in ours', () => {
+    const { doc } = page();
+    doc.querySelector('[role="main"]')!.innerHTML = '<table class="F cf zt"><tbody><tr class="zA"><td>a row of Gmail\'s</td></tr></tbody></table>';
+    expect([inScroller(doc.querySelector('tr.zA')), scrollerAt(doc, doc.querySelector('tr.zA')), scrollerAt(doc, doc.querySelector('.Tm'))]).toEqual([true, null, null]);
   });
 });

@@ -16,11 +16,12 @@ function up(o: AppWorldOptions = {}): AppWorld {
   w.sched.advance(10_000);
   return w;
 }
-const hidden = (w: AppWorld): boolean => w.gmail.doc.documentElement.hasAttribute(OURS_LOADS);
+/** (The mark is on Gmail's notice itself, never on the root of the page: lib/engine/column.ts, OURS_LOADS.) */
+const hidden = (w: AppWorld): boolean => !w.gmail.doc.documentElement.hasAttribute(OURS_LOADS) && w.gmail.doc.querySelector('body > div.vY')!.hasAttribute(OURS_LOADS);
 
 describe('what Gmail loads', () => {
   it('is out of sight by its visibility, for whoever reads the notice goes by its class', () => {
-    expect(stageCss()).toContain(`html[${OURS_LOADS}] body > div.vY, html[${OURS_LOADS}] body > div.vY * { visibility: hidden !important; }`);
+    expect(stageCss()).toContain(`body > div.vY[${OURS_LOADS}], body > div.vY[${OURS_LOADS}] * { visibility: hidden !important; }`);
   });
 
   for (const split of [false, true]) {
@@ -41,8 +42,10 @@ describe('what Gmail loads', () => {
       w.app.core.close();
       w.sched.advance(2000);
       expect(hidden(w)).toBe(true);
-      w.dispose();
+      // (With bundles off, on Gmail's page as it stays.)
+      w.app.stop();
       expect(hidden(w)).toBe(false);
+      w.dispose();
     });
   }
 

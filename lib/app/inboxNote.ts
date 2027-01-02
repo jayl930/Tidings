@@ -72,6 +72,8 @@ export class InboxNote {
   private said = '';
   /** Gmail's labels as they were last read in this tab, and whether they are still to be written. */
   private names: { all: string[]; due: boolean } | null = null;
+  /** What the rows of the note are made of, as it stood when a write was last due for it: the mail, by the number of its changes (Mail.rev), and whether the inbox was read through. */
+  private from: readonly [number, boolean] | null = null;
 
   constructor(
     private env: Pick<Env, 'after'>,
@@ -81,7 +83,7 @@ export class InboxNote {
     /** Which labels are bundles is known: the user's own settings were read. */
     private ready: () => boolean = () => true,
   ) {
-    this.stops.push(core.watch(() => this.soon()), env.after(SOUGHT_MS, () => this.given()));
+    this.stops.push(core.watch(() => this.changed()), env.after(SOUGHT_MS, () => this.given()));
   }
 
   use(account: string): void {
@@ -128,6 +130,19 @@ export class InboxNote {
     for (const s of this.stops.splice(0)) s();
     this.timer?.();
     this.timer = null;
+  }
+
+  /**
+   * The core is another. A write is due where the mail is, or was read through since: most changes are neither (the
+   * cursor moves, a row is ticked, a screen is gone to), and the note is what it was. (Each of them put the write off
+   * by NOTE_MS and had the whole inbox written out to be compared, with nobody to read it: 0.75ms with 500
+   * conversations, a second after each run of keys, 2027-01-02.)
+   */
+  private changed(): void {
+    const now = [this.core.mail.rev, this.core.readThrough] as const;
+    if (this.from?.[0] === now[0] && this.from[1] === now[1]) return;
+    this.from = now;
+    this.soon();
   }
 
   private soon(): void {

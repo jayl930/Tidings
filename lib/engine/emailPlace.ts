@@ -53,7 +53,7 @@ import type { ThreadId } from '../core/types';
 import type { Env } from './env';
 import { boxOf, foundOf, known, linesAt, type Line } from './line';
 import { isOurs } from './press';
-import { CARD, edgeOf, hasNone, scrollerOf, scrollsIn, shownOff, STILL_ID } from './reader';
+import { CARD, edgeOf, hasNone, inScroller, scrollerAt, scrollerOf, scrollsIn, shownOff, STILL_ID } from './reader';
 
 /** So long after Gmail last built the email anew it is kept in its place, ms, and so long its text is waited for. */
 export const SETTLE_MS = 1_000;
@@ -214,13 +214,15 @@ export class EmailPlace {
   private hand = (e: Event): void => {
     if (isOurs(e)) return;
     const at = e.target as Node;
-    const its = e.type === 'keydown' ? SCROLLS.test((e as KeyboardEvent).key) : scrollerOf(this.doc)?.contains(at) || this.still()?.contains(at);
+    const its = e.type === 'keydown' ? SCROLLS.test((e as KeyboardEvent).key) : !!scrollerAt(this.doc, at) || this.still()?.contains(at);
     if (its) this.moved(isDown(e));
   };
 
   private scrolled = (e: Event): void => {
     const still = this.still();
     if (still?.contains(e.target as Node)) return this.picture(still);
+    // (Our list scrolls beside the email: that is none of the email's.)
+    if (!inScroller(e.target)) return;
     const el = this.up();
     if (!el || e.target !== el || still) return;
     // (Where a script asked for the layout in between, this is told before the size is.)
