@@ -78,7 +78,14 @@ export const EARLY = 'data-tidings-early';
 
 /** The attribute on the page's root element that is there while what Gmail has on show is ours and not the user's: it was sent there behind our list (away.ts). */
 export const BEHIND = 'data-tidings-behind';
-/** On the root element while what Gmail loads is for us, behind our list: its "Loading…" is out of sight. (By its visibility: whoever reads the notice goes by its class.) */
+/**
+ * On Gmail's "Loading…" notice itself (body > div.vY, always in the page) while what Gmail loads is for us, behind our
+ * list: it is out of sight. (By its visibility: whoever reads the notice goes by its class.) Not on the root element:
+ * a rule that hangs on the root and ends in `*` has the browser work out the style of every element of the page anew
+ * each time the mark comes or goes, and it does twice at each step from one email to the next (in the stand-in's
+ * inbox of 500 rows 1,347 elements and 7.8ms at the key, and as much again when the email is up; 112 and 1.4ms with
+ * the mark on the notice, 2027-01-02).
+ */
 export const OURS_LOADS = 'data-tidings-loads';
 
 /** The attribute on the page's root element that says Gmail is in a dark theme ("dark"). Absent: a light one. */
@@ -136,7 +143,7 @@ html[${DRESSED}] ${COLUMN} > div.nH { border-top-left-radius: 0 !important; bord
    more: it is as high as the part it scrolls in. Live 2026-12-31.) */
 html[${DRESSED}] ${COLUMN} div.Tm > .aeF, html[${DRESSED}] ${COLUMN} div.Tm .aeF > .nH, html[${DRESSED}] ${COLUMN} div.Tm .aeF .bGI { height: 100% !important; }
 #${VIEW_HEAD_ID} { box-sizing: border-box; min-height: 60px; border-radius: 16px 16px 0 0; background: var(--tidings-card, #fff); }
-html[${OURS_LOADS}] body > div.vY, html[${OURS_LOADS}] body > div.vY * { visibility: hidden !important; }
+body > div.vY[${OURS_LOADS}], body > div.vY[${OURS_LOADS}] * { visibility: hidden !important; }
 html[${STAGE}="read-split"] ${COLUMN} { flex: var(--tidings-pane-grow, 60) 0 0px !important; min-width: 344px !important; margin-left: 0 !important; }
 html[${STAGE}="read-split"] ${COLUMN} > div.nH { border-top-left-radius: 0 !important; border-bottom-left-radius: 0 !important; }
 #${PANEL_ID}, #${HOST_ID}, #${DIVIDE_ID}, #${PANE_ID} { display: none; box-sizing: border-box; min-width: 0; align-self: stretch; contain: size; margin: 0 0 16px 0; overflow: hidden; }
@@ -202,8 +209,10 @@ export const panelOf = (doc: Document): PanelMode | null => doc.documentElement.
 /** What Gmail has on show is ours, or it is the user's (again). */
 export const setBehind = (doc: Document, on: boolean): void => void doc.documentElement.toggleAttribute(BEHIND, on);
 
-/** What Gmail loads is for us, behind what is on show, or the user waits for it. */
-export const setLoads = (doc: Document, on: boolean): void => void doc.documentElement.toggleAttribute(OURS_LOADS, on);
+/** What Gmail loads is for us, behind what is on show, or the user waits for it. (The notice stands right under the body: the page is not gone through for it.) */
+export function setLoads(doc: Document, on: boolean): void {
+  for (let el = doc.body?.firstElementChild ?? null; el; el = el.nextElementSibling) if (el.localName === 'div' && el.classList.contains('vY')) el.toggleAttribute(OURS_LOADS, on);
+}
 
 /** Gmail is in a dark theme, or in a light one: what we draw on its page takes its colours for it. */
 export function setDark(doc: Document, dark: boolean): void {

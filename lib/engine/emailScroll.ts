@@ -23,7 +23,7 @@
 import type { ThreadId } from '../core/types';
 import { EmailPlace } from './emailPlace';
 import type { Env } from './env';
-import { scrollerOf, scrollsIn, STILL_ID } from './reader';
+import { scrollerAt, scrollerOf, scrollsIn, STILL_ID } from './reader';
 import { maySlide } from './slides';
 
 /** One press of an arrow, px. */
@@ -58,7 +58,7 @@ export class EmailScroll {
   }
 
   private heard = (e: Event): void => {
-    const el = scrollerOf(this.doc);
+    const el = scrollerAt(this.doc, e.target);
     if (el && e.target === el) this.stood = el.scrollTop;
   };
 

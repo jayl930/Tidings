@@ -3,7 +3,7 @@
  * which labels with their colours. Browsers of today have such a note: its
  * name and its shape stay as they are.
  */
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Core } from '../core/core';
 import { DEFAULT_PANEL } from '../core/panel';
 import { INBOX, type Facts } from '../core/types';
@@ -129,6 +129,39 @@ describe('the note of the inbox', () => {
     w.app.core.act({ type: 'archive' });
     w.sched.advance(NOTE_MS * 5);
     expect([note()!.rows.map((r) => r.id), writes()]).toEqual([['#thread-f:3'], before + 1]);
+  });
+
+  it('is left alone by what is none of the mail: for a step of the cursor no write is put off, and nothing is asked of the inbox', () => {
+    const sched = new Sched();
+    const core = new Core(() => DEFAULT_PANEL);
+    const kept = new TestKept(sched);
+    let timers = 0;
+    const after = (ms: number, fn: () => void): (() => void) => {
+      let on = true;
+      timers++;
+      sched.after(ms, () => on && fn());
+      return () => void (on = false);
+    };
+    const note = new InboxNote({ after }, core, kept, () => 5);
+    note.use(ACCOUNT);
+    core.loaded(INBOX, core.mail.tick(), [m(3, ['Work']), m(2), m(1)], true, true);
+    sched.advance(NOTE_MS * 5);
+    expect(kept.written).toHaveLength(1);
+    const set = timers;
+    const facts = vi.spyOn(core, 'facts');
+    const rows = vi.spyOn(core, 'rows');
+    for (const by of [1, 1, -1, -1, 1]) core.move(by);
+    core.update(() => {});
+    expect(core.view.cursor).toBe('thread-f:2');
+    facts.mockClear();
+    rows.mockClear();
+    sched.advance(NOTE_MS * 5);
+    expect([timers - set, facts.mock.calls.length, rows.mock.calls.length, kept.written.length]).toEqual([0, 0, 0, 1]);
+    // The mail is another: that is written, once.
+    core.act({ type: 'archive' });
+    sched.advance(NOTE_MS * 5);
+    expect([timers - set > 0, (kept.get(noteKey(ACCOUNT)) as { rows: { id: string }[] }).rows.map((r) => r.id)]).toEqual([true, ['#thread-f:3', '#thread-f:1']]);
+    note.stop();
   });
 
   it('stands as it was until the inbox was read: a tab opened on another view of Gmail\'s does not empty it', () => {

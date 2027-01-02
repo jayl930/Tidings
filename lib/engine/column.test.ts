@@ -6,7 +6,7 @@
  */
 import { Window } from 'happy-dom';
 import { describe, expect, it, vi } from 'vitest';
-import { BEHIND, FIRST, cardColor, DIVIDE_ID, gmailColumn, HOST_ID, installStage, isDark, middleOf, mount, PANE_ID, PANEL, PANEL_ID, PANEL_W, panelOf, RAIL_W, setBehind, setDark, setGlide, setPanel, setStage, splitOf, STAGE, stageCss, stageOf, THEME, unclaimed, unmount } from './column';
+import { BEHIND, FIRST, cardColor, DIVIDE_ID, gmailColumn, HOST_ID, installStage, isDark, middleOf, mount, OURS_LOADS, PANE_ID, PANEL, PANEL_ID, PANEL_W, panelOf, RAIL_W, setBehind, setDark, setGlide, setLoads, setPanel, setStage, splitOf, STAGE, stageCss, stageOf, THEME, unclaimed, unmount } from './column';
 
 function page(body: string): Document {
   const win = new Window({ url: 'https://mail.google.com/mail/u/0/' });
@@ -106,6 +106,17 @@ describe("our places in Gmail's row", () => {
     expect(doc.documentElement.outerHTML).toBe(before);
   });
 
+  it("are taken off with the mark on Gmail's notice that it loads, too", () => {
+    const doc = page(`<div class="vY nq"><div class="vh">Loading...</div></div>${GMAIL}`);
+    const before = doc.documentElement.outerHTML;
+    installStage(doc);
+    mount(doc);
+    setLoads(doc, true);
+    expect(doc.documentElement.outerHTML).not.toBe(before);
+    unmount(doc);
+    expect(doc.documentElement.outerHTML).toBe(before);
+  });
+
   it("say Gmail's theme by one word on the root of the page: dark, or nothing for a light one", () => {
     const doc = page(GMAIL);
     expect(doc.documentElement.hasAttribute(THEME)).toBe(false);
@@ -139,6 +150,43 @@ describe('what is on show', () => {
     expect(stageOf(doc)).toBe('read-split');
     setStage(doc, null);
     expect(doc.documentElement.hasAttribute(STAGE)).toBe(false);
+  });
+
+  it("has Gmail's notice that it loads out of sight by a mark on the notice itself, and on nothing else", () => {
+    const doc = page(`<div class="vY nq"><div class="vh">Loading...</div></div><div id="in"><div class="vY"></div></div><span class="vY"></span>${GMAIL}`);
+    const marked = (): string[] => [...doc.querySelectorAll(`[${OURS_LOADS}]`)].map((el) => `${el.parentElement!.localName} > ${el.localName}.${el.className.replace(/ /g, '.')}`);
+    setLoads(doc, true);
+    expect(marked()).toEqual(['body > div.vY.nq']);
+    // (Gmail shows it, and hides it again: by its class, which is Gmail's own.)
+    doc.querySelector('body > div.vY')!.className = 'vY';
+    setLoads(doc, true);
+    expect(marked()).toEqual(['body > div.vY']);
+    setLoads(doc, false);
+    expect(marked()).toEqual([]);
+  });
+
+  it('has that mark nowhere on the root: by a rule that hangs on the root and ends in any element, every element of the page has its style worked out anew', () => {
+    const doc = page(`<div class="vY nq"></div>${GMAIL}`);
+    setLoads(doc, true);
+    expect(doc.documentElement.hasAttribute(OURS_LOADS)).toBe(false);
+    const rules = stageCss().split('}').map((rule) => rule.split('{')[0]!).filter((selector) => selector.includes(OURS_LOADS));
+    expect(rules.map((selector) => selector.trim())).toEqual([`body > div.vY[${OURS_LOADS}], body > div.vY[${OURS_LOADS}] *`]);
+  });
+
+  it('puts that mark there without going through the page, and says nothing to the page where it stands as it is', async () => {
+    const doc = page(`<div class="vY nq"></div>${GMAIL}`);
+    let told = 0;
+    const seen = new doc.defaultView!.MutationObserver(() => void told++);
+    seen.observe(doc.documentElement, { attributes: true, subtree: true });
+    const asked = vi.fn();
+    for (const name of ['querySelector', 'querySelectorAll'] as const) Object.defineProperty(doc, name, { configurable: true, value: asked });
+    for (let i = 0; i < 8; i++) setLoads(doc, true);
+    await Promise.resolve();
+    expect([asked.mock.calls.length, seen.takeRecords().length + told]).toEqual([0, 1]);
+    for (let i = 0; i < 8; i++) setLoads(doc, false);
+    await Promise.resolve();
+    seen.disconnect();
+    expect(asked).not.toHaveBeenCalled();
   });
 
   it('goes by one style sheet, put on the page once', () => {

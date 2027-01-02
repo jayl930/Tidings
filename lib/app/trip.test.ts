@@ -237,7 +237,7 @@ describe('what waits because an email is up', () => {
     for (let i = 0; i < QUIET_MS + 4000; i += 5) {
       w.sched.advance(5);
       away ||= w.app.runner.away;
-      expect(w.gmail.doc.documentElement.hasAttribute(OURS_LOADS), `at ${i}`).toBe(true);
+      expect(w.gmail.doc.querySelector('body > div.vY')!.hasAttribute(OURS_LOADS), `at ${i}`).toBe(true);
     }
     expect([away, inbox(w)]).toEqual([true, ALL]);
     w.dispose();

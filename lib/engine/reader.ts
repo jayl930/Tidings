@@ -202,6 +202,25 @@ export const scrollsIn = (card: HTMLElement | null): HTMLElement | null => card?
 export const scrollerOf = (doc: Document): HTMLElement | null => subjectOf(doc)?.closest<HTMLElement>(SCROLLER) ?? null;
 
 /**
+ * `at` is in one of Gmail's scrollers, or is one: what is told of it may be of the email. Not so anything in our list,
+ * which stands beside Gmail's column: for a wheel or a scroll there the page is not gone through at all. (It was asked
+ * for an email's subject, twice each time, with no email up: 1.3 of the 1.5ms a turn of the wheel over a list of 500
+ * rows cost, 2027-01-02.)
+ */
+export function inScroller(at: EventTarget | null): boolean {
+  const node = at as Node | null;
+  const from = node?.nodeType === 1 ? (node as Element) : (node?.parentElement ?? null);
+  return !!from?.closest(SCROLLER);
+}
+
+/** What scrolls the email Gmail's reader shows, where `at` is in it or is it. None: it shows none, or `at` is somewhere else. */
+export function scrollerAt(doc: Document, at: EventTarget | null): HTMLElement | null {
+  if (!inScroller(at)) return null;
+  const el = scrollerOf(doc);
+  return el?.contains(at as Node) ? el : null;
+}
+
+/**
  * How far from its place the email shows at this moment, px: to the right
  * while it comes in with the page (glide.ts), and down or up while it takes
  * the place of another one (emailMotion.ts).
