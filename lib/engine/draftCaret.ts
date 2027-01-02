@@ -125,7 +125,10 @@ export class DraftCaret {
     };
     const hand = (e: Event): void => {
       if (isOurs(e) || HELD.test((e as KeyboardEvent).key ?? '')) return;
-      if (e.type === 'keydown' && this.isLost(e as KeyboardEvent)) this.takes(e as KeyboardEvent);
+      const { code, repeat } = e as KeyboardEvent;
+      // (That it went up is never told where the window had lost the focus by then.)
+      if (!repeat) this.down.delete(code);
+      if (e.type === 'keydown' && (this.isLost(e as KeyboardEvent) || this.down.has(code))) this.takes(e as KeyboardEvent);
       else this.left = null;
     };
     const rest = (e: Event): void => {
@@ -149,6 +152,7 @@ export class DraftCaret {
   stop(): void {
     for (const s of this.stops.splice(0)) s();
     this.ends();
+    this.down.clear();
     this.text = this.left = this.found = null;
   }
 

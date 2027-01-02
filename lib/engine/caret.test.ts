@@ -4,7 +4,7 @@
  * views.
  */
 import { Window } from 'happy-dom';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { holdCaret } from './caret';
 import type { Env } from './env';
 import { escape, press } from './press';
@@ -217,6 +217,13 @@ describe('a message in a window of its own that the user is not at, while Gmail 
     el('other').focus();
     next();
     expect(gives('new')).toBe('other');
+  });
+
+  it('no key and no press has anything looked for in the page', () => {
+    const asked = [vi.spyOn(doc, 'querySelector'), vi.spyOn(doc, 'querySelectorAll')];
+    for (const key of ['j', 'Enter']) fire('who', 'keydown', key);
+    for (const type of ['pointerdown', 'mousedown', 'mouseup', 'click']) fire('other', type);
+    expect(asked.map((a) => a.mock.calls)).toEqual([[], []]);
   });
 
   it('is let go of, and is nothing to who holds the caret for something else', () => {

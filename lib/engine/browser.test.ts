@@ -267,11 +267,11 @@ describe('the steps that hold screens of ours', () => {
     env.steps.onWalk((by) => void walks.push(by));
     itself(-1);
     itself(1);
-    expect(walks).toEqual([]);
+    expect([walks, env.by()]).toEqual([[], 'page']);
     env.steps.onWalk((by) => void (walks.push(by), walks.length === 1 && env.steps.on(by)));
     press(-1);
     arrive();
-    expect([walks, all()]).toEqual([[-1, -1], ['>#inbox', '#inbox', '#inbox']]);
+    expect([walks, env.by(), all()]).toEqual([[-1, -1], 'user', ['>#inbox', '#inbox', '#inbox']]);
     expect(env.steps.on(-1), 'never out of the page').toBe(false);
     env.steps.on(1);
     arrive();

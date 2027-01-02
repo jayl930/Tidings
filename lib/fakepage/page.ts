@@ -1041,7 +1041,7 @@ export class FakePage implements Truth {
   }
   private onceMore = false;
 
-  /** The user leaves the reader with Gmail's own Back button, or the browser's where that leads to the list. `byItself`: Gmail does, and no hand is on its page. */
+  /** The user leaves the reader by a way of Gmail's or the browser's that leads to the list. `byItself`: Gmail's own code does, for a press heard already (its Back button) or for none. */
   back(byItself = false): void {
     if (this.shown !== 'reader') return;
     if (byItself) this.went = this.sched.now;
@@ -2698,7 +2698,7 @@ export class FakePage implements Truth {
         if (!up()) return;
         // (From an email under '#all/<id>' Gmail's Back leads to all mail.)
         if (act === '19' && this.replies.refuses()) return;
-        if (act === '19') return behind ? this.go('all', true, false) : this.back();
+        if (act === '19') return behind ? this.go('all', true, false) : this.back(true);
         const to: Op = { type: 'inbox', from: this.box.get(id)?.trash ? 'trash' : 'archive' };
         const op: Op | null = act === '7' ? { type: 'archive' } : act === '10' ? { type: 'trash' } : act === '2' ? { type: 'read', on: false } : act === '8' ? to : null;
         // (Not yet, for mail that was unread as it came up a moment ago: nothing comes of the press, and Gmail marks it as read.)

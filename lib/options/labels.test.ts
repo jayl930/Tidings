@@ -3,6 +3,7 @@
 import { h, render } from 'preact';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { FREE_MS } from '../app/sorting';
+import { Locks } from '../fakepage/locks';
 import { ELSE_MS } from '../labels/protocol';
 import { LIST_MS } from '../sort/protocol';
 
@@ -12,7 +13,6 @@ vi.stubGlobal('browser', kept.areas);
 vi.stubGlobal('scrollTo', () => {});
 
 const ME = 'me@example.com';
-const mine = () => kept.values.get(`sync:settings:${ME}`) as Record<string, unknown>;
 const real = setTimeout;
 const rest = (ms = 20): Promise<unknown> => (setTimeout === real ? new Promise((r) => real(r, ms)) : vi.advanceTimersByTimeAsync(ms));
 const $ = <T extends HTMLElement>(sel: string) => document.querySelector<T>(sel);
@@ -32,7 +32,11 @@ const press = async (page: string | null = null) => {
   await rest();
 };
 
-beforeEach(() => kept.clear());
+beforeEach(() => {
+  kept.clear();
+  answered = 0;
+  Object.defineProperty(navigator, 'locks', { configurable: true, value: new Locks().of({}) });
+});
 afterEach(() => {
   render(null, document.body);
   vi.useRealTimers();
@@ -45,8 +49,11 @@ interface Req {
 const req = () => kept.values.get(`local:labelReq:${ME}`) as Req;
 type There = readonly (readonly [path: string, color: string | null])[];
 const THERE: There = [['Finance', '#1e53b8'], ['Finance/Acme', null], ['Projects', null], ['Projects/Acme', null], ['Projects/Acme/Old', null]];
-/** The tab answers what it was asked last. */
+let answered = 0;
+/** The tab answers what it was asked last, as soon as it is. */
 const answers = async (more: { error?: string; saved?: boolean } = {}, there: There | null = THERE) => {
+  while (!(req()?.at > answered)) await rest();
+  answered = req().at;
   await kept.storage.setItem(`local:labels:${ME}`, { to: req().at, at: Date.now(), labels: there && there.map(([path, color]) => ({ path, color, listed: true })), ...more });
   await rest();
 };
@@ -63,8 +70,19 @@ const type = async (text: string) => {
   await rest();
 };
 const save = () => click($('.edit .btn.filled'));
-const start = async (settings: object = {}, there = THERE) => {
-  kept.values.set(`sync:settings:${ME}`, settings);
+const key = async (k: string, more: KeyboardEventInit = {}) => {
+  $('.edit input')!.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, ...more }));
+  await rest();
+};
+/** Where the focus is: a label, or what else says so. */
+const at = () => (document.activeElement as HTMLElement).title || document.activeElement!.textContent!.trim();
+/** The page is open, with the labels as they were last, and the tab is asked for them. */
+const begin = async (there = THERE) => {
+  kept.values.set(`local:labels:${ME}`, { to: 1, at: 1, labels: there.map(([path, color]) => ({ path, color, listed: true })) });
+  await press();
+  await open('labels');
+};
+const start = async (there = THERE) => {
   await press();
   await open('labels');
   await answers({}, there);
@@ -73,7 +91,7 @@ const start = async (settings: object = {}, there = THERE) => {
 it('is where the page opens when a panel asks for it, also while it is open on something else', async () => {
   await press('labels');
   await open();
-  expect([said('h2'), said('.empty')]).toEqual([['Labels'], ['Reading your labels from Gmail…']]);
+  await vi.waitFor(() => expect([said('h2'), said('.empty')]).toEqual([['Labels'], ['Reading your labels from Gmail…']]));
   await answers();
   expect(tree()).toEqual(THERE.map(([p]) => p));
   location.hash = 'keys';
@@ -91,12 +109,12 @@ it('asks Gmail only for what is to be another way than before', async () => {
   await pick('Finance/Acme');
   await type('Bolt');
   await save();
-  expect(req()).toEqual({ kind: 'save', at: expect.any(Number), from: 'Finance/Acme', path: 'Finance/Bolt' });
+  expect(req()).toEqual({ kind: 'save', at: expect.any(Number), until: expect.any(Number), from: 'Finance/Acme', path: 'Finance/Bolt' });
   expect([said('.edit .btn.filled'), $<HTMLFieldSetElement>('.edit fieldset')!.disabled]).toEqual([['Saving…'], true]);
 });
 
 it('has a color that is none of the usual ones among them, chosen, and still there once another was tried', async () => {
-  await start({}, [['Finance', '#123456'], ['Projects', '#1e53b8']]);
+  await start([['Finance', '#123456'], ['Projects', '#1e53b8']]);
   const tints = () => $$('.tints button');
   const chosen = () => tints().filter((b) => b.getAttribute('aria-pressed') === 'true').map((b) => b.getAttribute('aria-label'));
   await pick('Projects');
@@ -128,17 +146,16 @@ it('does not send Gmail a name it could not have', async () => {
   expect([said('.wrong'), req().at]).toEqual([['There is a label with this name already.'], was]);
 });
 
-it('has what is pinned and hidden go along with a label, once Gmail has done it and not before', async () => {
-  await start({ pinned: ['Projects/Acme', 'Finance/Acme'], hidden: ['Projects/Acme/Old'] });
-  const its = () => [mine().pinned, mine().hidden];
+it('says what Gmail does not take, and closes once it has done it', async () => {
+  await start();
   await pick('Projects/Acme');
   await type('Bolt');
   await save();
   await answers({ error: 'That name is taken.' });
-  expect([its(), said('.wrong')]).toEqual([[['Projects/Acme', 'Finance/Acme'], ['Projects/Acme/Old']], ['That name is taken.']]);
+  expect([said('.wrong'), $<HTMLInputElement>('.edit input')!.value]).toEqual([['That name is taken.'], 'Bolt']);
   await save();
   await answers({ saved: true });
-  expect([its(), $('.edit')]).toEqual([[['Projects/Bolt', 'Finance/Acme'], ['Projects/Bolt/Old']], null]);
+  expect([said('.wrong'), $('.edit')]).toEqual([[], null]);
 });
 
 it('says what went wrong also where the label is not in the list any more, and keeps the list where the tab does not know how it is now', async () => {
@@ -155,8 +172,8 @@ it('says what went wrong also where the label is not in the list any more, and k
   expect([said('.wrong'), tree(), !!$('.edit')]).toEqual([['Not here.'], THERE.map(([p]) => p), true]);
 });
 
-it('asks before a label goes, with the names of all that go, and takes them out of what is pinned', async () => {
-  await start({ pinned: ['Projects/Acme/Old', 'Finance/Acme'] });
+it('asks before a label goes, with the names of all that go', async () => {
+  await start();
   await pick('Projects/Acme');
   const was = req().at;
   await click($('.edit .btn.danger'));
@@ -165,9 +182,9 @@ it('asks before a label goes, with the names of all that go, and takes them out 
   expect([req().at, $('dialog')]).toEqual([was, null]);
   await click($('.edit .btn.danger'));
   await click($('dialog .btn.gone'));
-  expect(req()).toEqual({ kind: 'remove', at: expect.any(Number), all: ['Projects/Acme', 'Projects/Acme/Old'] });
+  expect(req()).toEqual({ kind: 'remove', at: expect.any(Number), until: expect.any(Number), all: ['Projects/Acme', 'Projects/Acme/Old'] });
   await answers({}, THERE.slice(0, 3));
-  expect([mine().pinned, tree()]).toEqual([['Finance/Acme'], ['Finance', 'Finance/Acme', 'Projects']]);
+  expect([tree(), $('.edit')]).toEqual([['Finance', 'Finance/Acme', 'Projects'], null]);
 });
 
 it('says that Gmail is to be opened where no tab of it answers, and asks again when the user is back', async () => {
@@ -182,4 +199,114 @@ it('says that Gmail is to be opened where no tab of it answers, and asks again w
   expect(req().at).toBeGreaterThan(was);
   await answers();
   expect([tree().length, said('.empty')]).toEqual([5, []]);
+});
+
+it('asks whether a label goes also where it turns out meanwhile that it is gone', async () => {
+  await begin();
+  await pick('Projects/Acme');
+  await click($('.edit .btn.danger'));
+  await answers({}, THERE.slice(0, 3));
+  expect([said('dialog h2'), said('dialog li'), tree()]).toEqual([['Delete “Acme”?'], ['Old'], ['Finance', 'Finance/Acme', 'Projects']]);
+  await click($('dialog .btn.text'));
+  expect($('dialog')).toBeNull();
+});
+
+it('changes and deletes while the labels are still being read', async () => {
+  await begin();
+  await pick('Finance/Acme');
+  await type('Bolt');
+  await save();
+  expect($<HTMLFieldSetElement>('.edit fieldset')!.disabled).toBe(true);
+  await answers();
+  expect([req().kind, $<HTMLFieldSetElement>('.edit fieldset')!.disabled]).toEqual(['save', true]);
+  await answers({ saved: true });
+  await pick('Finance/Acme');
+  await click($('.edit .btn.danger'));
+  await click($('dialog .btn.gone'));
+  expect([req().kind, $<HTMLFieldSetElement>('.edit fieldset')!.disabled]).toEqual(['remove', true]);
+});
+
+it('sends what the user changed and nothing else, also where Gmail has it another way by then', async () => {
+  await begin();
+  await pick('Finance');
+  await answers({}, [['Finance', '#d93025'], ...THERE.slice(1)]);
+  expect($('.tints [aria-pressed="true"]')!.getAttribute('aria-label')).toBe('#d93025');
+  await type('Money');
+  await save();
+  expect(req()).toEqual({ kind: 'save', at: expect.any(Number), until: expect.any(Number), from: 'Finance', path: 'Money' });
+});
+
+it('reads them once more where a change was made and the tab cannot say how they are now', async () => {
+  await start();
+  await pick('Finance');
+  await type('Money');
+  await save();
+  await answers({ saved: true }, null);
+  expect([$('.edit'), req().kind, tree()]).toEqual([null, 'list', THERE.map(([p]) => p)]);
+  await answers({}, [['Money', null]]);
+  expect(tree()).toEqual(['Money']);
+});
+
+it('has the focus where the form was: on the label, on the one in its place, or on the button for a new one', async () => {
+  await start();
+  await pick('Finance/Acme');
+  await key('Escape');
+  expect([$('.edit'), at()]).toEqual([null, 'Finance/Acme']);
+  await pick('Finance/Acme');
+  await type('Bolt');
+  await save();
+  await answers({ saved: true }, [THERE[0]!, ['Finance/Bolt', null], ...THERE.slice(2)]);
+  expect(at()).toBe('Finance/Bolt');
+  for (const [path, left, next] of [['Projects/Acme', 3, 'Projects'], ['Finance', 2, 'Projects'], ['Projects', 0, 'New label']] as const) {
+    await pick(path);
+    await click($('.edit .btn.danger'));
+    await click($('dialog .btn.gone'));
+    await answers({}, left === 2 ? [['Projects', null]] : THERE.slice(0, left));
+    expect(at()).toBe(next);
+  }
+  await click($('.btn.new'));
+  await key('Escape');
+  expect(at()).toBe('New label');
+});
+
+it('leaves Escape to the input method while it has a syllable open', async () => {
+  await start();
+  await pick('Finance/Acme');
+  await key('Escape', { isComposing: true });
+  expect($('.edit')).not.toBeNull();
+});
+
+it('asks once, however often the user comes by meanwhile', async () => {
+  vi.useFakeTimers();
+  await press();
+  await open('labels');
+  await rest(200);
+  const was = req().at;
+  for (const to of ['keys', 'labels', 'keys', 'labels']) {
+    location.hash = to;
+    window.dispatchEvent(new Event('hashchange'));
+    await rest(200);
+  }
+  expect([req().at, said('.empty')]).toEqual([was, ['Reading your labels from Gmail…']]);
+  await rest(ELSE_MS + FREE_MS + LIST_MS);
+  expect(said('.empty')[0]).toMatch(/^Open Gmail/);
+});
+
+it('has what one page asks for wait until the tab is through with what another one asked for', async () => {
+  const page = async () => {
+    vi.resetModules();
+    const store = await import('./store');
+    await store.selectAccount(ME);
+    return store;
+  };
+  const [one, two] = [await page(), await page()];
+  const saved = one.askLabels({ kind: 'save', from: 'Finance', path: 'Money' });
+  await rest();
+  const listed = two.askLabels({ kind: 'list' });
+  await rest();
+  expect(req().kind).toBe('save');
+  await answers({ saved: true });
+  expect([(await saved)!.saved, req().kind]).toEqual([true, 'list']);
+  await answers();
+  expect((await listed)!.labels).toHaveLength(THERE.length);
 });

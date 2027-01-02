@@ -40,6 +40,7 @@
  *   joined it since is taken off that or added to it. At the end of the list
  *   the rows are counted.
  */
+import type { Grouping } from './bundles';
 import type { Mail } from './mail';
 import { mergeOrder } from './order';
 import { spelled } from './home';
@@ -61,6 +62,16 @@ const wordFor = (label: string): string => 'label:' + (spelled(label) || `"${lab
 
 /** The search for all mail of these labels. */
 export const queryFor = (labels: readonly string[]): string => (labels.length === 1 ? wordFor(labels[0]!) : `(${labels.map(wordFor).join(' OR ')})`);
+
+/** The labels a bundle is made of: where it is one for a top-level label, those below it too, for a search for a label finds nothing of them. `labels`: all that are known of. */
+export function under(label: string, { nested, hidden }: Grouping, labels: () => readonly string[]): string[] {
+  if (nested !== 'parent') return [label];
+  return [label, ...[...new Set(labels())].filter((l) => l.startsWith(label + '/') && !hidden.includes(l)).sort()];
+}
+
+/** The search for all mail of a bundle, by the labels that are known of now. */
+export const queryOf = (label: string, settings: PanelSettings, mail: Mail): string =>
+  queryFor(under(label, settings, () => [...settings.pinned, ...mail.all().flatMap((id) => mail.shown(id)!.labels)]));
 
 /** What stands above everything that a page can show. */
 const TOP = '';
@@ -229,7 +240,7 @@ export class AllMail {
   next(): Asking | null {
     const label = this.key === null ? null : allOf(this.key);
     if (!this.due || label === null) return null;
-    if (this.due === 'anew' || this.list === null) return { list: searchOf(queryFor(this.labels(label))), page: 1 };
+    if (this.due === 'anew' || this.list === null) return { list: searchOf(queryOf(label, this.settings(), this.mail)), page: 1 };
     const on = new Set(this.rows(this.key!));
     const still = [...this.counted].filter((id) => on.has(id)).length;
     return { list: this.list, page: Math.max(this.least, Math.floor(still / this.size) + 1) };
@@ -247,14 +258,6 @@ export class AllMail {
   again(list: ListKey): void {
     if (list === this.list) this.due ??= this.asked;
     this.asked = null;
-  }
-
-  /** The labels a bundle is made of. Where it is one for a top-level label, those below it that are known: a search for a label finds nothing of the ones below it. */
-  private labels(label: string): string[] {
-    const { nested, hidden, pinned } = this.settings();
-    if (nested !== 'parent') return [label];
-    const all = [...pinned, ...this.mail.all().flatMap((id) => this.mail.shown(id)!.labels)];
-    return [label, ...[...new Set(all)].filter((l) => l.startsWith(label + '/') && !hidden.includes(l)).sort()];
   }
 
   /** For whoever puts the rows of a page in order: the row they come after. */

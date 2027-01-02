@@ -23,7 +23,7 @@ import { accountOf, accountSlot, cleanHash, mainView } from '../engine/dom';
 import type { Wheel } from '../engine/env';
 import { ACCOUNT_ASK_MS, ACCOUNT_WAIT_MS, type App } from './app';
 
-/** Gmail gets this long to be through with what it does for us. It is sent there all the same then. (The options page waits for that, and for the look at them after it: ASK_MS in ui/options/App.tsx.) */
+/** Gmail gets this long to be through with what it does for us. It is sent there all the same then. (The options page waits for that, and for the look at them after it: ASK_MS in lib/options/store.ts.) */
 export const FREE_MS = 5_000;
 /** How often it is looked whether it is. */
 const LOOK_MS = 50;
@@ -50,10 +50,11 @@ export function startSorting(env: Wheel, app: () => App | null, sorter: Sorter):
   };
   const way: Way = {
     out: (place) =>
-      new Promise((gone) => {
+      new Promise((gone, no) => {
         const began = env.now();
         const look = (): void => {
-          if (over) return;
+          // (Nobody else gets their turn before this one is over.)
+          if (over) return no(new Error('this tab is through'));
           if (!free() && env.now() - began < FREE_MS) return void env.after(LOOK_MS, look);
           const back = cleanHash(env.hash());
           const caret = app()?.engine.wayOut(place);

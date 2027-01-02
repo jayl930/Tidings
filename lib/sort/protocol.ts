@@ -29,10 +29,8 @@ export interface FilterList {
   error?: string;
 }
 
-export type SortReq =
-  | { kind: 'list'; at: number }
-  | { kind: 'run'; at: number; ids: string[] }
-  | { kind: 'stop'; at: number };
+/** `until`: so long the page waits for it. */
+export type SortReq = { at: number; until: number } & ({ kind: 'list' } | { kind: 'run'; ids: string[] } | { kind: 'stop' });
 
 export type ItemStatus = 'waiting' | 'running' | 'done' | 'failed';
 
@@ -50,12 +48,11 @@ export const jobKey = (a: string) => `local:sortJob:${a}` as const;
 /** A run that has not moved for this long belongs to a closed Gmail tab. */
 export const STALE_MS = 90_000;
 
-/** What the tab's look at the filters is made of, ms at most: it makes sure that no other tab is at it, Gmail shows them, and Gmail draws the last of them. */
-export const CLAIM_MS = 240;
+/** What the tab's look at the filters is made of, ms at most: Gmail shows them, and draws the last of them. */
 export const WAIT_MS = 15_000;
 export const DRAW_MS = 300;
-/** So long that look takes at most. In a tab nobody looks at a clock can be a second late, at each of the three and as it sets out. */
-export const LIST_MS = CLAIM_MS + WAIT_MS + DRAW_MS + 4 * 1_000;
+/** So long that look takes at most. In a tab nobody looks at a clock can be a second late, at both of them and as it sets out. */
+export const LIST_MS = WAIT_MS + DRAW_MS + 3 * 1_000;
 
 /** Short stable hash, for filter ids. */
 export function hash(s: string): string {

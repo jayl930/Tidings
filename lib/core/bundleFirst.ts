@@ -24,7 +24,7 @@
  * - The first of Gmail's pages shows what it has of the bundle at once. The
  *   rows of the search come in below those: they are older.
  */
-import { queryFor } from './allMail';
+import { queryFor, under } from './allMail';
 import type { Grouping } from './bundles';
 import { labelOf, NO_LABEL, searchOf, type ListKey, type ViewKey } from './types';
 
@@ -41,12 +41,6 @@ export function bundleSearch(key: ViewKey, settings: Grouping, labels: () => rea
   const label = labelOf(key);
   if (label === null) return key === NO_LABEL ? searchOf('in:inbox has:nouserlabels') : null;
   return searchOf(`in:inbox ${queryFor(under(label, settings, labels))}`);
-}
-
-/** The labels it is made of: where it is one for a top-level label, those below it too, for a search for a label finds nothing of them. */
-export function under(label: string, { nested, hidden }: Grouping, labels: () => readonly string[]): string[] {
-  if (nested !== 'parent') return [label];
-  return [label, ...[...new Set(labels())].filter((l) => l.startsWith(label + '/') && !hidden.includes(l)).sort()];
 }
 
 export class BundleFirst {

@@ -10,7 +10,6 @@ import {
   account,
   askLabels,
   labels,
-  lastLabels,
   clearLog,
   filterList,
   followPanel,
@@ -31,15 +30,14 @@ import {
   settings,
 } from '../../lib/options/store';
 import type { LabelChange } from '../../lib/app/labelLog';
-import { FREE_MS } from '../../lib/app/sorting';
 import { GMAIL_VIEWS, MAX_VIEWS, type GmailView } from '../../lib/core/gmailViews';
 import type { HomeSection } from '../../lib/core/home';
 import { pinnedAs, pinnedBundles, pinnedWith } from '../../lib/core/panel';
 import { download, labelLogCsv, labelLogJson } from '../../lib/options/logFile';
 import { OURS } from '../../lib/screen/ours';
 import { VIEW_BOX, VIEW_ICONS } from '../../lib/widgets/viewIcons';
-import { COLORS, ELSE_MS, leafOf, outerOf, within, type Label } from '../../lib/labels/protocol';
-import { LIST_MS, STALE_MS, type FilterInfo, type SortJob } from '../../lib/sort/protocol';
+import { COLORS, leafOf, outerOf, within, type Label } from '../../lib/labels/protocol';
+import { STALE_MS, type FilterInfo, type SortJob } from '../../lib/sort/protocol';
 
 const SECTIONS = [
   { id: 'general', name: 'General' },
@@ -108,7 +106,7 @@ export function App() {
             {section === 'bundles' && <Bundles />}
             {section === 'sidebar' && <Sidebar />}
             {section === 'labels' && <Labels key={account.value} />}
-            {section === 'sort' && <SortMail />}
+            {section === 'sort' && <SortMail key={account.value} />}
             {section === 'home' && <Home />}
             {section === 'keys' && <Keys />}
             {section === 'log' && <Log />}
@@ -345,17 +343,14 @@ function Sidebar() {
 
 /* ---------- Labels ---------- */
 
-/** What is open: a label, or one that is new (`from` null), as it is to be. */
+/** What is open: a label, or one that is new (`from` null), and what of it is to be another way. Left out: that is as Gmail has it. */
 interface Draft {
   from: string | null;
-  name: string;
+  name?: string;
   /** The label it is inside of, '' at the top. */
-  outer: string;
-  color: string | null;
+  outer?: string;
+  color?: string | null;
 }
-
-/** So long a tab of Gmail takes at most to make a change, once it is there. */
-const CHANGE_MS = 45_000;
 
 const joined = (outer: string, name: string): string => (outer ? `${outer}/${name}` : name);
 const deep = (path: string): number => path.split('/').length - 1;
@@ -363,69 +358,87 @@ const deep = (path: string): number => path.split('/').length - 1;
 function Labels() {
   const [draft, setDraft] = useState<Draft | null>(null);
   const [shut, setShut] = useState<readonly string[]>([]);
-  const [busy, setBusy] = useState<'list' | 'save' | 'remove' | null>('list');
+  /** They are being read, and apart from that one of them is being changed. */
+  const [reading, setReading] = useState(true);
+  const [busy, setBusy] = useState<'save' | 'remove' | null>(null);
   const [error, setError] = useState('');
+  /** No tab of Gmail answered. */
   const [none, setNone] = useState(false);
-  const [asking, setAsking] = useState(false);
-  const here = useRef(true);
+  /** The user is asked whether these go: one, and those inside it. */
+  const [asking, setAsking] = useState<string[] | null>(null);
+  const here = useRef<HTMLElement>(null);
 
-  /** Asks Gmail. Null: no tab of it answered. */
-  const ask = async (what: Parameters<typeof askLabels>[0], ms: number) => {
+  const list = async () => {
+    setReading(true);
+    const came = await askLabels({ kind: 'list' });
+    setReading(false);
+    setNone(!came);
+    if (came?.error) setError(came.error);
+  };
+  /** Gmail is to change one. Null: no tab of it answered. */
+  const change = async (what: Parameters<typeof askLabels>[0] & { kind: 'save' | 'remove' }) => {
     setBusy(what.kind);
     setError('');
-    const came = await askLabels(what, ms);
-    if (!here.current) return null;
+    const came = await askLabels(what);
     setBusy(null);
     setNone(!came);
     setError(came ? (came.error ?? '') : 'Gmail did not answer.');
+    // (It is done, and how they are now is not known.)
+    if (came && !came.labels && (came.saved || !came.error)) void list();
     return came;
   };
-  const list = () => void ask({ kind: 'list' }, ELSE_MS + ASK_MS);
-  useEffect(() => {
-    here.current = true;
-    void lastLabels();
-    list();
-    return () => void (here.current = false);
-  }, []);
+  useEffect(() => void list(), []);
   // The user was sent to Gmail and comes back: its tab is asked again.
+  const lacks = none || !labels.value;
   useEffect(() => {
-    if (!none || busy) return;
-    const back = () => document.visibilityState === 'visible' && list();
+    if (!lacks || reading || busy) return;
+    const back = () => document.visibilityState === 'visible' && (setError(''), void list());
     document.addEventListener('visibilitychange', back);
     return () => document.removeEventListener('visibilitychange', back);
-  }, [none, busy]);
+  }, [lacks, reading, busy]);
+
+  /** The form is gone: the focus goes to this label, or to the button for a new one. */
+  const goes = useRef<string | null>(null);
+  const shuts = (to: string | null = '') => ((goes.current = to ?? ''), setDraft(null));
+  useLayoutEffect(() => {
+    if (goes.current === null || draft) return;
+    const to = [...here.current!.querySelectorAll<HTMLElement>('.nm')].find((b) => b.title === goes.current);
+    goes.current = null;
+    (to ?? here.current!.querySelector<HTMLElement>('.new'))?.focus();
+  });
 
   const all = labels.value ?? [];
   const paths = all.map((l) => l.path);
   const has = (path: string) => paths.some((p) => p !== path && within(p, path));
   const shown = all.filter((l) => !shut.some((s) => s !== l.path && within(l.path, s)));
-  const inside = draft?.from != null ? paths.filter((p) => within(p, draft.from!)) : [];
-  const open = (l: Label) => {
+  const was = all.find((l) => l.path === draft?.from);
+  const open = (path: string | null) => {
     setError('');
-    setDraft(draft?.from === l.path ? null : { from: l.path, name: leafOf(l.path), outer: outerOf(l.path), color: l.color });
+    setDraft(path !== null && draft?.from === path ? null : { from: path });
   };
 
   const save = async () => {
     if (!draft || busy) return;
-    const name = draft.name.trim();
-    const path = joined(draft.outer, name);
-    const was = all.find((l) => l.path === draft.from);
+    const { from } = draft;
+    const name = (draft.name ?? leafOf(from ?? '')).trim();
+    const path = joined(draft.outer ?? outerOf(from ?? ''), name);
     if (!name) return setError('Give the label a name.');
     if (name.includes('/')) return setError('A name cannot have a “/” in it. To put a label in another one, use Inside.');
-    if (path !== draft.from && paths.some((p) => p.toLowerCase() === path.toLowerCase() && p !== draft.from)) return setError('There is a label with this name already.');
+    if (path !== from && paths.some((p) => p.toLowerCase() === path.toLowerCase() && p !== from)) return setError('There is a label with this name already.');
     const color = draft.color === (was?.color ?? null) ? undefined : draft.color;
-    if (path === draft.from && color === undefined) return setDraft(null);
-    const came = await ask({ kind: 'save', from: draft.from, path, color }, ELSE_MS + FREE_MS + CHANGE_MS);
+    if (path === from && color === undefined) return shuts(from);
+    const came = await change({ kind: 'save', from, path, color });
     if (!came) return;
     // (What it is in is unfolded: it is to be seen where it went.)
-    if (came.saved) setShut((s) => s.map((p) => (draft.from !== null && within(p, draft.from) ? path + p.slice(draft.from.length) : p)).filter((p) => p === path || !within(path, p)));
-    if (!came.error) setDraft(null);
-    else if (came.saved) setDraft({ from: path, name, outer: draft.outer, color: came.labels?.find((l) => l.path === path)?.color ?? null });
+    if (came.saved) setShut((s) => s.map((p) => (from !== null && within(p, from) ? path + p.slice(from.length) : p)).filter((p) => p === path || !within(path, p)));
+    if (!came.error) shuts(path);
+    else if (came.saved) setDraft({ from: path });
   };
-  const remove = async () => {
-    setAsking(false);
-    const came = await ask({ kind: 'remove', all: inside }, ELSE_MS + FREE_MS + CHANGE_MS);
-    if (came && !came.error) setDraft(null);
+  const remove = async (gone: string[]) => {
+    const at = shown.findIndex((l) => l.path === gone[0]);
+    const next = shown.slice(at).find((l) => !within(l.path, gone[0]!)) ?? shown[at - 1];
+    const came = await change({ kind: 'remove', all: gone });
+    if (came && !came.error) shuts(next?.path);
   };
 
   const gmail = `https://mail.google.com/mail/u/?authuser=${encodeURIComponent(account.value ?? '')}`;
@@ -435,32 +448,32 @@ function Labels() {
       draft={draft}
       onDraft={setDraft}
       outers={paths.filter((p) => draft.from === null || !within(p, draft.from))}
-      own={all.find((l) => l.path === draft.from)?.color ?? null}
-      paints={draft.from === null || !!all.find((l) => l.path === draft.from)?.listed}
-      busy={busy === 'save' || busy === 'remove' ? busy : null}
+      own={was?.color ?? null}
+      paints={draft.from === null || !!was?.listed}
+      busy={busy}
       error={error}
       onSave={() => void save()}
-      onCancel={() => (setError(''), setDraft(null))}
-      onDelete={() => setAsking(true)}
+      onCancel={() => (setError(''), shuts(draft.from))}
+      onDelete={() => (setError(''), setAsking(paths.filter((p) => within(p, draft.from!))))}
     />
   );
   return (
-    <section class="labels">
+    <section class="labels" ref={here}>
       <Head title="Labels" sub="Your Gmail labels. Changes here change them in Gmail.">
-        <button class="btn tonal new" disabled={!labels.value || !!busy} onClick={() => (setError(''), setDraft({ from: null, name: '', outer: '', color: null }))}>
+        <button class="btn tonal new" disabled={!labels.value || !!busy} onClick={() => open(null)}>
           <svg viewBox="0 -960 960 960" width="18" height="18" aria-hidden="true">
             <path fill="currentColor" d="M450-450H200v-60h250v-250h60v250h250v60H510v250h-60v-250Z" />
           </svg>
           New label
         </button>
       </Head>
-      {none && !busy && (
+      {none && !reading && !busy && (
         <p class="empty">
           Open <a href={gmail} target="_blank" rel="noreferrer">Gmail for {account.value}</a> in a tab, then come back here.
         </p>
       )}
       {error && !none && !(draft && (draft.from === null || shown.some((l) => l.path === draft.from))) && <p class="wrong" role="alert">{error}</p>}
-      {!labels.value && busy === 'list' && <p class="empty">Reading your labels from Gmail…</p>}
+      {!labels.value && reading && <p class="empty">Reading your labels from Gmail…</p>}
       {labels.value && !all.length && !draft && !none && <p class="empty">You have no labels yet.</p>}
       {draft?.from === null && form}
       <ul class="tree">
@@ -480,7 +493,7 @@ function Labels() {
                   <span class="fold" />
                 )}
                 <span class="sq" style={{ background: l.color ?? ((!l.listed && knownLabels.value.get(l.path)) || undefined) }} aria-hidden="true" />
-                <button class="nm" title={l.path} aria-expanded={on} disabled={busy === 'save' || busy === 'remove'} onClick={() => open(l)}>
+                <button class="nm" title={l.path} aria-expanded={on} disabled={!!busy} onClick={() => open(l.path)}>
                   {leafOf(l.path)}
                 </button>
               </div>
@@ -489,13 +502,14 @@ function Labels() {
           );
         })}
       </ul>
-      {asking && draft?.from != null && <AskDelete all={inside} onKeep={() => setAsking(false)} onDelete={() => void remove()} />}
+      {asking && <AskDelete all={asking} onAnswer={(yes) => (setAsking(null), yes && void remove(asking))} />}
     </section>
   );
 }
 
 function LabelForm(props: { draft: Draft; onDraft: (d: Draft) => void; outers: string[]; own: string | null; paints: boolean; busy: 'save' | 'remove' | null; error: string; onSave: () => void; onCancel: () => void; onDelete: () => void }) {
   const { draft, onDraft, busy, own } = props;
+  const color = draft.color === undefined ? own : draft.color;
   const field = useRef<HTMLInputElement>(null);
   // (Gmail had the say meanwhile, and nothing of the form the focus.)
   useLayoutEffect(() => void (!busy && field.current?.focus()), [busy]);
@@ -504,16 +518,16 @@ function LabelForm(props: { draft: Draft; onDraft: (d: Draft) => void; outers: s
       class="edit"
       aria-label={draft.from === null ? 'New label' : `Label ${draft.from}`}
       onSubmit={(e) => (e.preventDefault(), props.onSave())}
-      onKeyDown={(e) => e.key === 'Escape' && !busy && props.onCancel()}
+      onKeyDown={(e) => e.key === 'Escape' && !e.isComposing && !busy && props.onCancel()}
     >
       <fieldset disabled={!!busy}>
         <label>
           Name
-          <input ref={field} class="field" maxLength={225} autocomplete="off" value={draft.name} onInput={(e) => onDraft({ ...draft, name: e.currentTarget.value })} />
+          <input ref={field} class="field" maxLength={225} autocomplete="off" value={draft.name ?? leafOf(draft.from ?? '')} onInput={(e) => onDraft({ ...draft, name: e.currentTarget.value })} />
         </label>
         <label>
           Inside
-          <select class="field" value={draft.outer} onChange={(e) => onDraft({ ...draft, outer: e.currentTarget.value })}>
+          <select class="field" value={draft.outer ?? outerOf(draft.from ?? '')} onChange={(e) => onDraft({ ...draft, outer: e.currentTarget.value })}>
             <option value="">Nothing (top level)</option>
             {props.outers.map((p) => (
               <option key={p} value={p}>
@@ -524,7 +538,7 @@ function LabelForm(props: { draft: Draft; onDraft: (d: Draft) => void; outers: s
         </label>
         <div class="cap">
           Color
-          {props.paints && draft.color && (
+          {props.paints && color && (
             <button type="button" class="plain" onClick={() => onDraft({ ...draft, color: null })}>
               Remove color
             </button>
@@ -534,7 +548,7 @@ function LabelForm(props: { draft: Draft; onDraft: (d: Draft) => void; outers: s
           <div class="tints" role="group" aria-label="Color">
             {/* (A colour of the account's own, or an older one of Gmail's, stands after those there are for every label.) */}
             {(own && !COLORS.includes(own) ? [...COLORS, own] : COLORS).map((c) => (
-              <button type="button" key={c} aria-label={c} aria-pressed={c === draft.color} style={{ background: c }} onClick={() => onDraft({ ...draft, color: c })} />
+              <button type="button" key={c} aria-label={c} aria-pressed={c === color} style={{ background: c }} onClick={() => onDraft({ ...draft, color: c })} />
             ))}
           </div>
         ) : (
@@ -563,12 +577,12 @@ function LabelForm(props: { draft: Draft; onDraft: (d: Draft) => void; outers: s
 }
 
 /** Asks once more: a label that is gone does not come back. `all`: it, and the labels inside it, which go with it. */
-function AskDelete({ all, onKeep, onDelete }: { all: string[]; onKeep: () => void; onDelete: () => void }) {
+function AskDelete({ all, onAnswer }: { all: string[]; onAnswer: (yes: boolean) => void }) {
   const box = useRef<HTMLDialogElement>(null);
   useLayoutEffect(() => box.current?.showModal(), []);
   const [top, ...inner] = all;
   return (
-    <dialog ref={box} class="ask" aria-label="Delete label" onCancel={onKeep} onClose={onKeep}>
+    <dialog ref={box} class="ask" aria-label="Delete label" onClose={(e) => onAnswer(e.currentTarget.returnValue === 'yes')}>
       <h2>Delete “{leafOf(top!)}”?</h2>
       {inner.length > 0 && (
         <>
@@ -582,10 +596,10 @@ function AskDelete({ all, onKeep, onDelete }: { all: string[]; onKeep: () => voi
       )}
       <p>{inner.length ? "The mail stays, but the labels come off all of it. This can't be undone." : "The mail stays, but the label comes off all of it. This can't be undone."}</p>
       <div class="acts">
-        <button class="btn text" onClick={onKeep}>
+        <button class="btn text" onClick={() => box.current!.close()}>
           Cancel
         </button>
-        <button class="btn gone" onClick={onDelete}>
+        <button class="btn gone" onClick={() => box.current!.close('yes')}>
           Delete
         </button>
       </div>
@@ -609,26 +623,21 @@ function How({ st }: { st?: SortJob['items'][number] }) {
   );
 }
 
-/** The longest a tab of Gmail takes to answer: it is through with what it does for us, and then reads its filters. After that there is none that would. */
-const ASK_MS = FREE_MS + LIST_MS;
-
 function SortMail() {
   const [asked, setAsked] = useState(Date.now);
-  const [, tick] = useState(0);
+  /** No tab of Gmail answered. */
+  const [none, setNone] = useState(false);
   /** The switches as they were pressed. The others stand as they do by themselves (`isOn`). */
   const [on, setOn] = useState<Record<string, boolean>>({});
   const ask = () => {
     setAsked(Date.now());
-    void watchSort();
+    setNone(false);
+    void watchSort().then((came) => setNone(!came));
   };
   useEffect(() => {
     ask();
     return unwatchSortState;
-  }, [account.value]);
-  useEffect(() => {
-    const t = setTimeout(() => tick((n) => n + 1), ASK_MS + 100);
-    return () => clearTimeout(t);
-  }, [asked]);
+  }, []);
 
   const list = filterList.value;
   const job = sortJob.value;
@@ -658,14 +667,13 @@ function SortMail() {
 
   let body: ComponentChildren;
   if (!fresh && !running && !ran) {
-    body =
-      Date.now() - asked < ASK_MS ? (
-        <p class="empty">Reading your filters from Gmail…</p>
-      ) : (
-        <p class="empty">
-          Open <a href={gmail} target="_blank" rel="noreferrer">Gmail for {account.value}</a> in a tab, then come back here.
-        </p>
-      );
+    body = none ? (
+      <p class="empty">
+        Open <a href={gmail} target="_blank" rel="noreferrer">Gmail for {account.value}</a> in a tab, then come back here.
+      </p>
+    ) : (
+      <p class="empty">Reading your filters from Gmail…</p>
+    );
   } else if (list?.error) {
     body = <p class="empty">{list.error}</p>;
   } else if (!filters.length) {

@@ -144,6 +144,15 @@ export const wordOf = (term: string): { op: string; value: string } | null => {
   return m && { op: m[1]!.toLowerCase(), value: m[2]!.replace(/^\x22(.*)\x22$/, '$1').toLowerCase() };
 };
 
+/** A search in which these labels have another name, both as `spelled` has them. All else in it stays as it was typed. */
+export const relabelled = (query: string, names: ReadonlyMap<string, string>): string =>
+  query.replace(/(?:\x22[^\x22]*\x22|[^\s(){}\x22])+/g, (word) => {
+    const [, not, term] = /^(-?)(.*)$/s.exec(word)!;
+    const w = wordOf(term!);
+    const is = w?.op === 'label' && names.get(spelled(w.value));
+    return is ? `${not}label:${is}` : word;
+  });
+
 /** The kinds of star Gmail's has: knows. */
 const STAR = /-star$|-bang$|-guillemet$|-check$|-info$|-question$/;
 

@@ -23,7 +23,7 @@ import type { FoundPage, Short } from './port';
 import { Ticks } from './ticks';
 import { Trail, type Passage } from './trail';
 import { settle, targetsOf, type Then, type View, type Zone } from './view';
-import { SentMail } from './sentMail';
+import { SENT_MAIL, SentMail } from './sentMail';
 import { allView, bundleOf, byId, HOME, INBOX, labelOf, labelView, NO_LABEL, partOf, sentOf, sentView, wideOf, type Command, type Facts, type Labelled, type ListKey, type Op, type Part, type ThreadId, type Total, type ViewKey } from './types';
 
 const READ: Op = { type: 'read', on: true };
@@ -1121,7 +1121,9 @@ export class Core {
    */
   loaded(list: ListKey, stamp: number, rows: readonly Facts[], complete: boolean, asked = false, page?: FoundPage, short?: Short, of?: Total): void {
     this.change(() => {
-      this.counting(rows, () => this.commands.evidence(this.mail.observe(list, stamp, rows, complete, true, page && (this.all.after(list, page) ?? this.wrote.after(list, page)))), of);
+      // (Mail with no label is on no "Sent", and there may be many thousands of it.)
+      const some = list === SENT_MAIL ? rows.filter((f) => f.labels.length || this.mail.has(f.id)) : rows;
+      this.counting(some, () => this.commands.evidence(this.mail.observe(list, stamp, some, complete, true, page && (this.all.after(list, page) ?? this.wrote.after(list, page)))), of);
       if (list === INBOX) this.takeRest(rows);
       if (list === INBOX && complete) this.whole();
       if (list === INBOX && asked && this.onto) this.onto.read = true;

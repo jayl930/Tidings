@@ -6,7 +6,7 @@
 import { describe, expect, it } from 'vitest';
 import { rng } from '../sim/sched';
 import { asPrefs, PREFS_KEY, settingsKey, Stored } from './stored';
-import type { Kept } from './item';
+import { fields, Item, type Kept } from './item';
 
 /**
  * The browser's storage as several tabs see it: what a tab asks reaches it
@@ -199,10 +199,26 @@ describe('what the user sets on the screen', () => {
     b.settle();
     stored.setPrefs({ collapsed: true });
     stored.stop();
-    stored.setPrefs({ width: 320 });
-    stored.setSettings(() => ({ pinned: [] }));
+    const told: boolean[] = [];
+    stored.setPrefs({ width: 320 }, (kept) => told.push(kept));
+    stored.setSettings(() => ({ pinned: [] }), (kept) => told.push(kept));
     b.settle();
-    expect(b.written.length).toBe(0);
+    expect([b.written.length, told]).toEqual([0, [false, false]]);
+  });
+
+  it('is not said to be kept by the answer to what was written before, for who was away from that value meanwhile', () => {
+    const b = new Browser({ one: { n: 1 } });
+    const item = new Item<{ n: number }>(b.tab(), (v) => ({ n: 0, ...fields(v) }), () => {});
+    item.under('one');
+    b.settle();
+    item.change(() => ({ n: 2 }));
+    while (!b.written.length) b.next();
+    item.under('other');
+    item.under('one');
+    const seen: unknown[] = [];
+    item.change(() => ({ n: 3 }), (kept) => seen.push(kept, b.values.one));
+    b.settle();
+    expect(seen).toEqual([true, { n: 3 }]);
   });
 });
 

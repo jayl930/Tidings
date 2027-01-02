@@ -255,9 +255,9 @@ describe('the caret of a reply, over a way to the settings and back', () => {
   });
 
   /** Whether anybody else hears of a key, down and up. */
-  const hears = (k: string, more: KeyboardEventInit = {}): boolean[] => {
+  const hears = (k: string, more: KeyboardEventInit = {}, types = ['keydown', 'keyup']): boolean[] => {
     const { KeyboardEvent } = doc.defaultView!;
-    return ['keydown', 'keyup'].map((type) => {
+    return types.map((type) => {
       let heard = false;
       const listen = (): void => void (heard = true);
       doc.addEventListener(type, listen);
@@ -290,6 +290,17 @@ describe('the caret of a reply, over a way to the settings and back', () => {
     expect(hears('e')).toEqual(NOBODY);
     does();
     expect(hears('e')).toEqual(ALL);
+  });
+
+  it.each<[string, () => void, KeyboardEventInit, boolean]>([
+    ['held down since then', () => (now += BACK_MS), { repeat: true }, false],
+    ['pressed again, where nobody was told that it went up', () => (now += BACK_MS), {}, true],
+    ['going up after the extension was turned off and on', () => (caret.stop(), caret.start()), { repeat: true }, true],
+  ])('of a key that was taken, %s', (_name, does, more, heard) => {
+    goes()(true);
+    expect(hears('e', {}, ['keydown'])).toEqual([false]);
+    does();
+    expect(hears('e', more, ['keydown', 'keypress', 'keyup'])).toEqual([heard, heard, heard]);
   });
 
   it('keys are heard on the way where nothing was being written', () => {

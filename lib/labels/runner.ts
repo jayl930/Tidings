@@ -7,29 +7,29 @@
  * It knows of the tab only the way there and back (`Way`).
  */
 import { storage } from 'wxt/utils/storage';
-import { giveTurn, TAB, takeTurn } from '../sort/turn';
+import { inTurn, isSorting, quiet, take } from '../sort/turn';
 import * as D from './labelsDom';
-import { ELSE_MS, HEARD_MS, labelReqKey, labelsKey, type LabelAnswer, type LabelReq } from './protocol';
+import { ELSE_MS, HEARD_MS, labelReqKey, labelsKey, renamed, within, type LabelAnswer, type LabelReq } from './protocol';
 
 /** The way to a page of Gmail's settings, and back from there. `changed`: the labels are not what they were. */
 export interface Way {
   out(place: string): Promise<(changed?: boolean) => void>;
 }
 
+/** What else goes by the names of labels: each of these is called so now, or is gone (null). */
+export type Renamed = (names: ReadonlyMap<string, string | null>) => Promise<void>;
+
+/** What this tab goes by. */
+const TAB = Math.random().toString(36).slice(2);
 const UNREAD = "Gmail's Labels settings did not open. Reload the Gmail tab and try again.";
+const SORTING = 'Gmail is sorting your mail. Try again once that is done.';
 
-export function installLabelRunner(account: string, way: Way): () => void {
-  const started = Date.now();
+export function installLabelRunner(account: string, way: Way, along: Renamed): () => void {
+  const key = labelReqKey(account);
+  const told = () => storage.getItem<LabelAnswer>(labelsKey(account));
+  const tell = (a: LabelAnswer) => storage.setItem(labelsKey(account), a);
 
-  const onReq = async (r: LabelReq | null): Promise<void> => {
-    if (!r || r.at < started - 2000 || Date.now() - r.at > 15_000) return;
-    const told = () => storage.getItem<LabelAnswer>(labelsKey(account));
-    const answered = async () => (await told())?.to === r.at;
-    const last = await told();
-    if (last?.by && last.by !== TAB && Date.now() - last.at < HEARD_MS) await new Promise((go) => setTimeout(go, ELSE_MS));
-    // (That tab was quick, and is through with it: the turn is not taken for that, for it would miss the next request meanwhile.)
-    if ((await answered()) || !(await takeTurn(account))) return;
-    if (await answered()) return giveTurn(account);
+  const does = async (r: LabelReq): Promise<void> => {
     let back: (changed?: boolean) => void = () => {};
     let changed = false;
     let knows = true;
@@ -40,13 +40,16 @@ export function installLabelRunner(account: string, way: Way): () => void {
         throw new D.Refused(UNREAD);
       });
       if (r.kind === 'save') {
-        await D.save(r.from, r.path);
+        const its = (D.labels() ?? []).map((l) => l.path).filter((p) => r.from !== null && within(p, r.from));
+        knows = await D.save(r.from, r.path);
         changed = answer.saved = true;
+        await along(new Map(its.map((p) => [p, renamed(p, r.from!, r.path)])));
         if (r.color !== undefined) await D.paint(r.path, r.color);
       } else if (r.kind === 'remove') {
         // (Whatever is said of it then: Gmail may have done it.)
         changed = true;
-        await D.remove(r.all);
+        knows = await D.remove(r.all);
+        await along(new Map(r.all.map((p) => [p, null])));
       }
     } catch (e) {
       answer.error = e instanceof D.Refused ? e.message : 'Something went wrong in Gmail. Try again.';
@@ -54,13 +57,27 @@ export function installLabelRunner(account: string, way: Way): () => void {
       if (!(e instanceof D.Refused)) console.error('[tidings] labels:', e);
       await D.closeAll();
     } finally {
-      if (knows && answer.error !== UNREAD) answer.labels = D.labels();
+      if (knows) answer.labels = D.labels();
       back(changed);
-      // (The extension may have been reloaded under this tab: then nobody has to hear of it.)
-      await storage.setItem(labelsKey(account), { ...answer, at: Date.now() }).catch(() => {});
-      giveTurn(account);
+      await tell({ ...answer, at: Date.now() });
     }
   };
 
-  return storage.watch<LabelReq>(labelReqKey(account), (r) => void onReq(r));
+  const onReq = async (): Promise<void> => {
+    const last = await told();
+    // (What was known of them stands.)
+    if (await isSorting(account)) {
+      const r = await take<LabelReq>(key);
+      return r ? tell({ ...(last ?? { labels: null, at: 0 }), to: r.at, error: SORTING, saved: false }) : undefined;
+    }
+    if (last?.by && last.by !== TAB && Date.now() - last.at < HEARD_MS) await new Promise((go) => setTimeout(go, ELSE_MS));
+    await inTurn(account, async () => {
+      const r = await take<LabelReq>(key);
+      if (r) await does(r);
+    });
+  };
+
+  // (What was asked for before this tab was there is done as well. Where the extension was reloaded under it nobody has to hear of it.)
+  quiet(onReq());
+  return storage.watch<LabelReq>(key, (r) => r && quiet(onReq()));
 }

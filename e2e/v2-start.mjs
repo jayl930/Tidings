@@ -88,16 +88,16 @@ for (const split of [false, true]) {
   await page.waitForTimeout(1500);
   check(`${where}, Esc: it does not come up again`, await painted(), ['our rows']);
 
-  // The browser's Back and Forward, with the tab's own history.
+  // The browser's Back and Forward, with the tab's own history. (By the page's code it would be Gmail that goes back, and no press of the user's.)
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('Enter');
   await stageIs(page, reading);
   await settled();
-  await page.evaluate(() => history.back());
+  await page.goBack({ waitUntil: 'commit' });
   await until(page, () => window.gmail.opened === null);
   await settled();
   check(`${where}, the browser's Back: our list`, [(await painted()).at(-1), (await how()).up], ['our rows', null]);
-  await page.evaluate(() => history.forward());
+  await page.goForward({ waitUntil: 'commit' });
   await until(page, (id) => window.gmail.opened === id, idOf(5));
   await settled();
   // (The page stands still until then: a frame of our list alone is there or not, and none comes after the email.)

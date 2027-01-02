@@ -2,7 +2,7 @@
 /** What is done to the labels in Gmail's own settings (labelsDom.ts), on the stand-in's (lib/fakepage/labelSettings.ts): above all what is not done. In a browser: e2e/v2-labels.mjs. */
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { Labels } from '../fakepage/labelSettings';
-import { Behind, closeAll, LABELS, labels, openLabels, paint, remove, save } from './labelsDom';
+import { Behind, closeAll, LABELS, labels, openLabels, paint, Refused, remove, save } from './labelsDom';
 
 let gmail: Labels;
 beforeEach(() => {
@@ -27,11 +27,16 @@ function more(...paths: string[]): void {
   gmail.view(el);
 }
 /** Waits for it as long as it takes. Gives what stopped it, or null. */
-async function done(work: Promise<void>): Promise<Error | null> {
+async function done(work: Promise<unknown>): Promise<Error | null> {
   let came: Error | null | undefined;
   work.then(() => (came = null), (e: Error) => (came = e));
   for (let ms = 0; came === undefined && ms < 60_000; ms += 50) await vi.advanceTimersByTimeAsync(50);
   return came!;
+}
+/** The user goes somewhere else in Gmail. */
+function leaves(): void {
+  location.hash = 'inbox';
+  document.getElementById('settings')!.remove();
 }
 const paths = () => gmail.now.map(([p]) => p);
 const open = () => document.querySelectorAll('[role="alertdialog"], [role="menu"]').length;
@@ -87,7 +92,7 @@ it('leaves the address alone where a new message is open beside the labels, and 
 it('sets a color and takes it off, whatever the words of the menu are', async () => {
   expect(await done(paint('Projects/Cloud', '#1e53b8'))).toBeNull();
   expect(await done(paint('Projects/Acme/Old', null))).toBeNull();
-  expect(labels().filter((l) => /Cloud|Old/.test(l.path)).map((l) => l.color)).toEqual([null, '#1e53b8']);
+  expect(labels()!.filter((l) => /Cloud|Old/.test(l.path)).map((l) => l.color)).toEqual([null, '#1e53b8']);
 });
 
 it('says so where this tab does not have the label, whatever is asked for it, and waits a moment for it', async () => {
@@ -98,4 +103,25 @@ it('says so where this tab does not have the label, whatever is asked for it, an
   await vi.advanceTimersByTimeAsync(1000);
   more('Projects/New');
   expect([await late, paths().includes('Projects/Newer')]).toEqual([null, true]);
+});
+
+it('knows of no label once the user has left the settings, and that is no word on what this tab has', async () => {
+  const opening = done(openLabels());
+  leaves();
+  expect([(await opening)?.message, labels()]).toEqual(['Gmail did not answer. Try again.', null]);
+  const came = await done(save('Projects/Cloud', 'Projects/Sky'));
+  expect([came instanceof Refused, came instanceof Behind]).toEqual([true, false]);
+});
+
+it.each([
+  ['a label renamed', () => save('Projects/Cloud', 'Projects/Sky'), 'Projects/Sky', true],
+  ['a label deleted', () => remove(['Projects/Cloud']), 'Projects/Cloud', false],
+] as const)('has %s, and says that it is not to be seen, where the user leaves as soon as Gmail has closed its question', async (_what, work, path, there) => {
+  let came: boolean | undefined;
+  void work().then((seen) => (came = seen));
+  while (!open()) await vi.advanceTimersByTimeAsync(5);
+  while (open()) await vi.advanceTimersByTimeAsync(5);
+  leaves();
+  await vi.advanceTimersByTimeAsync(1000);
+  expect([came, paths().includes(path)]).toEqual([false, there]);
 });

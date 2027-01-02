@@ -30,9 +30,9 @@
  * And the other way round: with a message open in a window of its own, Gmail
  * gives the focus to who it goes to as it comes to a search (live 2027-01-01).
  * Someone who goes through our list would have their next j in there. So while
- * Gmail is behind our list, a window that was there at the user's last press
- * and is not where they pressed, does not get it either. One that was asked for is
- * new, and gets it.
+ * Gmail is behind our list, a window that was there before and is not where the
+ * user pressed last does not get it either. One that was asked for is new, and
+ * gets it: it is theirs until they press somewhere else.
  *
  * What Gmail had opened can become the user's own: the email is asked for,
  * and stays on show. Then what Gmail gave the focus to has it, as with any
@@ -40,6 +40,7 @@
  */
 import { gmailColumn } from './column';
 import { inMessage, messageAt } from './compose';
+import { outside } from './dom';
 import type { Env } from './env';
 import { focused, isLent, isOurs, keepFocus } from './press';
 
@@ -69,19 +70,16 @@ export function holdCaret(env: Env, only?: (to: Node | null) => boolean): (own?:
   let given: (() => void) | null = null;
   /** Gmail did not hear that the field lost the focus, for it goes back there in this step. */
   let unheard = false;
-  /** The windows with a message that were there at the user's last press, but for one they pressed in. */
-  let left: Element[] = [];
-  const leaves = (to?: EventTarget | null): void => {
-    const pressed = messageAt(to as Element | null);
-    left = only ? [] : [...doc.querySelectorAll('[role="dialog"]')].filter((d) => d !== pressed);
-  };
-  leaves();
+  /** The windows with a message that were there before, or have had the focus since, and the one the user is at. */
+  const known = new Set<Element>(only ? [] : outside(doc, '[role="dialog"]'));
+  let theirs: Element | null = null;
+  const windowOf = (to: EventTarget | null): Element | null => (!only && inMessage(to as Element | null) ? messageAt(to as Element | null) : null);
   const note = (): void => {
     at = focused(doc);
     back = keepFocus(doc);
   };
   const hand = (e: Event): void => {
-    if (!isOurs(e)) leaves(e.target);
+    if (!isOurs(e)) theirs = messageAt(e.target as Element | null);
     if (isOurs(e) || (e.type === 'keydown' && !LEAVES.has((e as KeyboardEvent).key))) return;
     byHand = true;
     env.after(0, () => (byHand = false));
@@ -90,8 +88,8 @@ export function holdCaret(env: Env, only?: (to: Node | null) => boolean): (own?:
   const goesBack = (to: EventTarget | null): boolean => {
     if (byHand) return false;
     if (isField(at) && at!.isConnected && shut(to as Node | null)) return true;
-    const message = inMessage(to as Element | null) && messageAt(to as Element | null);
-    return !!message && left.includes(message) && !message.contains(at);
+    const message = windowOf(to);
+    return !!message && message !== theirs && known.has(message) && !message.contains(at);
   };
   const hush = (e: Event): void => {
     if (putting && unheard) e.stopImmediatePropagation();
@@ -104,6 +102,9 @@ export function holdCaret(env: Env, only?: (to: Node | null) => boolean): (own?:
       putting = true;
       back();
       putting = false;
+    } else {
+      const message = windowOf(e.target);
+      if (message) known.add((theirs = message));
     }
     unheard = false;
     note();

@@ -83,17 +83,16 @@ describe('the card that says that the keyboard shortcuts are off', () => {
     }
   });
 
-  it("! over an email then does nothing, and whoever follows the user's hand knows it: with the browser's Back right after it the email is still in our list", () => {
+  it("! over an email then does nothing, and whoever follows the user's hand knows it: z right after it is about the change before", () => {
     const { w } = start(false);
     w.sched.advance(20_000);
+    w.app.core.actOn([MAILS[2]!.id], { type: 'archive' });
+    w.sched.advance(4000);
     w.app.core.open(MAILS[1]!.id);
     w.sched.advance(4000);
     const win = w.gmail.doc.defaultView!;
-    w.gmail.byUser(() => {
-      w.gmail.doc.body.dispatchEvent(new win.KeyboardEvent('keydown', { key: '!', code: 'Digit1', shiftKey: true, bubbles: true, cancelable: true }) as unknown as Event);
-      w.gmail.browserBack();
-    });
-    w.sched.advance(300);
+    w.gmail.byUser(() => w.gmail.doc.body.dispatchEvent(new win.KeyboardEvent('keydown', { key: '!', code: 'Digit1', shiftKey: true, bubbles: true, cancelable: true }) as unknown as Event));
+    w.app.core.undo();
     expect(w.app.core.rows(INBOX)).toEqual(MAILS.map((f) => f.id));
   });
 

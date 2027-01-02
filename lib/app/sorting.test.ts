@@ -15,9 +15,10 @@ const m = (n: number, more: Partial<Facts> = {}): Facts => mail('thread-f:' + n,
 const MAILS = [m(4), m(3), m(2), m(1)];
 const id = (n: number): string => 'thread-f:' + n;
 
-/** The way back, once there is one. */
+/** The way back, once there is one. `off`: there will be none. */
 interface Trip {
   back: ((changed?: boolean) => void) | null;
+  off?: boolean;
 }
 
 let world: AppWorld | null = null;
@@ -47,7 +48,7 @@ function start(o: AppWorldOptions & { off?: boolean } = {}) {
     /** The options page asks: gives the way back once Gmail is there. */
     out(): Trip {
       const trip: Trip = { back: null };
-      void way!.out('settings/filters').then((back) => (trip.back = back));
+      void way!.out('settings/filters').then((back) => (trip.back = back), () => (trip.off = true));
       return trip;
     },
     /** Time passes until Gmail is there. Says how long that was. */
@@ -271,6 +272,19 @@ describe('sorting existing mail', () => {
       await s.pass(500);
       expect([s.w.gmail.address, read]).toEqual(['inbox', times]);
     }
+  });
+
+  it('says so where the tab is through before Gmail is: nobody waits for it for ever', async () => {
+    const s = start();
+    await s.pass(3000);
+    s.key('e');
+    await s.pass(0);
+    const trip = s.out();
+    await s.pass(50);
+    expect(trip).toEqual({ back: null });
+    stop!();
+    await s.pass(100);
+    expect(trip).toEqual({ back: null, off: true });
   });
 
   it('leaves someone who went somewhere else where they are', async () => {

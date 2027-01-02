@@ -55,7 +55,7 @@ describe('mail a tab was to make unread again as it goes', () => {
     // (Random use, 3445, loaded anew five times: the fourth tab had opened the mail behind our list, and the fifth made it unread again.)
     const unread: Op = { type: 'read', on: false };
     const as = (is: Record<string, boolean>) => new Map(Object.entries(is).map(([id, on]) => [id, { unread: on }]));
-    const mend = (id: string, more: object = {}) => ({ mends: true as const, op: unread, ids: [id], proven: [], ...more });
+    const mend = (id: string, more: object = {}) => ({ mends: 'unread' as const, op: unread, ids: [id], proven: [], ...more });
     const open = [mend('due'), mend('unread'), mend('leftRead'), mend('proven', { proven: ['proven'] }), mend('gone'), { op: unread, ids: ['byKey'], proven: [] }];
     const box = as({ due: false, unread: true, leftRead: false, proven: false, byKey: false });
     const want = as({ due: true, unread: true, leftRead: false, proven: true, gone: true, byKey: true });

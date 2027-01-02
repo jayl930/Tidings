@@ -12,6 +12,7 @@ export function extensionStorage() {
   const writes: string[] = [];
   /** What is kept in one area, as the browser's own call for it says. */
   const area = (name: string) => ({ get: async () => Object.fromEntries([...values].filter(([key]) => key.startsWith(name + ':')).map(([key, v]) => [key.slice(name.length + 1), v])) });
+  const tell = (key: string, value: unknown) => [...watchers].filter((w) => w.key === key).forEach((w) => w.fn(structuredClone(value)));
   const storage = {
     getItem: async (key: string) => {
       if (slow.has(key)) await new Promise<void>((w) => waits.push(w));
@@ -21,9 +22,9 @@ export function extensionStorage() {
       writes.push(key);
       if (refused.has(key)) throw new Error('QUOTA_BYTES_PER_ITEM quota exceeded');
       values.set(key, structuredClone(value));
-      for (const w of [...watchers]) if (w.key === key) w.fn(structuredClone(value));
+      tell(key, value);
     },
-    removeItem: async (key: string) => void values.delete(key),
+    removeItem: async (key: string) => void (values.delete(key) && tell(key, null)),
     watch: (key: string, fn: (v: unknown) => void) => {
       const w = { key, fn };
       watchers.add(w);

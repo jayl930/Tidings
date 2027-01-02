@@ -135,6 +135,20 @@ describe('⇧v with a pinned bundle on screen', () => {
     w.dispose();
   });
 
+  it('has the conversation that only the last page of all sent mail tells of, for who stays at the end of the list, and says how many there are once that is known', () => {
+    // (The search for the label leaves 3 out: lib/fakepage/search.ts.)
+    const w = up([mail(t(150)), ...Array.from({ length: 149 }, (_, i) => old(149 - i, 149 - i === 6 || 149 - i === 3 ? ['Work'] : []))], { page: 10 });
+    const seen = searches(w);
+    key(w, 'V');
+    w.sched.advance(4000);
+    expect([rows(w), count(w)]).toEqual(['6*', '1–1 of many']);
+    w.sched.advance(10_000);
+    expect([rows(w), count(w), seen]).toEqual(['6* 3', '1–2 of 2', ['in:sent', 'label:work+in:sent', ...[2, 3, 4, 5].map((n) => `in:sent/p${n}`)]]);
+    w.sched.advance(20_000);
+    expect(seen).toHaveLength(6);
+    w.dispose();
+  });
+
   it('goes from Sent to All and back to the row of the bundle it began at, by the keys and by a click', () => {
     const w = up(WRITTEN);
     key(w, 'j');

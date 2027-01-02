@@ -609,10 +609,16 @@ export class Commands {
    * Gmail had heard of before is over for them: no look can tell any more
    * whether Gmail made it, and told once more it would undo what the user
    * did since. (One that Gmail never heard of comes after it.) Marked as
-   * read, it is not made unread again for having been opened behind our list.
+   * read, it is not made unread again for having been opened behind our list,
+   * and marked as unread it is not made read for having been read before.
    */
   overtaken(op: Op, ids: readonly ThreadId[]): void {
-    if (op.type === 'read' && op.on) for (const id of ids) this.reads(id);
+    if (op.type === 'read') {
+      for (const id of ids) {
+        if (op.on) this.reads(id);
+        else this.unmend('read', id);
+      }
+    }
     for (const c of this.open()) {
       if (c.hand !== undefined || c.mends || !c.heard || c.state === 'running' || aspect(c.op) !== aspect(op)) continue;
       for (const id of c.ids) if (ids.includes(id)) this.settle(c, id);
@@ -705,7 +711,7 @@ export class Commands {
     const wrong = new Set<number>();
     for (const e of found) {
       // The user has read it, and Gmail did not mark it by itself: it is told.
-      if (!e.cmd) this.join(READ, [e.id], { mends: true });
+      if (!e.cmd) this.join(READ, [e.id], { mends: 'read' });
       const c = this.all.get(e.cmd);
       if (!c || over(c) || c.proven.includes(e.id)) continue;
       if (!e.ok) wrong.add(c.id), this.amiss.push([c, e.id]);
@@ -922,7 +928,7 @@ export class Commands {
   /** Those of them whose mail nothing is to make unread again (any more). */
   private spared(): [Command, ThreadId][] {
     if (!this.spoiled.length) return [];
-    const mends = this.open().filter((c) => c.mends);
+    const mends = this.open().filter((c) => c.mends === 'unread');
     return this.spoiled.filter(([, id]) => !this.owed.has(id) && !mends.some((c) => c.ids.includes(id)));
   }
 
@@ -971,7 +977,7 @@ export class Commands {
       if (said) this.disown(id);
       if (said) this.spare(id, true);
       if (said || !this.mail.has(id)) continue;
-      const c = this.join(UNREAD, [id], { mends: true, ...(unseen ? { unseen } : {}) });
+      const c = this.join(UNREAD, [id], { mends: 'unread', ...(unseen ? { unseen } : {}) });
       // (Not before it is brought back: `unseenAfter`.)
       const at = this.live.findIndex((x) => x.state === 'queued' && x.ids.includes(id) && !(unseen && x.op.type === 'inbox'));
       this.live.splice(at, 0, ...this.live.splice(this.live.indexOf(c), 1));
@@ -1004,12 +1010,17 @@ export class Commands {
     this.owed.delete(id);
     this.passed.delete(id);
     this.spoiled = this.spoiled.filter(([, x]) => x !== id);
+    this.unmend('unread', id);
     for (const c of this.open()) {
-      if (c.op.type !== 'read' || c.op.on || !c.ids.includes(id)) continue;
-      if (!c.mends) {
-        if (c.heard && c.state !== 'running') this.settle(c, id);
-        continue;
-      }
+      if (c.op.type !== 'read' || c.op.on || c.mends || !c.ids.includes(id)) continue;
+      if (c.heard && c.state !== 'running') this.settle(c, id);
+    }
+  }
+
+  /** What no key of theirs was to make of this conversation is off. */
+  private unmend(mends: Command['mends'], id: ThreadId): void {
+    for (const c of this.open()) {
+      if (c.mends !== mends || !c.ids.includes(id)) continue;
       // (Gmail is being told this very moment: what comes of that comes, but it is not tried again.)
       if (c.state === 'running') c.undoneBy = c.id;
       else {

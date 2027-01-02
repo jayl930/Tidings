@@ -860,6 +860,45 @@ describe("what Gmail's own Undo of such a change brings back", () => {
   });
 });
 
+describe('an email the user has read, and that Gmail did not mark by itself', () => {
+  /** t2 was read, its row says "unread" all the same, and the user is on t3: Gmail is to be told of it. */
+  function toTell() {
+    const b = bench();
+    const unread = b.rows.map((r) => ({ ...r, unread: r.id === 't2' }));
+    b.core.loaded(INBOX, b.core.mail.tick(), unread, true, true);
+    b.core.open('t2');
+    b.say({ type: 'opened', id: 't2', asked: true });
+    b.core.move(1);
+    b.say({ type: 'opened', id: 't3', asked: true }, { type: 'news', list: INBOX, rows: unread });
+    b.asked.length = 0;
+    return { b, c: b.core.commands.open()[0]! };
+  }
+
+  it('is marked as read once their email is closed', () => {
+    const { b, c } = toTell();
+    b.core.close();
+    expect([c.mends, b.asked, b.core.facts('t2')!.unread]).toEqual(['read', [`act ${c.id} read t2`], false]);
+  });
+
+  it('stays unread where they mark it as unread with Gmail itself before that', () => {
+    const { b, c } = toTell();
+    b.byHand({ type: 'read', on: false }, ['t2']);
+    b.core.close();
+    b.say({ type: 'opened', id: null, asked: true });
+    expect([c.state, b.asked, b.core.facts('t2')!.unread]).toEqual(['cancelled', ['close'], true]);
+  });
+
+  it('and where Gmail is just about to be told that it was read: that is given up at once', () => {
+    const { b, c } = toTell();
+    b.core.close();
+    b.say({ type: 'opened', id: null, asked: true });
+    b.asked.length = 0;
+    b.byHand({ type: 'read', on: false }, ['t2']);
+    b.say({ type: 'refused', cmd: c.id, held: true });
+    expect([b.hurried, b.asked, c.state, b.core.facts('t2')!.unread]).toEqual([[true], [], 'cancelled', true]);
+  });
+});
+
 describe('unread mail that was opened behind our list, and is being made unread again', () => {
   /** A star for it by its id: Gmail has it as read from then on, and is about to be told "unread". */
   function mending() {
@@ -875,7 +914,7 @@ describe('unread mail that was opened behind our list, and is being made unread 
   it.each([1, 2])('is left read where the user marks it as read with Gmail itself: that is given up at once, also at try %d', (tries) => {
     // (Random use, 1187: Gmail's Undo of "unread again" was pressed as the next one was about to be told. Gmail had it unread then, and the list said read.)
     const { b, c } = mending();
-    expect(c.mends).toBe(true);
+    expect(c.mends).toBe('unread');
     c.tries = tries;
     b.byHand({ type: 'read', on: true }, ['t2']);
     expect([b.hurried, b.core.facts('t2')!.unread]).toEqual([[true], false]);

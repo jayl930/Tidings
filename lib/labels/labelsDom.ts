@@ -28,6 +28,7 @@ const seen = <T extends Element = HTMLElement>(sel: string, root: ParentNode = d
 
 /** What stopped it, in words for the user. */
 export class Refused extends Error {}
+const NO_ANSWER = 'Gmail did not answer. Try again.';
 /** This tab does not have the label it was asked about: what labels it knows of says nothing. */
 export class Behind extends Refused {}
 
@@ -47,7 +48,7 @@ function until<T>(get: () => T | null | undefined | false, ms = WAIT_MS): Promis
         return over(() => fail(e));
       }
       if (v) over(() => done(v));
-      else if (Date.now() > end) over(() => fail(new Refused('Gmail did not answer. Try again.')));
+      else if (Date.now() > end) over(() => fail(new Refused(NO_ANSWER)));
     };
     const over = (then: () => void): void => {
       seer.disconnect();
@@ -97,7 +98,12 @@ function colorOn(line: HTMLElement): string | null {
   return null;
 }
 
-export function labels(): Label[] {
+/** The settings are on screen. (The user may have gone somewhere else: that no label is in sight then says nothing.) */
+const onShow = (): boolean => seen('button.alZ').length > 0;
+
+/** Null: they are not in sight. */
+export function labels(): Label[] | null {
+  if (!onShow()) return null;
   const at = lines();
   return rows().map(({ path }) => ({ path, color: at.has(path) ? colorOn(at.get(path)!) : null, listed: !!at.get(path)?.querySelector('.pM') }));
 }
@@ -106,23 +112,33 @@ export function labels(): Label[] {
 export async function openLabels(): Promise<void> {
   // (A new message that is open has its own word behind the address, and may close where that is gone.)
   if (!location.hash.startsWith('#' + LABELS)) location.hash = '#' + LABELS;
-  await until(() => seen('button.alZ').length > 0);
+  await until(onShow);
   // Gmail may still be drawing them: they are all there once their number stays.
   for (let was = -1; was !== rows().length; ) {
     was = rows().length;
     await new Promise((r) => setTimeout(r, 200));
   }
+  if (!onShow()) throw new Refused(NO_ANSWER);
 }
 
 const rowOf = (path: string): Promise<HTMLElement> =>
   until(() => rows().find((r) => r.path === path)?.el, KNOWN_MS).catch(() => {
-    throw new Behind(`The open Gmail tab does not have the label “${path}”. Reload that tab and try again.`);
+    throw onShow() ? new Behind(`The open Gmail tab does not have the label “${path}”. Reload that tab and try again.`) : new Refused(NO_ANSWER);
   });
 
 /* ---------- the dialogs ---------- */
 
 const dialogUp = (): HTMLElement | undefined => seen(DIALOG)[0];
 const button = (box: HTMLElement, does: 'ok' | 'cancel'): HTMLButtonElement | null => box.querySelector(`[data-mdc-dialog-action="${does}"]`);
+/** The button that does it, once it can be pressed, in the dialog that is still up. */
+const okOf = (box: HTMLElement): Promise<HTMLButtonElement> =>
+  until(() => {
+    const ok = dialogUp() === box && button(box, 'ok');
+    return ok && !ok.disabled && ok;
+  });
+
+/** Gmail has done it: its dialog is closed. True: the settings show it, too. */
+const isSeen = (done: (paths: string[]) => boolean): Promise<boolean> => until(() => !onShow() || done(rows().map((r) => r.path))).then(onShow, () => false);
 
 function type(field: HTMLInputElement, text: string): void {
   field.focus();
@@ -166,30 +182,23 @@ function complaint(box: HTMLElement): string | null {
   return clean(field.closest('label')?.textContent) || clean(by) || 'Gmail does not take this name.';
 }
 
-/** The label `from`, or a new one, is `path` from now on. */
-export async function save(from: string | null, path: string): Promise<void> {
+/** The label `from`, or a new one, is `path` from now on. False: it is, but the settings do not show it. */
+export async function save(from: string | null, path: string): Promise<boolean> {
   const row = from === null ? null : await rowOf(from);
-  if (from === path) return;
+  if (from === path) return true;
   if (outerOf(path)) await rowOf(outerOf(path));
   press(row ? row.querySelector<HTMLElement>('.alP[act="ed"]')! : seen('button.alZ')[0]!);
   const box = await until(dialogUp);
   const field = await until(() => seen<HTMLInputElement>('input[type="text"]', box)[0]);
   if (from === null || outerOf(from) !== outerOf(path)) await putInside(box, outerOf(path), from);
   if (field.value !== leafOf(path)) type(field, leafOf(path));
-  const ok = await until(() => {
-    const b = button(box, 'ok');
-    return b && !b.disabled && b;
-  });
-  press(ok);
+  press(await okOf(box));
   await until(() => {
     const why = visible(box) && box.isConnected ? complaint(box) : null;
     if (why) throw new Refused(why);
     return dialogUp() !== box;
   });
-  await until(() => {
-    const now = rows().map((r) => r.path);
-    return now.includes(path) && (from === null || !now.includes(from));
-  });
+  return isSeen((now) => now.includes(path) && (from === null || !now.includes(from)));
 }
 
 /** What is shown is this path, each name in it whole or with "…" for some of it. */
@@ -219,8 +228,8 @@ function asksOf(box: HTMLElement, all: readonly string[]): boolean {
   return its.length === all.length && its.every((p, i) => (list.length ? isShort(p, all[i]!.slice(from)) : p === all[i]!));
 }
 
-/** The first of `all` goes, and Gmail takes the others, those inside it, with it. Never any that the user was not told of. */
-export async function remove(all: readonly string[]): Promise<void> {
+/** The first of `all` goes, and Gmail takes the others, those inside it, with it. Never any that the user was not told of. False: as with `save`. */
+export async function remove(all: readonly string[]): Promise<boolean> {
   const top = all[0]!;
   await rowOf(top);
   const there = rows().map((r) => r.path).filter((p) => within(p, top));
@@ -228,8 +237,9 @@ export async function remove(all: readonly string[]): Promise<void> {
   press((await rowOf(top)).querySelector<HTMLElement>('.alP[act="lpe"]')!);
   const box = await until(dialogUp);
   if (!asksOf(box, there)) throw new Refused('Gmail asked about something else. Nothing was deleted.');
-  press(await until(() => button(box, 'ok')));
-  await until(() => dialogUp() !== box && !rows().some((r) => within(r.path, top)));
+  press(await okOf(box));
+  await until(() => dialogUp() !== box);
+  return isSeen((now) => !now.some((p) => within(p, top)));
 }
 
 /* ---------- the colour ---------- */

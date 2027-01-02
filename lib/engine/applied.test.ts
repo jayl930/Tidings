@@ -294,6 +294,7 @@ describe("what else is picked in Gmail's own menus", () => {
     ['Print', more('Print', 3)],
     ['Reply', row('reply', 3)],
     ['Add to Tasks', row('tasks', 3)],
+    ['Manage labels', () => byMouse(opens('over the list', [3]).querySelector('[act="78"]'), 120)],
   ])('%s changes no mail: z is about the change before', (_name, does) => {
     for (const ms of [1_000, AFTER]) {
       list(1);

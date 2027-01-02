@@ -163,16 +163,20 @@ The version is set by the build (see `wxt.config.ts`); don't edit it by hand.
   moment in a tab, before anything can be asked: it goes by how the screen
   stood last, `firstLook.ts`; `onOff.ts`: bundles switched off and on;
   `outside.ts`: what it hears of the tab; `stored.ts`: what
-  the user set, read and kept, `item.ts`: so that nothing else there is lost;
+  the user set, read and kept, `item.ts`: so that nothing else there is lost,
+  `relabel.ts`: where it names a label that is renamed or deleted;
   `steps.ts`: the browser's Back and Forward
   through our screens, `lastView.ts`: the one a tab is on after a reload;
   `width.ts`: the panel's edge while it is dragged; `labelLog.ts` and
   `inboxNote.ts`: the label log and the last look at the inbox; `elsewhere.ts`:
   mail changed on the phone or in another tab, which the numbers in Gmail's menu
-  tell of; `sorting.ts`: the way to Gmail's filters for `lib/sort/`).
+  tell of; `sorting.ts`: the way to Gmail's settings for `lib/sort/` and
+  `lib/labels/`).
   `sessionStorage['tidings-v2'] = 'none'` in a Gmail tab, then reload, makes that
   tab Gmail as it is without us, to measure against (`flag.ts`).
 - `lib/sort/` — "Sort existing mail": Gmail's list of filters, read and applied.
+- `lib/labels/` — the labels of the options page: read and changed in Gmail's own
+  Labels settings.
 - `lib/options/`, `ui/options/` — the options page (Preact) and what it keeps.
 - `lib/sim/` — a model of Gmail that the core is tested against with random
   keys (part of `npm test`; `TIDINGS_SEEDS=500 npx vitest run lib/sim` runs
